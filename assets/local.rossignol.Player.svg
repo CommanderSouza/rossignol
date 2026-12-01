@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Rossignol</title>
+  <defs>
+    <linearGradient id="disc" x1="22" y1="16" x2="104" y2="112" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#443b81"/>
+      <stop offset=".57" stop-color="#242058"/>
+      <stop offset="1" stop-color="#171540"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="20" y1="14" x2="104" y2="112" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#dfdbff"/>
+      <stop offset=".52" stop-color="#aaa4f2"/>
+      <stop offset="1" stop-color="#6963ad"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="70" y1="50" x2="104" y2="112" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff8b3"/>
+      <stop offset="1" stop-color="#ffc862"/>
+    </linearGradient>
+    <radialGradient id="label" cx="58" cy="58" r="16" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff59b"/>
+      <stop offset="1" stop-color="#ffc862"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffda83" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#ffda83" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="58" cy="62" r="48" fill="#151335"/>
+  <circle cx="58" cy="58" r="46" fill="url(#disc)" stroke="#151335" stroke-width="5"/>
+  <circle cx="58" cy="58" r="45" fill="none" stroke="url(#edge)" stroke-width="2.5"/>
+  <circle cx="58" cy="58" r="36" fill="none" stroke="#c9c4fc" stroke-width="2" opacity=".3"/>
+  <circle cx="58" cy="58" r="28" fill="none" stroke="#c9c4fc" stroke-width="2" opacity=".22"/>
+  <path d="M30 40a33 33 0 0 1 20-14" fill="none" stroke="#e4e0ff" stroke-width="4" stroke-linecap="round"
+        opacity=".7"/>
+  <circle cx="58" cy="58" r="24" fill="url(#glow)"/>
+  <circle cx="58" cy="58" r="13" fill="url(#label)"/>
+  <circle cx="58" cy="58" r="3.5" fill="#151335"/>
+  <circle cx="88" cy="84" r="26" fill="url(#glow)"/>
+  <path d="M97 51v43a13 11 0 1 1-6-9.4V58q0-4 4-5l15-4q4-1 4 3v7q0 3-3 4Z"
+        fill="#151335" stroke="#151335" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M97 51v43a13 11 0 1 1-6-9.4V58q0-4 4-5l15-4q4-1 4 3v7q0 3-3 4Z" fill="url(#gold)"/>
+  <circle cx="106" cy="26" r="2.5" fill="#fff59b"/>
+  <circle cx="114" cy="38" r="1.8" fill="#fff59b" opacity=".8"/>
+</svg>

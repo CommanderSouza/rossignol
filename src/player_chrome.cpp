@@ -473,7 +473,7 @@ void Player::setMenu(bool open) {
         {.id = static_cast<int>(MenuAction::Clear), .label = "Clear Playlist", .enabled = any, .glyph = "clear-all"},
         {.label = "", .separator = true},
         {.id = static_cast<int>(MenuAction::Spectrum), .label = "Spectrum", .checkmark = true,
-         .toggleState = m_spectrumOn ? 1 : 0},
+         .toggleState = m_spectrumOn ? 1 : 0, .glyph = "chart-bar"},
         {.id = static_cast<int>(MenuAction::Folder), .label = "Open Containing Folder", .enabled = m_current >= 0,
          .glyph = "folder"},
         {.id = static_cast<int>(MenuAction::Shortcuts), .label = "Keyboard Shortcuts", .glyph = "keyboard",

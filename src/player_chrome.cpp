@@ -35,6 +35,18 @@ std::unique_ptr<Label> caption(std::string text, Label** out = nullptr) {
                     .ellipsize = TextEllipsize::End});
 }
 
+// A container whose children are all placed by hand in prepareFrame(). It must not lay its
+// children out on its own: an automatic pass sizes lists and scroll views to their full content
+// height, which throws away their scroll position.
+class ManualBox final : public Box {
+protected:
+  void doLayout(Renderer&) override {}
+};
+class ManualNode final : public Node {
+protected:
+  void doLayout(Renderer&) override {}
+};
+
 void place(Renderer& renderer, Node& node, float x, float y, float width, float height) {
   node.arrange(renderer, {x, y, width, height});
 }
@@ -42,7 +54,8 @@ void place(Renderer& renderer, Node& node, float x, float y, float width, float 
 } // namespace
 
 void Player::buildScene() {
-  m_root = ui::box({.fill = colorSpecFromRole(ColorRole::Surface)});
+  m_root = std::make_unique<ManualBox>();
+  m_root->setFill(colorSpecFromRole(ColorRole::Surface));
   m_root->setAnimationManager(&m_animations);
   buildNowPlaying();
   buildPlaylist();
@@ -67,7 +80,7 @@ void Player::buildHeader() {
       iconButton("search", "Filter playlist (Ctrl+F)", [this] { setFilter(!m_filterBar->visible()); },
                  &m_filterButton),
       iconButton("dots-vertical", "Main menu (F10)", [this] { setMenu(!m_menuFrame->visible()); }, &m_menuButton)));
-  header->addChild(ui::label({.out = &m_title, .text = "Rossignol", .fontSize = Style::fontSizeBody,
+  header->addChild(ui::label({.out = &m_title, .text = "", .fontSize = Style::fontSizeBody,
                              .fontWeight = FontWeight::SemiBold, .color = colorSpecFromRole(ColorRole::OnSurface),
                              .maxLines = 1, .textAlign = TextAlign::Center, .ellipsize = TextEllipsize::End}));
   m_root->addChild(std::move(header));
@@ -150,7 +163,9 @@ void Player::buildNowPlaying() {
 }
 
 void Player::buildPlaylist() {
-  auto pane = ui::box({.out = &m_listPane, .fill = colorSpecFromRole(ColorRole::Surface)});
+  auto pane = std::make_unique<ManualBox>();
+  m_listPane = pane.get();
+  pane->setFill(colorSpecFromRole(ColorRole::Surface));
   pane->setClipChildren(true);
 
   auto bar = ui::box({.out = &m_filterBar, .fill = colorSpecFromRole(ColorRole::SurfaceContainerLow),
@@ -530,7 +545,7 @@ void Player::syncNowPlaying() {
     m_trackArtist->setText(m_tracks.empty() ? "" : std::format("{} tracks in the playlist", m_tracks.size()));
     m_trackAlbum->setText("");
     m_trackFormat->setText("");
-    m_title->setText("Rossignol");
+    m_title->setText(""); // the header names what is playing, never the app
     m_surface.setTitle("Rossignol");
     m_surface.requestLayout();
     return;

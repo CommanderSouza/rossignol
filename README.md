@@ -4,6 +4,8 @@ Rossignol is a small, independent native Wayland music player for the Noctalia
 desktop. Its name is French for the nightingale. The icon pairs an indigo record
 and lavender rim with a warm gold note, alongside Lucarne, Lueur, Veilleuse and Luciole.
 
+![Rossignol](docs/screenshot.png)
+
 Rossignol uses the pinned C++23 Noctalia UI toolkit from Luciole for rendering and
 controls, GStreamer for playback and TagLib for tags. It uses Wayland, EGL/OpenGL ES
 and GLib/GIO directly, without GTK or Qt. The Wayland and desktop-entry ID is

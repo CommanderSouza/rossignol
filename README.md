@@ -50,6 +50,13 @@ tar -czf packaging/arch/rossignol-0.6.1.tar.gz \
 PKGDEST="$PWD/dist" makepkg -D packaging/arch -Cf
 ```
 
-## Upstream
+## Credits
 
-The Rust sources were imported from [Yututui `3f7423e`](https://github.com/Ochichan/Yututui/tree/3f7423ed2c012cfa410c42a412e7d10e384d4a30). See the upstream [manual](https://github.com/Ochichan/Yututui/blob/3f7423ed2c012cfa410c42a412e7d10e384d4a30/MANUAL.md) for additional controls and features. Its MIT notice is in [`tui/LICENSE`](tui/LICENSE); the original Rossignol notice is in [`LICENSE`](LICENSE).
+Thanks to these open source projects:
+
+- [Yututui](https://github.com/Ochichan/Yututui) by Ochichan (MIT): Rossignol is a fork of it. The Rust sources were imported from [Yututui `3f7423e`](https://github.com/Ochichan/Yututui/tree/3f7423ed2c012cfa410c42a412e7d10e384d4a30). See the upstream [manual](https://github.com/Ochichan/Yututui/blob/3f7423ed2c012cfa410c42a412e7d10e384d4a30/MANUAL.md) for additional controls and features. Its MIT notice is in [`tui/LICENSE`](tui/LICENSE); the original Rossignol notice is in [`LICENSE`](LICENSE).
+- [crossterm](https://github.com/crossterm-rs/crossterm) and [ratatui-image](https://github.com/ratatui/ratatui-image) (MIT): vendored in `tui/crates/`.
+- [mpv](https://mpv.io) (GPL-2.0-or-later) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense): playback and streaming.
+- [Cava](https://github.com/karlstav/cava) (MIT): the audio spectrum.
+- [LRCLIB](https://lrclib.net): the synced lyrics database. Noctalia's Lyrics plugin was the reference for the lyrics lookup order.
+- [Radio Browser](https://www.radio-browser.info): the internet radio station directory.

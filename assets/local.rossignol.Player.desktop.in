@@ -2,12 +2,13 @@
 Type=Application
 Name=Rossignol
 GenericName=Music Player
-Comment=Play your music
-Exec=rossignol -- %F
+Comment=Play YouTube Music, radio, and your music library
+Exec=env -u TMUX -u TMUX_PANE -u TERM_PROGRAM kitty --app-id local.rossignol.Player --title Rossignol --session none -- rossignol -- %F
 Icon=local.rossignol.Player
 Terminal=false
+StartupWMClass=local.rossignol.Player
 Categories=AudioVideo;Audio;Player;
 MimeType=@mime_types@
-Keywords=Music;Audio;Player;Playlist;MP3;FLAC;Winamp;
-StartupNotify=true
+Keywords=YouTube;Audio;Playlist;MP3;FLAC;
+StartupNotify=false
 DBusActivatable=false

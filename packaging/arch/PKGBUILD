@@ -1,43 +1,47 @@
 pkgname=rossignol
-pkgver=0.1.0
-pkgrel=4
-pkgdesc='A native Wayland music player with Noctalia UI'
+pkgver=0.6.1
+pkgrel=1
+pkgdesc='A Noctalia terminal player for YouTube Music, radio, music servers and local audio'
 arch=('x86_64')
 license=('MIT')
-depends=(
-  'cairo' 'fontconfig' 'freetype2' 'glib2' 'glibc' 'gst-plugins-base' 'gst-plugins-base-libs'
-  'gst-plugins-good' 'gstreamer' 'harfbuzz' 'hicolor-icon-theme' 'libgcc' 'libglvnd' 'libportal'
-  'libstdc++' 'libxkbcommon' 'pango' 'taglib' 'wayland' 'xdg-desktop-portal'
-)
-optdepends=(
-  'gst-libav: AAC, ALAC, WMA and other formats through FFmpeg'
-  'gst-plugins-bad: Musepack and more formats'
-)
-makedepends=('meson' 'ninja' 'nlohmann-json' 'pkgconf' 'stb' 'tomlplusplus' 'wayland-protocols')
+depends=('cava' 'ffmpeg' 'glibc' 'hicolor-icon-theme' 'kitty' 'libgcc' 'mpv' 'openssl' 'yt-dlp')
+optdepends=('opencode: DJAI with a ChatGPT sign-in' 'claude-code: DJAI with a Claude sign-in')
+makedepends=('pkgconf' 'rust')
 checkdepends=('desktop-file-utils')
 
-_luciole_commit=cd3f9cb052ef557dac1079c60404b80b75c585c6
-_luciole_archive="luciole-${_luciole_commit}.tar.gz"
-source=(
-  "${pkgname}-${pkgver}.tar.gz"
-  "${_luciole_archive}::https://codeload.github.com/noctalia-dev/luciole/tar.gz/${_luciole_commit}"
-)
-noextract=("$_luciole_archive")
-sha256sums=('SKIP' '1f992c595b732d386320aac1e944ab0d9ca837416ecf2c2e1e6bf1f0b7f18a0e')
+source=("${pkgname}-${pkgver}.tar.gz")
+sha256sums=('SKIP')
+_app_id=local.rossignol.Player
+
+prepare() {
+  cd "${pkgname}-${pkgver}"
+  local host
+  host=$(rustc --print host-tuple)
+  cargo fetch --locked --target "$host" --manifest-path tui/Cargo.toml
+  local mime_types='audio/aac;audio/flac;audio/mp4;audio/mpeg;audio/ogg;audio/opus;audio/vnd.wave;audio/wav;audio/webm;audio/x-aiff;audio/x-ape;audio/x-flac;audio/x-m4a;audio/x-matroska;audio/x-musepack;audio/x-opus+ogg;audio/x-vorbis+ogg;audio/x-wav;audio/x-wavpack;audio/x-ms-wma;'
+  sed "s|@mime_types@|$mime_types|" "assets/$_app_id.desktop.in" > "$_app_id.desktop"
+}
 
 build() {
-  export CFLAGS="$CFLAGS -march=x86-64 -mtune=generic"
-  export CXXFLAGS="$CXXFLAGS -march=x86-64 -mtune=generic"
-  MESON_PACKAGE_CACHE_DIR="$srcdir" arch-meson "${pkgname}-${pkgver}" build --wrap-mode=nodownload
-  meson compile -C build
+  cd "${pkgname}-${pkgver}"
+  cargo build --frozen --release --manifest-path tui/Cargo.toml --bin "$pkgname"
 }
 
 check() {
-  meson test -C build --print-errorlogs
-  build/rossignol --version
-  desktop-file-validate build/local.rossignol.Player.desktop
+  cd "${pkgname}-${pkgver}"
+  "tui/target/release/$pkgname" --version | grep -Fx "$pkgname $pkgver"
+  "tui/target/release/$pkgname" --help >/dev/null
+  desktop-file-validate "$_app_id.desktop"
 }
 
 package() {
-  meson install -C build --destdir "$pkgdir" --no-rebuild
+  cd "${pkgname}-${pkgver}"
+  install -Dm755 "tui/target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
+  install -Dm644 "$_app_id.desktop" "$pkgdir/usr/share/applications/$_app_id.desktop"
+  install -Dm644 "assets/$_app_id.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/$_app_id.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 tui/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.yututui"
+  install -Dm644 tui/crates/crossterm/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.crossterm"
+  install -Dm644 tui/crates/ratatui-image/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.ratatui-image"
+  install -Dm644 tui/assets/atlas/NOTICE.md "$pkgdir/usr/share/licenses/$pkgname/NOTICE.atlas"
 }

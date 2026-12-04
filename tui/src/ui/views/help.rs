@@ -1,0 +1,1044 @@
+//! The `?` help overlay: a centered cheat-sheet of every keybinding, drawn on top of the
+//! active view. Content is generated from the live [`crate::keymap::KeyMap`], so it always
+//! reflects the current (possibly remapped) keys. Toggled by `Action::ToggleHelp`.
+
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::Modifier;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Borders, Paragraph};
+
+use crate::app::{ActiveSearchSurface, App, LibrarySource, Mode};
+use crate::keymap::{self, Action, KeyContext, KeyMap};
+use crate::theme::ThemeRole as R;
+
+/// Render the cheat-sheet as a centered popup over `area`.
+pub fn render(frame: &mut Frame, app: &App, area: Rect) {
+    render_sheet(
+        frame,
+        app,
+        area,
+        " Help · keybindings ",
+        (80, 80),
+        SheetStyle::Compact,
+        help_groups(app),
+    );
+}
+
+/// Render the mouse cheat-sheet as a centered popup over `area`.
+pub fn render_mouse(frame: &mut Frame, app: &App, area: Rect) {
+    render_sheet(
+        frame,
+        app,
+        area,
+        " Help · mouse ",
+        (84, 82),
+        SheetStyle::Roomy,
+        mouse_help_groups(app),
+    );
+}
+
+/// How each row of a cheat-sheet is laid out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SheetStyle {
+    /// One line per row — a right-aligned key column then a short label. Used by the
+    /// keybindings sheet, whose right-hand labels are short and always fit.
+    Compact,
+    /// Each item stacked and spaced — the gesture label bold on its own line, the
+    /// description word-wrapped and indented on the line(s) below, with a blank line
+    /// between items. Used by the mouse sheet, whose descriptions are full sentences.
+    Roomy,
+}
+
+/// Left indent of a Roomy gesture label; its description sits two cells further in.
+const LABEL_INDENT: usize = 2;
+const DESC_INDENT: usize = 4;
+/// Gap kept between the two columns so wrapped text never collides across the seam.
+const COL_GUTTER: usize = 2;
+
+/// Shared cheat-sheet popup. Two columns when there's room (the whole list fits without
+/// scrolling on most terminals); on narrow grids (small terminals, or text zoom shrinking
+/// the virtual grid) it goes near-full-screen and single-column, and the wheel / arrow
+/// keys scroll it (`bridges.help_scroll`) so every row stays reachable.
+fn render_sheet(
+    frame: &mut Frame,
+    app: &App,
+    area: Rect,
+    title: &str,
+    (pct_w, pct_h): (u16, u16),
+    style: SheetStyle,
+    groups: Vec<(String, Vec<(String, String)>)>,
+) {
+    // Two ~38-col columns need ~76 usable columns; below that, one column reads better
+    // than two crushed ones, and a small screen deserves the whole screen.
+    let narrow = area.width < 80;
+    let popup = if narrow {
+        centered(area, 96, 96)
+    } else {
+        centered(area, pct_w, pct_h)
+    };
+    crate::ui::render_modal_background(frame, app, popup);
+
+    let block = Block::default()
+        .title(title.to_owned())
+        .borders(Borders::ALL)
+        .border_style(crate::ui::popup_style(app, R::BorderFocused))
+        .style(crate::ui::popup_style(app, R::TextPrimary));
+    let inner = block.inner(popup);
+
+    // Column rects first: wrapping needs the real column width before lines are built.
+    let two_col = !narrow;
+    let rects: Vec<Rect> = if two_col {
+        Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
+            .split(inner)
+            .to_vec()
+    } else {
+        vec![inner]
+    };
+    // Wrap to the narrower column, minus a gutter so the two columns never touch.
+    let gutter = if two_col { COL_GUTTER } else { 0 };
+    let text_w = rects
+        .iter()
+        .map(|r| usize::from(r.width))
+        .min()
+        .unwrap_or(0)
+        .saturating_sub(gutter);
+
+    // Build one line-block per group (pre-wrapped, so `len` below counts real rows and the
+    // existing scroll math keeps working), then place whole groups into columns.
+    let blocks: Vec<Vec<Line<'static>>> = groups
+        .into_iter()
+        .map(|(gtitle, rows)| build_group(app, style, &gtitle, &rows, text_w))
+        .collect();
+    let columns: Vec<Vec<Line<'static>>> = if two_col {
+        let (left, right) = split_blocks(blocks);
+        vec![left, right]
+    } else {
+        vec![blocks.into_iter().flatten().collect()]
+    };
+
+    let len = columns.iter().map(Vec::len).max().unwrap_or(0);
+    let offset = app.bridges.help_scroll.view(inner.height, len) as u16;
+
+    // A scroll hint on the bottom border when rows continue below the fold.
+    let more = len > usize::from(inner.height) + usize::from(offset);
+    let block = if more {
+        block.title_bottom(
+            Line::from(" ↓ scroll ")
+                .right_aligned()
+                .style(crate::ui::popup_style(app, R::TextMuted)),
+        )
+    } else {
+        block
+    };
+    frame.render_widget(block, popup);
+
+    for (lines, rect) in columns.into_iter().zip(rects) {
+        frame.render_widget(
+            Paragraph::new(lines)
+                .style(crate::ui::popup_style(app, R::TextPrimary))
+                .scroll((offset, 0)),
+            rect,
+        );
+    }
+    crate::ui::seal_popup_background(frame, app, popup);
+    crate::ui::mark_art_rows_for_popup(frame, app, popup);
+}
+
+/// Build the lines for one cheat-sheet group, wrapped to `text_w` display cells. The header
+/// is always a bold group title; the row layout follows `style`.
+fn build_group(
+    app: &App,
+    style: SheetStyle,
+    title: &str,
+    rows: &[(String, String)],
+    text_w: usize,
+) -> Vec<Line<'static>> {
+    let mut lines: Vec<Line> = Vec::new();
+    lines.push(Line::from(Span::styled(
+        title.to_owned(),
+        crate::ui::popup_style(app, R::HelpGroup).add_modifier(Modifier::BOLD),
+    )));
+
+    match style {
+        SheetStyle::Compact => {
+            for (key, label) in rows {
+                lines.push(Line::from(vec![
+                    Span::styled(
+                        format!("{key:>8}  "),
+                        crate::ui::popup_style(app, R::HelpKey),
+                    ),
+                    Span::styled(label.to_owned(), crate::ui::popup_style(app, R::HelpAction)),
+                ]));
+            }
+            // A little padding after each group so the sections breathe.
+            lines.push(Line::from(""));
+        }
+        SheetStyle::Roomy => {
+            let key_style = crate::ui::popup_style(app, R::HelpKey).add_modifier(Modifier::BOLD);
+            let desc_style = crate::ui::popup_style(app, R::HelpAction);
+            // A blank line under the header, then each item stacked and spaced.
+            lines.push(Line::from(""));
+            for (label, desc) in rows {
+                // Gesture label on its own line; wrap it too on the rare over-long label,
+                // hanging the continuation two cells past the label indent.
+                let label_w = text_w.saturating_sub(LABEL_INDENT);
+                for (i, seg) in crate::ui::text::wrap_to_width(label, label_w)
+                    .into_iter()
+                    .enumerate()
+                {
+                    let indent = if i == 0 {
+                        LABEL_INDENT
+                    } else {
+                        LABEL_INDENT + 2
+                    };
+                    lines.push(Line::from(Span::styled(
+                        format!("{}{seg}", " ".repeat(indent)),
+                        key_style,
+                    )));
+                }
+                // Description word-wrapped and indented under the label.
+                let desc_w = text_w.saturating_sub(DESC_INDENT);
+                for seg in crate::ui::text::wrap_to_width(desc, desc_w) {
+                    lines.push(Line::from(Span::styled(
+                        format!("{}{seg}", " ".repeat(DESC_INDENT)),
+                        desc_style,
+                    )));
+                }
+                // One blank line between items.
+                lines.push(Line::from(""));
+            }
+        }
+    }
+    lines
+}
+
+/// Place whole group-blocks into two columns, choosing the boundary that best balances the
+/// two columns' heights (whole groups stay intact). Mirrors `settings.rs::render_keys`.
+fn split_blocks(blocks: Vec<Vec<Line<'static>>>) -> (Vec<Line<'static>>, Vec<Line<'static>>) {
+    let heights: Vec<usize> = blocks.iter().map(Vec::len).collect();
+    let total: usize = heights.iter().sum();
+    let n = heights.len();
+
+    // `best_k` = how many leading groups go in the left column. Try 1..n so neither column
+    // is empty; pick the split that minimizes the height difference.
+    let mut best_k = 1usize;
+    let mut best_diff = usize::MAX;
+    let mut left_sum = 0usize;
+    for k in 1..n {
+        left_sum += heights[k - 1];
+        let diff = left_sum.abs_diff(total - left_sum);
+        if diff < best_diff {
+            best_diff = diff;
+            best_k = k;
+        }
+    }
+
+    let mut left: Vec<Line> = Vec::new();
+    let mut right: Vec<Line> = Vec::new();
+    for (i, block) in blocks.into_iter().enumerate() {
+        if i < best_k {
+            left.extend(block);
+        } else {
+            right.extend(block);
+        }
+    }
+    (left, right)
+}
+
+/// The keymap currently visible to the user. While Settings is open, its draft is the source of
+/// truth so both cheat-sheets update immediately after capture, before the user saves or closes.
+fn visible_keymap(app: &App) -> &KeyMap {
+    app.settings
+        .as_deref()
+        .map_or(&app.keymap, |settings| &settings.keymap)
+}
+
+fn help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
+    let keymap = visible_keymap(app);
+    let server_library_active = app.mode == Mode::Library
+        && !app.local_dedicated_mode
+        && app.server.library.source == LibrarySource::OpenSubsonic;
+    let mut out = Vec::new();
+    for (ctx, actions) in keymap::groups() {
+        let mut rows: Vec<(String, String)> = actions
+            .iter()
+            .copied()
+            .filter(|action| {
+                !server_library_active
+                    || ctx != KeyContext::Library
+                    || matches!(
+                        action,
+                        Action::Confirm
+                            | Action::Enqueue
+                            | Action::PlayAll
+                            | Action::AddToPlaylist
+                            | Action::Back
+                    )
+            })
+            .map(|action| {
+                let key = keymap.chord(ctx, action).map_or_else(
+                    || "—".to_owned(),
+                    |chord| keymap::format_chord_for_display(chord, false),
+                );
+                (key, action.human_label_for(ctx).to_owned())
+            })
+            .collect();
+        // The text-input / results groups submit on Enter directly in their key handlers
+        // (not via a keymap binding), so list that as a fixed row at the top of the group.
+        if matches!(
+            ctx,
+            KeyContext::SearchInput | KeyContext::SearchResults | KeyContext::AiInput
+        ) {
+            rows.insert(0, fixed_enter_row(Action::Confirm.human_label_for(ctx)));
+        }
+        if ctx == KeyContext::LocalDeck {
+            rows.push(fixed_help_row("F8", "Show scan errors"));
+        }
+        out.push((ctx.title().to_owned(), rows));
+    }
+    if server_library_active {
+        let mapped = |action| {
+            keymap.chord(KeyContext::Common, action).map_or_else(
+                || "—".to_owned(),
+                |chord| keymap::format_chord_for_display(chord, false),
+            )
+        };
+        out.push((
+            "Music server library".to_owned(),
+            vec![
+                (mapped(Action::FocusPrev), "Previous section".to_owned()),
+                (mapped(Action::FocusNext), "Next section".to_owned()),
+                fixed_help_row("1–5", "Choose section"),
+                fixed_help_row("[", "Previous server page"),
+                fixed_help_row("]", "Next server page"),
+                fixed_help_row("Left", "Return to local library"),
+                fixed_help_row("Esc", "Back one level"),
+            ],
+        ));
+    }
+    if app.mode == Mode::Search && app.active_search_surface() == ActiveSearchSurface::Local {
+        out.push((
+            "Local Find".to_owned(),
+            vec![
+                fixed_help_row("Enter", "Search / open / play"),
+                fixed_help_row("Tab", "Next scope / focus"),
+                fixed_help_row("Shift+Tab", "Previous focus"),
+                fixed_help_row("/", "Refine scope and sort"),
+                fixed_help_row("a / \\", "Add selected"),
+                fixed_help_row("P", "Play selected"),
+                fixed_help_row("A", "Add all results"),
+                fixed_help_row("s", "Shuffle all results"),
+                fixed_help_row("Esc", "Back one level"),
+                fixed_help_row("q", "Close Find"),
+            ],
+        ));
+    }
+    out
+}
+
+fn fixed_help_row(key: &str, label: &str) -> (String, String) {
+    (key.to_owned(), label.to_owned())
+}
+
+fn fixed_enter_row(label: &str) -> (String, String) {
+    ("Enter".to_owned(), label.to_owned())
+}
+
+fn mouse_help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
+    let context_menu_key = visible_keymap(app)
+        .chord(KeyContext::Global, Action::OpenContextMenu)
+        .map_or_else(
+            || "—".to_owned(),
+            |chord| keymap::format_chord_for_display(chord, false),
+        );
+    let context_menu_fallback = (
+        format!(
+            "{} · {context_menu_key}",
+            "Open context menu"
+        ),
+        "Open the selected row's actions without right click. The shortcut shown here updates immediately from Settings › Keys."
+        .to_owned(),
+    );
+    vec![
+        (
+            "Common".to_owned(),
+            vec![
+                mouse_row(
+                    "Left click nav",
+                    "Switch Player, Search, Library, Settings, DJAI.",
+                ),
+                mouse_row("Footer ?", "Open the keybinding cheat-sheet."),
+                mouse_row(
+                    "Footer mouse",
+                    "Open this mouse cheat-sheet; no keyboard shortcut is bound.",
+                ),
+                mouse_row(
+                    "Footer ▼/▲",
+                    "Collapse or expand the docked player bar on non-Player screens (Bottom bar layout).",
+                ),
+                mouse_row(
+                    "Wheel / scrollbar",
+                    "Scroll the visible list; on Player volume, wheel changes volume.",
+                ),
+                mouse_row(
+                    "Ctrl + wheel",
+                    "Zoom the text like a browser (also Ctrl+-/=; kitty, Windows Terminal, …).",
+                ),
+                mouse_row(
+                    "Picker row click",
+                    "In the add-to-playlist popup, add the pending song(s) to that playlist.",
+                ),
+                mouse_row(
+                    "Right click / double",
+                    "On supported rows, right click opens actions and right double-click activates quickly; customize each surface in Settings › Keys.",
+                ),
+                context_menu_fallback,
+                mouse_row(
+                    "Terminal-owned menu",
+                    "If the host terminal consumes right click, the TUI cannot intercept it. Disable/rebind that terminal action or use the keyboard fallback shown above.",
+                ),
+            ],
+        ),
+        (
+            "Player".to_owned(),
+            vec![
+                mouse_row(
+                    "Transport",
+                    "Click previous, play/pause, next, volume -/+. ",
+                ),
+                mouse_row("Seek bar", "Click a position to seek there."),
+                mouse_row(
+                    "Lyric line",
+                    "Click a visible lyric line to seek to its synced position.",
+                ),
+                mouse_row(
+                    "Lyrics [±]",
+                    "Click the collapsed handle to reopen the lyric-sync controls for 3 seconds.",
+                ),
+                mouse_row(
+                    "Lyrics −/+",
+                    "Click − to show lyrics 0.1s earlier or + to show them 0.1s later.",
+                ),
+                mouse_row("Queue count", "Click N/M to open the queue window."),
+                mouse_row(
+                    "Rating / menus",
+                    "Click heart/thumb, shuffle, repeat, EQ, or streaming status labels.",
+                ),
+            ],
+        ),
+        (
+            "Atlas".to_owned(),
+            vec![
+                mouse_row(
+                    "Hover pin",
+                    "Real pointer motion shows the name and country. Off when animations are off.",
+                ),
+                mouse_row(
+                    "Right click pin",
+                    "Open play, favorite, copy stream url, and country list.",
+                ),
+            ],
+        ),
+        (
+            "Queue window".to_owned(),
+            vec![
+                mouse_row(
+                    "Left click row",
+                    "Select a row and start a drag range there.",
+                ),
+                mouse_row("Double click row", "Jump playback to that queue entry."),
+                mouse_row("Drag rows", "Extend the selected queue range."),
+                mouse_row(
+                    "Right click row",
+                    "Open actions for the selected queue row or range (play from here, remove).",
+                ),
+                mouse_row("Click x", "Remove that one queue entry."),
+                mouse_row("Outside click", "Close the queue window."),
+            ],
+        ),
+        (
+            "Search".to_owned(),
+            vec![
+                mouse_row("Search box", "Click to focus typing."),
+                mouse_row(
+                    "Source chip",
+                    "Open the search-source menu; click a menu row to choose it.",
+                ),
+                mouse_row("Search button", "Submit the current query."),
+                mouse_row(
+                    "Filter button",
+                    "Open the results-filter popup (keyboard: `/`).",
+                ),
+                mouse_row(
+                    "Result click",
+                    "Single-click selects; double-click plays now.",
+                ),
+                mouse_row(
+                    "Drag rows",
+                    "Select a range of results for play, enqueue, playlist, or download actions.",
+                ),
+                multi_click_row(),
+                mouse_row(
+                    "Result right click",
+                    "Open actions for that result or the selected rows (play, enqueue, favorite, playlist, download).",
+                ),
+            ],
+        ),
+        (
+            "Library".to_owned(),
+            vec![
+                mouse_row(
+                    "Tab click",
+                    "Switch All, Favorites, History, Radio, Downloads, Playlists.",
+                ),
+                mouse_row(
+                    "Row click",
+                    "Single-click selects; double-click plays now (opens a playlist).",
+                ),
+                mouse_row(
+                    "Row right click",
+                    "Open actions for that song, playlist, or selected range.",
+                ),
+                mouse_row(
+                    "Drag rows",
+                    "Select a range for play, enqueue, or delete actions.",
+                ),
+                multi_click_row(),
+                mouse_row(
+                    "Click x",
+                    "Remove/unfavorite/forget/download-delete by the active tab.",
+                ),
+                mouse_row(
+                    "Breadcrumb click",
+                    "Inside a playlist, go back to the playlist list.",
+                ),
+            ],
+        ),
+        (
+            "Local Deck".to_owned(),
+            vec![
+                mouse_row(
+                    "Row right click",
+                    "Open the safe actions available for that local row.",
+                ),
+                mouse_row(
+                    "Row right double-click",
+                    "Activate that local row by default; customize it in Settings › Keys.",
+                ),
+            ],
+        ),
+        (
+            "Settings".to_owned(),
+            vec![
+                mouse_row("Tab click", "Switch Settings sections."),
+                mouse_row(
+                    "Field row",
+                    "Click a row or value to focus/activate it; Keys includes safe mouse presets.",
+                ),
+                mouse_row(
+                    "Checkbox / arrows",
+                    "Toggle booleans or step select/slider values.",
+                ),
+                mouse_row(
+                    "Confirm buttons",
+                    "Click Delete/Cancel or Save/Cancel in confirmation popups.",
+                ),
+            ],
+        ),
+        (
+            "DJAI".to_owned(),
+            vec![
+                mouse_row(
+                    "Suggestions wheel",
+                    "Wheel or drag the scrollbar when suggestions overflow.",
+                ),
+                mouse_row(
+                    "Footer",
+                    "Use the same keybinding and mouse cheat-sheet buttons.",
+                ),
+            ],
+        ),
+        (
+            "Popups".to_owned(),
+            vec![
+                mouse_row(
+                    "Dropdown row",
+                    "Click a row to select it; click elsewhere to close.",
+                ),
+                mouse_row(
+                    "Filter popup",
+                    "Click selects; double-click plays; right-click opens actions; wheel scrolls.",
+                ),
+                mouse_row(
+                    "Help/About",
+                    "Click anywhere outside special links to dismiss.",
+                ),
+            ],
+        ),
+    ]
+}
+
+fn mouse_row(action: &str, description: &str) -> (String, String) {
+    (action.to_owned(), description.to_owned())
+}
+
+/// The Ctrl/Cmd+click multi-select row, shared by the Search and Library groups. The
+/// modifier label follows the platform convention: ⌘ on macOS, Ctrl elsewhere (the app
+/// accepts both, but the cheat-sheet shows the native one).
+fn multi_click_row() -> (String, String) {
+    let modk = if cfg!(target_os = "macos") {
+        "⌘"
+    } else {
+        "Ctrl"
+    };
+    (
+        format!("{modk} + click"),
+        "Toggle single rows in/out of the selection (pick several non-adjacent rows).".to_owned(),
+    )
+}
+
+/// A rect centered in `area`, sized to the given width/height percentages.
+fn centered(area: Rect, pct_w: u16, pct_h: u16) -> Rect {
+    let w = area.width * pct_w / 100;
+    let h = area.height * pct_h / 100;
+    Rect {
+        x: area.x + area.width.saturating_sub(w) / 2,
+        y: area.y + area.height.saturating_sub(h) / 2,
+        width: w,
+        height: h,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Flatten a rendered line's spans back into plain text for width/prefix assertions.
+    fn line_text(line: &Line) -> String {
+        line.spans.iter().map(|sp| sp.content.as_ref()).collect()
+    }
+
+    #[test]
+    fn roomy_group_wraps_long_description_and_spaces_items() {
+        use unicode_width::UnicodeWidthStr;
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+        let rows = vec![
+            (
+                "Ctrl + wheel".to_owned(),
+                "Zoom the text like a browser (also Ctrl+-/=; kitty, Windows Terminal, …)."
+                    .to_owned(),
+            ),
+            (
+                "Seek bar".to_owned(),
+                "Click a position to seek there.".to_owned(),
+            ),
+        ];
+        let text_w = 28;
+        let lines = build_group(&app, SheetStyle::Roomy, "Player", &rows, text_w);
+
+        // Nothing overflows the wrap width (display cells, not scalar count).
+        for line in &lines {
+            assert!(
+                UnicodeWidthStr::width(line_text(line).as_str()) <= text_w,
+                "line exceeds width: {:?}",
+                line_text(line)
+            );
+        }
+        // The long description wrapped onto more than one indented line.
+        let desc_lines = lines
+            .iter()
+            .filter(|l| line_text(l).starts_with("    ") && !line_text(l).trim().is_empty())
+            .count();
+        assert!(
+            desc_lines > rows.len(),
+            "descriptions should wrap: {desc_lines} lines"
+        );
+        // A blank under the header plus one after each of the two items.
+        let blanks = lines
+            .iter()
+            .filter(|l| line_text(l).trim().is_empty())
+            .count();
+        assert_eq!(blanks, 3, "header spacer + one blank between each item");
+    }
+
+    #[test]
+    fn compact_group_keeps_one_line_rows() {
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+        let rows = vec![("Space".to_owned(), "Play / pause".to_owned())];
+        let lines = build_group(&app, SheetStyle::Compact, "Player", &rows, 40);
+        // Header, one packed key+label row, one trailing blank — the pre-existing shape.
+        assert_eq!(lines.len(), 3);
+        assert_eq!(line_text(&lines[0]), "Player");
+        assert_eq!(line_text(&lines[1]), "   Space  Play / pause");
+        assert_eq!(line_text(&lines[2]), "");
+    }
+
+    #[test]
+    fn station_group_pins_the_three_streaming_chords() {
+        let _guard = crate::i18n::lock_for_test();
+        crate::i18n::set_language(crate::i18n::Language::English);
+        let app = App::new(100);
+        let station = help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Radio station (while streaming)").then_some(rows))
+            .expect("station group");
+        for row in [
+            ("⇧B".to_owned(), "Ban this track".to_owned()),
+            ("⇧A".to_owned(), "Ban this artist".to_owned()),
+            ("e".to_owned(), "Open station card".to_owned()),
+        ] {
+            assert!(station.contains(&row), "cheat-sheet should list {row:?}");
+        }
+    }
+
+    #[test]
+    fn search_enter_rows_are_listed_as_fixed_help_rows() {
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+        let groups = help_groups(&app);
+
+        let search_box = groups
+            .iter()
+            .find_map(|(title, rows)| (title == "Search box").then_some(rows))
+            .expect("search box group");
+        // Enter→Search is a fixed row at the top; the keymap-driven rows follow it.
+        assert_eq!(
+            search_box.first(),
+            Some(&("Enter".to_owned(), "Search".to_owned()))
+        );
+        assert!(search_box.contains(&("^a".to_owned(), "Select all".to_owned())));
+        assert!(search_box.contains(&("Tab".to_owned(), "Open source menu".to_owned())));
+        assert!(search_box.contains(&("⇧Tab".to_owned(), "Focus search results".to_owned())));
+
+        let ai_box = groups
+            .iter()
+            .find_map(|(title, rows)| (title == "DJAI box").then_some(rows))
+            .expect("ai box group");
+        assert_eq!(
+            ai_box.first(),
+            Some(&("Enter".to_owned(), "Send".to_owned()))
+        );
+        assert!(ai_box.contains(&("^a".to_owned(), "Select all".to_owned())));
+
+        let search_results = groups
+            .iter()
+            .find_map(|(title, rows)| (title == "Search results").then_some(rows))
+            .expect("search results group");
+        assert_eq!(
+            search_results.first(),
+            Some(&("Enter".to_owned(), "Play selected".to_owned()))
+        );
+        assert!(search_results.contains(&("⇧Tab".to_owned(), "Focus search box".to_owned())));
+        assert!(search_results.contains(&("Tab".to_owned(), "Open source menu".to_owned())));
+        // `\` adds to the queue.
+        assert!(search_results.contains(&("\\".to_owned(), "Add to queue".to_owned())));
+    }
+
+    #[test]
+    fn playlists_context_gets_its_own_cheat_sheet_group() {
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+        let groups = help_groups(&app);
+
+        let playlists = groups
+            .iter()
+            .find_map(|(title, rows)| (title == "Playlists").then_some(rows))
+            .expect("playlists group");
+        assert!(playlists.contains(&("Enter".to_owned(), "Open / play selected".to_owned())));
+        assert!(playlists.contains(&("a".to_owned(), "Play playlist".to_owned())));
+        assert!(playlists.contains(&("n".to_owned(), "New playlist".to_owned())));
+        assert!(
+            playlists.contains(&("Del".to_owned(), "Delete playlist / remove song".to_owned()))
+        );
+        assert!(playlists.contains(&("q".to_owned(), "Back / close".to_owned())));
+        assert!(playlists.contains(&("p".to_owned(), "Add to playlist".to_owned())));
+
+        let library = groups
+            .iter()
+            .find_map(|(title, rows)| (title == "Library").then_some(rows))
+            .expect("library group");
+        assert!(library.contains(&("p".to_owned(), "Add to playlist".to_owned())));
+    }
+
+
+
+    #[test]
+    fn library_lists_play_add_to_queue_and_play_whole_tab() {
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+        let library = help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Library").then_some(rows))
+            .expect("library group");
+        for row in [
+            ("Enter".to_owned(), "Play selected".to_owned()),
+            ("M-⇧l".to_owned(), "Enter / exit Local Deck".to_owned()),
+            ("\\".to_owned(), "Add to queue".to_owned()),
+            ("a".to_owned(), "Play whole tab".to_owned()),
+        ] {
+            assert!(library.contains(&row), "cheat-sheet should list {row:?}");
+        }
+    }
+
+    #[test]
+    fn server_library_help_lists_only_supported_library_actions_and_fixed_navigation() {
+        let _guard = crate::i18n::lock_for_test();
+        crate::i18n::set_language(crate::i18n::Language::English);
+        let mut app = App::new(100);
+        app.mode = Mode::Library;
+        app.server.library.source = LibrarySource::OpenSubsonic;
+        let groups = help_groups(&app);
+
+        let library = groups
+            .iter()
+            .find_map(|(title, rows)| (title == "Library").then_some(rows))
+            .expect("Library group");
+        for supported in [
+            "Play selected",
+            "Add to queue",
+            "Play whole tab",
+            "Add to playlist",
+            "Close Library",
+        ] {
+            assert!(
+                library.iter().any(|(_, label)| label == supported),
+                "missing supported action {supported:?}"
+            );
+        }
+        for unsupported in [
+            "Favorite / unfavorite",
+            "Download track",
+            "Download whole list",
+            "Remove / delete",
+            "Filter library",
+        ] {
+            assert!(
+                library.iter().all(|(_, label)| label != unsupported),
+                "server Library must not advertise {unsupported:?}"
+            );
+        }
+
+        let server = groups
+            .iter()
+            .find_map(|(title, rows)| (title == "Music server library").then_some(rows))
+            .expect("contextual server group");
+        for row in [
+            ("⇧Tab", "Previous section"),
+            ("Tab", "Next section"),
+            ("1–5", "Choose section"),
+            ("[", "Previous server page"),
+            ("]", "Next server page"),
+            ("Left", "Return to local library"),
+            ("Esc", "Back one level"),
+        ] {
+            assert!(
+                server
+                    .iter()
+                    .any(|(key, label)| key == row.0 && label == row.1),
+                "missing server help row {row:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn local_deck_group_lists_accept_all_import_candidates() {
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+        let local_deck = help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Local Deck").then_some(rows))
+            .expect("local deck group");
+        assert!(local_deck.contains(&("⇧A".to_owned(), "Mark all import tracks Ready".to_owned())));
+    }
+
+    #[test]
+    fn local_deck_group_lists_the_crossfade_nudge_keys() {
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+        let local_deck = help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Local Deck").then_some(rows))
+            .expect("local deck group");
+        for row in [
+            ("[".to_owned(), "Crossfade −0.1s".to_owned()),
+            ("]".to_owned(), "Crossfade +0.1s".to_owned()),
+        ] {
+            assert!(
+                local_deck.contains(&row),
+                "missing {row:?} in {local_deck:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn active_local_find_help_lists_its_fixed_result_actions() {
+        let _guard = crate::i18n::lock_for_test();
+        let mut app = App::new(100);
+        app.local_dedicated_mode = true;
+        app.mode = Mode::Search;
+        let local_find = help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Local Find").then_some(rows))
+            .expect("contextual Local Find group");
+        for row in [
+            ("Enter".to_owned(), "Search / open / play".to_owned()),
+            ("/".to_owned(), "Refine scope and sort".to_owned()),
+            ("A".to_owned(), "Add all results".to_owned()),
+            ("q".to_owned(), "Close Find".to_owned()),
+        ] {
+            assert!(
+                local_find.contains(&row),
+                "missing Local Find help row {row:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn player_lists_delete_current_queue_binding() {
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+        let player = help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Player").then_some(rows))
+            .expect("player group");
+
+        assert!(player.contains(&("Del".to_owned(), "Remove current from queue".to_owned())));
+    }
+
+    #[test]
+    fn page_and_jump_keys_appear_in_the_cheatsheet() {
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+        let nav = help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Common navigation & text editing").then_some(rows))
+            .expect("navigation group");
+        for row in [
+            ("PgUp".to_owned(), "Page up".to_owned()),
+            ("PgDn".to_owned(), "Page down".to_owned()),
+            ("Home".to_owned(), "Jump to top".to_owned()),
+            ("End".to_owned(), "Jump to bottom".to_owned()),
+        ] {
+            assert!(nav.contains(&row), "cheat-sheet should list {row:?}");
+        }
+    }
+
+    #[test]
+    fn text_zoom_appears_in_both_cheat_sheets() {
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+
+        // Keyboard sheet: the Global group lists both zoom chords via the keymap table.
+        let global = help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Global").then_some(rows))
+            .expect("global group");
+        for row in [
+            ("^=".to_owned(), "Text size up".to_owned()),
+            ("^-".to_owned(), "Text size down".to_owned()),
+        ] {
+            assert!(global.contains(&row), "cheat-sheet should list {row:?}");
+        }
+
+        // Mouse sheet: the Common group explains Ctrl+wheel.
+        let common = mouse_help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Common").then_some(rows))
+            .expect("common group");
+        assert!(
+            common
+                .iter()
+                .any(|(gesture, what)| gesture == "Ctrl + wheel" && what.contains("Zoom")),
+            "mouse cheat-sheet should explain Ctrl+wheel zoom"
+        );
+    }
+
+    #[test]
+    fn player_mouse_help_lists_lyric_navigation_and_sync_controls() {
+        let _guard = crate::i18n::lock_for_test();
+        let app = App::new(100);
+        let player = mouse_help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Player").then_some(rows))
+            .expect("player mouse group");
+
+        for gesture in ["Lyric line", "Lyrics [±]", "Lyrics −/+"] {
+            assert!(
+                player.iter().any(|(label, _)| label == gesture),
+                "mouse cheat-sheet should list {gesture}"
+            );
+        }
+    }
+
+    #[test]
+    fn atlas_mouse_help_lists_hover_and_right_click() {
+        let _guard = crate::i18n::lock_for_test();
+        crate::i18n::set_language(crate::i18n::Language::English);
+        let app = App::new(100);
+        let atlas = mouse_help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Atlas").then_some(rows))
+            .expect("atlas mouse group");
+
+        for gesture in ["Hover pin", "Right click pin"] {
+            assert!(
+                atlas.iter().any(|(label, _)| label == gesture),
+                "mouse cheat-sheet should list {gesture}"
+            );
+        }
+    }
+
+    #[test]
+    fn context_menu_fallback_is_editable_and_draft_live_in_both_cheat_sheets() {
+        let _guard = crate::i18n::lock_for_test();
+        crate::i18n::set_language(crate::i18n::Language::English);
+        assert!(
+            keymap::editable_entries().contains(&(KeyContext::Global, Action::OpenContextMenu)),
+            "the keyboard Settings list must expose the context-menu fallback"
+        );
+
+        let mut app = App::new(100);
+        app.update(crate::app::Msg::Key(crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Char('o'),
+            crossterm::event::KeyModifiers::NONE,
+        )));
+        let f8 = keymap::parse_chord("f8").expect("F8 chord");
+        app.settings
+            .as_mut()
+            .expect("Settings draft")
+            .keymap
+            .rebind(KeyContext::Global, Action::OpenContextMenu, f8)
+            .expect("unused Global chord");
+
+        assert_ne!(
+            app.keymap
+                .chord(KeyContext::Global, Action::OpenContextMenu),
+            Some(f8),
+            "the committed keymap remains unchanged until Settings closes"
+        );
+        let global = help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Global").then_some(rows))
+            .expect("Global keyboard group");
+        assert!(global.contains(&("F8".to_owned(), "Open context menu".to_owned())));
+
+        let common = mouse_help_groups(&app)
+            .into_iter()
+            .find_map(|(title, rows)| (title == "Common").then_some(rows))
+            .expect("Common mouse group");
+        assert!(
+            common
+                .iter()
+                .any(|(label, _)| label == "Open context menu · F8")
+        );
+        assert!(
+            common
+                .iter()
+                .all(|(label, description)| !label.contains("F10") && !description.contains("F10")),
+            "mouse help must not retain the old hardcoded default"
+        );
+    }
+}

@@ -1,43 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <title>Rossignol</title>
-  <defs>
-    <linearGradient id="disc" x1="22" y1="16" x2="104" y2="112" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#443b81"/>
-      <stop offset=".57" stop-color="#242058"/>
-      <stop offset="1" stop-color="#171540"/>
-    </linearGradient>
-    <linearGradient id="edge" x1="20" y1="14" x2="104" y2="112" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#dfdbff"/>
-      <stop offset=".52" stop-color="#aaa4f2"/>
-      <stop offset="1" stop-color="#6963ad"/>
-    </linearGradient>
-    <linearGradient id="gold" x1="70" y1="50" x2="104" y2="112" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#fff8b3"/>
-      <stop offset="1" stop-color="#ffc862"/>
-    </linearGradient>
-    <radialGradient id="label" cx="58" cy="58" r="16" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#fff59b"/>
-      <stop offset="1" stop-color="#ffc862"/>
-    </radialGradient>
-    <radialGradient id="glow">
-      <stop stop-color="#ffda83" stop-opacity=".6"/>
-      <stop offset="1" stop-color="#ffda83" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <circle cx="58" cy="62" r="48" fill="#151335"/>
-  <circle cx="58" cy="58" r="46" fill="url(#disc)" stroke="#151335" stroke-width="5"/>
-  <circle cx="58" cy="58" r="45" fill="none" stroke="url(#edge)" stroke-width="2.5"/>
-  <circle cx="58" cy="58" r="36" fill="none" stroke="#c9c4fc" stroke-width="2" opacity=".3"/>
-  <circle cx="58" cy="58" r="28" fill="none" stroke="#c9c4fc" stroke-width="2" opacity=".22"/>
-  <path d="M30 40a33 33 0 0 1 20-14" fill="none" stroke="#e4e0ff" stroke-width="4" stroke-linecap="round"
-        opacity=".7"/>
-  <circle cx="58" cy="58" r="24" fill="url(#glow)"/>
-  <circle cx="58" cy="58" r="13" fill="url(#label)"/>
-  <circle cx="58" cy="58" r="3.5" fill="#151335"/>
-  <circle cx="88" cy="84" r="26" fill="url(#glow)"/>
-  <path d="M97 51v43a13 11 0 1 1-6-9.4V58q0-4 4-5l15-4q4-1 4 3v7q0 3-3 4Z"
-        fill="#151335" stroke="#151335" stroke-width="8" stroke-linejoin="round"/>
-  <path d="M97 51v43a13 11 0 1 1-6-9.4V58q0-4 4-5l15-4q4-1 4 3v7q0 3-3 4Z" fill="url(#gold)"/>
-  <circle cx="106" cy="26" r="2.5" fill="#fff59b"/>
-  <circle cx="114" cy="38" r="1.8" fill="#fff59b" opacity=".8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <title>Rossignol pixel record and musical note</title>
+  <path fill="#211c42" d="M7 2h10v1h3v2h2v3h1v9h-1v3h-2v2h-3v1H7v-1H4v-2H2v-3H1V8h1V5h2V3h3z"/>
+  <path fill="#8e84e5" d="M7 2h10v1h3v2h2v3h1v9h-1V8h-1V6h-2V4h-2V3H7v1H5v2H3v2H2v9h1v2h2v2h2v1h8v1H7v-1H4v-2H2v-3H1V8h1V5h2V3h3z"/>
+  <path fill="#4d458a" d="M8 5h8v1h2v2h1v2h-1V8h-1V7h-2V6H8v1H6v2H5v6h1v2h2v1h5v1H8v-1H6v-2H4V9h1V7h2V6h1z"/>
+  <path fill="#5d54a1" d="M9 8h5v1h2v2h-1v-1h-2V9H9v1H8v5h1v1h3v1H9v-1H7v-6h1V9h1z"/>
+  <path fill="#fff3b0" d="M10 10h4v1h1v3h-1v1h-4v-1H9v-3h1z"/>
+  <path fill="#29234a" d="M11 12h2v2h-2z"/>
+  <path fill="#ffc66b" d="M19 9h4v4h-2v-1h-1v8h-1v2h-2v1h-3v-1h-2v-4h1v-1h2v-1h3v-6h1z"/>
+  <path fill="#fff3b0" d="M19 9h4v1h-3v9h-1v2h-1v-1h1v-3h-4v1h-2v-1h2v-1h3v-6h1z"/>
+  <path fill="#fff3b0" d="M21 2h1v1h1v1h-1v1h-1V4h-1V3h1z"/>
 </svg>

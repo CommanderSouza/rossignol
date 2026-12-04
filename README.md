@@ -1,99 +1,55 @@
 # Rossignol
 
-Rossignol is a small, independent native Wayland music player for the Noctalia
-desktop. Its name is French for the nightingale. The icon pairs an indigo record
-and lavender rim with a warm gold note, alongside Lucarne, Lueur, Veilleuse and Luciole.
-
-![Rossignol](docs/screenshot.png)
-
-Rossignol uses the pinned C++23 Noctalia UI toolkit from Luciole for rendering and
-controls, GStreamer for playback and TagLib for tags. It uses Wayland, EGL/OpenGL ES
-and GLib/GIO directly, without GTK or Qt. The Wayland and desktop-entry ID is
-`local.rossignol.Player`.
+Rossignol is a terminal music player in the Noctalia app family. It brings YouTube Music, internet radio, a music server, and your local files into one interface and one playback queue. It is based on [Yututui](https://github.com/Ochichan/Yututui). *Rossignol* is French for nightingale.
 
 ## Build and run
 
-On Arch or CachyOS, see the dependencies in [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD).
-Meson verifies the pinned Luciole source archive on first setup.
+Install Rust, OpenSSL development headers, mpv, yt-dlp, FFmpeg, and Cava through your distro. The desktop launcher uses Kitty with the `local.rossignol.Player` app ID for its own app entry and dock icon.
 
 ```sh
-meson setup build
-meson compile -C build
-meson test -C build --print-errorlogs
-./build/rossignol [FILE|FOLDER...]
+cargo build --locked --release --manifest-path tui/Cargo.toml --bin rossignol
+./tui/target/release/rossignol
 ```
 
-Files and folders given on the command line are added to the playlist and the first
-one starts playing. If Rossignol is already running, a new launch hands its files to
-the open window instead of starting a second player.
+- **Search:** Use the source dropdown (`YT` or `RAD`) to switch between YouTube Music and the Radio Browser directory. Station likes and history are under **Collection**.
+- **Music Server:** Configure an OpenSubsonic-compatible server in **Settings → Music Server**. The main tab appears once a server is saved. Jellyfin requires a Subsonic-compatible bridge.
+- **Local Library:** Opens on Tracks and refreshes its index automatically. Browse albums, artists, genres, folders and smart lists, or use Filters for collection-wide search. Press `F8` for scan errors. The defaults are `~/Music` for the library, `~/Music/_downloads/` for downloads, and `~/.config/rossignol/cookies.txt` for cookies (under `$XDG_CONFIG_HOME` if set). Explicit paths in Settings take precedence. `rossignol -- track.flac music-folder` opens audio files or recursively finds tracks in a folder in a separate player.
+- **Lyrics:** Open the tab after Now Playing or press `Shift+L` on the player. Rossignol checks for a sibling `.lrc` file first, then looks for synced lyrics on LRCLIB.
+- **Audio spectrum:** Turn it on in **Settings → Graphics → Audio spectrum**. Cava reads the default desktop playback monitor while Now Playing is visible and a track is playing. The spectrum can include audio from other apps using the same output.
 
-To add music from the window, drag files or folders onto it (for example from
-Luciole), or use the desktop FileChooser portal.
-On Umbriel this can be [Luciole's chooser](https://docs.noctalia.dev/luciole/user/file-picker/).
-
-## Playing
-
-The left pane shows the album art, the track, a live spectrum, the seek bar and the
-transport controls. Narrow windows stack it above the playlist. Album art comes from
-the file's embedded front cover, or from `cover`, `folder` or `front` images next to it.
-
-The playlist keeps every track you add. Double-click or press Enter to play a track,
-Delete removes it, and Alt+↑/↓ moves it. **Filter** (Ctrl+F) narrows the list by
-title, artist, album or file name. The main menu sorts by album, title or file name,
-reverses the order, removes files that no longer exist and clears the playlist.
-
-Tracks follow each other without gaps. **Shuffle** plays every track once in a random
-order; **Repeat** cycles through off, playlist and track.
-
-| Shortcut | Action |
+| Key | Action |
 | --- | --- |
-| `Space`, `X` / `C` | Play / pause |
-| `Z` / `B`, `Ctrl+←` / `Ctrl+→` | Previous / next track |
-| `V` | Stop |
-| `←` / `→`, `Shift+←` / `Shift+→` | Seek 5 s / 30 s |
-| `+` / `−`, `Ctrl+↑` / `Ctrl+↓` | Volume |
-| `M` | Mute |
-| `S` / `R` | Shuffle / repeat |
-| `↑` / `↓`, `Enter` | Select / play track |
-| `Alt+↑` / `Alt+↓` | Move track |
-| `Delete` | Remove track |
-| `Ctrl+L` | Show the playing track |
-| `Ctrl+F` | Filter |
-| `Ctrl+O` / `Ctrl+Shift+O` | Add files / add folder |
-| `F1` / `F10` / `F11` | Shortcuts / main menu / fullscreen |
-| `Ctrl+W` or `Ctrl+Q` | Close the window |
+| `s` | Open search |
+| `/` | Filter a list |
+| `↑` / `↓`, `Enter` | Select and activate |
+| `Space` | Play / pause on the player screen |
+| `?` / `F1` | Help for the current screen |
+| `F2` | About |
+| `Ctrl+Q` | Quit |
 
-The playlist, the current track and position, volume, shuffle, repeat and the
-spectrum setting are kept in `$XDG_STATE_HOME/rossignol/session.json`
-(`~/.local/state/rossignol/session.json` by default). Rossignol restores them paused.
+Linux media keys can control `org.mpris.MediaPlayer2.rossignol`. New profiles start with the **Noctalia** theme, which uses the terminal's ANSI colors. Profile data is under `rossignol` in the XDG config, data, and cache directories. Local folders can be reindexed; the previous Wayland app's playlist and playback position are not imported.
 
-## Media keys and the shell
+## DJAI
 
-Rossignol is an MPRIS player (`org.mpris.MediaPlayer2.rossignol`), so Noctalia's media
-widget, media keys and `playerctl` control it and show the cover. Embedded covers are
-copied to `$XDG_CACHE_HOME/rossignol/covers` for that and cleared on every start.
+Press `g` to open DJAI. In **Settings → DJAI**, choose **Claude (Claude Code)** or **ChatGPT (OpenCode)**, then press Enter on **Sign in**. This opens the provider's interactive login in a separate terminal. For ChatGPT, choose **OpenAI → ChatGPT** there. Existing CLI sign-ins also work. Submitting a prompt sends it with relevant playback context; the CLIs own authentication. Set `ROSSIGNOL_GPT_MODEL` to select a different OpenAI model available in OpenCode.
 
-## Noctalia colors
+Enable **Settings → Playback → Autoplay** to keep listening after the queue runs out. Rossignol ranks related tracks locally; **Settings → DJAI → Curating style** controls how closely it follows the current track: Focused, Balanced, or Discovery.
 
-To follow your desktop theme, enable **Luciole** under **Noctalia → Settings →
-Templates**. Rossignol reads `$XDG_CONFIG_HOME/luciole/colors.toml`
-(`~/.config/luciole/colors.toml` by default) and updates automatically. Without
-that file it uses Luciole's built-in dark palette.
+Press `v` during a YouTube track to open its video in a separate mpv window. **Continue video window** advances that window when an open video ends. It never opens a video during audio playback.
 
-## Arch and CachyOS package
+## Sync
 
-The native `rossignol` package installs the launcher, icon and the audio MIME types
-for **Open With**. It does not change your default music player.
+**Sync** is optional encrypted WebDAV sync for personal data such as playlists, ratings, radio favorites, bookmarks, and resume points. **Personal state** configures the sync store and lets you run sync; **Devices & recovery** pairs or revokes devices and manages recovery. Audio files and Music Server setup are separate.
 
-## Build the Arch/CachyOS package
-
-From the project root, create the local source archive and run `makepkg`:
+## Arch package
 
 ```sh
-tar -czf packaging/arch/rossignol-0.1.0.tar.gz --transform='s,^,rossignol-0.1.0/,' \
-  meson.build src assets subprojects/luciole.wrap subprojects/packagefiles tests LICENSE README.md
-makepkg -D packaging/arch
+tar -czf packaging/arch/rossignol-0.6.1.tar.gz \
+  --transform='s,^,rossignol-0.6.1/,' --exclude=tui/target \
+  tui assets/local.rossignol.Player.desktop.in assets/local.rossignol.Player.svg LICENSE README.md
+PKGDEST="$PWD/dist" makepkg -D packaging/arch -Cf
 ```
 
-The recipe takes Rossignol's source from this local archive and verifies the
-downloaded Luciole toolkit against its pinned checksum.
+## Upstream
+
+The Rust sources were imported from [Yututui `3f7423e`](https://github.com/Ochichan/Yututui/tree/3f7423ed2c012cfa410c42a412e7d10e384d4a30). See the upstream [manual](https://github.com/Ochichan/Yututui/blob/3f7423ed2c012cfa410c42a412e7d10e384d4a30/MANUAL.md) for additional controls and features. Its MIT notice is in [`tui/LICENSE`](tui/LICENSE); the original Rossignol notice is in [`LICENSE`](LICENSE).

@@ -1,0 +1,271 @@
+  <!--
+    Control icon sprite adapted from Lucide Icons.
+    Copyright (c) 2022 Lucide Contributors, licensed under the ISC License:
+    https://github.com/lucide-icons/lucide/blob/main/LICENSE
+  -->
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="icon-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M5 17h14"/><path d="M5 17 6.4 7.2A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 2 2.2L19 17"/><path d="M8 2h8"/></symbol>
+    <symbol id="icon-refresh-cw" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.4 6.4L3 16"/><path d="M3 21v-5h5"/><path d="M3 12A9 9 0 0 1 18.4 5.6L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="icon-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+    <symbol id="icon-radio" viewBox="0 0 24 24"><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.5"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/></symbol>
+    <symbol id="icon-skip-back" viewBox="0 0 24 24"><path d="m19 20-10-8 10-8v16Z"/><path d="M5 19V5"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path d="m6 3 14 9-14 9V3Z"/></symbol>
+    <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M8 5v14"/><path d="M16 5v14"/></symbol>
+    <symbol id="icon-skip-forward" viewBox="0 0 24 24"><path d="m5 4 10 8-10 8V4Z"/><path d="M19 5v14"/></symbol>
+    <symbol id="icon-shuffle" viewBox="0 0 24 24"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.7c1.3 0 2.5-.7 3.2-1.8L14.1 5A4 4 0 0 1 17.5 3H22"/><path d="M2 6h1.7c1.3 0 2.5.7 3.2 1.8l1.4 2.1"/><path d="m14.6 14.2.5.8a4 4 0 0 0 3.4 2H22"/></symbol>
+    <symbol id="icon-repeat" viewBox="0 0 24 24"><path d="m17 1 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 23-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+    <symbol id="icon-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.9 4.8a2 2 0 0 1-1.1 1.1L4 11l5 2.1a2 2 0 0 1 1.1 1.1L12 19l1.9-4.8a2 2 0 0 1 1.1-1.1l5-2.1-5-2.1a2 2 0 0 1-1.1-1.1L12 3Z"/><path d="M5 3v4"/><path d="M3 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/></symbol>
+    <symbol id="icon-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/></symbol>
+    <symbol id="icon-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="icon-ellipsis" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  </svg>
+
+  <div class="player-shell" id="playerRoot" aria-label="YuTuTui mini player">
+    <header id="dragRegion">
+      <div class="brand"><span class="cat">=^..^=</span> <span class="brand-name">YuTuTui!</span></div>
+      <div class="chip" id="stateLabel" data-state="disconnected" role="status">Disconnected</div>
+      <button class="icon-btn pin" data-action="set_pinned" id="pin" title="Keep player visible" aria-label="Keep player visible" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-pin"/></svg></button>
+      <button class="icon-btn" data-action="refresh" id="refreshTop" title="Refresh" aria-label="Refresh status"><svg class="icon" aria-hidden="true"><use href="#icon-refresh-cw"/></svg></button>
+      <button class="icon-btn" data-action="hide" id="hide" title="Hide" aria-label="Hide mini player"><svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg></button>
+    </header>
+
+    <div class="bar tama-vol" id="tamaVolume" role="slider" tabindex="-1" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Unavailable" aria-disabled="true" title="Scroll, drag, or use arrow keys to change the volume"><span class="td"></span><span class="td"></span><span class="td"></span><span class="td"></span><span class="td"></span></div>
+
+    <button class="compact-menu" id="compactMenu" title="More controls" aria-label="More controls" aria-expanded="false" aria-controls="panelNow tabQueue tabMore"><svg class="icon" aria-hidden="true"><use href="#icon-ellipsis"/></svg></button>
+
+    <div class="mode-switch" id="modeSwitch" role="radiogroup" aria-label="Playback mode" title="Switch between normal playback and the dedicated radio mode">
+      <button id="modeMusic" data-mode="music" role="radio" aria-checked="true"><span class="icon-label"><svg class="icon" aria-hidden="true"><use href="#icon-music"/></svg><span>Music</span></span></button>
+      <button id="modeRadio" data-mode="radio" role="radio" aria-checked="false"><span class="icon-label"><svg class="icon" aria-hidden="true"><use href="#icon-radio"/></svg><span>Radio</span></span></button>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Mini player pages">
+      <button class="tab active" data-tab="now" id="tabNow" role="tab" aria-selected="true" aria-controls="panelNow" tabindex="0">Now</button>
+      <button class="tab" data-tab="queue" id="tabQueue" role="tab" aria-selected="false" aria-controls="panelQueue" tabindex="-1">Queue</button>
+      <button class="tab" data-tab="more" id="tabMore" role="tab" aria-selected="false" aria-controls="panelMore" tabindex="-1">More</button>
+    </div>
+
+    <div id="sharedSheetBar">
+      <button id="sharedSheetBack" title="Back" aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#icon-chevron-left"/></svg></button>
+      <div id="sharedSheetTitle">Queue</div>
+    </div>
+
+    <main>
+      <section class="tab-panel active" data-panel="now" id="panelNow" role="tabpanel" aria-labelledby="tabNow">
+        <div class="now-card">
+          <div class="now-art">
+            <img id="artImg" alt="" draggable="false" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#icon-music"/></svg>
+          </div>
+          <div class="now-copy">
+            <div class="title" id="title">YuTuTui! is not running</div>
+            <div class="artist" id="artist">YuTuTui!</div>
+            <div class="meta">
+              <span id="ownerLabel">Offline</span>
+              <span aria-hidden="true">&#183;</span>
+              <span id="queueLabel">Queue unavailable</span>
+              <span class="onair" id="onAir" hidden>ON AIR</span>
+            </div>
+          </div>
+
+          <div class="recovery" id="recovery" hidden aria-label="Player recovery">
+            <button class="primary-recovery" data-action="resume_daemon" data-recovery="resume">Resume previous session</button>
+            <button data-action="start_daemon" data-recovery="start">Start new player</button>
+            <button data-action="open_tui" data-recovery="tui">Open Player</button>
+          </div>
+
+          <div class="progress-row">
+            <button class="step" data-action="seek_back" id="seekBack" title="Seek back">-10</button>
+            <div class="bar" id="progressBar" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="Unavailable" aria-disabled="true">
+              <div class="track"><div class="fill" id="progressFill"></div></div>
+              <div class="knob" id="progressKnob"></div>
+            </div>
+            <button class="step" data-action="seek_forward" id="seekForward" title="Seek forward">+10</button>
+          </div>
+          <div class="times">
+            <span id="timeElapsed">-:--</span>
+            <span id="timeTotal">-:--</span>
+          </div>
+        </div>
+
+        <div class="transport-slot" id="transportSlot">
+          <div class="transport" id="sharedTransport" role="group" aria-label="Playback controls">
+            <button class="skip" data-action="previous" id="previous" title="Previous" aria-label="Previous"><svg class="icon" aria-hidden="true"><use href="#icon-skip-back"/></svg></button>
+            <button class="primary" data-action="play_pause" id="playPause" title="Play or pause" aria-label="Play or pause"><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></button>
+            <button class="skip" data-action="next" id="next" title="Next" aria-label="Next"><svg class="icon" aria-hidden="true"><use href="#icon-skip-forward"/></svg></button>
+          </div>
+        </div>
+
+        <div class="pill-row">
+          <button data-action="toggle_shuffle" id="shuffle" title="Shuffle" aria-label="Shuffle" aria-pressed="false"><span class="icon-label"><svg class="icon" aria-hidden="true"><use href="#icon-shuffle"/></svg><span data-i18n="shuffle">Shuffle</span></span></button>
+          <button data-action="cycle_repeat" id="repeat" title="Repeat" aria-label="Repeat: Off" aria-pressed="false"><span class="icon-label"><svg class="icon" aria-hidden="true"><use href="#icon-repeat"/></svg><span id="repeatText">Off</span></span></button>
+          <button data-action="set_streaming" id="streaming" title="Autoplay" aria-label="Autoplay" aria-pressed="false"><span class="icon-label"><svg class="icon" aria-hidden="true"><use href="#icon-sparkles"/></svg><span data-i18n="autoplay">Autoplay</span></span></button>
+        </div>
+
+        <div class="volume-row">
+          <span class="vol-ico"><svg class="icon" aria-hidden="true"><use href="#icon-volume"/></svg></span>
+          <div class="bar" id="volumeBar" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Unavailable" aria-disabled="true" title="Scroll, drag, or use arrow keys to change the volume">
+            <div class="track"><div class="fill" id="volumeFill"></div></div>
+            <div class="knob" id="volumeKnob"></div>
+          </div>
+          <span id="volumePct">--</span>
+        </div>
+      </section>
+
+      <section class="tab-panel" data-panel="queue" id="panelQueue" role="tabpanel" aria-labelledby="tabQueue" aria-hidden="true">
+        <div class="queue-head">
+          <span class="label" id="queueSummary">Queue unavailable</span>
+          <button class="icon-btn" data-action="refresh" id="queueRefresh" title="Refresh" aria-label="Refresh queue"><svg class="icon" aria-hidden="true"><use href="#icon-refresh-cw"/></svg></button>
+        </div>
+        <div class="queue-list" id="queueList" role="list"></div>
+      </section>
+
+      <section class="tab-panel" data-panel="more" id="panelMore" role="tabpanel" aria-labelledby="tabMore" aria-hidden="true">
+        <div class="settings">
+          <div class="settings-group" aria-labelledby="moreAutoplayHeading">
+            <div class="settings-heading" id="moreAutoplayHeading" data-i18n="autoplay">Autoplay</div>
+            <div class="row">
+              <span class="label" id="streamingToggleLabel" data-i18n="streaming">Autoplay</span>
+              <button class="toggle" data-action="set_streaming" id="streamingToggle" aria-labelledby="streamingToggleLabel streamingToggle" aria-pressed="false">Off</button>
+            </div>
+            <div class="row">
+              <span class="label" data-i18n="mode">Mode</span>
+              <div class="segmented" role="radiogroup" aria-label="Autoplay mode">
+                <button class="mode" data-action="set_streaming_mode" data-value="focused" id="modeFocused" role="radio" aria-checked="false">Focused</button>
+                <button class="mode" data-action="set_streaming_mode" data-value="balanced" id="modeBalanced" role="radio" aria-checked="true">Balanced</button>
+                <button class="mode" data-action="set_streaming_mode" data-value="discovery" id="modeDiscovery" role="radio" aria-checked="false">Discovery</button>
+              </div>
+            </div>
+            <div class="row">
+              <span class="label" data-i18n="source">Source</span>
+              <select id="streamingSource" data-action="set_streaming_source"></select>
+            </div>
+            <div class="row">
+              <span class="label" id="aiEnabledLabel" data-i18n="djGem">DJ Gem</span>
+              <button class="toggle" data-action="set_ai_enabled" id="aiEnabled" aria-labelledby="aiEnabledLabel aiEnabled" aria-pressed="true">On</button>
+            </div>
+            <div class="row">
+              <span class="label" id="radioModeLabel"><span data-i18n="radioMode">Radio mode</span> <span class="sub-label" id="radioHint"></span></span>
+              <button class="toggle" data-action="set_radio_mode" id="radioMode" aria-labelledby="radioModeLabel radioMode" aria-pressed="false">Off</button>
+            </div>
+          </div>
+
+          <div class="settings-group" aria-labelledby="morePlaybackHeading">
+            <div class="settings-heading" id="morePlaybackHeading" data-i18n="tune">Playback</div>
+            <div class="row">
+              <span class="label" data-i18n="speed">Speed</span>
+              <div class="stepper">
+                <button data-action="speed_delta" data-delta="-1" id="speedDown" aria-label="Decrease speed">-</button>
+                <span class="value" id="speedLabel">1.0x</span>
+                <button data-action="speed_delta" data-delta="1" id="speedUp" aria-label="Increase speed">+</button>
+              </div>
+            </div>
+            <div class="row">
+              <span class="label" data-i18n="seekStep">Seek step</span>
+              <div class="stepper">
+                <button data-action="seek_delta" data-delta="-1" id="seekDown" aria-label="Decrease seek step">-</button>
+                <span class="value" id="seekLabel">10s</span>
+                <button data-action="seek_delta" data-delta="1" id="seekUp" aria-label="Increase seek step">+</button>
+              </div>
+            </div>
+            <div class="row">
+              <span class="label" id="normalizeLabel" data-i18n="normalize">Normalize</span>
+              <button class="toggle" data-action="set_normalize" id="normalize" aria-labelledby="normalizeLabel normalize" aria-pressed="false">Off</button>
+            </div>
+            <div class="row">
+              <span class="label" id="gaplessLabel" data-i18n="gapless">Gapless</span>
+              <button class="toggle" data-action="set_gapless" id="gapless" aria-labelledby="gaplessLabel gapless" aria-pressed="true">On</button>
+            </div>
+            <div class="row">
+              <span class="label" data-i18n="theme">Theme</span>
+              <div class="segmented theme-pick" role="radiogroup" aria-label="Player skin">
+                <button class="theme-opt" data-action="set_theme" data-value="default" role="radio">Cushion</button>
+                <button class="theme-opt" data-action="set_theme" data-value="minimal" role="radio">Mini</button>
+                <button class="theme-opt" data-action="set_theme" data-value="tamagotchi" role="radio">Tama</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="alert" id="error" role="alert" aria-live="assertive" hidden></div>
+
+    <div class="dock">
+      <button data-action="start_daemon" id="startDaemon">Start</button>
+      <button data-action="resume_daemon" id="resumeDaemon">Resume</button>
+      <button data-action="stop_daemon" id="stopDaemon">Stop</button>
+      <button data-action="open_tui" id="openTui">Open Player</button>
+    </div>
+  </div>
+
+  <div class="tama-visual" id="tamaVisual" aria-hidden="true">
+    <div class="tm-shell" id="tmShell">
+      <div class="tm-dots" aria-hidden="true"></div>
+      <div class="tm-bezel">
+        <div class="tm-screen" id="tmScreen" data-pet="off">
+          <div class="tm-pet">
+            <svg class="pf pf-dance-a" viewBox="0 0 16 16" shape-rendering="crispEdges">
+              <rect x="3" y="1" width="1" height="1"/><rect x="12" y="1" width="1" height="1"/>
+              <rect x="3" y="2" width="2" height="1"/><rect x="11" y="2" width="2" height="1"/>
+              <rect x="3" y="3" width="10" height="1"/>
+              <rect x="2" y="4" width="12" height="1"/>
+              <rect x="2" y="5" width="3" height="1"/><rect x="6" y="5" width="4" height="1"/><rect x="11" y="5" width="3" height="1"/>
+              <rect x="2" y="6" width="12" height="1"/>
+              <rect x="3" y="7" width="10" height="1"/>
+              <rect x="2" y="8" width="2" height="1"/><rect x="5" y="8" width="6" height="1"/>
+              <rect x="4" y="9" width="8" height="1"/><rect x="13" y="9" width="2" height="1"/>
+              <rect x="4" y="10" width="8" height="1"/><rect x="12" y="10" width="3" height="1"/>
+              <rect x="4" y="11" width="8" height="1"/><rect x="13" y="11" width="2" height="1"/>
+              <rect x="5" y="12" width="6" height="1"/>
+              <rect x="5" y="13" width="2" height="1"/><rect x="9" y="13" width="2" height="1"/>
+            </svg>
+            <svg class="pf pf-dance-b" viewBox="0 0 16 16" shape-rendering="crispEdges">
+              <rect x="3" y="1" width="1" height="1"/><rect x="12" y="1" width="1" height="1"/>
+              <rect x="3" y="2" width="2" height="1"/><rect x="11" y="2" width="2" height="1"/>
+              <rect x="3" y="3" width="10" height="1"/>
+              <rect x="2" y="4" width="12" height="1"/>
+              <rect x="2" y="5" width="3" height="1"/><rect x="6" y="5" width="4" height="1"/><rect x="11" y="5" width="3" height="1"/>
+              <rect x="2" y="6" width="12" height="1"/>
+              <rect x="3" y="7" width="10" height="1"/>
+              <rect x="5" y="8" width="6" height="1"/><rect x="12" y="8" width="2" height="1"/>
+              <rect x="1" y="9" width="2" height="1"/><rect x="4" y="9" width="8" height="1"/>
+              <rect x="1" y="10" width="3" height="1"/><rect x="4" y="10" width="8" height="1"/>
+              <rect x="1" y="11" width="2" height="1"/><rect x="4" y="11" width="8" height="1"/>
+              <rect x="5" y="12" width="6" height="1"/>
+              <rect x="5" y="13" width="2" height="1"/><rect x="9" y="13" width="2" height="1"/>
+            </svg>
+            <svg class="pf pf-sleep-a" viewBox="0 0 16 16" shape-rendering="crispEdges">
+              <rect x="11" y="2" width="3" height="1"/><rect x="12" y="3" width="1" height="1"/><rect x="11" y="4" width="3" height="1"/>
+              <rect x="3" y="6" width="2" height="1"/>
+              <rect x="3" y="7" width="9" height="1"/>
+              <rect x="2" y="8" width="6" height="1"/><rect x="10" y="8" width="3" height="1"/>
+              <rect x="2" y="9" width="11" height="1"/>
+              <rect x="1" y="10" width="13" height="1"/>
+              <rect x="2" y="11" width="12" height="1"/>
+              <rect x="3" y="12" width="10" height="1"/>
+            </svg>
+            <svg class="pf pf-sleep-b" viewBox="0 0 16 16" shape-rendering="crispEdges">
+              <rect x="11" y="0" width="4" height="1"/><rect x="12" y="1" width="2" height="1"/><rect x="11" y="2" width="4" height="1"/>
+              <rect x="3" y="6" width="2" height="1"/>
+              <rect x="3" y="7" width="9" height="1"/>
+              <rect x="2" y="8" width="6" height="1"/><rect x="10" y="8" width="3" height="1"/>
+              <rect x="2" y="9" width="11" height="1"/>
+              <rect x="1" y="10" width="13" height="1"/>
+              <rect x="2" y="11" width="12" height="1"/>
+              <rect x="3" y="12" width="10" height="1"/>
+            </svg>
+            <svg class="pf pf-off" viewBox="0 0 16 16" shape-rendering="crispEdges">
+              <rect x="3" y="9" width="2" height="1"/>
+              <rect x="3" y="10" width="9" height="1"/>
+              <rect x="1" y="11" width="13" height="1"/>
+              <rect x="2" y="12" width="12" height="1"/>
+            </svg>
+          </div>
+          <div class="tm-marquee"><span class="tm-mq" id="tmMarquee" dir="auto"><span class="mq-text" id="tmTitleA"></span><span class="mq-text" aria-hidden="true" id="tmTitleB"></span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sr-only" id="liveRegion" role="status" aria-live="polite" aria-atomic="true"></div>

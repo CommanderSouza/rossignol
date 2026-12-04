@@ -975,8 +975,8 @@ pub async fn run(
                     network_changes.as_ref()
                 ), if waiting_for_connectivity => OwnerTurnInput::NetworkReconnect,
                 _ = tokio::time::sleep_until(tokio::time::Instant::from_std(
-                    media.retry_deadline().unwrap_or_else(Instant::now)
-                )), if media.retry_deadline().is_some() => {
+                    media.publish_deadline().unwrap_or_else(Instant::now)
+                )), if media.publish_deadline().is_some() => {
                     media.publish(app.media_snapshot());
                     continue;
                 },
@@ -1336,7 +1336,7 @@ pub async fn run(
         let scrobble_due = observer_plan.drive_scrobble_heartbeat
             && app.media_scrobble_heartbeat_active()
             && handles.scrobble_heartbeat_due();
-        let publish_due = media_changed || media_enable_publish_due || media.retry_due();
+        let publish_due = media_changed || media_enable_publish_due || media.publish_due();
         if scrobble_due || publish_due {
             let snapshot = app.media_snapshot();
             if (media_changed || scrobble_due)

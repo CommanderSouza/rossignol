@@ -4496,7 +4496,7 @@ dependencies = [
 
 [[package]]
 name = "rossignol"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "age",
  "anyhow",

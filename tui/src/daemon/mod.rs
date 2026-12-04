@@ -389,8 +389,8 @@ async fn run_owner_loop(
                     continue;
                 },
                 _ = tokio::time::sleep_until(tokio::time::Instant::from_std(
-                    media.retry_deadline().unwrap_or_else(Instant::now)
-                )), if media.retry_deadline().is_some() => {
+                    media.publish_deadline().unwrap_or_else(Instant::now)
+                )), if media.publish_deadline().is_some() => {
                     media.publish(engine.media_snapshot());
                     continue;
                 },

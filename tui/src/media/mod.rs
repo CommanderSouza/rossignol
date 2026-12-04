@@ -151,6 +151,10 @@ pub struct MediaSnapshot {
 }
 
 impl MediaSnapshot {
+    fn track_key(&self) -> Option<&str> {
+        self.track.as_ref().map(|track| track.key.as_str())
+    }
+
     /// An idle snapshot (empty queue, nothing loaded). Seeds the Linux/Windows
     /// backends' local state, so it reads as dead code on macOS builds.
     #[allow(dead_code)]
@@ -268,7 +272,7 @@ pub fn diff(old: &MediaSnapshot, new: &MediaSnapshot) -> MediaChanges {
         track,
         artwork,
         status: old.status != new.status,
-        position: old.position_epoch != new.position_epoch || track,
+        position: old.position_epoch != new.position_epoch || old.track_key() != new.track_key(),
         options: old.shuffle != new.shuffle
             || old.repeat != new.repeat
             || (old.rate - new.rate).abs() > 1e-3
@@ -370,6 +374,7 @@ pub fn parse_youtube_playlist_id(uri: &str) -> Option<String> {
 /// The facade owned by the run loop (TUI or daemon). Construction never fails: a
 /// backend that can't initialize just leaves the session inert (A-2 in the spec).
 const BACKEND_RETRY_DELAY: Duration = Duration::from_millis(250);
+const MEDIA_DURATION_UPDATE_INTERVAL: Duration = Duration::from_secs(15);
 
 pub struct MediaSession {
     enabled: bool,
@@ -389,6 +394,9 @@ pub struct MediaSession {
     /// A prior Windows initialization worker timed out and is still retiring. Retry at a bounded
     /// cadence without latching a permanent failure or spawning a concurrent SMTC worker.
     backend_retry_after: Option<Instant>,
+    /// Last accepted length change and the deadline for any coalesced correction.
+    duration_changed_at: Option<Instant>,
+    duration_publish_at: Option<Instant>,
     artwork: artwork::ArtworkCache,
     /// Last artwork key requested, so a track change requests its art exactly once.
     art_requested: Option<String>,
@@ -425,6 +433,8 @@ impl MediaSession {
             cmd_sink,
             callback_cancellation: CallbackCancellation::new(),
             backend_retry_after: None,
+            duration_changed_at: None,
+            duration_publish_at: None,
             artwork: artwork::ArtworkCache::spawn(art_sink),
             art_requested: None,
         }
@@ -440,6 +450,8 @@ impl MediaSession {
         self.activated = false;
         self.last = None;
         self.backend_retry_after = None;
+        self.duration_changed_at = None;
+        self.duration_publish_at = None;
         // An explicit user toggle gets a fresh init attempt even after a failure.
         self.failed = false;
         if !enabled {
@@ -460,17 +472,15 @@ impl MediaSession {
         cfg!(target_os = "macos") && self.backend.is_some()
     }
 
-    /// Whether a transient platform failure is due for another publish attempt. Owners that
-    /// fingerprint snapshots use this to bypass their usual no-change fast path at a bounded
-    /// cadence.
-    pub(crate) fn retry_due(&self) -> bool {
-        self.retry_deadline()
-            .is_some_and(|retry_after| Instant::now() >= retry_after)
+    /// Whether a delayed duration update or platform retry is ready to publish.
+    pub(crate) fn publish_due(&self) -> bool {
+        self.publish_deadline()
+            .is_some_and(|deadline| Instant::now() >= deadline)
     }
 
-    pub(crate) fn retry_deadline(&self) -> Option<Instant> {
+    pub(crate) fn publish_deadline(&self) -> Option<Instant> {
         if self.enabled && !self.failed {
-            self.backend_retry_after
+            self.backend_retry_after.or(self.duration_publish_at)
         } else {
             None
         }
@@ -486,7 +496,7 @@ impl MediaSession {
 
     /// Publish the core's current state. Diffs against the previous snapshot and
     /// forwards only the changed facets; a no-change publish costs one comparison.
-    pub fn publish(&mut self, snapshot: MediaSnapshot) {
+    pub fn publish(&mut self, mut snapshot: MediaSnapshot) {
         // The artwork cache is owner state, not platform-session state: its resolved
         // file also rides the remote player snapshot (`CoreView::artwork` →
         // `TrackModel.artwork`), so art must resolve ahead of every platform gate
@@ -543,6 +553,8 @@ impl MediaSession {
             }
         }
 
+        let now = Instant::now();
+        self.coalesce_duration(&mut snapshot, now);
         let changes = match &self.last {
             Some(last) => diff(last, &snapshot),
             None => MediaChanges::all(),
@@ -554,7 +566,7 @@ impl MediaSession {
                 Ok(receipt) => {
                     tracing::trace!(?receipt, "media snapshot accepted");
                     self.backend_retry_after = None;
-                    self.last = Some(snapshot);
+                    self.remember_published(snapshot, now);
                 }
                 Err(error) => {
                     tracing::warn!(%error, "media snapshot was not accepted");
@@ -568,8 +580,52 @@ impl MediaSession {
                 }
             }
         } else {
-            self.last = Some(snapshot);
+            self.remember_published(snapshot, now);
         }
+    }
+
+    /// mpv can revise a stream's estimated duration on every read. Keep the last
+    /// advertised length during the interval, while forwarding other updates normally.
+    fn coalesce_duration(&mut self, snapshot: &mut MediaSnapshot, now: Instant) {
+        self.duration_publish_at = None;
+        let Some(previous) = self.last.as_ref().and_then(|last| last.track.as_ref()) else {
+            return;
+        };
+        let Some(track) = snapshot
+            .track
+            .as_mut()
+            .filter(|track| track.key == previous.key)
+        else {
+            return;
+        };
+        if track.duration == previous.duration {
+            return;
+        }
+        if matches!((previous.duration, track.duration), (Some(a), Some(b)) if (a - b).abs() < 1.0) {
+            track.duration = previous.duration;
+        } else if let Some(changed_at) = self.duration_changed_at {
+            let deadline = changed_at + MEDIA_DURATION_UPDATE_INTERVAL;
+            if now < deadline {
+                track.duration = previous.duration;
+                self.duration_publish_at = Some(deadline);
+            }
+        }
+    }
+
+    fn remember_published(&mut self, snapshot: MediaSnapshot, now: Instant) {
+        let duration = snapshot.track.as_ref().and_then(|track| track.duration);
+        if self.last.as_ref().and_then(MediaSnapshot::track_key) != snapshot.track_key() {
+            self.duration_changed_at = duration.map(|_| now);
+        } else if self
+            .last
+            .as_ref()
+            .and_then(|last| last.track.as_ref())
+            .and_then(|track| track.duration)
+            != duration
+        {
+            self.duration_changed_at = Some(now);
+        }
+        self.last = Some(snapshot);
     }
 
     fn arm_backend_retry(&mut self) {
@@ -829,10 +885,10 @@ mod tests {
         assert!(!media.activated);
         assert!(!media.callback_cancellation.is_cancelled());
         assert!(media.backend_retry_after.is_some());
-        assert!(!media.retry_due());
+        assert!(!media.publish_due());
         media.backend_retry_after = Some(Instant::now());
-        assert!(media.retry_due());
-        assert!(media.retry_deadline().is_some());
+        assert!(media.publish_due());
+        assert!(media.publish_deadline().is_some());
     }
 
     #[test]
@@ -963,6 +1019,56 @@ mod tests {
         let d = diff(&a, &b);
         assert!(d.position);
         assert!(!d.track && !d.status && !d.options);
+    }
+
+    #[test]
+    fn duration_correction_rebuilds_metadata_without_announcing_a_seek() {
+        let a = snap(Some("a"));
+        let mut b = a.clone();
+        b.track.as_mut().unwrap().duration = Some(42.0);
+        let changes = diff(&a, &b);
+        assert!(changes.track);
+        assert!(!changes.position);
+    }
+
+    #[tokio::test]
+    async fn noisy_duration_is_coalesced_without_delaying_playback_controls() {
+        let mut media = MediaSession::new(true, |_| unreachable!(), |_| {});
+        let now = Instant::now();
+        let first = snap(Some("a"));
+        let initial_duration = first.track.as_ref().unwrap().duration;
+        media.remember_published(first.clone(), now);
+
+        let mut update = first.clone();
+        update.track.as_mut().unwrap().duration = Some(245.0);
+        update.status = MediaPlaybackStatus::Paused;
+        media.coalesce_duration(&mut update, now + Duration::from_millis(33));
+        assert_eq!(update.track.as_ref().unwrap().duration, initial_duration);
+        assert_eq!(
+            diff(&first, &update),
+            MediaChanges {
+                status: true,
+                ..MediaChanges::default()
+            }
+        );
+        let deadline = now + MEDIA_DURATION_UPDATE_INTERVAL;
+        assert_eq!(media.publish_deadline(), Some(deadline));
+        media.remember_published(update.clone(), now + Duration::from_millis(33));
+
+        update.track.as_mut().unwrap().duration = Some(260.0);
+        media.coalesce_duration(&mut update, deadline);
+        assert_eq!(update.track.as_ref().unwrap().duration, Some(260.0));
+        assert_eq!(media.publish_deadline(), None);
+        media.remember_published(update, deadline);
+
+        let replacement = snap(Some("b"));
+        let mut next = replacement.clone();
+        media.coalesce_duration(&mut next, deadline);
+        assert_eq!(
+            next.track.unwrap().duration,
+            replacement.track.unwrap().duration
+        );
+        assert_eq!(media.publish_deadline(), None);
     }
 
     #[test]

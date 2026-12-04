@@ -295,6 +295,11 @@ impl App {
                 return self.finish_audio_device_selection(correlation_id, device, result);
             }
             PlayerMsg::Paused(p) => {
+                // mpv reports its pause property even while idle. That report does not
+                // describe the restored queue item until its load has been admitted.
+                if self.current_needs_load() {
+                    return Vec::new();
+                }
                 self.playback.paused = p;
                 self.dirty = true;
                 return self.observe_listening_paused(p);

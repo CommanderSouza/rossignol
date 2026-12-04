@@ -185,6 +185,13 @@ impl Library {
         self.history.remove(index).is_some()
     }
 
+    pub(crate) fn remove_history_by_ids(&mut self, ids: &HashSet<&str>) -> usize {
+        self.touch();
+        let before = self.history.len();
+        self.history.retain(|song| !ids.contains(song.video_id.as_str()));
+        before - self.history.len()
+    }
+
     /// Remove a station from radio favorites only, leaving its recent-play entry intact.
     pub fn remove_radio_favorite_by_id(&mut self, video_id: &str) -> bool {
         self.touch();

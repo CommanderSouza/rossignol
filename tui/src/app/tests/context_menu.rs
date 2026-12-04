@@ -150,6 +150,72 @@ fn history_context_menu_removes_and_persists_the_clicked_track() {
 }
 
 #[test]
+fn history_removes_a_projected_local_track_with_an_old_catalog_alias() {
+    use crate::personal_state::{
+        EngagementKind, Operation, PersonalStateCommit, append_local_operation, legacy_state,
+        portable_track,
+    };
+
+    let mut app = App::new(100);
+    app.mode = Mode::Library;
+    app.library_ui.tab = LibraryTab::History;
+    let local = bare_local("/scratch/local-track.flac", "Local track");
+    let now = crate::signals::unix_now();
+    app.library_mut().record_play(&local);
+    for _ in 0..2 {
+        app.signals_mut().record_play(&local.video_id, "local", 0.0, now);
+    }
+    for song in songs(2) {
+        app.library_mut().record_play(&song);
+    }
+    let state = legacy_state(&app.library, &app.playlists, &app.signals, &app.station).unwrap();
+    let path_free = crate::personal_state::legacy::portable_track_to_song(portable_track(&local));
+    let alias = portable_track(&path_free);
+    let state = append_local_operation(
+        &state,
+        None,
+        Operation::RecordEngagement {
+            event_id: "old-local-catalog-play".to_owned(),
+            track: alias.clone(),
+            engagement: EngagementKind::Play,
+            played_duration_ms: None,
+            total_duration_ms: None,
+            artist_key: "local".to_owned(),
+        },
+        now,
+    )
+    .unwrap();
+    let state = append_local_operation(
+        &state,
+        None,
+        Operation::ForgetHistory {
+            tracks: [alias.key].into(),
+        },
+        now,
+    )
+    .unwrap();
+    let commit = PersonalStateCommit::prepare(state).unwrap();
+    let (library, _, signals, _) = commit.runtime_stores();
+    app.library = Arc::new(library);
+    app.signals = Arc::new(signals);
+    app.personal_state.replace_ledger(commit.state().clone());
+    assert_eq!(app.library.history[2].video_id, path_free.video_id);
+
+    let cmds = app.library_delete_indices(&[2]);
+    assert!(matches!(cmds.as_slice(), [Cmd::Persist(PersistCmd::Library)]));
+    for _ in 0..2 {
+        let state = app.reconcile_personal_state(&app.playlists).unwrap();
+        let commit = PersonalStateCommit::prepare(state).unwrap();
+        let (library, _, signals, _) = commit.runtime_stores();
+        let ids: Vec<_> = library.history.iter().map(|song| song.video_id.as_str()).collect();
+        assert_eq!(ids, ["id1", "id0"]);
+        app.library = Arc::new(library);
+        app.signals = Arc::new(signals);
+        app.personal_state.replace_ledger(commit.state().clone());
+    }
+}
+
+#[test]
 fn queue_menu_play_from_here_preserves_the_existing_queue() {
     let _guard = crate::i18n::lock_for_test();
     crate::i18n::set_language(crate::i18n::Language::English);

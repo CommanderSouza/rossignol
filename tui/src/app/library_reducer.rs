@@ -608,33 +608,29 @@ impl App {
                 commands
             }
             LibraryTab::History => {
-                let tracks = targets.iter()
-                    .map(|song| crate::personal_state::portable_track(song).key)
+                let tracks: Vec<_> = crate::personal_state::legacy::history_deletion_keys(targets)
+                    .into_iter()
                     .collect();
                 let state = self.reconcile_personal_state(&self.playlists).and_then(|state| {
-                    crate::personal_state::append_local_operation(
-                        &state,
-                        self.personal_state.device_id.as_ref(),
-                        crate::personal_state::Operation::ForgetHistory { tracks },
-                        crate::signals::unix_now(),
-                    )
+                    let now = crate::signals::unix_now();
+                    tracks.chunks(crate::library::HISTORY_MAX).try_fold(state, |state, tracks| {
+                        crate::personal_state::append_local_operation(
+                            &state,
+                            self.personal_state.device_id.as_ref(),
+                            crate::personal_state::Operation::ForgetHistory {
+                                tracks: tracks.iter().cloned().collect(),
+                            },
+                            now,
+                        )
+                    })
                 });
                 let Ok(state) = state else {
                     self.set_status_error("Could not remove tracks from history".to_owned());
                     return Vec::new();
                 };
                 self.personal_state.replace_ledger(state);
-                let mut removed = 0;
-                for song in targets {
-                    if let Some(pos) = self
-                        .library
-                        .history
-                        .iter()
-                        .position(|s| s.video_id == song.video_id)
-                    {
-                        removed += usize::from(self.library_mut().remove_history_at(pos));
-                    }
-                }
+                let ids: HashSet<&str> = targets.iter().map(|song| song.video_id.as_str()).collect();
+                let removed = self.library_mut().remove_history_by_ids(&ids);
                 if removed == 0 {
                     return Vec::new();
                 }

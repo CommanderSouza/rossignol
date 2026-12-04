@@ -1,5 +1,5 @@
 pkgname=rossignol
-pkgver=0.6.3
+pkgver=0.6.4
 pkgrel=1
 pkgdesc='A Noctalia terminal player for YouTube Music, radio, music servers and local audio'
 arch=('x86_64')

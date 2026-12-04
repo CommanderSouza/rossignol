@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -17,6 +17,7 @@ pub(crate) const PLAYLISTS_MAX: usize = 999;
 pub(crate) const PLAYLIST_ENTRIES_MAX: usize = 999;
 pub(crate) const SIGNAL_TRACKS_MAX: usize = 5_000;
 pub(crate) const ENGAGEMENT_EVENTS_MAX: usize = 20_000;
+const LOCAL_PLACEHOLDER_PREFIX: &str = "local-placeholder:";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LegacyProjection {
@@ -441,6 +442,50 @@ pub(crate) fn portable_track(song: &crate::api::Song) -> PortableTrack {
     }
 }
 
+pub(crate) fn history_deletion_keys(songs: &[crate::api::Song]) -> BTreeSet<PortableTrackKey> {
+    let mut keys = BTreeSet::new();
+    for song in songs {
+        let key = portable_track(song).key;
+        let placeholder_id = match &key {
+            PortableTrackKey::LocalPlaceholder {
+                portable_placeholder_id,
+            } => Some(portable_placeholder_id.as_str()),
+            _ => legacy_local_placeholder_id(&key),
+        };
+        if let Some(id) = placeholder_id.filter(|id| !id.trim().is_empty()) {
+            // A projected local track has no path. Older reconciliation could record
+            // that row as a catalog track, even though both keys describe the same row.
+            keys.insert(PortableTrackKey::LocalPlaceholder {
+                portable_placeholder_id: id.to_owned(),
+            });
+            let exact_catalog_id = format!("{LOCAL_PLACEHOLDER_PREFIX}{id}");
+            for provider in ["youtube", "yt"] {
+                let alias = PortableTrackKey::Catalog {
+                    provider: provider.to_owned(),
+                    exact_catalog_id: exact_catalog_id.clone(),
+                };
+                if alias.validate().is_ok() {
+                    keys.insert(alias);
+                }
+            }
+        }
+        keys.insert(key);
+    }
+    keys
+}
+
+pub(super) fn legacy_local_placeholder_id(key: &PortableTrackKey) -> Option<&str> {
+    match key {
+        PortableTrackKey::Catalog {
+            provider,
+            exact_catalog_id,
+        } if provider == "youtube" || provider == "yt" => {
+            exact_catalog_id.strip_prefix(LOCAL_PLACEHOLDER_PREFIX)
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn portable_track_to_song(track: PortableTrack) -> crate::api::Song {
     let (video_id, source, playable) = match &track.key {
         PortableTrackKey::Catalog {
@@ -485,7 +530,7 @@ pub(crate) fn portable_track_to_song(track: PortableTrack) -> crate::api::Song {
         PortableTrackKey::LocalPlaceholder {
             portable_placeholder_id,
         } => (
-            format!("local-placeholder:{portable_placeholder_id}"),
+            format!("{LOCAL_PLACEHOLDER_PREFIX}{portable_placeholder_id}"),
             crate::search_source::SearchSource::Youtube,
             None,
         ),

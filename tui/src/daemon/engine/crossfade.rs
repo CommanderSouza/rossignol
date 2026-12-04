@@ -51,7 +51,6 @@ impl DaemonCrossfade {
             &incoming,
             self.local_crossfade,
             self.overlap_support,
-            false,
         );
         incoming.with_handoff(handoff)
     }
@@ -109,7 +108,6 @@ impl DaemonEngine {
         let incoming = self.next_crossfade_load();
         if crate::crossfade::overlap_due(crate::crossfade::OverlapDueInput {
             paused: self.playback.paused,
-            video_overlay: false,
             setting: local_crossfade,
             support: self.crossfade.overlap_support,
             duration: self.playback.duration,

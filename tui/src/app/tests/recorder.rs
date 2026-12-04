@@ -722,20 +722,18 @@ fn recorder_teardown_on_stop_drops_in_progress_and_clears_stream_record() {
 }
 
 #[test]
-fn media_stop_clears_radio_recording_and_video_pause_latch() {
+fn media_stop_clears_radio_recording() {
     let mut app = recording_app(crate::recorder::RecordingMode::Decide);
     feed_title(&mut app, "A - One");
     feed_title(&mut app, "B - Two");
     backdate_current(&mut app, 60);
     app.playback.paused = false;
-    app.video.paused_audio = true;
 
     let epoch = app.playback.position_epoch;
     let mut cmds = app.update(Msg::Media(crate::media::MediaCommand::Stop));
 
     assert!(!app.playback.paused, "Stop waits for player admission");
     assert!(app.prefetch.loaded_video_id.is_some());
-    assert!(app.video.paused_audio);
     assert!(app.recorder.current.is_some());
     let commands: Vec<_> = cmds.iter().flat_map(Cmd::player_commands).collect();
     let clear_pos = commands
@@ -759,13 +757,12 @@ fn media_stop_clears_radio_recording_and_video_pause_latch() {
     assert!(app.playback.paused);
     assert_eq!(app.playback.position_epoch, epoch + 1);
     assert!(app.prefetch.loaded_video_id.is_none());
-    assert!(!app.video.paused_audio);
     assert!(app.recorder.current.is_none());
     assert!(!app.recorder.saw_first_title);
 }
 
 #[test]
-fn rejected_media_stop_preserves_playback_video_and_recorder_state() {
+fn rejected_media_stop_preserves_playback_and_recorder_state() {
     use crate::util::delivery::DeliveryError;
 
     for error in [DeliveryError::Busy, DeliveryError::Closed] {
@@ -776,7 +773,6 @@ fn rejected_media_stop_preserves_playback_video_and_recorder_state() {
         app.playback.paused = false;
         app.playback.time_pos = Some(23.0);
         app.playback.time_pos_at = Some(std::time::Instant::now());
-        app.video.paused_audio = true;
         let epoch = app.playback.position_epoch;
         let loaded = app.prefetch.loaded_video_id.clone();
         let current_id = app.recorder.current.as_ref().expect("segment open").id;
@@ -790,7 +786,6 @@ fn rejected_media_stop_preserves_playback_video_and_recorder_state() {
         assert_eq!(app.playback.time_pos, Some(23.0));
         assert_eq!(app.playback.position_epoch, epoch);
         assert_eq!(app.prefetch.loaded_video_id, loaded);
-        assert!(app.video.paused_audio);
         assert_eq!(
             app.recorder.current.as_ref().map(|segment| segment.id),
             Some(current_id)

@@ -305,22 +305,6 @@ fn defaults_resolve_to_actions() {
         Some(Action::PrevTrack)
     );
     assert_eq!(
-        km.action(KeyContext::MpvOverlay, parse_chord("space").unwrap()),
-        Some(Action::VideoTogglePause)
-    );
-    assert_eq!(
-        km.action(KeyContext::MpvOverlay, parse_chord(".").unwrap()),
-        Some(Action::VideoNext)
-    );
-    assert_eq!(
-        km.action(KeyContext::MpvOverlay, parse_chord(",").unwrap()),
-        Some(Action::VideoPrev)
-    );
-    assert_eq!(
-        km.action(KeyContext::MpvOverlay, parse_chord("q").unwrap()),
-        Some(Action::VideoClose)
-    );
-    assert_eq!(
         km.action(KeyContext::Player, parse_chord("m").unwrap()),
         Some(Action::ToggleMute)
     );
@@ -646,63 +630,8 @@ fn korean_2set_keys_resolve_default_actions() {
     );
 }
 
-#[test]
-fn mpv_input_conversion_covers_overlay_defaults_and_named_keys() {
-    let km = KeyMap::default();
-    for (action, expected) in [
-        (Action::VideoTogglePause, "SPACE"),
-        (Action::VideoNext, "."),
-        (Action::VideoPrev, ","),
-        (Action::VideoClose, "q"),
-        (Action::VideoToggleFullscreen, "f"),
-        (Action::VideoToggleMute, "m"),
-    ] {
-        let chord = km.chord(KeyContext::MpvOverlay, action).unwrap();
-        assert_eq!(chord_to_mpv_input(chord).as_deref(), Some(expected));
-    }
 
-    assert_eq!(
-        chord_to_mpv_input(parse_chord("esc").unwrap()).as_deref(),
-        Some("ESC")
-    );
-    assert_eq!(
-        chord_to_mpv_input(parse_chord("ctrl+alt+right").unwrap()).as_deref(),
-        Some("Ctrl+Alt+RIGHT")
-    );
-    assert_eq!(
-        chord_to_mpv_input(parse_chord("shift+tab").unwrap()).as_deref(),
-        Some("Shift+TAB")
-    );
-    assert_eq!(
-        chord_to_mpv_input(parse_chord("f12").unwrap()).as_deref(),
-        Some("F12")
-    );
-}
 
-#[test]
-fn mpv_input_conversion_rejects_terminal_only_keys() {
-    assert!(chord_to_mpv_input(Chord::new(KeyCode::Null, KeyModifiers::empty())).is_none());
-    assert!(
-        chord_to_mpv_input(Chord::new(
-            KeyCode::Media(MediaKeyCode::PlayPause),
-            KeyModifiers::empty(),
-        ))
-        .is_none()
-    );
-    assert!(
-        chord_to_mpv_input(Chord::new(
-            KeyCode::Modifier(ModifierKeyCode::LeftShift),
-            KeyModifiers::empty(),
-        ))
-        .is_none()
-    );
-}
-
-#[test]
-fn mpv_input_conversion_uses_normalized_korean_chords() {
-    let chord = ev(KeyCode::Char('ㅁ'), KeyModifiers::NONE);
-    assert_eq!(chord_to_mpv_input(chord).as_deref(), Some("a"));
-}
 
 #[test]
 fn contextual_labels_describe_close_and_global_targets() {

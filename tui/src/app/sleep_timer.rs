@@ -215,7 +215,6 @@ impl App {
                     },
                     PlayerCommit::Pause {
                         paused: true,
-                        clear_video_pause: false,
                     },
                 ));
                 self.set_status_info("Sleep timer done — playback paused");

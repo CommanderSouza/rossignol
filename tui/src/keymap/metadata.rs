@@ -111,16 +111,8 @@ pub enum Action {
     TextZoomIn,
     TextZoomOut,
     ToggleZoomWheelLock,
-    // Player extras: copy link + external mpv video overlay.
+    // Player extra: copy link.
     CopyLink,
-    PlayVideo,
-    ToggleVideoLayout,
-    VideoTogglePause,
-    VideoNext,
-    VideoPrev,
-    VideoClose,
-    VideoToggleFullscreen,
-    VideoToggleMute,
     /// The "what's playing" (지듣노) radio identify overlay.
     IdentifyNowPlaying,
     /// Open the radio recordings browser (Decide-mode save/discard/play).
@@ -128,29 +120,6 @@ pub enum Action {
     // Inside the "what's playing" card.
     NowPlayingFavorite,
     NowPlayingAskAi,
-    /// Open / close the Atlas globe inside dedicated Radio mode.
-    ToggleAtlas,
-    // Inside the Atlas globe.
-    AtlasRotateLeft,
-    AtlasRotateRight,
-    AtlasRotateUp,
-    AtlasRotateDown,
-    AtlasZoomIn,
-    AtlasZoomOut,
-    AtlasResetView,
-    AtlasNextSignal,
-    AtlasPrevSignal,
-    AtlasActivate,
-    AtlasBrowseCountry,
-    AtlasRandom,
-    AtlasFavorite,
-    AtlasGoToPlaying,
-    AtlasSearch,
-    AtlasFocusNext,
-    AtlasFocusPrev,
-    AtlasToggleGrid,
-    AtlasToggleAutorotate,
-    AtlasClose,
     BanTrack,
     BanArtist,
     OpenStationCard,
@@ -371,63 +340,6 @@ const ACTION_META: &[(Action, &str, &str)] = &[
         "now_playing_ask_ai",
         "Tell me more (DJAI)",
     ),
-    (Action::ToggleAtlas, "toggle_atlas", "Atlas globe (radio)"),
-    (Action::AtlasRotateLeft, "atlas_rotate_left", "Rotate west"),
-    (
-        Action::AtlasRotateRight,
-        "atlas_rotate_right",
-        "Rotate east",
-    ),
-    (Action::AtlasRotateUp, "atlas_rotate_up", "Rotate north"),
-    (Action::AtlasRotateDown, "atlas_rotate_down", "Rotate south"),
-    (Action::AtlasZoomIn, "atlas_zoom_in", "Zoom in"),
-    (Action::AtlasZoomOut, "atlas_zoom_out", "Zoom out"),
-    (Action::AtlasResetView, "atlas_reset_view", "Reset view"),
-    (Action::AtlasNextSignal, "atlas_next_signal", "Next signal"),
-    (
-        Action::AtlasPrevSignal,
-        "atlas_prev_signal",
-        "Previous signal",
-    ),
-    (
-        Action::AtlasActivate,
-        "atlas_activate",
-        "Tune highlighted station",
-    ),
-    (
-        Action::AtlasBrowseCountry,
-        "atlas_browse_country",
-        "Browse country",
-    ),
-    (Action::AtlasRandom, "atlas_random", "Random station"),
-    (Action::AtlasFavorite, "atlas_favorite", "Favorite station"),
-    (
-        Action::AtlasGoToPlaying,
-        "atlas_go_to_playing",
-        "Go to playing station",
-    ),
-    (Action::AtlasSearch, "atlas_search", "Search stations"),
-    (
-        Action::AtlasFocusNext,
-        "atlas_focus_next",
-        "Focus globe / panel",
-    ),
-    (
-        Action::AtlasFocusPrev,
-        "atlas_focus_prev",
-        "Focus previous pane",
-    ),
-    (
-        Action::AtlasToggleGrid,
-        "atlas_toggle_grid",
-        "Toggle graticule",
-    ),
-    (
-        Action::AtlasToggleAutorotate,
-        "atlas_toggle_autorotate",
-        "Toggle autorotate",
-    ),
-    (Action::AtlasClose, "atlas_close", "Close Atlas"),
     (Action::SleepTimer, "sleep_timer", "Sleep timer"),
     (Action::ChapterPrev, "chapter_prev", "Previous chapter"),
     (Action::ChapterNext, "chapter_next", "Next chapter"),
@@ -445,30 +357,6 @@ const ACTION_META: &[(Action, &str, &str)] = &[
         "Ctrl+wheel zoom lock",
     ),
     (Action::CopyLink, "copy_link", "Copy track link"),
-    (Action::PlayVideo, "play_video", "Video overlay (mpv)"),
-    (
-        Action::ToggleVideoLayout,
-        "toggle_video_layout",
-        "Video size / position",
-    ),
-    (
-        Action::VideoTogglePause,
-        "video_toggle_pause",
-        "Video play / pause",
-    ),
-    (Action::VideoNext, "video_next", "Next video"),
-    (Action::VideoPrev, "video_prev", "Previous video"),
-    (Action::VideoClose, "video_close", "Close video"),
-    (
-        Action::VideoToggleFullscreen,
-        "video_toggle_fullscreen",
-        "Fullscreen",
-    ),
-    (
-        Action::VideoToggleMute,
-        "video_toggle_mute",
-        "Mute / unmute",
-    ),
     (Action::BanTrack, "ban_track", "Ban this track"),
     (Action::BanArtist, "ban_artist", "Ban this artist"),
     (
@@ -609,10 +497,6 @@ pub enum KeyContext {
     AiSuggestions,
     /// The "what's playing" (지듣노) identify card over the player.
     NowPlaying,
-    /// Keybindings installed into the external mpv music-video overlay window.
-    MpvOverlay,
-    /// The Atlas globe surface inside dedicated Radio mode.
-    Atlas,
     Station,
     StationCard,
     Listening,
@@ -621,7 +505,6 @@ pub enum KeyContext {
 const CONTEXT_META: &[(KeyContext, &str, &str)] = &[
     (KeyContext::Player, "player", "Player"),
     (KeyContext::NowPlaying, "now_playing", "What's playing card"),
-    (KeyContext::MpvOverlay, "mpv_overlay", "mpv video overlay"),
     (
         KeyContext::Common,
         "common",
@@ -641,7 +524,6 @@ const CONTEXT_META: &[(KeyContext, &str, &str)] = &[
     (KeyContext::Settings, "settings", "Settings"),
     (KeyContext::AiInput, "ai_input", "DJAI box"),
     (KeyContext::AiSuggestions, "ai_suggestions", "DJAI results"),
-    (KeyContext::Atlas, "atlas", "Atlas globe"),
     (
         KeyContext::Station,
         "station",

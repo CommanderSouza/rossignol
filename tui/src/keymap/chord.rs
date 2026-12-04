@@ -1,6 +1,5 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MediaKeyCode, ModifierKeyCode};
 
-use super::Action;
 
 /// A normalized key combination: a [`KeyCode`] plus the ctrl/alt/shift modifiers.
 ///
@@ -253,57 +252,7 @@ pub fn chord_to_config(chord: Chord) -> String {
     s
 }
 
-/// Convert a TUI chord into mpv `input.conf` key-name syntax for the video overlay.
-/// Unsupported terminal-only keys return `None` so Settings can reject them up front.
-pub fn chord_to_mpv_input(chord: Chord) -> Option<String> {
-    let (base, inherent_shift) = match chord.code {
-        KeyCode::Char(' ') => ("SPACE".to_owned(), false),
-        KeyCode::Char(c) if c.is_ascii() && !c.is_ascii_control() => (c.to_string(), false),
-        KeyCode::Esc => ("ESC".to_owned(), false),
-        KeyCode::Left => ("LEFT".to_owned(), false),
-        KeyCode::Right => ("RIGHT".to_owned(), false),
-        KeyCode::Up => ("UP".to_owned(), false),
-        KeyCode::Down => ("DOWN".to_owned(), false),
-        KeyCode::Enter => ("ENTER".to_owned(), false),
-        KeyCode::Tab => ("TAB".to_owned(), false),
-        KeyCode::BackTab => ("TAB".to_owned(), true),
-        KeyCode::Backspace => ("BS".to_owned(), false),
-        KeyCode::Delete => ("DEL".to_owned(), false),
-        KeyCode::Home => ("HOME".to_owned(), false),
-        KeyCode::End => ("END".to_owned(), false),
-        KeyCode::PageUp => ("PGUP".to_owned(), false),
-        KeyCode::PageDown => ("PGDWN".to_owned(), false),
-        KeyCode::F(n) if (1..=12).contains(&n) => (format!("F{n}"), false),
-        _ => return None,
-    };
-    let mut out = String::new();
-    if chord.mods.contains(KeyModifiers::CONTROL) {
-        out.push_str("Ctrl+");
-    }
-    if chord.mods.contains(KeyModifiers::ALT) {
-        out.push_str("Alt+");
-    }
-    if inherent_shift || chord.mods.contains(KeyModifiers::SHIFT) {
-        out.push_str("Shift+");
-    }
-    out.push_str(&base);
-    Some(out)
-}
 
-/// Fixed mpv-compatibility aliases that remain active in the overlay even though the
-/// primary displayed bindings are the remappable Rossignol defaults.
-pub fn mpv_overlay_fixed_alias(chord: Chord) -> Option<Action> {
-    let ch = |c| Chord::new(KeyCode::Char(c), KeyModifiers::empty());
-    if chord == ch('p') {
-        Some(Action::VideoTogglePause)
-    } else if chord == ch('>') {
-        Some(Action::VideoNext)
-    } else if chord == ch('<') {
-        Some(Action::VideoPrev)
-    } else {
-        None
-    }
-}
 
 fn code_token(code: KeyCode) -> &'static str {
     match code {

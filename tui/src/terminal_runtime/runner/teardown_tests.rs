@@ -73,9 +73,6 @@ impl OwnerTeardown for RecordingTeardown {
         self.steps.push("startup");
     }
 
-    fn close_video(&mut self) {
-        self.steps.push("video");
-    }
 
     async fn shutdown_terminal_background(&mut self) -> Option<std::io::Error> {
         self.steps.push("terminal_background");
@@ -204,7 +201,6 @@ async fn owner_draw_error_runs_the_full_barrier_before_returning_the_original_er
             "remote_reply_flush",
             "remote",
             "startup",
-            "video",
             "terminal_background",
             "resolver",
             "runtime_background",
@@ -250,7 +246,6 @@ async fn background_timeout_is_reaped_again_before_persistence_flush() {
             "remote_reply_flush",
             "remote",
             "startup",
-            "video",
             "terminal_background",
             "resolver",
             "runtime_background",
@@ -295,7 +290,6 @@ async fn repeated_background_timeout_still_joins_without_a_final_deadline_before
             "remote_reply_flush",
             "remote",
             "startup",
-            "video",
             "terminal_background",
             "resolver",
             "runtime_background",

@@ -1,5 +1,5 @@
 pkgname=rossignol
-pkgver=0.6.1
+pkgver=0.6.2
 pkgrel=1
 pkgdesc='A Noctalia terminal player for YouTube Music, radio, music servers and local audio'
 arch=('x86_64')
@@ -43,5 +43,4 @@ package() {
   install -Dm644 tui/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.yututui"
   install -Dm644 tui/crates/crossterm/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.crossterm"
   install -Dm644 tui/crates/ratatui-image/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.ratatui-image"
-  install -Dm644 tui/assets/atlas/NOTICE.md "$pkgdir/usr/share/licenses/$pkgname/NOTICE.atlas"
 }

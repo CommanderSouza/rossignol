@@ -112,12 +112,7 @@ enum TrackTransitionKind {
     },
 }
 
-#[derive(Clone)]
-enum VideoFollowUp {
-    Continue { status: String, video_url: String },
-    AudioFallback,
-    QueueEnded,
-}
+
 
 /// Reducer state that becomes valid only after the complete track command batch is accepted.
 #[derive(Clone)]
@@ -132,21 +127,7 @@ pub struct TrackTransitionPlan {
     listening_reason: crate::listening::ListeningLoadReason,
     skipped: Vec<SkippedCandidate>,
     status_after_commit: Option<(StatusKind, String)>,
-    video_follow_up: Option<VideoFollowUp>,
     post_commit: TrackPostCommit,
-}
-
-impl TrackTransitionPlan {
-    fn target_song(&self) -> Option<&Song> {
-        match &self.kind {
-            TrackTransitionKind::Load { load, .. } => Some(&load.song),
-            TrackTransitionKind::End { .. } => None,
-        }
-    }
-
-    fn is_load(&self) -> bool {
-        matches!(self.kind, TrackTransitionKind::Load { .. })
-    }
 }
 
 impl App {
@@ -320,7 +301,6 @@ impl App {
                 listening_reason,
                 skipped: Vec::new(),
                 status_after_commit: None,
-                video_follow_up: None,
                 post_commit,
             });
         };
@@ -348,7 +328,6 @@ impl App {
                         listening_reason,
                         skipped,
                         status_after_commit: None,
-                        video_follow_up: None,
                         post_commit,
                     });
                 }
@@ -374,7 +353,6 @@ impl App {
             listening_reason,
             skipped,
             status_after_commit: None,
-            video_follow_up: None,
             post_commit,
         })
     }
@@ -418,7 +396,6 @@ impl App {
         mutation: QueueMutationPlan,
         mode_switch: super::mode_transition::ModeSwitchPlan,
     ) -> Vec<Cmd> {
-        let release_video_pause = mode_switch.releases_video_pause();
         let mut cmds = self.prepare_queue_mutation_track_transition(
             mutation,
             TrackPostCommit {
@@ -441,14 +418,6 @@ impl App {
         {
             intent.commands.insert(load_at, PlayerCmd::Stop);
         }
-        if release_video_pause {
-            // mpv's pause property survives Stop/loadfile. Releasing overlay ownership must
-            // therefore be part of the same admitted transaction as the mode switch.
-            intent.commands.push(PlayerCmd::SetProperty {
-                name: "pause".to_owned(),
-                value: serde_json::Value::Bool(false),
-            });
-        }
         cmds
     }
 
@@ -469,7 +438,6 @@ impl App {
                     &incoming,
                     self.audio.local_crossfade,
                     self.audio.overlap_support,
-                    self.video.proc.is_some(),
                 );
                 commands.push(PlayerCmd::Load(incoming.with_handoff(handoff)));
                 if let Some(af) = self.track_audio_filter() {
@@ -491,55 +459,6 @@ impl App {
         )))]
     }
 
-    /// Defer the video-overlay side of a queue move until the audio load has committed. A real
-    /// video continuation also adds its pause command to the same ordered player batch, after
-    /// recorder-clear → Load → AF.
-    pub(in crate::app) fn attach_video_track_follow_up(
-        &mut self,
-        cmds: &mut [Cmd],
-        status: &str,
-    ) -> bool {
-        let target = cmds.iter().find_map(|cmd| match cmd {
-            Cmd::PlayerControl(PlayerControl::Intent(intent)) => match &intent.commit {
-                PlayerCommit::Track(plan) => plan.target_song().cloned(),
-                _ => None,
-            },
-            _ => None,
-        });
-        let video_url = target.as_ref().and_then(|song| {
-            self.recover_youtube_id(song)
-                .map(|id| format!("https://www.youtube.com/watch?v={id}"))
-        });
-
-        let Some(intent) = cmds.iter_mut().find_map(|cmd| match cmd {
-            Cmd::PlayerControl(PlayerControl::Intent(intent))
-                if matches!(intent.commit, PlayerCommit::Track(_)) =>
-            {
-                Some(intent)
-            }
-            _ => None,
-        }) else {
-            return false;
-        };
-        let PlayerCommit::Track(plan) = &mut intent.commit else {
-            unreachable!("track intent changed after matching")
-        };
-        plan.video_follow_up = Some(if !plan.is_load() {
-            VideoFollowUp::QueueEnded
-        } else if let Some(video_url) = video_url {
-            intent.commands.push(PlayerCmd::SetProperty {
-                name: "pause".to_owned(),
-                value: serde_json::Value::Bool(true),
-            });
-            VideoFollowUp::Continue {
-                status: status.to_owned(),
-                video_url,
-            }
-        } else {
-            VideoFollowUp::AudioFallback
-        });
-        true
-    }
 
     /// Preserve a caller-specific post-load status (for example, the categorized reason an
     /// automatic playback-error skip occurred) without committing it before admission.
@@ -574,7 +493,6 @@ impl App {
             listening_reason,
             skipped,
             status_after_commit,
-            video_follow_up,
             mut post_commit,
         } = plan;
 
@@ -713,28 +631,6 @@ impl App {
             }
         }
 
-        match video_follow_up {
-            Some(VideoFollowUp::Continue { status, video_url }) => {
-                self.playback.paused = true;
-                self.video.paused_audio = true;
-                self.status.kind = StatusKind::Info;
-                self.status.text = status;
-                effects.push(Cmd::VideoLoad(video_url));
-            }
-            Some(VideoFollowUp::AudioFallback) => {
-                self.close_video();
-                self.video.paused_audio = false;
-                self.status.kind = StatusKind::Info;
-                self.status.text = "This track is local-only — continuing with audio".to_owned();
-            }
-            Some(VideoFollowUp::QueueEnded) => {
-                self.close_video();
-                self.video.paused_audio = false;
-                self.status.kind = StatusKind::Info;
-                self.status.text = "Queue ended".to_owned();
-            }
-            None => {}
-        }
         self.dirty = true;
         effects
     }

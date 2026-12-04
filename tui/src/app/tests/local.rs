@@ -1310,69 +1310,7 @@ fn local_deck_switch_busy_and_closed_preserve_state_until_retry() {
     }
 }
 
-#[test]
-fn local_mode_switch_retires_video_pause_ownership_only_after_batch_admission() {
-    use crate::util::delivery::DeliveryError;
 
-    for error in [
-        DeliveryError::Busy,
-        DeliveryError::Saturated,
-        DeliveryError::Closed,
-    ] {
-        let mut app = app_playing(1, 0);
-        let mut open = app.toggle_video_overlay_with_fake_spawn(true);
-        admit_player_transition(&mut app, &mut open);
-        assert!(app.video_open());
-        assert!(app.video_pause_owned_for_test());
-        app.local_mode.pending_confirm = Some(LocalModeConfirm::Enter);
-
-        let cmds = app.apply_local_mode_confirm(LocalModeConfirm::Enter);
-        assert!(cmds.iter().flat_map(Cmd::player_commands).any(|command| {
-            matches!(
-                command,
-                PlayerCmd::SetProperty { name, value }
-                    if name == "pause" && value == &serde_json::Value::Bool(false)
-            )
-        }));
-
-        assert!(reject_player_transition(&mut app, cmds, error).is_empty());
-        assert!(
-            app.video_open(),
-            "rejected mode switch must keep the overlay"
-        );
-        assert!(app.video_pause_owned_for_test());
-        assert!(!app.local_dedicated_mode);
-
-        let mut retry = app.apply_local_mode_confirm(LocalModeConfirm::Enter);
-        admit_player_transition(&mut app, &mut retry);
-        assert!(!app.video_open(), "accepted mode switch closes stale video");
-        assert!(!app.video_pause_owned_for_test());
-        assert!(app.local_dedicated_mode);
-        assert!(app.queue.is_empty());
-        assert!(app.playback.paused);
-    }
-}
-
-#[test]
-fn nonempty_mode_restore_resumes_the_replacement_after_retiring_video() {
-    let mut app = app_playing(1, 0);
-    app.local_mode.local_mode_queue = Some(app.queue.snapshot());
-    let mut open = app.toggle_video_overlay_with_fake_spawn(true);
-    admit_player_transition(&mut app, &mut open);
-    assert!(app.playback.paused);
-    assert!(app.video_pause_owned_for_test());
-
-    app.local_mode.pending_confirm = Some(LocalModeConfirm::Enter);
-    let mut switch = app.apply_local_mode_confirm(LocalModeConfirm::Enter);
-    assert!(load_url(&switch).is_some());
-    admit_player_transition(&mut app, &mut switch);
-
-    assert!(app.local_dedicated_mode);
-    assert!(!app.video_open());
-    assert!(!app.video_pause_owned_for_test());
-    assert!(!app.playback.paused);
-    assert_eq!(app.prefetch.loaded_video_id.as_deref(), Some("id0"));
-}
 
 #[test]
 fn local_deck_session_snapshot_and_restore_use_local_queue() {

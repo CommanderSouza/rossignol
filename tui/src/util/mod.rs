@@ -29,7 +29,6 @@ pub mod http;
 pub mod io;
 pub mod process;
 pub(crate) mod process_guard;
-pub mod process_tree;
 pub mod query;
 pub mod runtime;
 pub mod safe_fs;

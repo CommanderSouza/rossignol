@@ -1,6 +1,6 @@
 # Rossignol
 
-Rossignol is a terminal music player in the Noctalia app family. It brings YouTube Music, internet radio, a music server, and your local files into one interface and one playback queue. It is based on [Yututui](https://github.com/Ochichan/Yututui). *Rossignol* is French for nightingale.
+Rossignol is an audio-only terminal player in the Noctalia app family. It brings YouTube Music, internet radio, a music server, and your local files into one interface and one playback queue. It is based on [Yututui](https://github.com/Ochichan/Yututui). *Rossignol* is French for nightingale.
 
 ## Build and run
 
@@ -35,7 +35,7 @@ Press `g` to open DJAI. In **Settings → DJAI**, choose **Claude (Claude Code)*
 
 Enable **Settings → Playback → Autoplay** to keep listening after the queue runs out. Rossignol ranks related tracks locally; **Settings → DJAI → Curating style** controls how closely it follows the current track: Focused, Balanced, or Discovery.
 
-Press `v` during a YouTube track to open its video in a separate mpv window. **Continue video window** advances that window when an open video ends. It never opens a video during audio playback.
+Rossignol plays audio only, including tracks from YouTube Music.
 
 ## Sync
 
@@ -44,8 +44,8 @@ Press `v` during a YouTube track to open its video in a separate mpv window. **C
 ## Arch package
 
 ```sh
-tar -czf packaging/arch/rossignol-0.6.1.tar.gz \
-  --transform='s,^,rossignol-0.6.1/,' --exclude=tui/target \
+tar -czf packaging/arch/rossignol-0.6.2.tar.gz \
+  --transform='s,^,rossignol-0.6.2/,' --exclude=tui/target \
   tui assets/local.rossignol.Player.desktop.in assets/local.rossignol.Player.svg LICENSE README.md
 PKGDEST="$PWD/dist" makepkg -D packaging/arch -Cf
 ```

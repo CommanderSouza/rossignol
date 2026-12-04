@@ -22,7 +22,6 @@ use crate::streaming::StreamingConfig;
 use crate::theme::ThemeConfig;
 
 mod animation;
-mod atlas;
 mod audio;
 mod recovery;
 mod sleep_timer;
@@ -30,7 +29,6 @@ mod spotify;
 mod storage;
 mod visual;
 pub use animation::{AnimationsConfig, FPS_DEFAULT, FPS_MAX, FPS_MIN};
-pub use atlas::{AtlasConfig, AtlasPanel, AtlasRenderer};
 pub use audio::{
     AudioBackend, AudioConfig, AudioRuntimeConfig, LongFormSeekOptimization,
     MPV_CACHE_BACK_DEFAULT, MPV_CACHE_BACK_LEGACY_DEFAULT, MPV_CACHE_DEFAULTS_REVISION,
@@ -43,7 +41,7 @@ pub use storage::{
     default_cookies_file, default_download_dir, default_music_dir, default_recording_dir,
     peek_saved_language,
 };
-pub use visual::{AlbumArtQuality, VideoOverlay};
+pub use visual::AlbumArtQuality;
 
 pub(crate) use storage::config_path;
 #[cfg(test)]
@@ -364,9 +362,6 @@ pub struct Config {
     pub listening_resume: Option<bool>,
     pub listening_records_enabled: Option<bool>,
     pub listening_local_scope: Option<String>,
-    /// When the `v` video overlay is open, auto-play the next queue track's video as the
-    /// current one ends (TUI only; the overlay doesn't exist in the daemon). `None` → off.
-    pub auto_continue_videos: Option<bool>,
     /// Search source selection, enabled providers, and provider identifiers.
     pub search: SearchConfig,
     /// Local streaming engine tuning (scoring weights, diversity, cooldown). Defaults ship a
@@ -408,9 +403,6 @@ pub struct Config {
     /// defaults are stored; everything else falls back to [`crate::mousemap`]'s defaults.
     pub mouse_bindings: std::collections::BTreeMap<String, String>,
 
-    /// Window layout for the mpv video overlay (`v` opens, `Shift+V` toggles). Defaults to
-    /// `Compact` (top-right ~30%).
-    pub video_layout: VideoOverlay,
 
     /// Publish playback to the OS media session — macOS Now Playing, Windows SMTC,
     /// Linux MPRIS — and accept media keys / widget control. `None` → on.
@@ -440,8 +432,6 @@ pub struct Config {
     /// Sleep-timer defaults: the popup preset and the fade-out length. See [`SleepTimerConfig`].
     pub sleep_timer: SleepTimerConfig,
 
-    /// Atlas globe (dedicated Radio mode). See [`AtlasConfig`].
-    pub atlas: AtlasConfig,
 }
 
 /// Local Deck library roots. Kept separate from `download_dir`: the download folder remains the
@@ -591,7 +581,6 @@ impl Default for Config {
             listening_resume: None,
             listening_records_enabled: None,
             listening_local_scope: None,
-            auto_continue_videos: None,
             search: SearchConfig::default(),
             streaming: StreamingConfig::default(),
             animations: AnimationsConfig::default(),
@@ -603,7 +592,6 @@ impl Default for Config {
             language: Language::default(),
             keybindings: std::collections::BTreeMap::new(),
             mouse_bindings: std::collections::BTreeMap::new(),
-            video_layout: VideoOverlay::default(),
             media_controls: None,
             scrobble: ScrobbleConfig::default(),
             spotify: SpotifyConfig::default(),
@@ -612,7 +600,6 @@ impl Default for Config {
             recording: RecordingConfig::default(),
             update_check_enabled: false,
             sleep_timer: SleepTimerConfig::default(),
-            atlas: AtlasConfig::default(),
         }
     }
 }
@@ -920,10 +907,6 @@ impl Config {
         self.autoplay_on_start.unwrap_or(false)
     }
 
-    /// Whether the video overlay auto-continues into the next track's video (default off).
-    pub fn effective_auto_continue_videos(&self) -> bool {
-        self.auto_continue_videos.unwrap_or(false)
-    }
 
     /// Search provider settings with a valid selected source.
     pub fn effective_search(&self) -> SearchConfig {

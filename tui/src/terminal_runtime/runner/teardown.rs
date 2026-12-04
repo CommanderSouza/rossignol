@@ -43,7 +43,6 @@ pub(super) trait OwnerTeardown {
     async fn await_remote_reply_flush(&mut self);
     async fn shutdown_remote(&mut self);
     async fn reap_player_startup(&mut self);
-    fn close_video(&mut self);
     async fn shutdown_terminal_background(&mut self) -> Option<std::io::Error>;
     async fn shutdown_resolver(&mut self);
     async fn shutdown_runtime_background(&mut self) -> runtime::BackgroundShutdown;
@@ -260,9 +259,6 @@ impl OwnerTeardown for LiveOwnerTeardown<'_> {
         self.player_startup.cancel_and_join().await;
     }
 
-    fn close_video(&mut self) {
-        self.app.close_video();
-    }
 
     async fn shutdown_terminal_background(&mut self) -> Option<std::io::Error> {
         self.terminal_background.shutdown().await
@@ -357,7 +353,6 @@ pub(super) async fn complete_owner_teardown<T: OwnerTeardown>(
     // blocking-job wait. This also makes a fast successor safe while the old owner drains state.
     teardown.shutdown_remote().await;
     teardown.reap_player_startup().await;
-    teardown.close_video();
     let terminal_background_error = teardown.shutdown_terminal_background().await;
     teardown.shutdown_resolver().await;
     let first_background_shutdown = teardown.shutdown_runtime_background().await;

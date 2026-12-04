@@ -8,7 +8,6 @@ pub mod ai;
 pub mod api;
 pub mod app;
 pub mod artwork;
-pub mod atlas;
 pub mod auth_cli;
 pub mod cli_capability;
 pub mod config;
@@ -70,7 +69,6 @@ pub mod tui;
 pub mod ui;
 pub mod update;
 pub mod util;
-pub mod video_overlay;
 pub mod why_djai;
 pub mod zoom;
 

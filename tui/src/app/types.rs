@@ -184,8 +184,8 @@ pub enum Msg {
     /// animation toggles are off the main loop never arms this, so it costs literally nothing.
     AnimTick,
     /// A player/playback runtime message — mpv property changes (position, duration, pause,
-    /// volume, metadata, cache-time, codec, format), EOF, playback errors, and video-overlay
-    /// IPC events. See [`PlayerMsg`].
+    /// volume, metadata, cache-time, codec, format), EOF and playback errors.
+    /// See [`PlayerMsg`].
     Player(PlayerMsg),
     /// 1 Hz tick while a radio recording is in progress; drives the max-duration force-split.
     RecordingTick,
@@ -284,7 +284,6 @@ pub enum Msg {
     },
     /// An event from the transfer actor: Spotify auth, playlist listings, job progress.
     Transfer(crate::transfer::actor::TransferEvent),
-    Atlas(crate::app::atlas::AtlasMsg),
 }
 
 /// Results from local-data workers that are applied on the owner lane.
@@ -381,20 +380,6 @@ pub enum Cmd {
     /// Off-loop disk work for the radio recorder (copy/tag a saved track, delete a temp,
     /// wipe the temp dir). Run via `spawn_blocking`; a `Save` reports back as `Msg::Recorder`.
     Recorder(crate::recorder::job::RecorderJob),
-    /// Connect the IPC client for a freshly spawned video-overlay mpv.
-    VideoConnect {
-        ipc_path: String,
-        generation: u64,
-        bindings: Vec<crate::player::video::VideoKeyBinding>,
-    },
-    /// `loadfile <url> replace` into the live overlay window (auto-continue).
-    VideoLoad(String),
-    /// Toggle the external video overlay's own pause state.
-    VideoTogglePause,
-    /// Toggle the external video overlay's fullscreen state.
-    VideoToggleFullscreen,
-    /// Toggle the external video overlay's mute state.
-    VideoToggleMute,
     /// Mark a newer release tag as accepted by the reducer and queued for notification.
     UpdateSeen {
         tag: String,
@@ -503,7 +488,6 @@ pub enum Cmd {
     Scrobble(ScrobbleCmd),
     /// A command for the transfer actor (Spotify auth / playlist listing / jobs).
     Transfer(crate::transfer::actor::TransferCmd),
-    Atlas(crate::atlas::fetch::AtlasCmd),
 }
 
 /// Scrobble-owner controls share one top-level effect bucket so authentication and live

@@ -137,7 +137,6 @@ pub enum OverlapBlocker {
     Mpv,
     /// Exclusive-mode device or ALSA `hw:` refused a second open.
     OutputBusy,
-    VideoOverlay,
 }
 
 impl OverlapBlocker {
@@ -147,7 +146,6 @@ impl OverlapBlocker {
             Self::SingleDeckTransport => "single-deck transport",
             Self::Mpv => "mpv cannot hold a second guarded deck",
             Self::OutputBusy => "the audio output refused a second open",
-            Self::VideoOverlay => "the video overlay owns audio",
         }
     }
 }
@@ -174,7 +172,6 @@ pub fn remaining_in_overlap_window(duration: Option<f64>, position: f64, fade_se
 /// Immutable inputs used to decide whether progress should start a local overlap.
 pub(crate) struct OverlapDueInput<'a> {
     pub paused: bool,
-    pub video_overlay: bool,
     pub setting: LocalCrossfade,
     pub support: OverlapSupport,
     pub duration: Option<f64>,
@@ -187,7 +184,6 @@ pub(crate) struct OverlapDueInput<'a> {
 /// Return the effective fade when a progress report should advance into a local overlap.
 pub(crate) fn overlap_due(input: OverlapDueInput<'_>) -> Option<FadeLength> {
     if input.paused
-        || input.video_overlay
         || input.setting.is_off()
         || input.already_fired
         || !remaining_in_overlap_window(input.duration, input.position, input.setting.as_secs_f64())
@@ -229,16 +225,10 @@ pub fn handoff_for_advance(
     incoming: &PlaybackLoad,
     setting: LocalCrossfade,
     support: OverlapSupport,
-    video_overlay: bool,
 ) -> TrackHandoff {
     if matches!(cause, AdvanceCause::Manual) {
         return TrackHandoff::Cut;
     }
-    let support = if video_overlay {
-        OverlapSupport::Unavailable(OverlapBlocker::VideoOverlay)
-    } else {
-        support
-    };
     handoff(outgoing, outgoing_duration, incoming, setting, support)
 }
 
@@ -507,7 +497,6 @@ mod tests {
         for support in [
             OverlapSupport::Untried,
             OverlapSupport::Unavailable(OverlapBlocker::SingleDeckTransport),
-            OverlapSupport::Unavailable(OverlapBlocker::VideoOverlay),
             OverlapSupport::Unavailable(OverlapBlocker::Mpv),
             OverlapSupport::Unavailable(OverlapBlocker::OutputBusy),
         ] {
@@ -569,7 +558,6 @@ mod tests {
         let setting = LocalCrossfade::from_tenths(15);
         let due = overlap_due(OverlapDueInput {
             paused: false,
-            video_overlay: false,
             setting,
             support: OverlapSupport::Available,
             duration: Some(240.0),
@@ -581,18 +569,8 @@ mod tests {
         .expect("two local files inside the window overlap");
         assert!((due.as_secs_f64() - 1.5).abs() < 1e-9);
 
-        for (paused, video_overlay, setting, support, position, already_fired, next) in [
+        for (paused, setting, support, position, already_fired, next) in [
             (
-                true,
-                false,
-                setting,
-                OverlapSupport::Available,
-                238.6,
-                false,
-                Some(&incoming),
-            ),
-            (
-                false,
                 true,
                 setting,
                 OverlapSupport::Available,
@@ -601,7 +579,6 @@ mod tests {
                 Some(&incoming),
             ),
             (
-                false,
                 false,
                 LocalCrossfade::Off,
                 OverlapSupport::Available,
@@ -611,7 +588,6 @@ mod tests {
             ),
             (
                 false,
-                false,
                 setting,
                 OverlapSupport::Untried,
                 238.6,
@@ -619,7 +595,6 @@ mod tests {
                 Some(&incoming),
             ),
             (
-                false,
                 false,
                 setting,
                 OverlapSupport::Available,
@@ -629,7 +604,6 @@ mod tests {
             ),
             (
                 false,
-                false,
                 setting,
                 OverlapSupport::Available,
                 238.6,
@@ -637,7 +611,6 @@ mod tests {
                 Some(&incoming),
             ),
             (
-                false,
                 false,
                 setting,
                 OverlapSupport::Available,
@@ -649,7 +622,6 @@ mod tests {
             assert_eq!(
                 overlap_due(OverlapDueInput {
                     paused,
-                    video_overlay,
                     setting,
                     support,
                     duration: Some(240.0),
@@ -688,7 +660,6 @@ mod tests {
                 &incoming,
                 setting,
                 support,
-                false,
             ),
             TrackHandoff::Cut
         );
@@ -699,23 +670,10 @@ mod tests {
             &incoming,
             setting,
             support,
-            false,
         ) {
             TrackHandoff::Overlap { fade } => assert!((fade.as_secs_f64() - 1.5).abs() < 1e-9),
             other => panic!("expected an overlap, got {other:?}"),
         }
-        assert_eq!(
-            handoff_for_advance(
-                AdvanceCause::EndOfTrack,
-                Some(&outgoing),
-                Some(240.0),
-                &incoming,
-                setting,
-                support,
-                true,
-            ),
-            TrackHandoff::Cut
-        );
     }
 
     #[test]

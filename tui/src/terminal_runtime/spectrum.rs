@@ -61,7 +61,6 @@ pub(super) fn active(app: &App) -> bool {
         && app.mode == crate::app::Mode::Player
         && app.focused
         && !app.lyrics.visible
-        && !app.atlas_active()
         && !app.playback.paused
         && app.queue.current().is_some()
         && app.bridges.ui_tier.get() == crate::ui::layout::UiTier::Full

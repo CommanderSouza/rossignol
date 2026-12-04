@@ -869,7 +869,7 @@ impl App {
             for field in tab.fields() {
                 if tab == SettingsTab::Playback
                     && !radio_context
-                    && matches!(field, Field::RadioRecording | Field::Atlas(_))
+                    && matches!(field, Field::RadioRecording)
                 {
                     continue;
                 }
@@ -1032,7 +1032,6 @@ impl App {
             (_, Action::AbLoopCycle) if !has_track || self.prefetch.loaded_video_id.is_none() => {
                 Err("No track loaded")
             }
-            (_, Action::ToggleAtlas) if !self.radio_dedicated_mode => Err("Enter Radio mode first"),
             (_, Action::ToggleStreaming)
                 if self.radio_dedicated_mode || self.local_dedicated_mode =>
             {
@@ -1047,7 +1046,6 @@ impl App {
                 | Action::Download
                 | Action::CopyLink
                 | Action::CycleRating
-                | Action::PlayVideo
                 | Action::IdentifyNowPlaying
                 | Action::SeekBack
                 | Action::SeekForward,
@@ -1147,7 +1145,6 @@ fn is_featured_action(action: Action) -> bool {
             | Action::OpenDjPresets
             | Action::OpenAi
             | Action::ToggleRadioMode
-            | Action::ToggleAtlas
             | Action::CycleEq
             | Action::ToggleShuffle
             | Action::CycleRepeat

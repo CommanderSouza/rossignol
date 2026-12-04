@@ -212,25 +212,6 @@ pub fn ipc_path() -> Result<String> {
     }
 }
 
-/// IPC endpoint for the *video overlay* mpv ([`crate::player::video`]), unique per
-/// (pid, spawn generation) so a `Shift+V` respawn never races the previous window's
-/// socket/pipe.
-pub fn video_ipc_path(generation: u64) -> Result<String> {
-    let pid = std::process::id();
-    #[cfg(windows)]
-    {
-        Ok(format!(r"\\.\pipe\yututui-mpv-video-{pid}-{generation}"))
-    }
-    #[cfg(unix)]
-    {
-        Ok(runtime::app_runtime_dir()
-            .context("prepare mpv IPC runtime dir")?
-            .join(format!("yututui-mpv-video-{pid}-{generation}.sock"))
-            .to_string_lossy()
-            .into_owned())
-    }
-}
-
 pub fn deck_ipc_path(generation: u64) -> Result<String> {
     let pid = std::process::id();
     #[cfg(windows)]
@@ -299,7 +280,6 @@ fn shared_spawn_args(
     environment_extra: Option<&str>,
 ) -> Vec<String> {
     let mut args = vec![
-        "--no-video".to_owned(),
         "--no-terminal".to_owned(),
         "--idle=yes".to_owned(),
         // Retained legacy protocol robustness: old JSON end-file events omitted a reason.
@@ -308,8 +288,6 @@ fn shared_spawn_args(
         // track; load failures still enter the explicit idle event used by the IPC actor.
         "--keep-open=yes".to_owned(),
         "--no-config".to_owned(),
-        // Don't decode embedded cover art into a video track — pure audio engine.
-        "--audio-display=no".to_owned(),
         if gapless {
             "--gapless-audio=yes".to_owned()
         } else {
@@ -373,6 +351,12 @@ fn shared_spawn_args(
             args.push(a);
         }
     }
+    // The playback engine is always audio-only, including when extra args are supplied.
+    args.extend([
+        "--no-video".to_owned(),
+        "--audio-display=no".to_owned(),
+        "--force-window=no".to_owned(),
+    ]);
     args
 }
 
@@ -557,19 +541,25 @@ mod tests {
             false,
             &audio,
             &managed_cache_args,
-            Some("--demuxer-lavf-o=timeout=10"),
+            Some("--demuxer-lavf-o=timeout=10 --vid=auto --force-window=yes"),
         );
         let standby = standby_spawn_args(
             "/tmp/standby.sock",
             Some(Path::new("/tmp/cookies.txt")),
             &audio,
             &managed_cache_args,
-            Some("--demuxer-lavf-o=timeout=10"),
+            Some("--demuxer-lavf-o=timeout=10 --vid=auto --force-window=yes"),
         );
 
         assert!(standby.contains(&"--volume=0".to_owned()));
         assert!(standby.contains(&"--audio-client-name=yututui".to_owned()));
         assert!(standby.contains(&"--demuxer-lavf-o=timeout=10".to_owned()));
+        for args in [&common, &standby] {
+            assert!(args.iter().position(|arg| arg == "--vid=auto").unwrap()
+                < args.iter().position(|arg| arg == "--no-video").unwrap());
+            assert!(args.iter().position(|arg| arg == "--force-window=yes").unwrap()
+                < args.iter().position(|arg| arg == "--force-window=no").unwrap());
+        }
         for argument in common
             .iter()
             .filter(|argument| !argument.starts_with("--input-ipc-server="))

@@ -330,63 +330,6 @@ async fn scrobble_session_invalidation_is_must_deliver_per_service() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn video_terminal_events_are_delivered_in_order_without_coalescing() {
-    let (raw_tx, mut rx) = tokio::sync::mpsc::channel(1);
-    let tx = RuntimeSender::new(raw_tx);
-
-    for event in [
-        RuntimeEvent::Video {
-            generation: 4,
-            event: crate::player::video::VideoEvent::Failed("old".to_owned()),
-        },
-        RuntimeEvent::Video {
-            generation: 4,
-            event: crate::player::video::VideoEvent::Closed,
-        },
-        RuntimeEvent::Video {
-            generation: 4,
-            event: crate::player::video::VideoEvent::Eof,
-        },
-        RuntimeEvent::Video {
-            generation: 5,
-            event: crate::player::video::VideoEvent::Failed("new".to_owned()),
-        },
-    ] {
-        assert!(emit(&tx, event).is_ok());
-    }
-
-    assert!(matches!(
-        rx.recv().await,
-        Some(RuntimeEvent::Video {
-            generation: 4,
-            event: crate::player::video::VideoEvent::Failed(error),
-        }) if error == "old"
-    ));
-    assert!(matches!(
-        rx.recv().await,
-        Some(RuntimeEvent::Video {
-            generation: 4,
-            event: crate::player::video::VideoEvent::Closed,
-        })
-    ));
-    assert!(matches!(
-        rx.recv().await,
-        Some(RuntimeEvent::Video {
-            generation: 4,
-            event: crate::player::video::VideoEvent::Eof,
-        })
-    ));
-    assert!(matches!(
-        rx.recv().await,
-        Some(RuntimeEvent::Video {
-            generation: 5,
-            event: crate::player::video::VideoEvent::Failed(error),
-        }) if error == "new"
-    ));
-    assert!(tx.drain_coalesced().is_empty());
-}
-
-#[tokio::test(flavor = "current_thread")]
 async fn self_heal_terminal_result_waits_when_owner_lane_is_full() {
     let (raw_tx, mut rx) = tokio::sync::mpsc::channel(1);
     let tx = RuntimeSender::new(raw_tx.clone());

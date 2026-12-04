@@ -54,7 +54,6 @@ impl App {
             listening_reason: crate::listening::ListeningLoadReason::Deliberate,
             skipped: Vec::new(),
             status_after_commit: None,
-            video_follow_up: None,
             post_commit,
         })
     }
@@ -87,7 +86,6 @@ impl App {
                 listening_reason,
                 skipped: Vec::new(),
                 status_after_commit: None,
-                video_follow_up: None,
                 post_commit,
             });
         }
@@ -131,7 +129,6 @@ impl App {
             listening_reason,
             skipped,
             status_after_commit: None,
-            video_follow_up: None,
             post_commit,
         })
     }

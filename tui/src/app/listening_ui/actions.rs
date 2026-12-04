@@ -260,7 +260,7 @@ impl App {
                     self.play_now(song)
                 } else {
                     self.listening_error(
-                        "This station is not available locally. Find it again in Atlas.".to_owned(),
+                        "This station is not available locally. Find it again in Radio search.".to_owned(),
                     );
                     Vec::new()
                 }

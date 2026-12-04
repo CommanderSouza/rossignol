@@ -2,7 +2,7 @@ use tokio::sync::mpsc::{Receiver, Sender};
 
 use super::RuntimeEvent;
 use super::event_policy::app_msg_policy;
-use crate::app::{Msg, PlayerMsg, SearchMsg, StreamingMsg};
+use crate::app::{Msg, SearchMsg, StreamingMsg};
 use crate::util::delivery::{DeliveryResult, OwnerEvent, OwnerEventIngress};
 use crate::util::event_policy::{EventKey as Key, EventPolicy};
 
@@ -21,7 +21,6 @@ pub(crate) enum RuntimeTelemetrySlot {
     StaleStreamingResolved(String),
     StaleTrackResolve(u64),
     TransferProgress(String),
-    VideoPaused(u64),
 }
 
 impl RuntimeEvent {
@@ -45,9 +44,6 @@ impl RuntimeEvent {
             ))) => Some(RuntimeTelemetrySlot::TransferProgress(
                 progress.job_id.clone(),
             )),
-            RuntimeEvent::App(Msg::Player(PlayerMsg::VideoOverlay { generation, event })) => {
-                video_slot(*generation, event)
-            }
             RuntimeEvent::Download(crate::download::DownloadEvent::Progress {
                 video_id, ..
             }) => Some(RuntimeTelemetrySlot::DownloadProgress(video_id.clone())),
@@ -89,7 +85,6 @@ impl RuntimeEvent {
                     .then(|| RuntimeTelemetrySlot::StaleResolver(video_id.as_str().to_owned())),
                 crate::resolver::ResolverEvent::CookiesRejected => None,
             },
-            RuntimeEvent::Video { generation, event } => video_slot(*generation, event),
             _ => static_policy_slot(self.policy()),
         }
     }
@@ -102,26 +97,6 @@ fn static_policy_slot(policy: EventPolicy) -> Option<RuntimeTelemetrySlot> {
     }
 }
 
-fn video_slot(
-    generation: u64,
-    event: &crate::player::video::VideoEvent,
-) -> Option<RuntimeTelemetrySlot> {
-    match event {
-        crate::player::video::VideoEvent::Paused(_) => {
-            Some(RuntimeTelemetrySlot::VideoPaused(generation))
-        }
-        crate::player::video::VideoEvent::Eof
-        | crate::player::video::VideoEvent::Failed(_)
-        | crate::player::video::VideoEvent::Quit
-        | crate::player::video::VideoEvent::Closed => None,
-        crate::player::video::VideoEvent::Next
-        | crate::player::video::VideoEvent::Prev
-        | crate::player::video::VideoEvent::TogglePause
-        | crate::player::video::VideoEvent::Close
-        | crate::player::video::VideoEvent::ToggleFullscreen
-        | crate::player::video::VideoEvent::ToggleMute => None,
-    }
-}
 
 fn api_stale_slot(event: &crate::api::ApiEvent) -> Option<RuntimeTelemetrySlot> {
     match event {

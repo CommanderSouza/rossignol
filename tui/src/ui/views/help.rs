@@ -428,19 +428,6 @@ fn mouse_help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
             ],
         ),
         (
-            "Atlas".to_owned(),
-            vec![
-                mouse_row(
-                    "Hover pin",
-                    "Real pointer motion shows the name and country. Off when animations are off.",
-                ),
-                mouse_row(
-                    "Right click pin",
-                    "Open play, favorite, copy stream url, and country list.",
-                ),
-            ],
-        ),
-        (
             "Queue window".to_owned(),
             vec![
                 mouse_row(
@@ -973,23 +960,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn atlas_mouse_help_lists_hover_and_right_click() {
-        let _guard = crate::i18n::lock_for_test();
-        crate::i18n::set_language(crate::i18n::Language::English);
-        let app = App::new(100);
-        let atlas = mouse_help_groups(&app)
-            .into_iter()
-            .find_map(|(title, rows)| (title == "Atlas").then_some(rows))
-            .expect("atlas mouse group");
-
-        for gesture in ["Hover pin", "Right click pin"] {
-            assert!(
-                atlas.iter().any(|(label, _)| label == gesture),
-                "mouse cheat-sheet should list {gesture}"
-            );
-        }
-    }
 
     #[test]
     fn context_menu_fallback_is_editable_and_draft_live_in_both_cheat_sheets() {

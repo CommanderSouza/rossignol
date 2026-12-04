@@ -37,7 +37,6 @@ fn draft_toggle_flag(field: Field, draft: &mut SettingsDraft) -> Option<&mut boo
         Field::Mouse => &mut draft.mouse,
         Field::AlbumArt => &mut draft.album_art,
         Field::MediaControls => &mut draft.media_controls,
-        Field::AutoContinueVideos => &mut draft.auto_continue_videos,
         Field::SkipNonMusic => &mut draft.skip_non_music,
         Field::UpdateCheck => &mut draft.update_check_enabled,
         Field::LocalIncludeDownloadDir => &mut draft.local_include_download_dir,
@@ -153,16 +152,13 @@ impl App {
             autoplay_on_start: self.config.effective_autoplay_on_start(),
             enqueue_next: self.config.effective_enqueue_next(),
             update_check_enabled: self.config.update_check_enabled,
-            atlas: self.config.atlas.clone(),
             speed: self.playback.speed,
             seek_seconds: self.audio.seek_seconds,
             local_crossfade: self.audio.local_crossfade,
             mouse_wheel_volume: self.config.effective_mouse_wheel_volume(),
             gapless: self.config.effective_gapless(),
             media_controls: self.config.effective_media_controls(),
-            auto_continue_videos: self.config.effective_auto_continue_videos(),
             skip_non_music: self.config.streaming.effective_skip_non_music(),
-            video_layout: self.config.video_layout,
             audio_backend: self.config.audio.backend,
             audio_mpv_output: self.config.audio.mpv.output.clone().unwrap_or_default(),
             audio_mpv_device: self.config.audio.mpv.device.clone().unwrap_or_default(),
@@ -406,19 +402,6 @@ impl App {
         }
         let chord = Chord::from(k);
         let retro = false;
-        if ctx == KeyContext::MpvOverlay && crate::keymap::chord_to_mpv_input(chord).is_none() {
-            self.status.kind = StatusKind::Error;
-            self.status.text = "That key cannot be installed in mpv".to_owned();
-            return Vec::new();
-        }
-        if ctx == KeyContext::MpvOverlay
-            && let Some(fixed_action) = crate::keymap::mpv_overlay_fixed_alias(chord)
-            && fixed_action != action
-        {
-            self.status.kind = StatusKind::Error;
-            self.status.text = "That mpv compatibility key is reserved".to_owned();
-            return Vec::new();
-        }
         let Some(st) = self.settings.as_mut() else {
             return Vec::new();
         };
@@ -490,10 +473,6 @@ impl App {
         };
         self.dirty = true;
         match field {
-            Field::Atlas(atlas_field) => {
-                atlas_field.step(&mut self.settings_mut().draft.atlas, dir);
-                Vec::new()
-            }
             Field::BeginnerMode => {
                 let s = self.settings_mut();
                 let was_enabled = s.draft.beginner_mode;
@@ -506,7 +485,6 @@ impl App {
             Field::Mouse
             | Field::AlbumArt
             | Field::MediaControls
-            | Field::AutoContinueVideos
             | Field::SkipNonMusic
             | Field::UpdateCheck
             | Field::LocalIncludeDownloadDir
@@ -588,15 +566,6 @@ impl App {
                 s.draft.spotify_import_mode = next;
                 s.spotify_import_mode_dropdown = None;
                 self.status.text = format!("{}: {}", "Spotify import mode", next.label());
-                Vec::new()
-            }
-            Field::VideoLayout => {
-                let s = self.settings_mut();
-                // Only the open default; `Shift+V` still cycles the live window. Persists on save
-                // via `apply_to`, like every other Select field.
-                let next = s.draft.video_layout.cycled(dir >= 0);
-                s.draft.video_layout = next;
-                self.status.text = format!("{}: {}", "Video window", next.label());
                 Vec::new()
             }
             Field::AlbumArtQuality => {

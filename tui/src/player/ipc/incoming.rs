@@ -1090,8 +1090,6 @@ fn dispatch_incoming(line: &str, emit: &EventSink, state: &mut DispatchState) {
                 tracing::warn!(command = %pending.label, error = %error, "mpv command failed");
             }
         }
-        // Script messages are a video-overlay concern ([`super::video`]); the audio
-        // engine has no keys to press.
-        MpvIncoming::ClientMessage { .. } | MpvIncoming::Other => {}
+        MpvIncoming::Other => {}
     }
 }

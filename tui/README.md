@@ -13,7 +13,7 @@
 
 YuTuTui! is a terminal music player for YouTube Music and other catalogs. Search, play, and manage your queue with the keyboard or mouse. Run it with `ytt`. It uses Rust and ratatui and is licensed under MIT.
 
-[Atlas globe](#atlas-mode) · [DJ Gem & Momoring](#dj-gem) · [Step-by-step manual](MANUAL.md)
+[DJ Gem & Momoring](#dj-gem) · [Step-by-step manual](MANUAL.md)
 
 ![The player with centered cover art and docked playback controls](docs/media/hero.gif)
 
@@ -21,7 +21,7 @@ YuTuTui! is a terminal music player for YouTube Music and other catalogs. Search
 
 ### [Live demo and feature tour](https://ochichan.github.io/Yututui/)
 
-The [manual](MANUAL.md) covers music playback, radio and Atlas, DJ Gem, local files, and Spotify imports. ([한국어](MANUAL.ko.md) · [日本語](MANUAL.ja.md))
+The [manual](MANUAL.md) covers music playback, radio, DJ Gem, local files, and Spotify imports. ([한국어](MANUAL.ko.md) · [日本語](MANUAL.ja.md))
 
 ---
 
@@ -213,18 +213,6 @@ Press **`Tab`** in Search to select YouTube Music, SoundCloud, Audius, Jamendo, 
 
 **`Alt+Shift+R`** turns the app into an internet-radio tuner with separate favorites and listening history. Press **`i`** to see the song information supplied by the station; no Gemini key is needed. When a song is identified, **`f`** inside the card saves it to your music favorites. Stations that do not send song metadata cannot show a track name here.
 
-<a id="atlas-mode"></a>
-
-### Atlas mode
-
-In Radio mode, press **`a`** to explore stations on an interactive globe. Drag to rotate, scroll to zoom, click a signal to listen, or pick a country and browse its stations. The side panel brings together world stations, favorites and recent listening.
-
-![Atlas globe rotating and zooming toward East Asia, with the station panel beside it](docs/media/atlas.gif)
-
-*8-second preview from the screen recording.* [Watch the full 27-second demo (silent)](docs/media/atlas.mp4) · [Atlas controls and settings](MANUAL.md#atlas-mode)
-
-Drawn with Braille or ASCII characters, Atlas needs no terminal image protocol. Use **`/`** to search, **`Tab`** to switch between globe and panel, and **`q`** to close. A larger terminal shows more of the globe and station list.
-
 ### DJ Gem streaming
 
 **`Ctrl+R`** builds an endless station around what you're hearing. Recommended tracks carry a clickable **`?`** in the queue and beside Now Playing. Press **`w`** with the queue open to explain its selected row; anywhere else, it explains the current track. The card always names the recommendation source and, when DJ Gem supplied them, adds its role, plain-language reasons and confidence. Picks made without model detail show the source alone.
@@ -233,7 +221,7 @@ Drawn with Braille or ASCII characters, Atlas needs no terminal image protocol. 
 
 ### DJ Gem assistant *(optional)*
 
-**`g`**, then ask in plain words: *"play some lo-fi", "make me a rainy-day playlist"*. Set a Gemini API key in **Settings → DJ Gem** and turn **DJ Gem chat** on. Music search, playback, radio and Atlas work without a Gemini key.
+**`g`**, then ask in plain words: *"play some lo-fi", "make me a rainy-day playlist"*. Set a Gemini API key in **Settings → DJ Gem** and turn **DJ Gem chat** on. Music search, playback, radio work without a Gemini key.
 
 Momoring is an animated Braille mascot on the empty DJ Gem chat screen. She animates during music playback and uses your theme colors.
 
@@ -295,14 +283,14 @@ Press **`?`** to see your current keybindings. Rebind app actions in Settings �
 
 ## Essential keys
 
-These are the default Player keys outside text fields; [Atlas has its own controls](MANUAL.md#atlas-mode).
+These are the default Player keys outside text fields.
 
 Press **`?`** for all current bindings. Change app actions in Settings → Hotkeys; safety and modal keys remain fixed.
 
 | Key | Does |
 | --- | --- |
 | `Space` | Play / pause |
-| `,` / `.` | Previous / next (also inside the mpv video window) |
+| `,` / `.` | Previous / next |
 | `←` / `→` · `↑` / `↓` | Seek · volume |
 | `s` | Search (`Tab` picks the catalog) |
 | `l` / `c` | Library / queue |
@@ -312,7 +300,6 @@ Press **`?`** for all current bindings. Change app actions in Settings → Hotke
 | `Shift+D` | Download the whole list / playlist |
 | `Shift+L` | Synced lyrics; click a visible line to seek there |
 | `z` / `Shift+Z` | Show lyrics 0.1s earlier / later (`[±]` reopens `−/+` for 3s) |
-| `v` | Music-video overlay |
 | `!` / `@` | Jump to the previous / next chapter (mpv-style) |
 | `Shift+S` | Sleep timer. Set minutes (or `off`), fade-out, then pause |
 | `Shift+B` | Collapse / expand the docked control box |
@@ -320,7 +307,6 @@ Press **`?`** for all current bindings. Change app actions in Settings → Hotke
 | `Backspace` / `Ctrl+Backspace` | Delete a character / previous word in a text field |
 | `Ctrl+H` | Return to the Player (on legacy ambiguous terminals, the safe text-edit fallback takes priority) |
 | `Alt+Shift+R` | Enter / leave Radio mode |
-| `a` | Open / close Atlas from the Radio Player |
 | `Ctrl+R` | DJ Gem streaming |
 | `w` | Explain the selected queue recommendation, or the current track |
 | `g` | DJ Gem assistant |
@@ -363,7 +349,6 @@ Terminal support varies by emulator. YuTuTui! probes capabilities and falls back
 | `Ctrl+Backspace` acts like `Ctrl+H`, or Player navigation is suppressed | See [keyboard input modes](docs/terminal-compatibility.md#keyboard-input-modes). Direct modern terminals negotiate an exact protocol when supported; legacy/multiplexed sessions reserve ambiguous `^H` for safe word deletion while that binding remains at its default. |
 | Album art looks blocky in VS Code / Apple Terminal | Those terminals have no image protocol. Halfblocks are the intended fallback there. |
 | Bare Linux console or an old SSH session looks broken | Switch on retro mode (Settings → Graphics): everything redraws CP437-safe, album art becomes ASCII art. |
-| `v` (music video) does nothing over SSH / a bare TTY | The video overlay is an mpv GUI window. It needs a desktop session. |
 
 ### Spotify import
 
@@ -390,7 +375,6 @@ Terminal support varies by emulator. YuTuTui! probes capabilities and falls back
 | --- | --- |
 | DJ Gem won't respond | Set a Gemini API key in Settings → DJ Gem and turn **DJ Gem chat** on. `GEMINI_API_KEY`, if set, overrides the saved key. |
 | Momoring is still or missing | Open an empty DJ Gem chat in a wider terminal. Animation needs a playing queued track and animations enabled (`A` on the Player). |
-| Atlas will not open / panel missing | Enter Radio mode first (`Alt+Shift+R`), enlarge the terminal, then press `a`. `Tab` reveals the panel when there is room. |
 | Remapped a key into chaos | Settings → General → **Reset keybindings**. |
 
 Still stuck? [Open an issue](https://github.com/Ochichan/Yututui/issues) and mention your OS.
@@ -639,4 +623,4 @@ Thanks to [@ZZNN75](https://github.com/ZZNN75) for testing and reporting bugs.
 
 Licensed under [MIT](LICENSE).
 
-The Atlas globe's coastlines come from [Natural Earth](https://www.naturalearthdata.com/) (public domain), via the polygon set curated by [omarchy-radio-atlas](https://github.com/AksharP5/omarchy-radio-atlas) (MIT), whose globe interaction model Atlas follows. Station listings come from the community-run [Radio Browser](https://www.radio-browser.info/).
+Station listings come from the community-run [Radio Browser](https://www.radio-browser.info/).

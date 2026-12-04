@@ -206,8 +206,7 @@ fn slider_str(bar: &str, num: &str) -> String {
     format!("‹ {bar}  {num} ›")
 }
 
-/// A toggle's state, read back from its display value so every toggle (including the Atlas
-/// rows) shares the one source of truth in `value_display`.
+/// Read a toggle's state from the same display value used elsewhere in Settings.
 fn toggle_on(st: &SettingsState, field: Field) -> bool {
     st.draft.value_display(field) == crate::settings::toggle_str(true)
 }

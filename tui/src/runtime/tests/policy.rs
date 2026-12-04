@@ -285,34 +285,6 @@ fn runtime_event_policy_covers_leaf_event_classes() {
         },
     );
     assert_policy(
-        RuntimeEvent::Video {
-            generation: 1,
-            event: crate::player::video::VideoEvent::Next,
-        },
-        EventPolicy::MustDeliver {
-            lane: EventLane::Control,
-        },
-    );
-    assert_policy(
-        RuntimeEvent::Video {
-            generation: 1,
-            event: crate::player::video::VideoEvent::Paused(true),
-        },
-        EventPolicy::CoalesceLatest {
-            lane: EventLane::Telemetry,
-            key: EventKey::VideoOverlayPaused,
-        },
-    );
-    assert_policy(
-        RuntimeEvent::Video {
-            generation: 1,
-            event: crate::player::video::VideoEvent::Failed("ipc closed".to_owned()),
-        },
-        EventPolicy::MustDeliver {
-            lane: EventLane::Control,
-        },
-    );
-    assert_policy(
         RuntimeEvent::Tools(crate::tools::ToolsEvent::Progress {
             channel: crate::tools::YtdlpChannel::Nightly,
             percent: Some(20),

@@ -155,14 +155,12 @@ fn radio_repeat_key_resyncs_with_a_seek_to_the_live_edge() {
     app.update(PlayerMsg::TimePos(100.0));
     app.update(PlayerMsg::CacheTime(Some(200.0)));
     app.playback.paused = true;
-    app.video.paused_audio = true;
     let epoch_before = app.playback.position_epoch;
 
     let mut cmds = app.update(Msg::Key(key(KeyCode::Char('r'))));
 
     // Preparation is pure: the absolute resume + seek batch must be admitted together.
     assert!(app.playback.paused);
-    assert!(app.video.paused_audio);
     assert!(app.radio_resync_at.is_none());
     assert_eq!(app.playback.position_epoch, epoch_before);
     assert!(
@@ -184,7 +182,6 @@ fn radio_repeat_key_resyncs_with_a_seek_to_the_live_edge() {
     assert_eq!(target, Some(198.0));
     admit_player_transition(&mut app, &mut cmds);
     assert!(!app.playback.paused);
-    assert!(!app.video.paused_audio);
     assert_eq!(app.playback.time_pos, Some(100.0));
     assert_eq!(app.playback.position_epoch, epoch_before.wrapping_add(1));
     // The queue's repeat mode is untouched and nothing is persisted.
@@ -236,7 +233,6 @@ fn rejected_radio_live_seek_keeps_state_and_does_not_escalate_retry() {
         app.update(PlayerMsg::TimePos(100.0));
         app.update(PlayerMsg::CacheTime(Some(200.0)));
         app.playback.paused = true;
-        app.video.paused_audio = true;
         let epoch = app.playback.position_epoch;
         let position_at = app.playback.time_pos_at;
         let loaded = app.prefetch.loaded_video_id.clone();
@@ -245,7 +241,6 @@ fn rejected_radio_live_seek_keeps_state_and_does_not_escalate_retry() {
         assert!(reject_player_transition(&mut app, cmds, error).is_empty());
 
         assert!(app.playback.paused);
-        assert!(app.video.paused_audio);
         assert_eq!(app.playback.time_pos, Some(100.0));
         assert_eq!(app.playback.time_pos_at, position_at);
         assert_eq!(app.playback.position_epoch, epoch);

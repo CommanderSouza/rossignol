@@ -547,27 +547,22 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         draft.mouse_wheel_volume = true;
         draft.gapless = true;
         draft.media_controls = true;
-        draft.auto_continue_videos = false;
-        draft.video_layout = crate::config::VideoOverlay::Compact;
         draft.ai_provider = crate::ai::AiProvider::Claude;
         draft.ai_enabled = true;
-        
-        
         draft.autoplay_streaming = false;
-        
         draft.streaming_mode = crate::streaming::StreamingMode::Balanced;
         draft.theme.set_preset(crate::theme::ThemePreset::Default);
         draft.animations.fps = crate::config::FPS_DEFAULT;
         draft.animations.pause_unfocused = true;
         draft.animations.master = false;
         draft.animations.title = false;
-        
         draft.lastfm_enabled = true;
         draft.lastfm_love_sync = true;
         draft.listenbrainz_enabled = true;
         draft.scrobble_local_files = false;
         draft.spotify_import_mode = crate::config::SpotifyImportMode::FastPlaylist;
     }
+
     change_stored!(SettingsTab::General, Field::Mouse);
     assert!(!app.settings.as_ref().unwrap().draft.mouse);
     change_stored!(SettingsTab::General, Field::AlbumArt);
@@ -604,13 +599,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
     assert!(!app.settings.as_ref().unwrap().draft.gapless);
     change_stored!(SettingsTab::Playback, Field::MediaControls);
     assert!(!app.settings.as_ref().unwrap().draft.media_controls);
-    change_stored!(SettingsTab::Playback, Field::AutoContinueVideos);
-    assert!(app.settings.as_ref().unwrap().draft.auto_continue_videos);
-    change_stored!(SettingsTab::Playback, Field::VideoLayout);
-    assert_eq!(
-        app.settings.as_ref().unwrap().draft.video_layout,
-        crate::config::VideoOverlay::Large
-    );
 
     change_stored!(SettingsTab::Ai, Field::AiProvider);
     assert_eq!(

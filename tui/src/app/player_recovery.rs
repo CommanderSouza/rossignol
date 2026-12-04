@@ -35,7 +35,6 @@ pub struct RadioLiveSeekPlan {
     expected_cursor: usize,
     expected_video_id: String,
     expected_paused: bool,
-    expected_video_paused_audio: bool,
     target: f64,
     attempted_at: Instant,
 }
@@ -277,7 +276,6 @@ impl App {
             expected_cursor: self.queue.cursor_pos(),
             expected_video_id: song.video_id.clone(),
             expected_paused: self.playback.paused,
-            expected_video_paused_audio: self.video.paused_audio,
             target,
             attempted_at: Instant::now(),
         };
@@ -308,13 +306,8 @@ impl App {
             self.playback.paused, plan.expected_paused,
             "pause state changed before live-seek commit"
         );
-        assert_eq!(
-            self.video.paused_audio, plan.expected_video_paused_audio,
-            "video pause ownership changed before live-seek commit"
-        );
 
         self.playback.paused = false;
-        self.video.paused_audio = false;
         // Admission is not an mpv acknowledgement. Keep the last reported playhead so a second
         // press can detect an unseekable live cache and escalate to reconnect; the central
         // admitted-seek path still bumps the position epoch.
@@ -332,7 +325,6 @@ impl App {
             Some(&plan.expected_video_id),
             Some(plan.expected_cursor),
         ) && self.playback.paused == plan.expected_paused
-            && self.video.paused_audio == plan.expected_video_paused_audio
     }
 
     /// A reconnect is an ordinary reload of the current track. Reuse the track transaction so

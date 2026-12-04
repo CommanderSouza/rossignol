@@ -23,7 +23,6 @@ fn stale_radio_live_seek_is_rejected_before_resume_or_seek_reaches_player() {
     app.update(PlayerMsg::TimePos(100.0));
     app.update(PlayerMsg::CacheTime(Some(200.0)));
     app.playback.paused = true;
-    app.video.paused_audio = true;
     let epoch = app.playback.position_epoch;
     let cmds = app.update(Msg::Key(key(KeyCode::Char('r'))));
 
@@ -31,7 +30,6 @@ fn stale_radio_live_seek_is_rejected_before_resume_or_seek_reaches_player() {
     assert_rejected_before_send(&mut app, cmds);
 
     assert!(app.playback.paused);
-    assert!(app.video.paused_audio);
     assert!(app.radio_resync_at.is_none());
     assert_eq!(app.playback.position_epoch, epoch);
 }
@@ -105,45 +103,7 @@ fn stale_settings_preview_and_save_are_rejected_before_audio_reaches_player() {
     );
 }
 
-#[test]
-fn stale_video_open_is_rejected_before_pause_reaches_player() {
-    let mut app = app_playing(2, 0);
-    let cmds = app.toggle_video_overlay_with_fake_spawn(true);
 
-    app.config.video_layout = app.config.video_layout.toggled();
-    assert_rejected_before_send(&mut app, cmds);
-
-    assert!(app.video.proc.is_none());
-    assert!(!app.playback.paused);
-    assert!(!app.video.paused_audio);
-}
-
-#[test]
-fn stale_video_finish_cannot_close_a_replacement_overlay_or_unpause_audio() {
-    let mut app = app_playing(2, 0);
-    app.video.proc = Some(fake_overlay_proc());
-    app.playback.paused = true;
-    app.video.paused_audio = true;
-    let stale_finish = app.toggle_video_overlay();
-
-    let respawn_effects = app.toggle_video_layout_with_fake_spawn(true);
-    assert!(
-        respawn_effects
-            .iter()
-            .all(|cmd| !matches!(cmd, Cmd::PlayerControl(_)))
-    );
-    let replacement_id = app.video.proc.as_ref().map(|child| child.id());
-
-    assert_rejected_before_send(&mut app, stale_finish);
-
-    assert_eq!(
-        app.video.proc.as_ref().map(|child| child.id()),
-        replacement_id
-    );
-    assert!(app.playback.paused);
-    assert!(app.video.paused_audio);
-    app.close_video();
-}
 
 #[test]
 fn stale_track_plan_is_rejected_before_load_reaches_player() {

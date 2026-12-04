@@ -40,11 +40,6 @@ impl App {
         if !quitting_before && self.should_quit {
             cmds.extend(self.snapshot_listening_progress());
         }
-        // A tuned station becomes `queue.current()` only once the player admits the batch,
-        // which lands as its own message; centre the globe on it then, not at tune time.
-        if self.radio_mode.atlas.follow_uuid.is_some() {
-            self.atlas_follow_playing_now();
-        }
         cmds.extend(self.start_pending_sync_ui_refresh());
         // A refill is scoped to the exact queue membership/order snapshot it started from.
         // Observe revisions after every owner reduction so an admitted manual replacement cannot
@@ -124,7 +119,6 @@ impl App {
         // change the tier, so the wrapper's second sync would be redundant on this path.
         self.sync_ui_tier();
         self.advance_animation();
-        self.atlas_tick();
         if self.reconcile_lyrics_surface_at(Instant::now()) {
             self.dirty = true;
         }
@@ -348,9 +342,6 @@ impl App {
                 let mut commands = self.complete_listening_track();
                 commands.extend(self.advance_with_outgoing(true, true));
                 return commands;
-            }
-            PlayerMsg::VideoOverlay { generation, event } => {
-                return self.on_video_overlay_event(generation, event);
             }
             PlayerMsg::Error(e) => return self.on_player_error(e),
             PlayerMsg::TransportClosed(reason) => {
@@ -1068,7 +1059,7 @@ impl App {
                 return self.on_mouse_right_double_click(col, row);
             }
             Msg::MouseDrag { col, row } => return self.on_mouse_drag(col, row),
-            Msg::MouseMove { col, row } => return self.on_mouse_move(col, row),
+            Msg::MouseMove { .. } => return Vec::new(),
             Msg::MouseLeftUp => return self.on_mouse_left_up(),
             Msg::MouseScroll { up, col, row, ctrl } => {
                 return self.on_mouse_scroll(up, col, row, ctrl);
@@ -1141,9 +1132,6 @@ impl App {
                 // tidy frame on blur, resume instantly on focus). The seekbar keeps advancing via
                 // `PlayerTimePos`, which is independent of this tick.
                 self.focused = f;
-                if !f {
-                    self.atlas_focus_lost();
-                }
                 self.dirty = true;
             }
             Msg::Player(pm) => return self.handle_player(pm),
@@ -1237,7 +1225,6 @@ impl App {
             Msg::UpdateChecked(status) => return self.handle_update_checked(status),
             Msg::Tools(event) => return self.handle_tools(event),
             Msg::Transfer(event) => return self.on_transfer_event(event),
-            Msg::Atlas(msg) => return self.on_atlas_msg(msg),
             Msg::Data(DataMsg::TransferPlaylistPersisted(result)) => {
                 let TransferPlaylistPersistence {
                     commit,

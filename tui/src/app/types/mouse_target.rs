@@ -5,7 +5,6 @@ use super::*;
 pub enum MouseTarget {
     /// An action row in the open TUI context menu.
     ContextMenuItem(usize),
-    Atlas(crate::app::atlas::AtlasTarget),
     ToolSetupCopy,
     ToolSetupGuide,
     ToolSetupRetry,

@@ -723,9 +723,6 @@ impl App {
         if self.overlays.station_card.is_some() {
             return true;
         }
-        if self.atlas_active() && self.radio_mode.atlas.search_editing {
-            return true;
-        }
         if matches!(
             self.personal_state.sync_ui.wizard.as_ref(),
             Some(SyncWizard::Setup { .. } | SyncWizard::Join { .. } | SyncWizard::Recovery(_))

@@ -491,55 +491,7 @@ fn accepted_player_intent_commits_position_through_central_epoch_path() {
     assert_eq!(app.playback.position_epoch, epoch + 1);
 }
 
-#[test]
-fn rejected_video_load_returns_typed_unpause_compensation() {
-    for error in [DeliveryError::Busy, DeliveryError::Closed] {
-        let mut app = App::new(50);
-        app.playback.paused = true;
-        app.set_video_pause_ownership_for_test(true);
 
-        let mut follow_ups = settle_video_load_delivery(&mut app, Err(error));
-
-        assert!(
-            app.playback.paused,
-            "audio resumed before compensation admission"
-        );
-        assert!(
-            app.video_pause_owned_for_test(),
-            "ownership cleared before admission"
-        );
-        assert!(matches!(
-            follow_ups.as_slice(),
-            [cmd] if matches!(
-                cmd.player_command(),
-                Some(PlayerCmd::SetProperty { name, value })
-                    if name == "pause" && value == &serde_json::Value::Bool(false)
-            )
-        ));
-        let crate::app::Cmd::PlayerControl(crate::app::PlayerControl::Intent(intent)) =
-            follow_ups.pop().expect("video unpause compensation")
-        else {
-            panic!("expected typed player compensation");
-        };
-
-        assert!(settle_player_intent(&mut app, *intent, Ok(DeliveryReceipt::Deferred),).is_empty());
-        assert!(!app.playback.paused);
-        assert!(!app.video_pause_owned_for_test());
-    }
-}
-
-#[test]
-fn accepted_video_load_leaves_overlay_pause_ownership_unchanged() {
-    let mut app = App::new(50);
-    app.playback.paused = true;
-    app.set_video_pause_ownership_for_test(true);
-
-    let follow_ups = settle_video_load_delivery(&mut app, Ok(DeliveryReceipt::Enqueued));
-
-    assert!(follow_ups.is_empty());
-    assert!(app.playback.paused);
-    assert!(app.video_pause_owned_for_test());
-}
 
 #[test]
 fn actor_rejection_releases_optimistic_ui_guards() {
@@ -706,22 +658,6 @@ fn runtime_event_kind_and_telemetry_slots_are_stable() {
         .telemetry_slot(),
         None
     );
-    assert_eq!(
-        RuntimeEvent::Video {
-            generation: 9,
-            event: crate::player::video::VideoEvent::Paused(true),
-        }
-        .telemetry_slot(),
-        Some(RuntimeTelemetrySlot::VideoPaused(9))
-    );
-    assert_eq!(
-        RuntimeEvent::Video {
-            generation: 9,
-            event: crate::player::video::VideoEvent::Failed("closed".to_owned()),
-        }
-        .telemetry_slot(),
-        None
-    );
 }
 
 #[test]
@@ -855,15 +791,6 @@ fn player_message_policy_covers_each_property_lane() {
         }
     );
     assert_eq!(
-        app_player_msg_policy(&PlayerMsg::VideoOverlay {
-            generation: 2,
-            event: crate::player::video::VideoEvent::Closed,
-        }),
-        EventPolicy::MustDeliver {
-            lane: EventLane::Control,
-        }
-    );
-    assert_eq!(
         app_player_msg_policy(&PlayerMsg::Error("boom".to_owned())),
         EventPolicy::MustDeliver {
             lane: EventLane::Control,
@@ -963,17 +890,6 @@ fn runtime_event_to_msg_preserves_ai_api_and_transport_payloads() {
     ));
     assert!(matches!(msg, Msg::Remote(RemoteCommand::Next, _)));
 
-    let msg = Msg::from(RuntimeEvent::Video {
-        generation: 42,
-        event: crate::player::video::VideoEvent::Failed("403".to_owned()),
-    });
-    assert!(matches!(
-        msg,
-        Msg::Player(PlayerMsg::VideoOverlay {
-            generation: 42,
-            event: crate::player::video::VideoEvent::Failed(error),
-        }) if error == "403"
-    ));
 }
 
 #[test]

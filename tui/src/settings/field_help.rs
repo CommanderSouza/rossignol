@@ -2,7 +2,7 @@
 //! the row's label and value. The match is exhaustive on purpose, so a new field cannot ship
 //! without a description.
 
-use super::{AtlasField, Field};
+use super::Field;
 
 /// Average render cost of an animation toggle, 1 (lightest) to 5 (heaviest). Mirrors the
 /// Graphics-tab section order, which is sorted by the same measure.
@@ -43,7 +43,6 @@ impl Field {
     /// row; the label and value stay on the row itself.
     pub fn description(self) -> &'static str {
         match self {
-            Field::Atlas(field) => atlas_description(field),
             Field::BeginnerMode => {
                 "Adds plain-language labels and runs the guided tour on the next launch."
             }
@@ -92,12 +91,6 @@ impl Field {
             Field::MediaControls => "Show playback in the OS media panel and accept media keys.",
             Field::SkipNonMusic => {
                 "Uses SponsorBlock data to skip talk and other non-music parts of YouTube tracks. Sends the first 4 characters of a hash of the video ID to sponsor.ajay.app. Off by default. Applies from the next track."
-            }
-            Field::AutoContinueVideos => {
-                "Press v on a YouTube track to open its video. This setting only advances an already-open video window."
-            }
-            Field::VideoLayout => {
-                "Where the video window opens. Shift+V switches it while it is open."
             }
             Field::AlbumArtQuality => {
                 "Detail level for online album art. Higher loads larger images."
@@ -179,21 +172,5 @@ impl Field {
             }
             Field::SpotifyImport => "Pick one of your Spotify playlists to import.",
         }
-    }
-}
-
-fn atlas_description(field: AtlasField) -> &'static str {
-    match field {
-        AtlasField::Renderer => {
-            "How the globe is drawn. Auto uses Braille dots; ASCII is available explicitly."
-        }
-        AtlasField::StationLimit => {
-            "How many stations to load. More costs more network and cache, not drawing."
-        }
-        AtlasField::Panel => "The station list beside the globe. Auto shows it on wide terminals.",
-        AtlasField::Coast => "Keep spinning briefly after a drag. Needs animations on.",
-        AtlasField::Grid => "Draw latitude and longitude lines every 30°.",
-        AtlasField::FollowPlaying => "Turn the globe to a station when it starts playing.",
-        AtlasField::Autorotate => "Spin slowly while idle. Needs animations on.",
     }
 }

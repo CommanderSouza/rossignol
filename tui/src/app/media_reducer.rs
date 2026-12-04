@@ -341,7 +341,6 @@ impl App {
         // Dropping the loaded id makes the next play action reload from the start
         // instead of just unpausing mid-track.
         self.prefetch.loaded_video_id = None;
-        self.video.paused_audio = false;
         self.dirty = true;
         effects
     }

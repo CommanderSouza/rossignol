@@ -7,7 +7,6 @@ use super::{Field, FieldKind, freq_label};
 impl Field {
     pub fn kind(self) -> FieldKind {
         match self {
-            Field::Atlas(field) => field.kind(),
             Field::CookiesFile
             | Field::DownloadDir
             | Field::LocalMusicRoot
@@ -37,7 +36,6 @@ impl Field {
             | Field::MouseWheelVolume
             | Field::Gapless
             | Field::MediaControls
-            | Field::AutoContinueVideos
             | Field::SkipNonMusic
             | Field::UpdateCheck
             | Field::AutoplayStreaming
@@ -83,7 +81,6 @@ impl Field {
             | Field::ThemePreset
             | Field::AudioBackend
             | Field::LongFormSeekOptimization
-            | Field::VideoLayout
             | Field::AlbumArtQuality
             | Field::SpotifyImportMode
             | Field::StreamingMode => FieldKind::Select,
@@ -145,7 +142,6 @@ impl Field {
 
     pub fn label(self) -> String {
         match self {
-            Field::Atlas(field) => field.label(),
             Field::BeginnerMode => "Beginner Mode".to_owned(),
             Field::Language => "Language".to_owned(),
             Field::StreamingSource => "Streaming source".to_owned(),
@@ -179,8 +175,6 @@ impl Field {
             Field::Gapless => "Gapless (next launch)".to_owned(),
             Field::MediaControls => "OS media controls".to_owned(),
             Field::SkipNonMusic => "Skip non-music segments".to_owned(),
-            Field::AutoContinueVideos => "Continue video window".to_owned(),
-            Field::VideoLayout => "Video window".to_owned(),
             Field::RadioRecording => "Radio recording".to_owned(),
             Field::AudioBackend => "Backend (mpv)".to_owned(),
             Field::AudioOutput => "Audio output".to_owned(),

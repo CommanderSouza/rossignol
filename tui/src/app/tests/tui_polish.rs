@@ -172,20 +172,6 @@ fn local_deck_home_states_the_empty_index_once() {
     assert!(!buffer_contains(&buffer, "No local downloads indexed yet"));
 }
 
-#[test]
-fn atlas_panel_key_hint_is_never_cut() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-    let mut app = App::new(100);
-    app.config.album_art = Some(true);
-    let mut cmds = app.apply_radio_mode_confirm(RadioModeConfirm::Enter);
-    admit_player_transition(&mut app, &mut cmds);
-    app.update(Msg::Key(key(KeyCode::Char('a'))));
-    assert!(app.radio_mode.atlas.open);
-    let buffer = render_app_buffer(&app, 100, 30);
-    assert!(buffer_contains(&buffer, "c country"), "hint split or cut");
-    assert!(buffer_contains(&buffer, "Enter plays"));
-}
 
 #[test]
 fn why_this_pick_meters_confidence() {
@@ -286,23 +272,6 @@ fn clipped_local_deck_rows_end_in_an_ellipsis() {
     assert!(row.contains('…'), "{row}");
 }
 
-#[test]
-fn a_long_atlas_country_name_is_marked_and_keeps_the_play_hint() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-    let mut app = App::new(100);
-    app.config.album_art = Some(true);
-    let mut cmds = app.apply_radio_mode_confirm(RadioModeConfirm::Enter);
-    admit_player_transition(&mut app, &mut cmds);
-    app.update(Msg::Key(key(KeyCode::Char('a'))));
-    app.radio_mode.atlas.active_country = Some(*b"GB");
-    app.radio_mode.atlas.active_country_name =
-        "United Kingdom of Great Britain and Northern Ireland".to_owned();
-    let buffer = render_app_buffer(&app, 100, 30);
-    assert!(buffer_contains(&buffer, "United Kingdom of Great Britain"));
-    assert!(buffer_contains(&buffer, "…"));
-    assert!(buffer_contains(&buffer, "Enter plays"));
-}
 
 /// The foreground of the first cell on `row` holding `symbol` at or after `from_x`.
 fn cell_fg(

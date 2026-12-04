@@ -30,52 +30,6 @@ impl RuntimeHandles {
             Cmd::PlayerControl(PlayerControl::Intent(intent)) => {
                 self.dispatch_player_intent(app, intent);
             }
-            // dispatch runs synchronously right after each update, so the connect for a
-            // spawn generation is always installed before any VideoLoad that follows it.
-            Cmd::VideoConnect {
-                ipc_path,
-                generation,
-                bindings,
-            } => {
-                let tx = self.worker_tx.clone();
-                self.video_handle = Some(crate::player::video::connect(
-                    ipc_path,
-                    generation,
-                    bindings,
-                    move |generation, event| {
-                        emit_callback_observed(&tx, RuntimeEvent::Video { generation, event });
-                    },
-                ));
-            }
-            Cmd::VideoLoad(url) => {
-                let result =
-                    self.send_video_cmd(crate::player::video::VideoCmd::Load(url), "video_load");
-                if result.is_err() {
-                    // Drop the rejected generation before closing its process so no stale
-                    // pending load can later reach an overlay which no longer represents state.
-                    self.video_handle = None;
-                }
-                for follow_up in settle_video_load_delivery(app, result) {
-                    self.dispatch(app, follow_up);
-                }
-            }
-            Cmd::VideoTogglePause => {
-                let result =
-                    self.send_video_cmd(crate::player::video::VideoCmd::CyclePause, "video_pause");
-                report_player_delivery(app, "video_pause", result);
-            }
-            Cmd::VideoToggleFullscreen => {
-                let result = self.send_video_cmd(
-                    crate::player::video::VideoCmd::CycleFullscreen,
-                    "video_fullscreen",
-                );
-                report_player_delivery(app, "video_fullscreen", result);
-            }
-            Cmd::VideoToggleMute => {
-                let result =
-                    self.send_video_cmd(crate::player::video::VideoCmd::CycleMute, "video_mute");
-                report_player_delivery(app, "video_mute", result);
-            }
             Cmd::UpdateSeen { tag } => crate::update::mark_notified(&tag),
             Cmd::Search(search_cmd) => self.dispatch_search(app, search_cmd),
             Cmd::MusicServer(command) => self.dispatch_music_server(command),
@@ -223,7 +177,6 @@ impl RuntimeHandles {
             } => self.handle_ai_reload(app, model, assistant_enabled),
             Cmd::Scrobble(scrobble) => self.dispatch_scrobble(app, scrobble),
             Cmd::Transfer(cmd) => self.dispatch_transfer(app, cmd),
-            Cmd::Atlas(cmd) => self.dispatch_atlas(app, cmd),
             // Handled in the main loop (the OSC path writes to the terminal this scope doesn't
             // own); never reaches here. Listed for exhaustiveness.
             Cmd::DesktopNotify { .. } => {}

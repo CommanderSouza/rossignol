@@ -1,4 +1,4 @@
-//! Shared bounded writes for the audio and video mpv JSON IPC clients.
+//! Bounded writes for the audio engine's mpv JSON IPC.
 
 use std::io;
 

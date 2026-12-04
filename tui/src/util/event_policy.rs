@@ -75,9 +75,6 @@ pub enum EventKey {
     TransferAuth,
     TransferJob,
     UpdateCheck,
-    VideoOverlayGeneration,
-    VideoOverlayFailure,
-    VideoOverlayPaused,
     YtdlpHealVideo,
 }
 
@@ -167,9 +164,6 @@ impl EventKey {
             EventKey::TransferAuth => "transfer.auth",
             EventKey::TransferJob => "transfer.job",
             EventKey::UpdateCheck => "update.check",
-            EventKey::VideoOverlayGeneration => "video.overlay.generation",
-            EventKey::VideoOverlayFailure => "video.overlay.failure",
-            EventKey::VideoOverlayPaused => "video.overlay.paused",
             EventKey::YtdlpHealVideo => "ytdlp.heal.video",
         }
     }

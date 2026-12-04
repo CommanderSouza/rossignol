@@ -86,10 +86,6 @@ enum ContextTarget {
         id: crate::local::find::LocalFindHitId,
         drill_source: Option<crate::local::find::LocalFindHitId>,
     },
-    Atlas {
-        index: usize,
-        uuid: Box<str>,
-    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,7 +122,6 @@ impl ServerLibraryRowIdentity {
 impl ContextTarget {
     const fn mouse_context(&self) -> Option<MouseContext> {
         match self {
-            Self::Atlas { .. } => None,
             Self::Search { .. } => Some(MouseContext::Search),
             Self::LibrarySongs { .. }
             | Self::LibraryPlaylist { .. }
@@ -159,8 +154,6 @@ pub(crate) enum ContextCommand {
     OpenArtist,
     PublishToServer,
     Remove,
-    CopyStreamUrl,
-    BrowseCountry,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,9 +206,6 @@ impl ContextMenuItem {
                 format!("{} ({count})", "Remove selected")
             }
             ContextCommand::Remove => "Remove".to_owned(),
-            ContextCommand::CopyStreamUrl | ContextCommand::BrowseCountry => {
-                super::atlas::atlas_context_command_label(self.command)
-            }
         }
     }
 }
@@ -229,8 +219,7 @@ impl ContextTarget {
             Self::ServerLibrary { .. }
             | Self::LibraryPlaylist { .. }
             | Self::Local { .. }
-            | Self::LocalFind { .. }
-            | Self::Atlas { .. } => 1,
+            | Self::LocalFind { .. } => 1,
         }
     }
 }
@@ -273,9 +262,6 @@ impl App {
         }
         if self.overlays.context_menu.take().is_some() {
             self.dirty = true;
-        }
-        if let Some((index, uuid)) = self.atlas_pin_at(col, row) {
-            return self.open_context_target_menu(col, row, ContextTarget::Atlas { index, uuid });
         }
         let Some(target) = self.context_target_at(col, row) else {
             return Vec::new();
@@ -753,7 +739,6 @@ impl App {
                 self.local_find_select(*index, *generation);
                 self.local_mode.find.focus = LocalFindFocus::Results;
             }
-            ContextTarget::Atlas { .. } => {}
         }
         self.dirty = true;
     }
@@ -926,12 +911,6 @@ impl App {
                 }
                 commands
             }
-            ContextTarget::Atlas { .. } => vec![
-                C::PlayNow,
-                C::ToggleFavorite,
-                C::CopyStreamUrl,
-                C::BrowseCountry,
-            ],
         };
         commands.into_iter().map(ContextMenuItem::new).collect()
     }
@@ -1000,9 +979,6 @@ impl App {
                 drill_source,
                 command,
             ),
-            ContextTarget::Atlas { index, uuid } => {
-                self.execute_atlas_context_command(index, uuid, command)
-            }
         }
     }
 

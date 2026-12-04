@@ -121,7 +121,6 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
             crate::tools::ToolsEvent::Installed { .. } | crate::tools::ToolsEvent::Failed { .. },
         )
         | Msg::YtdlpHealResult { .. }
-        | Msg::Atlas(_)
         | Msg::Transfer(
             crate::transfer::actor::TransferEvent::AuthUrl(_)
             | crate::transfer::actor::TransferEvent::AuthDone { .. }
@@ -137,7 +136,6 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
         },
     }
 }
-
 pub(super) fn player_msg_policy(msg: &PlayerMsg) -> EventPolicy {
     match msg {
         PlayerMsg::TimePos(_) => EventPolicy::CoalesceLatest {
@@ -212,29 +210,6 @@ pub(super) fn player_msg_policy(msg: &PlayerMsg) -> EventPolicy {
         | PlayerMsg::CacheReplacementEmergency { .. }
         | PlayerMsg::OverlapUnavailable(_)
         | PlayerMsg::IntentAdmitted(_) => EventPolicy::MustDeliver {
-            lane: Lane::Control,
-        },
-        PlayerMsg::VideoOverlay { event, .. } => video_event_policy(event),
-    }
-}
-
-pub(super) fn video_event_policy(event: &crate::player::video::VideoEvent) -> EventPolicy {
-    match event {
-        crate::player::video::VideoEvent::Paused(_) => EventPolicy::CoalesceLatest {
-            lane: Lane::Telemetry,
-            key: Key::VideoOverlayPaused,
-        },
-        // EOF and connection terminal events independently drive ownership cleanup.
-        crate::player::video::VideoEvent::Failed(_)
-        | crate::player::video::VideoEvent::Eof
-        | crate::player::video::VideoEvent::Quit
-        | crate::player::video::VideoEvent::Closed
-        | crate::player::video::VideoEvent::Next
-        | crate::player::video::VideoEvent::Prev
-        | crate::player::video::VideoEvent::TogglePause
-        | crate::player::video::VideoEvent::Close
-        | crate::player::video::VideoEvent::ToggleFullscreen
-        | crate::player::video::VideoEvent::ToggleMute => EventPolicy::MustDeliver {
             lane: Lane::Control,
         },
     }

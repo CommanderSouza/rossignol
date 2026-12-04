@@ -366,7 +366,7 @@ impl Drop for GuardianLease {
     }
 }
 
-/// Pieces owned by the audio Mpv guard or an overlay OwnedProcessTree.
+/// Pieces owned by the audio mpv guard.
 pub(crate) struct GuardedSpawn {
     child_tree: Option<ChildTreeGuard>,
     child: Option<Child>,

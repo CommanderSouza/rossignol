@@ -34,7 +34,3 @@ pub(in crate::app) fn rect_contains(rect: Rect, col: u16, row: u16) -> bool {
 }
 
 pub(crate) use crate::util::browser::open_in_browser;
-
-// Both owners spawn the same overlay window; the implementation moved to the shared
-// module so the daemon's `PlayVideo` host launches an identical mpv.
-pub(in crate::app) use crate::video_overlay::spawn_video_overlay;

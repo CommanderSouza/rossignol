@@ -48,7 +48,6 @@ impl App {
             queue: Queue::default(),
             status: Status::default(),
             status_text_prev: String::new(),
-            video: Video::default(),
             anim: Animation::default(),
             fx: FxState::new(volume.clamp(0, VOLUME_MAX)),
             audio: AudioEq::default(),

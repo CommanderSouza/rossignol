@@ -1,4 +1,4 @@
-use crate::app::{AiMsg, App, Cmd, DataCmd, DownloadCmd, Msg};
+use crate::app::{App, Cmd, DataCmd, DownloadCmd, Msg};
 
 pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
     match cmd {
@@ -44,11 +44,6 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
             | crate::app::ServerLibraryCommand::RecoverPlaylist { .. },
         ) => Some("music server playlist"),
         Cmd::PlayerControl(_)
-        | Cmd::VideoConnect { .. }
-        | Cmd::VideoLoad(_)
-        | Cmd::VideoTogglePause
-        | Cmd::VideoToggleFullscreen
-        | Cmd::VideoToggleMute
         | Cmd::Search(_)
         | Cmd::MusicServer(crate::app::MusicServerCommand::Refresh { .. })
         | Cmd::ServerLibrary(
@@ -61,7 +56,6 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
         )
         | Cmd::Download(DownloadCmd::Scan(_))
         | Cmd::Fetch(_)
-        | Cmd::Atlas(_)
         | Cmd::Resolve { .. }
         | Cmd::ResolveForSelfHeal { .. }
         | Cmd::DesktopNotify { .. }

@@ -25,8 +25,6 @@ pub(in crate::app) struct ModeSwitchPlan {
     expected_theme: Vec<u8>,
     expected_target_theme: Option<Vec<u8>>,
     expected_target_queue: Vec<u8>,
-    expected_video_generation: u64,
-    expected_video_pause_owned: bool,
     outgoing_queue: QueueSnapshot,
 }
 
@@ -59,8 +57,6 @@ impl App {
             expected_theme: theme_projection(Some(&self.theme)),
             expected_target_theme: Some(theme_projection(target_theme)),
             expected_target_queue: queue_projection(&target_queue),
-            expected_video_generation: self.video.generation,
-            expected_video_pause_owned: self.video.paused_audio,
             outgoing_queue: self.queue.snapshot(),
         };
         let mutation = self
@@ -111,8 +107,6 @@ impl App {
             expected_theme: theme_projection(Some(&self.theme)),
             expected_target_theme: self.mode_switch_target_theme_projection(kind),
             expected_target_queue: queue_projection(&target_queue),
-            expected_video_generation: self.video.generation,
-            expected_video_pause_owned: self.video.paused_audio,
             outgoing_queue: self.queue.snapshot(),
         };
         let mutation = self
@@ -156,14 +150,6 @@ impl App {
                 .map(|pending| pending.confirmation_token),
             plan.local_import_search_confirmation_token,
             "local import-search continuation changed before mode-switch commit"
-        );
-        assert_eq!(
-            self.video.generation, plan.expected_video_generation,
-            "video generation changed before mode-switch commit"
-        );
-        assert_eq!(
-            self.video.paused_audio, plan.expected_video_pause_owned,
-            "video pause ownership changed before mode-switch commit"
         );
         assert_eq!(
             theme_projection(Some(&self.theme)),
@@ -217,8 +203,6 @@ impl App {
                 .as_ref()
                 .map(|pending| pending.confirmation_token)
                 != plan.local_import_search_confirmation_token
-            || self.video.generation != plan.expected_video_generation
-            || self.video.paused_audio != plan.expected_video_pause_owned
             || theme_projection(Some(&self.theme)) != plan.expected_theme
         {
             return false;
@@ -252,12 +236,6 @@ impl App {
     /// In particular, `streaming_active()` must already observe the target dedicated mode when
     /// the track commit decides whether to refill the queue.
     pub(in crate::app) fn commit_mode_switch_before_track(&mut self, plan: &ModeSwitchPlan) {
-        // The accepted player batch already carries the absolute unpause needed when this
-        // overlay owned audio. Retire the old process and its ownership in the same reducer
-        // commit as the queue/mode swap; a rejected batch leaves all three untouched.
-        self.close_video();
-        self.video.paused_audio = false;
-
         match plan.kind {
             DedicatedModeSwitch::Radio(RadioModeConfirm::Enter) => {
                 self.radio_mode.normal_mode_theme = Some(self.theme.clone());
@@ -267,7 +245,6 @@ impl App {
                 self.radio_mode.pending_radio_mode_confirm = None;
             }
             DedicatedModeSwitch::Radio(RadioModeConfirm::Exit) => {
-                self.close_atlas();
                 self.radio_mode.radio_mode_theme = Some(self.theme.clone());
                 self.radio_mode.radio_mode_queue = Some(plan.outgoing_queue.clone());
                 self.radio_dedicated_mode = false;
@@ -380,10 +357,6 @@ impl App {
 }
 
 impl ModeSwitchPlan {
-    pub(in crate::app) const fn releases_video_pause(&self) -> bool {
-        self.expected_video_pause_owned
-    }
-
     pub(in crate::app) const fn local_intent_token(&self) -> Option<u64> {
         self.local_intent_token
     }

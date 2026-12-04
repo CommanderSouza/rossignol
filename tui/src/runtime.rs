@@ -43,13 +43,13 @@ use crate::util::delivery::DeliveryError;
 use delivery_reporting::{ActorRejectionRecovery, recover_actor_rejection, report_actor_delivery};
 #[cfg(test)]
 use event_policy::player_msg_policy as app_player_msg_policy;
-use event_policy::{app_msg_policy, video_event_policy};
+use event_policy::app_msg_policy;
 #[cfg(test)]
 use player_delivery::{
     PENDING_PLAYER_CMDS_MAX, PENDING_PLAYER_INTENTS_MAX, PlayerRestartDecision,
     admit_player_intent, reject_pending_player_intents, settle_player_intent,
 };
-use player_delivery::{PendingPlayerIntents, RuntimePlayerLifecycle, report_player_delivery};
+use player_delivery::{PendingPlayerIntents, RuntimePlayerLifecycle};
 use task_set::RuntimeTaskSet;
 
 pub use ingress::{
@@ -65,15 +65,9 @@ pub enum RuntimeEvent {
     ArtworkResized(ResizeResponse),
     Download(crate::download::DownloadEvent),
     Lyrics(crate::lyrics::LyricsEvent),
-    Atlas(crate::atlas::fetch::AtlasEvent),
     Player(crate::player::PlayerEvent),
     Persist(crate::persist::PersistEvent),
     Remote(crate::remote::server::RemoteEvent),
-    /// From the video-overlay mpv's IPC client, tagged with its spawn generation.
-    Video {
-        generation: u64,
-        event: crate::player::video::VideoEvent,
-    },
     Resolver(crate::resolver::ResolverEvent),
     Scrobble(crate::scrobble::ScrobbleEvent),
     Signal(crate::player::lifetime::SignalEvent),
@@ -140,16 +134,11 @@ impl RuntimeEvent {
             RuntimeEvent::Lyrics(_) => EventPolicy::DropIfStale {
                 stale_key: Key::LyricsVideo,
             },
-            // Generation-tagged; the reducer drops replies for a closed or reopened globe.
-            RuntimeEvent::Atlas(_) => EventPolicy::MustDeliver {
-                lane: Lane::WorkResult,
-            },
             RuntimeEvent::Player(event) => player_event_policy(event.unscoped()),
             RuntimeEvent::Persist(_) => EventPolicy::MustDeliver {
                 lane: Lane::WorkResult,
             },
             RuntimeEvent::Remote(event) => remote_event_policy(event),
-            RuntimeEvent::Video { event, .. } => video_event_policy(event),
             RuntimeEvent::Resolver(
                 crate::resolver::ResolverEvent::Resolved { purpose, .. }
                 | crate::resolver::ResolverEvent::Failed { purpose, .. },
@@ -207,11 +196,9 @@ impl RuntimeEvent {
             RuntimeEvent::ArtworkResized(_) => "artwork_resized",
             RuntimeEvent::Download(_) => "download",
             RuntimeEvent::Lyrics(_) => "lyrics",
-            RuntimeEvent::Atlas(_) => "atlas",
             RuntimeEvent::Player(_) => "player",
             RuntimeEvent::Persist(_) => "persist",
             RuntimeEvent::Remote(_) => "remote",
-            RuntimeEvent::Video { .. } => "video",
             RuntimeEvent::Resolver(_) => "resolver",
             RuntimeEvent::Scrobble(_) => "scrobble",
             RuntimeEvent::Signal(_) => "signal",
@@ -470,9 +457,6 @@ impl From<RuntimeEvent> for Msg {
                 reply,
                 ..
             }) => Msg::Remote(command, reply),
-            RuntimeEvent::Video { generation, event } => {
-                Msg::Player(PlayerMsg::VideoOverlay { generation, event })
-            }
             RuntimeEvent::Remote(crate::remote::server::RemoteEvent::SessionSubscribe {
                 ..
             }) => {
@@ -530,7 +514,6 @@ impl From<RuntimeEvent> for Msg {
                 Msg::UpdateChecked(status)
             }
             RuntimeEvent::Transfer(event) => Msg::Transfer(event),
-            RuntimeEvent::Atlas(event) => Msg::Atlas(crate::app::AtlasMsg::Event(event)),
             RuntimeEvent::OpenSubsonicReloaded { .. } => {
                 unreachable!(
                     "OpenSubsonicReloaded must be installed by the owner loop before Msg conversion"
@@ -615,10 +598,6 @@ pub struct RuntimeHandles {
     /// restore batch in one reachable state.
     player: RuntimePlayerLifecycle<PlayerHandle, crate::player::Mpv>,
     pending_player_intents: PendingPlayerIntents,
-    /// Command sender for the *current* video overlay's IPC client. Replaced wholesale
-    /// on every `Cmd::VideoConnect` (each spawn generation gets a fresh client); rejected
-    /// sends are surfaced through the common player-delivery status path.
-    video_handle: Option<crate::player::video::VideoHandle>,
     api_handle: crate::api::ApiHandle,
     lyrics_handle: crate::lyrics::LyricsHandle,
     sponsorblock_handle: crate::sponsorblock::SponsorBlockHandle,
@@ -629,8 +608,6 @@ pub struct RuntimeHandles {
     scrobble_handle: Option<crate::scrobble::ScrobbleHandle>,
     /// Spawned on the first transfer command — costs nothing until the feature is used.
     transfer_handle: Option<crate::transfer::actor::TransferHandle>,
-    /// Spawned on the first Atlas command — the globe costs nothing until it is opened.
-    atlas_handle: Option<crate::atlas::fetch::AtlasHandle>,
     /// Debounced background store writes (the `Cmd::Persist` family).
     persist: crate::persist::PersistHandle,
     /// Runtime-local blocking jobs and cancellable maintenance work.
@@ -667,14 +644,6 @@ pub struct RuntimeHandles {
         std::collections::VecDeque<open_subsonic_bridge::PendingOpenSubsonicScrobble>,
 }
 
-fn settle_video_load_delivery(app: &mut App, result: DeliveryResult) -> Vec<Cmd> {
-    report_player_delivery(app, "video_load", result);
-    if result.is_err() {
-        app.compensate_video_load_rejection()
-    } else {
-        Vec::new()
-    }
-}
 
 /// Return the durable-mutation reason which is authoritative *now*.
 ///
@@ -722,7 +691,6 @@ impl RuntimeHandles {
             worker_tx,
             player: RuntimePlayerLifecycle::default(),
             pending_player_intents: PendingPlayerIntents::default(),
-            video_handle: None,
             api_handle,
             lyrics_handle,
             sponsorblock_handle,
@@ -732,7 +700,6 @@ impl RuntimeHandles {
             ai_handle,
             scrobble_handle: Some(scrobble_handle),
             transfer_handle: None,
-            atlas_handle: None,
             persist,
             background_tasks: RuntimeTaskSet::new(),
             local_find_query_epoch: std::sync::Arc::new(AtomicU64::new(0)),
@@ -926,19 +893,6 @@ impl RuntimeHandles {
         }
     }
 
-    fn send_video_cmd(
-        &self,
-        cmd: crate::player::video::VideoCmd,
-        label: &'static str,
-    ) -> DeliveryResult {
-        match &self.video_handle {
-            Some(video) => video.send(cmd),
-            None => {
-                tracing::warn!(%label, "video overlay command requested with no IPC client");
-                Err(crate::util::delivery::DeliveryError::Closed)
-            }
-        }
-    }
 }
 
 #[cfg(test)]

@@ -2,7 +2,6 @@
 //! must partition [`super::SettingsTab::fields`]; `SettingsState::sections` adjusts them for
 //! fields hidden by mode.
 
-use super::AtlasField;
 use crate::eq;
 use crate::theme::ThemeRole;
 
@@ -18,7 +17,7 @@ pub(super) fn general_sections() -> Vec<(&'static str, usize)> {
 
 pub(super) fn playback_sections() -> Vec<(&'static str, usize)> {
     vec![
-        ("Now Playing", 12 + AtlasField::ALL.len()),
+        ("Now Playing", 10),
         ("Audio backend", 3),
         ("EQ", eq::BANDS + 2),
     ]

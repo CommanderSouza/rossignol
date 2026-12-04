@@ -139,8 +139,8 @@ fn recording_config_round_trips_and_forward_migrates() {
 
 #[test]
 fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
-    // A config written by a previous build whose `video_layout` value this build no
-    // longer understands. Under the old strict load this reset the ENTIRE file (and
+    // A config written by a build with a different album-art quality enum.
+    // Under the old strict load this reset the entire file (and
     // overwrote it) — the "settings reset after every install" bug. Now only the drifted
     // field falls back to default and every sibling survives.
     let mut original = Config {
@@ -154,7 +154,6 @@ fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
         .set_preset(crate::theme::ThemePreset::Midnight);
 
     let mut value = serde_json::to_value(&original).unwrap();
-    value["video_layout"] = serde_json::Value::String("hologram".into());
     value["album_art_quality"] = serde_json::Value::String("future_ultra".into());
 
     // Strict parse fails outright (the behaviour that caused the reset)...
@@ -174,15 +173,22 @@ fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
     
     assert_eq!(recovered.theme.preset, "midnight", "theme preserved");
     assert_eq!(
-        recovered.video_layout,
-        VideoOverlay::default(),
-        "only the drifted field falls back to default",
-    );
-    assert_eq!(
         recovered.album_art_quality,
         AlbumArtQuality::High,
         "the new drifted field also falls back without losing siblings",
     );
+}
+
+#[test]
+fn retired_player_options_do_not_reset_existing_config() {
+    let config: Config = serde_json::from_str(
+        r#"{"volume":42,"atlas":{"renderer":"ascii"},"video_layout":"fullscreen","auto_continue_videos":true}"#,
+    ).unwrap();
+    assert_eq!(config.volume, 42);
+    let saved = serde_json::to_value(config).unwrap();
+    for key in ["atlas", "video_layout", "auto_continue_videos"] {
+        assert!(saved.get(key).is_none(), "{key} should not be saved");
+    }
 }
 
 #[test]
@@ -301,7 +307,6 @@ fn json_round_trips() {
         listening_resume: Some(false),
         listening_records_enabled: Some(true),
         listening_local_scope: Some("local-scope-test".to_owned()),
-        auto_continue_videos: Some(true),
         search: SearchConfig::default(),
         streaming: StreamingConfig {
             skip_non_music: Some(true),
@@ -325,7 +330,6 @@ fn json_round_trips() {
         language: Language::Korean,
         keybindings: std::collections::BTreeMap::new(),
         mouse_bindings: std::collections::BTreeMap::new(),
-        video_layout: VideoOverlay::Large,
         media_controls: Some(false),
         scrobble: ScrobbleConfig {
             lastfm: LastfmConfig {
@@ -378,7 +382,6 @@ fn json_round_trips() {
         },
         update_check_enabled: false,
         sleep_timer: crate::config::SleepTimerConfig::default(),
-        atlas: crate::config::AtlasConfig::default(),
     };
     let s = serde_json::to_string(&c).unwrap();
     let back: Config = serde_json::from_str(&s).unwrap();
@@ -428,7 +431,6 @@ fn json_round_trips() {
     
     assert_eq!(back.ai_provider, AiProvider::Gpt);
     
-    assert_eq!(back.video_layout, VideoOverlay::Large);
     assert_eq!(back.media_controls, Some(false));
     assert_eq!(back.scrobble.lastfm.session_key.as_deref(), Some("sk-123"));
     assert_eq!(back.scrobble.lastfm.username.as_deref(), Some("listener"));
@@ -714,7 +716,6 @@ fn playback_effective_defaults_and_overrides() {
     assert!(!d.effective_enqueue_next());
     assert!(!d.effective_autoplay_streaming());
     assert!(!d.effective_autoplay_on_start());
-    assert!(!d.effective_auto_continue_videos());
     assert!(!d.streaming.effective_skip_non_music());
     assert_eq!(d.streaming.skip_non_music, None);
 

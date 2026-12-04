@@ -21,7 +21,6 @@ mod mpv_probe_cache;
 pub(crate) mod pending;
 pub mod proto;
 pub mod recovery;
-pub mod video;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;

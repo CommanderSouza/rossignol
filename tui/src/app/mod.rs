@@ -112,7 +112,7 @@ mod personal_sync;
 mod rating_action;
 pub(crate) use helpers::open_in_browser;
 pub(in crate::app) use helpers::{
-    fetch_lyrics_cmd, rect_contains, song_label, spawn_video_overlay,
+    fetch_lyrics_cmd, rect_contains, song_label,
 };
 pub(crate) use personal_sync::PersonalStateRuntime;
 pub use personal_sync::{
@@ -142,8 +142,6 @@ mod audio_output_picker;
 pub use audio_output_picker::*;
 mod artist;
 mod artwork;
-pub mod atlas;
-pub use atlas::{AtlasFocus, AtlasMsg, AtlasState, AtlasTarget, PanelRows, PanelTab};
 mod clipboard;
 mod command_palette;
 pub use command_palette::{CommandPaletteState, PaletteCategory, PaletteEntry};
@@ -154,7 +152,6 @@ mod download;
 mod keys;
 mod library;
 mod library_reducer;
-pub(crate) mod listening_map;
 mod listening_ui;
 pub use listening_ui::{
     ListeningAction, ListeningControl, ListeningDialog, ListeningEdit, ListeningRow, ListeningTab,
@@ -191,8 +188,6 @@ mod track_transition;
 pub use tool_setup::{ToolSetupContext, ToolSetupPrompt};
 pub(in crate::app) use track_transition::QueueReplacementOptions;
 pub use track_transition::TrackTransitionPlan;
-mod video_transition;
-pub use video_transition::{VideoFinishPlan, VideoOpenPlan};
 pub(in crate::app) mod prefetch;
 mod why_djai;
 pub use player::PlayerMsg;
@@ -371,9 +366,6 @@ pub struct App {
     /// Scratch buffer for [`Self::update`]'s before/after status comparison, reused across
     /// turns so the per-message clone doesn't allocate. Private — only `update` touches it.
     status_text_prev: String,
-    /// Video-overlay state: the detached mpv process (if open) and whether opening it paused
-    /// the audio (see [`Video`]). Private — render never reads it.
-    video: Video,
 
     /// Live audio-processing settings (EQ preset + per-band gains, loudness normalization, and
     /// the seek step) — the in-session working copy mpv's filter chain is built from, mirrored

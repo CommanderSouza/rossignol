@@ -4,10 +4,8 @@ use super::*;
 use crate::tools::PlaybackFailureClass;
 use yututui_core::chapters::{self, ChapterDirection, ChapterJumpRefusal};
 
-/// A player/playback runtime message: mpv property changes, EOF, playback errors, and
-/// video-overlay IPC events. Bucketed under [`Msg::Player`] to keep the flat `Msg` lean.
-/// Constructed in `runtime.rs` from the leaf `PlayerEvent`/`VideoEvent`; never imported by a
-/// leaf actor (see `scripts/check-architecture.sh`).
+/// Audio-engine property changes, end of track, and playback errors.
+/// Runtime maps leaf events into this type for [`Msg::Player`].
 pub enum PlayerMsg {
     /// mpv playback position, in seconds.
     TimePos(f64),
@@ -71,13 +69,6 @@ pub enum PlayerMsg {
     OverlapUnavailable(crate::crossfade::OverlapBlocker),
     /// The runtime accepted an admission-sensitive command batch; apply its projected state.
     IntentAdmitted(PlayerCommit),
-    /// An event from the video-overlay mpv's IPC client, tagged with the spawn
-    /// generation it was connected for — the reducer drops events from a window it
-    /// already closed (`v`) or respawned (`Shift+V`).
-    VideoOverlay {
-        generation: u64,
-        event: crate::player::video::VideoEvent,
-    },
 }
 
 impl From<PlayerMsg> for Msg {
@@ -350,38 +341,7 @@ impl App {
         eq::build_af_string(&self.audio.bands, self.audio.normalize)
     }
 
-    /// Whether an mpv video overlay is currently open. Reaps the handle if the user closed mpv
-    /// themselves, so a stale exited child reads as closed.
-    pub(in crate::app) fn video_open(&mut self) -> bool {
-        match self.video.proc.as_mut() {
-            Some(child) => match child.try_wait() {
-                Ok(Some(_)) => {
-                    self.video.proc = None;
-                    false
-                }
-                _ => true,
-            },
-            None => false,
-        }
-    }
 
-    /// Kill the video overlay if one is open (no-op otherwise). Called from the main loop's
-    /// clean-exit path so the overlay never outlives the app, regardless of how we quit.
-    /// Also unlinks the overlay's IPC socket; its client task ends on its own when mpv
-    /// closes the connection (Windows named pipes self-clean).
-    pub fn close_video(&mut self) {
-        if let Some(mut child) = self.video.proc.take() {
-            child.terminate_and_wait();
-        }
-        #[cfg(unix)]
-        if let Some(path) = self.video.ipc_path.take() {
-            let _ = std::fs::remove_file(path);
-        }
-        #[cfg(not(unix))]
-        {
-            self.video.ipc_path = None;
-        }
-    }
 
     /// Recover a YouTube video id for `song` even when `share_url()`/`youtube_id()` is `None`:
     /// (1) parse an `[id]` tag from its local filename (our downloader embeds it), then (2) match
@@ -433,148 +393,10 @@ impl App {
         result
     }
 
-    /// Convert the current remappable overlay keymap into mpv keybind commands.
-    pub(in crate::app) fn video_overlay_bindings(
-        &self,
-    ) -> Vec<crate::player::video::VideoKeyBinding> {
-        use crate::keymap::{Action, KeyContext};
-        use crate::player::video::{VideoKeyAction, VideoKeyBinding};
 
-        [
-            (Action::VideoTogglePause, VideoKeyAction::TogglePause),
-            (Action::VideoNext, VideoKeyAction::Next),
-            (Action::VideoPrev, VideoKeyAction::Prev),
-            (Action::VideoClose, VideoKeyAction::Close),
-            (
-                Action::VideoToggleFullscreen,
-                VideoKeyAction::ToggleFullscreen,
-            ),
-            (Action::VideoToggleMute, VideoKeyAction::ToggleMute),
-        ]
-        .into_iter()
-        .filter_map(|(action, video_action)| {
-            let chord = self.keymap.chord(KeyContext::MpvOverlay, action)?;
-            match crate::keymap::chord_to_mpv_input(chord) {
-                Some(key) => Some(VideoKeyBinding::new(key, video_action)),
-                None => {
-                    tracing::warn!(
-                        action = ?action,
-                        chord = %crate::keymap::chord_to_config(chord),
-                        "skipping unsupported mpv overlay keybinding"
-                    );
-                    None
-                }
-            }
-        })
-        .collect()
-    }
 
-    /// An event from the overlay window's IPC client ([`PlayerMsg::VideoOverlay`]). Events carry
-    /// the spawn generation they were connected for; anything from a window we already
-    /// closed (`v`) or respawned (`Shift+V`) is stale and ignored.
-    pub(in crate::app) fn on_video_overlay_event(
-        &mut self,
-        generation: u64,
-        event: crate::player::video::VideoEvent,
-    ) -> Vec<Cmd> {
-        use crate::player::video::VideoEvent;
-        if generation != self.video.generation || self.video.proc.is_none() {
-            return Vec::new();
-        }
-        match event {
-            VideoEvent::Eof => {
-                if self.config.effective_auto_continue_videos() {
-                    self.video_continue_next()
-                } else {
-                    // Pre-IPC, an ended video meant audio stayed stranded paused until the
-                    // user pressed `v` twice; with EOF observable it reads as a close.
-                    self.finish_video_overlay("Video ended", StatusKind::Info)
-                }
-            }
-            VideoEvent::Failed(detail) => {
-                let msg = if detail.is_empty() {
-                    "Video playback failed".to_owned()
-                } else {
-                    format!("{} ({detail})", "Video playback failed")
-                };
-                self.finish_video_overlay(&msg, StatusKind::Error)
-            }
-            VideoEvent::Quit => self.finish_video_overlay("Video closed", StatusKind::Info),
-            VideoEvent::Next => self.video_skip(true),
-            VideoEvent::Prev => self.video_skip(false),
-            VideoEvent::TogglePause => vec![Cmd::VideoTogglePause],
-            VideoEvent::Paused(paused) => {
-                self.status.kind = StatusKind::Info;
-                self.status.text = if paused {
-                    "Video paused".to_owned()
-                } else {
-                    "Video playing".to_owned()
-                };
-                self.dirty = true;
-                Vec::new()
-            }
-            VideoEvent::Close => self.finish_video_overlay("Video closed", StatusKind::Info),
-            VideoEvent::ToggleFullscreen => {
-                self.status.kind = StatusKind::Info;
-                self.status.text = "Toggling video fullscreen".to_owned();
-                self.dirty = true;
-                vec![Cmd::VideoToggleFullscreen]
-            }
-            VideoEvent::ToggleMute => {
-                self.status.kind = StatusKind::Info;
-                self.status.text = "Toggling video mute".to_owned();
-                self.dirty = true;
-                vec![Cmd::VideoToggleMute]
-            }
-            VideoEvent::Closed => {
-                // Act only when the process is genuinely gone: an IPC hiccup with a live
-                // window degrades to the pre-IPC behavior instead of yanking the overlay.
-                if self.video_open() {
-                    return Vec::new();
-                }
-                self.finish_video_overlay("Video closed", StatusKind::Info)
-            }
-        }
-    }
 
-    /// Auto-continue (Settings › Playback): the overlay reached the current video's end —
-    /// advance the queue exactly like an audio EOF, keep the audio engine paused
-    /// underneath, and load the next track's video into the same window.
-    pub(in crate::app) fn video_continue_next(&mut self) -> Vec<Cmd> {
-        // Identical bookkeeping to the audio EOF path (`PlayerMsg::Eof`): full-play
-        // signal, repeat/shuffle-aware advance, streaming top-up — so queue semantics
-        // never diverge between audio and video continuation.
-        let cmds = self.advance_with_outgoing(true, true);
-        self.video_follow_queue(cmds, "Next video…")
-    }
 
-    /// The `>`/`<` keys pressed inside the overlay window: move the queue like the
-    /// player's own next/prev actions, then show the landed track's video.
-    pub(in crate::app) fn video_skip(&mut self, forward: bool) -> Vec<Cmd> {
-        let (cmds, status) = if forward {
-            // Mirror `Action::NextTrack`: a manual skip (ignores repeat-one).
-            (self.advance_with_outgoing(false, false), "Next video…")
-        } else {
-            // Mirror `Action::PrevTrack`.
-            (self.previous_track(), "Previous video…")
-        };
-        self.video_follow_queue(cmds, status)
-    }
-
-    /// After a queue move with the overlay open: keep the audio engine pinned paused
-    /// under the video and load the landed track's video into the same window (or wind
-    /// the overlay down when the queue ended / the track is local-only).
-    fn video_follow_queue(&mut self, mut cmds: Vec<Cmd>, status: &str) -> Vec<Cmd> {
-        if self.attach_video_track_follow_up(&mut cmds, status) {
-            return cmds;
-        }
-        // Next/previous always produces a typed Track intent, including an empty/end queue.
-        // If a future caller violates that contract, fail closed through the typed video-finish
-        // path instead of projecting pause ownership around an unadmitted raw player command.
-        tracing::error!("video queue move did not produce a Track intent");
-        cmds.extend(self.finish_video_overlay("Video queue transition failed", StatusKind::Error));
-        cmds
-    }
 
     /// Apply an EQ preset chosen from the dropdown and close it. Mirrors the `e`-key cycle
     /// ([`Action::CycleEq`]) — applied live to mpv, session-scoped (persisted via Settings).
@@ -597,9 +419,6 @@ impl App {
     }
 
     pub(in crate::app) fn on_key_player(&mut self, k: KeyEvent) -> Vec<Cmd> {
-        if self.atlas_active() {
-            return self.on_key_atlas(k);
-        }
         match self.keymap.action(KeyContext::Player, k.into()) {
             Some(action) => self.on_player_action(action),
             None => Vec::new(),
@@ -614,24 +433,19 @@ impl App {
             }
             Action::Back | Action::Home => self.go_home(),
             Action::ToggleRadioMode => self.open_music_source(MusicSource::Radio),
-            Action::ToggleAtlas => self.toggle_atlas(),
             Action::TogglePause => {
                 if self.current_needs_load() {
                     return self.stay_on_current_track();
                 }
                 let paused = !self.playback.paused;
-                // Absolute pause is idempotent when rapid inputs are coalesced/retried. Commit
-                // only after admission; manual control then takes ownership from the overlay.
+                // Absolute pause is idempotent when rapid inputs are coalesced or retried.
                 self.player_intent(
                     "set_pause",
                     PlayerCmd::SetProperty {
                         name: "pause".to_owned(),
                         value: serde_json::Value::Bool(paused),
                     },
-                    PlayerCommit::Pause {
-                        paused,
-                        clear_video_pause: true,
-                    },
+                    PlayerCommit::Pause { paused },
                 )
             }
             Action::SeekBack | Action::SeekForward => {
@@ -882,8 +696,6 @@ impl App {
                 }
                 Vec::new()
             }
-            Action::PlayVideo => self.toggle_video_overlay(),
-            Action::ToggleVideoLayout => self.toggle_video_layout(),
             _ => Vec::new(),
         }
     }

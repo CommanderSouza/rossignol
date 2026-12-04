@@ -38,9 +38,6 @@ impl App {
     }
 
     pub fn crossfade_chip(&self) -> Option<String> {
-        if self.video.proc.is_some() {
-            return None;
-        }
         self.audio
             .overlap_support
             .is_available()
@@ -50,7 +47,7 @@ impl App {
     }
 
     pub(in crate::app) fn begin_crossfade_if_due(&mut self) -> Vec<Cmd> {
-        if self.playback.paused || self.video.proc.is_some() || self.playback.ab_loop.is_active() {
+        if self.playback.paused || self.playback.ab_loop.is_active() {
             return Vec::new();
         }
         if self.audio.local_crossfade.is_off() {
@@ -82,7 +79,6 @@ impl App {
         let incoming = load.as_playback_load();
         if crate::crossfade::overlap_due(crate::crossfade::OverlapDueInput {
             paused: self.playback.paused,
-            video_overlay: self.video.proc.is_some(),
             setting: self.audio.local_crossfade,
             support: self.audio.overlap_support,
             duration: self.playback.duration,

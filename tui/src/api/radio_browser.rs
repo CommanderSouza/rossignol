@@ -1,27 +1,9 @@
-//! Radio Browser station parsing and query descriptors.
+//! Radio Browser station parsing.
 
 use serde_json::Value;
 
 use super::{PlayableRef, Song};
 use crate::search_source::SearchSource;
-use crate::util::http;
-
-pub const MIRRORS: [&str; 6] = [
-    "all.api.radio-browser.info",
-    "de1.api.radio-browser.info",
-    "de2.api.radio-browser.info",
-    "at1.api.radio-browser.info",
-    "nl1.api.radio-browser.info",
-    "fi1.api.radio-browser.info",
-];
-
-pub const USER_AGENT: &str = concat!(
-    "rossignol/",
-    env!("CARGO_PKG_VERSION"),
-    " (https://codeberg.org/souzaricardo/rossignol)"
-);
-
-pub const RESPONSE_MAX_BYTES: usize = 4 * 1024 * 1024;
 
 fn collapse_whitespace(raw: &str) -> String {
     raw.split(|c: char| c.is_whitespace())
@@ -39,15 +21,7 @@ pub fn is_valid_uuid(uuid: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// A uuid worth asking the directory about: real station ids are 36-char UUIDs, so a short
-/// token is never resolvable and would only waste a request.
-pub fn is_directory_uuid(uuid: &str) -> bool {
-    is_valid_uuid(uuid) && uuid.len() >= 20
-}
-
-/// Exactly two ASCII letters, upper-cased; anything else (three-letter codes, blanks,
-/// digits) is "unknown" — guessing a two-letter prefix would place stations on the wrong
-/// continent.
+/// Normalize a station's two-letter country code for the listening passport.
 pub fn normalize_country_code(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.len() == 2 && trimmed.chars().all(|c| c.is_ascii_alphabetic()) {
@@ -85,14 +59,6 @@ fn u64_value(e: &Value, key: &str) -> Option<u64> {
     }
 }
 
-fn f64_value(e: &Value, key: &str) -> Option<f64> {
-    match e.get(key) {
-        Some(Value::Number(n)) => n.as_f64(),
-        Some(Value::String(s)) => s.trim().parse::<f64>().ok(),
-        _ => None,
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RadioStation {
     pub uuid: String,
@@ -107,8 +73,6 @@ pub struct RadioStation {
     pub bitrate: u32,
     pub votes: u32,
     pub clicks: u32,
-    pub lat: Option<f32>,
-    pub lon: Option<f32>,
 }
 
 impl RadioStation {
@@ -134,18 +98,6 @@ impl RadioStation {
                 return None;
             }
         };
-        let lat = f64_value(e, "geo_lat")
-            .filter(|lat| lat.is_finite() && (-90.0..=90.0).contains(lat))
-            .map(|lat| lat as f32);
-        let lon = f64_value(e, "geo_long")
-            .filter(|lon| lon.is_finite() && (-180.0..=180.0).contains(lon))
-            .map(|lon| lon as f32);
-        // Null Island is how the directory spells "unknown" for some rows; treat it as missing
-        // so the station gets a country estimate instead of a marker in the Gulf of Guinea.
-        let (lat, lon) = match (lat, lon) {
-            (Some(lat), Some(lon)) if lat != 0.0 || lon != 0.0 => (Some(lat), Some(lon)),
-            _ => (None, None),
-        };
         let country_code = normalize_country_code(
             e.get("countrycode")
                 .and_then(Value::as_str)
@@ -167,35 +119,7 @@ impl RadioStation {
                 .or_else(|| u64_value(e, "clicks"))
                 .unwrap_or(0)
                 .min(u32::MAX as u64) as u32,
-            lat,
-            lon,
         })
-    }
-
-    /// Whether a stored row still satisfies every rule `parse` enforces on network rows.
-    pub fn is_valid(&self) -> bool {
-        let coords_ok = match (self.lat, self.lon) {
-            (Some(lat), Some(lon)) => {
-                lat.is_finite()
-                    && lon.is_finite()
-                    && (-90.0..=90.0).contains(&lat)
-                    && (-180.0..=180.0).contains(&lon)
-            }
-            (None, None) => true,
-            _ => false,
-        };
-        is_valid_uuid(&self.uuid)
-            && coords_ok
-            && self.name.chars().count() <= 160
-            && self.country.chars().count() <= 100
-            && self.state.chars().count() <= 100
-            && self.language.chars().count() <= 120
-            && self.tags.chars().count() <= 500
-            && self.codec.chars().count() <= 32
-            && (self.country_code.is_empty()
-                || normalize_country_code(&self.country_code) == self.country_code)
-            && self.url.chars().count() <= 2048
-            && super::validate_playable_url(SearchSource::RadioBrowser, &self.url).is_ok()
     }
 
     pub fn into_song(self) -> Song {
@@ -227,148 +151,6 @@ pub fn parse_radio_station(e: &Value) -> Option<Song> {
     RadioStation::parse(e).map(RadioStation::into_song)
 }
 
-pub fn parse_station_list(json: &Value, max: usize) -> Vec<RadioStation> {
-    let Some(entries) = json.as_array() else {
-        return Vec::new();
-    };
-    let mut seen = std::collections::HashSet::new();
-    let mut rows = Vec::new();
-    for entry in entries {
-        if rows.len() >= max {
-            break;
-        }
-        if let Some(station) = RadioStation::parse(entry)
-            && seen.insert(station.uuid.clone())
-        {
-            rows.push(station);
-        }
-    }
-    rows
-}
-
-pub enum RadioQuery {
-    World { limit: u32 },
-    WorldMore { limit: u32 },
-    Country { code: String, limit: u32 },
-    Search { name: String, limit: u32 },
-    ByUuid { uuids: Vec<String> },
-    Click { uuid: String },
-}
-
-impl RadioQuery {
-    pub fn by_uuid(uuids: Vec<String>) -> Option<Self> {
-        if uuids.is_empty() || uuids.len() > 100 {
-            return None;
-        }
-        let valid = uuids.iter().all(|uuid| is_directory_uuid(uuid));
-        valid.then_some(Self::ByUuid { uuids })
-    }
-
-    pub fn country(code: &str, limit: u32) -> Option<Self> {
-        let code = normalize_country_code(code);
-        (!code.is_empty()).then_some(Self::Country { code, limit })
-    }
-
-    pub fn click(uuid: &str) -> Option<Self> {
-        is_valid_uuid(uuid).then(|| Self::Click {
-            uuid: uuid.to_owned(),
-        })
-    }
-
-    pub fn path(&self) -> String {
-        match self {
-            Self::World { .. } | Self::WorldMore { .. } | Self::Search { .. } => {
-                "/json/stations/search".to_owned()
-            }
-            Self::Country { code, .. } => {
-                format!(
-                    "/json/stations/bycountrycodeexact/{}",
-                    normalize_country_code(code)
-                )
-            }
-            Self::ByUuid { .. } => "/json/stations/byuuid".to_owned(),
-            Self::Click { uuid } => format!("/json/url/{uuid}"),
-        }
-    }
-
-    pub fn params(&self) -> Vec<(&'static str, String)> {
-        match self {
-            Self::World { limit } => vec![
-                ("has_geo_info", "true".to_owned()),
-                ("hidebroken", "true".to_owned()),
-                ("order", "clickcount".to_owned()),
-                ("reverse", "true".to_owned()),
-                ("limit", limit.to_string()),
-            ],
-            Self::WorldMore { limit } => vec![
-                ("hidebroken", "true".to_owned()),
-                ("order", "random".to_owned()),
-                ("limit", limit.to_string()),
-            ],
-            Self::Country { limit, .. } => vec![
-                ("hidebroken", "true".to_owned()),
-                ("order", "clickcount".to_owned()),
-                ("reverse", "true".to_owned()),
-                ("limit", limit.to_string()),
-            ],
-            Self::Search { name, limit } => vec![
-                ("name", name.clone()),
-                ("hidebroken", "true".to_owned()),
-                ("order", "clickcount".to_owned()),
-                ("reverse", "true".to_owned()),
-                ("limit", limit.to_string()),
-            ],
-            Self::ByUuid { uuids } => vec![("uuids", uuids.join(","))],
-            Self::Click { .. } => Vec::new(),
-        }
-    }
-
-    pub fn max_records(&self) -> usize {
-        match self {
-            Self::World { limit }
-            | Self::WorldMore { limit }
-            | Self::Country { limit, .. }
-            | Self::Search { limit, .. } => *limit as usize,
-            Self::ByUuid { uuids } => uuids.len(),
-            Self::Click { .. } => 1,
-        }
-    }
-}
-
-pub async fn request(client: &reqwest::Client, query: &RadioQuery) -> anyhow::Result<Value> {
-    let path = query.path();
-    let params = query.params();
-    let max_records = query.max_records();
-    let mut last_error = None;
-    for mirror in MIRRORS {
-        let url = format!("https://{mirror}{path}");
-        let result = async {
-            let resp = client.get(&url).query(&params).send().await?;
-            let resp = resp.error_for_status()?;
-            http::json_limited(resp, RESPONSE_MAX_BYTES).await as anyhow::Result<Value>
-        }
-        .await;
-        let click = matches!(query, RadioQuery::Click { .. });
-        match result {
-            Ok(json) if !click && json.as_array().is_some_and(|a| a.len() <= max_records) => {
-                return Ok(json);
-            }
-            Ok(json) if click && json.is_object() => return Ok(json),
-            Ok(_) => {
-                let error = anyhow::anyhow!("unexpected response shape from {mirror}");
-                tracing::debug!(%mirror, error = %error, "radio browser mirror rejected");
-                last_error = Some(error);
-            }
-            Err(error) => {
-                tracing::debug!(%mirror, error = %format!("{error:#}"), "radio browser mirror failed");
-                last_error = Some(error);
-            }
-        }
-    }
-    let last = last_error.unwrap_or_else(|| anyhow::anyhow!("no radio browser mirrors"));
-    anyhow::bail!("all Radio Browser mirrors failed: {last:#}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -385,20 +167,16 @@ mod tests {
         "codec": "MP3",
         "bitrate": "128",
         "votes": 12,
-        "clickcount": 34,
-        "geo_lat": 37.5,
-        "geo_long": 127.0
+        "clickcount": 34
     }"#;
 
     #[test]
-    fn parse_happy_path_with_geo() {
+    fn parse_station_metadata() {
         let station = RadioStation::parse(&serde_json::from_str(FIXTURE).unwrap()).unwrap();
         assert_eq!(station.uuid, "11111111-2222-3333-4444-555555555555");
         assert_eq!(station.name, "Night Radio Live");
         assert_eq!(station.country_code, "KR");
         assert_eq!(station.bitrate, 128);
-        assert_eq!(station.lat, Some(37.5));
-        assert_eq!(station.lon, Some(127.0));
     }
 
     #[test]
@@ -413,17 +191,6 @@ mod tests {
             .unwrap()
             .insert("url_resolved".into(), "ftp://x".into());
         assert!(RadioStation::parse(&v).is_none());
-    }
-
-    #[test]
-    fn parse_rejects_both_coords_when_one_out_of_range() {
-        let mut v: Value = serde_json::from_str(FIXTURE).unwrap();
-        v.as_object_mut()
-            .unwrap()
-            .insert("geo_lat".into(), 95.into());
-        let station = RadioStation::parse(&v).unwrap();
-        assert_eq!(station.lat, None);
-        assert_eq!(station.lon, None);
     }
 
     #[test]
@@ -471,106 +238,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn parse_station_list_dedupes_and_caps() {
-        let json = serde_json::json!([
-            {"stationuuid": "a", "url": "https://a", "name": "one"},
-            {"stationuuid": "a", "url": "https://a", "name": "dup"},
-            {"stationuuid": "b", "url": "https://b", "name": "two"},
-            {"stationuuid": "c", "url": "https://c", "name": "three"},
-        ]);
-        let rows = parse_station_list(&json, 2);
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].name, "one");
-        assert_eq!(rows[1].name, "two");
-    }
-
-    #[test]
-    fn query_params_are_exact() {
-        assert_eq!(
-            RadioQuery::World { limit: 500 }.params(),
-            vec![
-                ("has_geo_info", "true".to_owned()),
-                ("hidebroken", "true".to_owned()),
-                ("order", "clickcount".to_owned()),
-                ("reverse", "true".to_owned()),
-                ("limit", "500".to_owned()),
-            ]
-        );
-        assert_eq!(
-            RadioQuery::WorldMore { limit: 50 }.params(),
-            vec![
-                ("hidebroken", "true".to_owned()),
-                ("order", "random".to_owned()),
-                ("limit", "50".to_owned()),
-            ]
-        );
-        assert_eq!(
-            RadioQuery::Country {
-                code: "KR".into(),
-                limit: 40
-            }
-            .params(),
-            vec![
-                ("hidebroken", "true".to_owned()),
-                ("order", "clickcount".to_owned()),
-                ("reverse", "true".to_owned()),
-                ("limit", "40".to_owned()),
-            ]
-        );
-        assert_eq!(
-            RadioQuery::Search {
-                name: "jazz".into(),
-                limit: 80
-            }
-            .params(),
-            vec![
-                ("name", "jazz".to_owned()),
-                ("hidebroken", "true".to_owned()),
-                ("order", "clickcount".to_owned()),
-                ("reverse", "true".to_owned()),
-                ("limit", "80".to_owned()),
-            ]
-        );
-        assert_eq!(
-            RadioQuery::ByUuid {
-                uuids: vec!["u1".into(), "u2".into()]
-            }
-            .params(),
-            vec![("uuids", "u1,u2".to_owned())]
-        );
-    }
-
-    #[test]
-    fn query_paths_and_caps() {
-        assert_eq!(
-            RadioQuery::World { limit: 1 }.path(),
-            "/json/stations/search"
-        );
-        assert_eq!(
-            RadioQuery::Country {
-                code: "KR".into(),
-                limit: 1
-            }
-            .path(),
-            "/json/stations/bycountrycodeexact/KR"
-        );
-        assert_eq!(
-            RadioQuery::ByUuid {
-                uuids: vec!["u".into()]
-            }
-            .path(),
-            "/json/stations/byuuid"
-        );
-        assert_eq!(RadioQuery::Click { uuid: "u".into() }.path(), "/json/url/u");
-        assert_eq!(RadioQuery::Click { uuid: "u".into() }.max_records(), 1);
-    }
-
-    #[test]
-    fn by_uuid_rejects_bad_input() {
-        assert!(RadioQuery::by_uuid(vec![]).is_none());
-        assert!(RadioQuery::by_uuid(vec!["short".into()]).is_none());
-        assert!(RadioQuery::by_uuid((0..101).map(|i| format!("uuid-{i:020}")).collect()).is_none());
-        assert!(RadioQuery::by_uuid(vec!["11111111-2222-3333-4444-555555555555".into()]).is_some());
-    }
 }

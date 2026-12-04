@@ -36,9 +36,6 @@ pub enum MpvIncoming {
     Idle,
     /// mpv resumed decoding/output after a seek or load interruption.
     PlaybackRestart,
-    /// A `script-message …` fired inside mpv (e.g. by a rebound key in the video
-    /// overlay); `args` are the message name and its arguments.
-    ClientMessage { args: Vec<String> },
     /// mpv's reply to one of our commands (`{"error":"success","request_id":N,...}`).
     CommandReply {
         request_id: u64,
@@ -91,19 +88,6 @@ pub fn parse_line(line: &str) -> Option<MpvIncoming> {
         }
         Some("idle") => Some(MpvIncoming::Idle),
         Some("playback-restart") => Some(MpvIncoming::PlaybackRestart),
-        Some("client-message") => {
-            let args = v
-                .get("args")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
-            Some(MpvIncoming::ClientMessage { args })
-        }
         _ => {
             if v.get("event").is_none()
                 && let Some(request_id) = v.get("request_id").and_then(Value::as_u64)
@@ -127,12 +111,6 @@ pub fn parse_line(line: &str) -> Option<MpvIncoming> {
             }
         }
     }
-}
-
-/// `keybind <key> <command>` — (re)bind a key inside mpv at runtime. Used by the video
-/// overlay to route its playlist-next/prev keys to the app queue via `script-message`.
-pub fn cmd_keybind(key: &str, command: &str, request_id: u64) -> String {
-    json!({ "command": ["keybind", key, command], "request_id": request_id }).to_string()
 }
 
 /// `loadfile <url> <mode>` — `mode` is `replace` or `append`.

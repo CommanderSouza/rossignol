@@ -25,8 +25,6 @@ use crate::theme::{ThemeConfig, ThemeRole};
 use crate::util::text_edit::TextCursor;
 
 mod actions;
-mod atlas;
-pub use atlas::AtlasField;
 mod color_picker;
 mod display;
 mod field_help;
@@ -144,9 +142,7 @@ impl SettingsTab {
                     Field::Gapless,
                     Field::MediaControls,
                     Field::AutoplayStreaming,
-                    Field::AutoContinueVideos,
                     Field::SkipNonMusic,
-                    Field::VideoLayout,
                     Field::AlbumArtQuality,
                     Field::LocalCrossfade,
                     // Radio-only entry (the recording popup); filtered out by
@@ -154,7 +150,6 @@ impl SettingsTab {
                     // "Now Playing" section so the static count below stays partition-correct.
                     Field::RadioRecording,
                 ];
-                f.extend(AtlasField::ALL.map(Field::Atlas));
                 f.extend([
                     Field::AudioBackend,
                     Field::AudioOutput,
@@ -246,8 +241,6 @@ impl SettingsTab {
 /// One editable setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
-    /// Atlas globe rows (Playback tab, radio mode only).
-    Atlas(AtlasField),
     // General
     /// Explanatory labels plus the interactive walkthrough on the next writable launch.
     BeginnerMode,
@@ -291,14 +284,8 @@ pub enum Field {
     /// Publish playback to the OS media session (Now Playing / SMTC / MPRIS) and
     /// accept media keys / widget control. Applied live on save.
     MediaControls,
-    /// When the `v` video overlay is open, auto-play the next queue track's video at the
-    /// end of the current one (TUI only).
-    AutoContinueVideos,
     /// Skip SponsorBlock `music_offtopic` segments of YouTube tracks (`streaming.skip_non_music`).
     SkipNonMusic,
-    /// Which layout the `v` video overlay opens in by default (Compact / Large / Fullscreen);
-    /// a Select field cycled like the others. `Shift+V` still cycles the live window.
-    VideoLayout,
     /// Detail level for remote album art rendered inside the terminal.
     AlbumArtQuality,
     /// Crossfade between two local files, off to 3.0s.
@@ -476,7 +463,6 @@ pub struct SettingsDraft {
     pub enqueue_next: bool,
     /// Whether the startup app-update check runs (the About-card update notice).
     pub update_check_enabled: bool,
-    pub atlas: crate::config::AtlasConfig,
     pub speed: f64,
     /// Seek step (seconds) for the seek-back/-forward keys.
     pub seek_seconds: f64,
@@ -487,12 +473,8 @@ pub struct SettingsDraft {
     pub gapless: bool,
     /// Publish playback to the OS media session (Now Playing / SMTC / MPRIS).
     pub media_controls: bool,
-    /// The video overlay auto-continues into the next queue track's video on EOF.
-    pub auto_continue_videos: bool,
     /// Skip non-music segments of YouTube tracks using SponsorBlock data.
     pub skip_non_music: bool,
-    /// Which layout the `v` video overlay opens in by default.
-    pub video_layout: crate::config::VideoOverlay,
     pub audio_backend: crate::config::AudioBackend,
     pub audio_mpv_output: String,
     pub audio_mpv_device: String,
@@ -599,7 +581,6 @@ impl SettingsDraft {
         cfg.mouse = Some(self.mouse);
         cfg.album_art = Some(self.album_art);
         cfg.album_art_quality = self.album_art_quality;
-        cfg.atlas = self.atlas.clone();
         cfg.autoplay_on_start = Some(self.autoplay_on_start);
         cfg.enqueue_next = Some(self.enqueue_next);
         cfg.speed = Some(self.speed);
@@ -609,9 +590,7 @@ impl SettingsDraft {
         cfg.gapless = Some(self.gapless);
         cfg.update_check_enabled = self.update_check_enabled;
         cfg.media_controls = Some(self.media_controls);
-        cfg.auto_continue_videos = Some(self.auto_continue_videos);
         cfg.streaming.skip_non_music = Some(self.skip_non_music);
-        cfg.video_layout = self.video_layout;
         cfg.audio.backend = self.audio_backend;
         cfg.audio.mpv.output = blank_to_none(&self.audio_mpv_output);
         cfg.audio.mpv.device = blank_to_none(&self.audio_mpv_device);
@@ -715,7 +694,7 @@ impl SettingsState {
     pub fn fields(&self) -> Vec<Field> {
         let mut fields = self.tab.fields();
         if self.tab == SettingsTab::Playback && !self.radio_mode {
-            fields.retain(|field| !matches!(field, Field::RadioRecording | Field::Atlas(_)));
+            fields.retain(|field| !matches!(field, Field::RadioRecording));
         }
         fields
     }
@@ -731,7 +710,7 @@ impl SettingsState {
             // `RadioRecording` lives in "Now Playing" (section 0); hidden outside radio mode.
             SettingsTab::Playback if !self.radio_mode => {
                 if let Some((_, n)) = sections.first_mut() {
-                    *n = n.saturating_sub(1 + AtlasField::ALL.len());
+                    *n = n.saturating_sub(1);
                 }
             }
             SettingsTab::General

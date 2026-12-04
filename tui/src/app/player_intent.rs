@@ -81,7 +81,6 @@ pub enum PlayerCommit {
     },
     Pause {
         paused: bool,
-        clear_video_pause: bool,
     },
     Volume {
         volume: i64,
@@ -123,8 +122,6 @@ pub enum PlayerCommit {
     Recorder(Box<crate::recorder::RecorderTransitionPlan>),
     Stop(Box<super::media_reducer::PlaybackStopPlan>),
     Track(Box<TrackTransitionPlan>),
-    VideoOpen(Box<VideoOpenPlan>),
-    VideoFinish(Box<VideoFinishPlan>),
     SetOverlap,
 }
 
@@ -159,8 +156,6 @@ impl PlayerCommit {
             Self::Recorder(plan) => app.recorder_transition_is_current(plan),
             Self::Stop(plan) => app.media_stop_is_current(plan),
             Self::Track(plan) => app.track_transition_is_current(plan),
-            Self::VideoOpen(plan) => app.video_open_is_current(plan),
-            Self::VideoFinish(plan) => app.video_finish_is_current(plan),
             Self::AudioOutputRefresh
             | Self::Pause { .. }
             | Self::Volume { .. }
@@ -264,15 +259,9 @@ impl App {
             } => {
                 self.commit_audio_output_selection(correlation_id, target, source);
             }
-            PlayerCommit::Pause {
-                paused,
-                clear_video_pause,
-            } => {
+            PlayerCommit::Pause { paused } => {
                 self.supersede_source_recovery();
                 self.playback.paused = paused;
-                if clear_video_pause {
-                    self.video.paused_audio = false;
-                }
             }
             PlayerCommit::Volume {
                 volume,
@@ -388,14 +377,6 @@ impl App {
             PlayerCommit::Track(plan) => {
                 self.supersede_source_recovery();
                 return self.commit_track_transition(*plan);
-            }
-            PlayerCommit::VideoOpen(plan) => {
-                self.supersede_source_recovery();
-                return self.commit_video_open(*plan);
-            }
-            PlayerCommit::VideoFinish(plan) => {
-                self.supersede_source_recovery();
-                return self.commit_video_finish(*plan);
             }
             PlayerCommit::SetOverlap => {}
         }

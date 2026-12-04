@@ -139,12 +139,6 @@ pub struct RenderBridges {
     pub marquee_ran: Cell<bool>,
     pub marquee_cache: RefCell<crate::ui::marquee::MarqueeCache>,
     pub spectrum: Option<[u8; 32]>,
-    /// The globe rect the Atlas view drew last frame (hit-tests and drag geometry read it).
-    pub atlas_globe: Cell<Option<crate::atlas::raster::CellRect>>,
-    /// The station panel rect beside the globe, when shown (wheel routing).
-    pub atlas_panel: Cell<Option<crate::atlas::raster::CellRect>>,
-    /// Memo of the last globe raster, keyed by everything that changes its bytes.
-    pub atlas_raster: RefCell<Option<crate::ui::views::atlas::RasterCache>>,
 }
 
 impl RenderBridges {
@@ -304,24 +298,7 @@ pub struct Session {
     pub last_activity_at: Option<i64>,
 }
 
-/// Video-overlay state: the detached mpv process (if open) and whether opening it is what
-/// paused the audio (so closing only resumes playback the overlay paused).
-#[derive(Default)]
-pub struct Video {
-    /// The detached mpv video-overlay process, if one is open. Tracked so a second `v` (or a
-    /// `Shift+V` layout switch) closes/respawns it instead of stacking windows.
-    pub proc: Option<crate::util::process_tree::OwnedProcessTree>,
-    /// Whether opening the video overlay is what paused the audio, so closing it only resumes
-    /// playback we paused (not audio the user had paused themselves).
-    pub paused_audio: bool,
-    /// Monotonic spawn counter. Overlay IPC events carry the generation they were connected
-    /// for, so events from a window that was already closed (`v`) or respawned (`Shift+V`)
-    /// are recognized as stale and ignored.
-    pub generation: u64,
-    /// The overlay's IPC endpoint, kept so closing can unlink the Unix socket file
-    /// (Windows named pipes self-clean).
-    pub ipc_path: Option<String>,
-}
+
 
 /// Live playback transport: position, track length, pause state, output volume, and speed.
 /// These mirror mpv's current state (distinct from the persisted defaults in [`Config`]).
@@ -947,7 +924,6 @@ pub struct Interaction {
     pub(in crate::app) recording_drag: Option<(usize, Rect)>,
     /// Held-key auto-repeat accelerator for list navigation (see [`NavRepeat`]). Idle at rest.
     pub(in crate::app) nav_repeat: NavRepeat,
-    pub(in crate::app) pointer_motion: bool,
 }
 
 #[derive(Clone)]
@@ -979,8 +955,6 @@ pub struct RadioMode {
     pub(in crate::app) radio_mode_queue: Option<QueueSnapshot>,
     /// A pending confirmation before entering or leaving dedicated Radio mode.
     pub pending_radio_mode_confirm: Option<RadioModeConfirm>,
-    /// The Atlas globe sub-surface (see [`crate::app::atlas`]).
-    pub atlas: crate::app::atlas::AtlasState,
 }
 
 /// View state for the Library-owned Local Deck shell.

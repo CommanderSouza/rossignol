@@ -4,7 +4,6 @@ impl SettingsDraft {
     /// Render the current value of `field` for display.
     pub fn value_display(&self, field: Field) -> String {
         match field {
-            Field::Atlas(field) => field.value_display(&self.atlas),
             Field::BeginnerMode
             | Field::Language
             | Field::CookiesFile
@@ -37,9 +36,7 @@ impl SettingsDraft {
             | Field::Gapless
             | Field::MediaControls
             | Field::AutoplayStreaming
-            | Field::AutoContinueVideos
             | Field::SkipNonMusic
-            | Field::VideoLayout
             | Field::AlbumArtQuality
             | Field::RadioRecording
             | Field::AudioBackend
@@ -186,9 +183,7 @@ impl SettingsDraft {
             Field::Gapless => toggle_str(self.gapless),
             Field::MediaControls => toggle_str(self.media_controls),
             Field::AutoplayStreaming => toggle_str(self.autoplay_streaming),
-            Field::AutoContinueVideos => toggle_str(self.auto_continue_videos),
             Field::SkipNonMusic => toggle_str(self.skip_non_music),
-            Field::VideoLayout => self.video_layout.label().to_owned(),
             Field::AlbumArtQuality => self.album_art_quality.label().to_owned(),
             Field::AudioBackend => self.audio_backend.id().to_owned(),
             Field::AudioOutput => audio_optional_display(&self.audio_mpv_device),

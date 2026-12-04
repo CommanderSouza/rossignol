@@ -857,10 +857,6 @@ pub(super) fn render_at(app: &App, w: u16, h: u16) -> (Vec<MouseTarget>, String)
     (targets, top)
 }
 
-pub(super) fn fake_overlay_proc() -> crate::util::process_tree::OwnedProcessTree {
-    crate::app::video_transition::spawn_fake_video_overlay_process()
-        .expect("spawn fake video-overlay child")
-}
 
 pub(super) fn app_with_playlist_row() -> App {
     let mut app = App::new(100);

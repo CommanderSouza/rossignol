@@ -263,12 +263,6 @@ fn render_filler(frame: &mut Frame, app: &App, mut area: Rect) {
         super::player_lyrics::render(frame, app, area);
         return;
     }
-    // The globe owns the whole filler: no field effects underneath (its ocean cells are
-    // transparent) and no set piece.
-    if app.atlas_active() {
-        super::atlas::render(frame, app, area);
-        return;
-    }
     if let Some(bands) = app.bridges.spectrum.as_ref() {
         let height = (area.height / 2).min(5);
         let spectrum = Rect::new(area.x, area.bottom() - height, area.width, height);
@@ -345,20 +339,6 @@ fn render_radio_filler(frame: &mut Frame, app: &App, area: Rect) {
                 );
             }
             if !app.lyrics.visible {
-                // The globe's entry point lives one row under the separator when there is room.
-                let button_y = separator_y.saturating_add(1);
-                if button_y < area.bottom() {
-                    super::atlas::render_open_button(
-                        frame,
-                        app,
-                        Rect {
-                            x: area.x,
-                            y: button_y,
-                            width: area.width,
-                            height: 1,
-                        },
-                    );
-                }
                 return;
             }
             let lyrics_y = separator_y.saturating_add(ART_LYRICS_GAP);

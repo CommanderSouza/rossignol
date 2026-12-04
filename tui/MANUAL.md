@@ -5,7 +5,7 @@ English · [한국어](MANUAL.ko.md) · [日本語](MANUAL.ja.md)
 Press `?` anywhere in the app to open the key guide. It uses your current keybindings.
 The [README](README.md) has a shorter command reference.
 
-[DJ Gem and Momoring](#dj-gem) · [Atlas globe](#atlas-mode) · [All chapters](#contents)
+[DJ Gem and Momoring](#dj-gem) · [All chapters](#contents)
 
 <a id="contents"></a>
 
@@ -104,9 +104,8 @@ Continue or Skip.
 | `g` | **DJ Gem** | Optional natural-language music requests |
 
 These defaults apply outside text fields. Radio mode and Local Deck replace the normal Player.
-Atlas is a globe view within Radio mode and has its own controls. `Esc` usually moves back one
-level. Mouse scrolling can move a list, change volume, or zoom Atlas, depending on the pointer's
-location.
+`Esc` usually moves back one level. Mouse scrolling can move a list or change volume,
+depending on the pointer's location.
 
 ### The player bar
 
@@ -140,7 +139,6 @@ and transport controls. The full layout returns when the window grows.
 | `c` | Show the queue |
 | `Shift+L` | Show synchronized lyrics |
 | `z` / `Shift+Z` | Show lyrics 0.1 seconds earlier or later |
-| `v` | Open the music video in a floating window |
 | `!` / `@` | Previous or next chapter in a long mix or podcast |
 | `Shift+S` | Set the sleep timer in minutes, or type `off` |
 | `w` | Explain the selected queue recommendation or current track |
@@ -260,7 +258,8 @@ explicitly save it.
 
 #### Listening passport
 
-In Atlas, press `Shift+P` to open the listening passport. A station visit qualifies after 30
+Press `Ctrl+B` to open the listening records, then press `Shift+Tab` to reach the
+listening passport. A station visit qualifies after 30
 seconds of observed, active playback. Paused and buffering time does not count. YuTuTui! marks a
 country only when the station supplies a known country code. It does not infer missing locations.
 
@@ -300,7 +299,7 @@ file can therefore require a new bookmark.
 
 ### DJ Gem
 
-DJ Gem is optional. Its chat requires a Gemini API key. Search, playback, radio, Atlas, and
+DJ Gem is optional. Its chat requires a Gemini API key. Search, playback, radio and
 fallback station recommendations work without that key.
 
 1. Open **Settings → DJ Gem**, enter the API key, and enable **DJ Gem chat**. You can instead set
@@ -359,60 +358,6 @@ to normal music favorites. `g` asks DJ Gem for more information or related songs
 Gem chat setup.
 
 Press `Alt+Shift+E` to open the recordings browser.
-
-<a id="atlas-mode"></a>
-
-### Atlas mode
-
-Enter Radio mode, then press `a` on the Radio Player or click **Atlas globe** below the radio
-artwork. Atlas renders the globe with Braille or ASCII characters and needs no image protocol. It
-is unavailable in the small player layout.
-
-[Watch the 27-second Atlas recording](docs/media/atlas.mp4) · [Animated preview](docs/media/atlas.gif)
-
-Drag the globe to rotate it. If animations and coasting are enabled, a flick keeps it moving.
-Scroll to zoom. Click a marker to tune to a station, or click a country to browse its stations.
-Nearby stations may share a marker at the current zoom level. Zoom in or use the station list to
-choose among them.
-
-The side panel contains **World**, **Favorites**, and **Recent**. `Tab` moves focus between the
-globe and panel. With panel focus, `↑` and `↓` select a row, while `←` and `→` change tabs. If the
-panel is hidden, `Tab` reveals it when the terminal is wide enough.
-
-| Key | Action in Atlas |
-| --- | --- |
-| Arrows or `h j k l` | Rotate with globe focus, or navigate with panel focus |
-| `Shift` plus arrows | Rotate in larger steps with globe focus |
-| `+` / `-` | Zoom in or out; `=` also zooms in |
-| `0` | Reset zoom, leave country view, and center on the playing station when available |
-| `n` / `p` | Select the next or previous visible signal |
-| `Enter` | Open the selected signal or panel row |
-| `c` | Browse the country under the globe cursor |
-| `r` | Tune a random station, favoring stations not heard recently |
-| `g` | Return to the station playing from Atlas |
-| `f` | Toggle the selected station's radio favorite |
-| `/` | Search by name, country, language, or tag; `Enter` fetches results |
-| `Tab` / `Shift+Tab` | Move between globe and panel focus |
-| `G` / `R` | Toggle the grid or autorotation; rotation also requires animations |
-| `Shift+P` | Open the [listening passport](#listening-records) |
-| `PageUp` / `PageDown` | Raise or lower the volume |
-| `Space` / `m` / `,` / `.` | Pause, mute, previous, or next |
-| `q` / `a` | Close Atlas when search text is not being edited |
-| `Esc` | Leave search editing or clear search, then clear the signal, leave country view, or close |
-
-Keys can mean different things in Atlas. Here, `g` returns to the playing station and `r` chooses
-a random station. Close Atlas to use `g` for DJ Gem or `r` for the live edge. Return to Player to
-toggle animations with `A`.
-
-Radio mode adds Atlas options under **Settings → Playback**. They control the renderer, station
-limit, side panel, coasting, grid, follow-playing behavior, and autorotation. The world catalog
-loads up to 2,000 stations by default. You can set the limit from 500 to 5,000. Automatic
-rendering uses Braille, except that retro mode uses ASCII. Select ASCII yourself if your font
-does not contain Braille glyphs.
-
-Radio Browser listings are cached for 24 hours. Stations without coordinates receive an
-approximate position within their country. The cache does not make broadcasts available offline.
-Live playback and fresh searches still need a network connection.
 
 ---
 

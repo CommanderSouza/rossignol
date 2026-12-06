@@ -35,12 +35,6 @@ pub(crate) struct OwnedGeneration {
     file: File,
     identity: FileObjectId,
     basename: OsString,
-    residence: GenerationResidence,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum GenerationResidence {
-    Named,
 }
 
 impl PinnedDir {
@@ -129,7 +123,6 @@ impl PinnedDir {
             file,
             identity,
             basename: basename.to_owned(),
-            residence: GenerationResidence::Named,
         })
     }
 
@@ -145,7 +138,6 @@ impl PinnedDir {
             file,
             identity,
             basename: basename.to_owned(),
-            residence: GenerationResidence::Named,
         })
     }
 
@@ -164,7 +156,6 @@ impl PinnedDir {
             file,
             identity,
             basename: basename.to_owned(),
-            residence: GenerationResidence::Named,
         })
     }
 
@@ -261,34 +252,26 @@ impl OwnedGeneration {
         self.file.sync_all()?;
 
         let promotes_within_one_directory = self.parent.identity() == destination.identity();
-        if self.residence == GenerationResidence::Named
-            && !self.parent.inner.private_namespace
-            && !promotes_within_one_directory
-        {
+        if !self.parent.inner.private_namespace && !promotes_within_one_directory {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "named no-replace promotion out of its own directory requires an app-owned private source namespace",
             ));
         }
 
-        let source_is_named = true;
-        if self.residence == GenerationResidence::Named {
-            match self.parent.open_child_readonly(&self.basename) {
-                Ok(current) if current.identity() == self.identity => {}
-                Ok(_) => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::AlreadyExists,
-                        "owned stage name was replaced before promotion",
-                    ));
-                }
-                Err(error) => return Err(error),
+        match self.parent.open_child_readonly(&self.basename) {
+            Ok(current) if current.identity() == self.identity => {}
+            Ok(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "owned stage name was replaced before promotion",
+                ));
             }
+            Err(error) => return Err(error),
         }
         platform::promote_file_at(
-            &self.file,
             &self.parent.inner.handle,
             &self.basename,
-            source_is_named,
             &destination.inner.handle,
             basename,
         )?;
@@ -518,16 +501,11 @@ mod platform {
     }
 
     pub(super) fn promote_file_at(
-        source: &File,
         source_parent: &File,
         source_name: &OsStr,
-        source_is_named: bool,
         destination: &File,
         destination_name: &OsStr,
     ) -> io::Result<()> {
-        if !source_is_named {
-            return publish_file_at(source, destination, destination_name);
-        }
         let source_name = component_cstring(source_name)?;
         let destination_name = component_cstring(destination_name)?;
         // SAFETY: both pinned directory descriptors and component strings remain live for this

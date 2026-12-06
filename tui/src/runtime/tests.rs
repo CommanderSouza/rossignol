@@ -481,8 +481,6 @@ fn accepted_player_intent_commits_position_through_central_epoch_path() {
     assert_eq!(app.playback.position_epoch, epoch + 1);
 }
 
-
-
 #[test]
 fn actor_rejection_releases_optimistic_ui_guards() {
     let mut app = App::new(50);
@@ -774,13 +772,6 @@ fn player_message_policy_covers_each_property_lane() {
         }
     );
     assert_eq!(
-        app_player_msg_policy(&PlayerMsg::AudioCodec(Some("aac".to_owned()))),
-        EventPolicy::CoalesceLatest {
-            lane: EventLane::Telemetry,
-            key: EventKey::PlayerAudioCodec,
-        }
-    );
-    assert_eq!(
         app_player_msg_policy(&PlayerMsg::Error("boom".to_owned())),
         EventPolicy::MustDeliver {
             lane: EventLane::Control,
@@ -866,20 +857,11 @@ fn runtime_event_to_msg_preserves_ai_api_and_transport_payloads() {
             if video_id == "v2" && error == "disk"
     ));
 
-    let msg = Msg::from(RuntimeEvent::Player(
-        crate::player::PlayerEvent::FileFormat(Some("mp4".to_owned())),
-    ));
-    assert!(matches!(
-        msg,
-        Msg::Player(PlayerMsg::FileFormat(Some(format))) if format == "mp4"
-    ));
-
     let (reply, _reply_rx) = tokio::sync::oneshot::channel();
     let msg = Msg::from(RuntimeEvent::Remote(
         crate::remote::server::RemoteEvent::Command(RemoteCommand::Next, reply.into()),
     ));
     assert!(matches!(msg, Msg::Remote(RemoteCommand::Next, _)));
-
 }
 
 #[test]
@@ -1023,7 +1005,6 @@ fn runtime_event_to_msg_preserves_ai_payload_variants() {
             boost_artists,
         }) if down_artists == ["Skip"] && boost_artists == ["Boost"]
     ));
-    
 }
 
 #[test]
@@ -1113,10 +1094,6 @@ fn runtime_event_to_msg_preserves_api_player_and_service_payloads() {
         (crate::player::PlayerEvent::Paused(true), "paused"),
         (crate::player::PlayerEvent::Volume(42.0), "volume"),
         (crate::player::PlayerEvent::CacheTime(Some(91.0)), "cache"),
-        (
-            crate::player::PlayerEvent::AudioCodec(Some("aac".to_owned())),
-            "codec",
-        ),
         (crate::player::PlayerEvent::Eof, "eof"),
         (
             crate::player::PlayerEvent::Error("decode".to_owned()),
@@ -1141,10 +1118,6 @@ fn runtime_event_to_msg_preserves_api_player_and_service_payloads() {
             "cache" => assert!(matches!(
                 msg,
                 Msg::Player(PlayerMsg::CacheTime(Some(t))) if (t - 91.0).abs() < f64::EPSILON
-            )),
-            "codec" => assert!(matches!(
-                msg,
-                Msg::Player(PlayerMsg::AudioCodec(Some(codec))) if codec == "aac"
             )),
             "eof" => assert!(matches!(msg, Msg::Player(PlayerMsg::Eof))),
             "error" => assert!(matches!(

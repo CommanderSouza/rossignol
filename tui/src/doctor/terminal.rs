@@ -29,7 +29,6 @@ struct TerminalLivenessPolicy {
     emergency_restore_deadline_ms: u64,
     hard_exit_query_quiesce_deadline_ms: u64,
     hard_exit_total_deadline_ms: u64,
-    notification_output_deadline_ms: u64,
     generic_pending_input_idle_ms: u64,
     escape_pending_input_idle_ms: u64,
     paste_pending_input_idle_ms: u64,
@@ -61,9 +60,6 @@ impl Default for TerminalLivenessPolicy {
                 terminal_policy::HARD_EXIT_QUERY_QUIESCE_TIMEOUT,
             ),
             hard_exit_total_deadline_ms: duration_ms(terminal_policy::HARD_EXIT_TOTAL_TIMEOUT),
-            notification_output_deadline_ms: duration_ms(
-                terminal_policy::NOTIFICATION_OUTPUT_TIMEOUT,
-            ),
             generic_pending_input_idle_ms: duration_ms(terminal_policy::GENERIC_PENDING_INPUT_IDLE),
             escape_pending_input_idle_ms: duration_ms(terminal_policy::ESCAPE_PENDING_INPUT_IDLE),
             paste_pending_input_idle_ms: duration_ms(terminal_policy::PASTE_PENDING_INPUT_IDLE),

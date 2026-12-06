@@ -589,16 +589,6 @@ fn event_gate_admits_pending_incoming_file_facts() {
     );
     gate.emit(
         true,
-        PlayerEvent::file_scoped(4, PlayerEvent::AudioCodec(Some("flac".to_owned()))),
-        &sink,
-    );
-    gate.emit(
-        true,
-        PlayerEvent::file_scoped(4, PlayerEvent::FileFormat(Some("flac".to_owned()))),
-        &sink,
-    );
-    gate.emit(
-        true,
         PlayerEvent::file_scoped(4, PlayerEvent::Duration(None)),
         &sink,
     );
@@ -627,20 +617,6 @@ fn event_gate_admits_pending_incoming_file_facts() {
             file_generation: 4,
             event
         } if matches!(event.as_ref(), PlayerEvent::CacheTime(Some(t)) if *t == 1.5)
-    )));
-    assert!(events.iter().any(|event| matches!(
-        event,
-        PlayerEvent::FileScoped {
-            file_generation: 4,
-            event
-        } if matches!(event.as_ref(), PlayerEvent::AudioCodec(Some(codec)) if codec == "flac")
-    )));
-    assert!(events.iter().any(|event| matches!(
-        event,
-        PlayerEvent::FileScoped {
-            file_generation: 4,
-            event
-        } if matches!(event.as_ref(), PlayerEvent::FileFormat(Some(format)) if format == "flac")
     )));
     assert!(events.iter().any(|event| matches!(
         event,

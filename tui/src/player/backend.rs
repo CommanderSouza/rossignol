@@ -7,7 +7,6 @@ pub struct AudioBackendCaps {
     pub supports_eq: bool,
     pub supports_device_selection: bool,
     pub supports_visualization_tap: bool,
-    pub supports_stream_record: bool,
     pub owns_media_keys: bool,
 }
 
@@ -18,7 +17,6 @@ impl AudioBackendCaps {
             supports_eq: true,
             supports_device_selection: true,
             supports_visualization_tap: false,
-            supports_stream_record: super::mpv::stream_record_supported(),
             owns_media_keys: false,
         }
     }

@@ -260,18 +260,8 @@ pub enum PlayerCmd {
     },
     /// Replay the selected output on a standby deck without creating an owner-facing result.
     ReplayAudioDevice { device: Option<String> },
-    /// Set a property whose exact mpv reply is a resource-lifetime boundary. The recorder uses
-    /// this only for the final `stream-record` command which closes the previous source.
-    TrackedProperty(TrackedProperty),
     /// Enable or disable local overlap. Conductor-local.
     SetOverlap(bool),
-}
-
-#[derive(Clone)]
-pub struct TrackedProperty {
-    pub(crate) name: String,
-    pub(crate) value: Value,
-    pub(crate) acknowledgement: crate::util::command_barrier::CommandBarrierSignal,
 }
 
 impl PlayerCmd {
@@ -336,7 +326,6 @@ impl PlayerCmd {
                 | Self::RefreshAudioDevices
                 | Self::SelectAudioDevice { .. }
                 | Self::ReplayAudioDevice { .. }
-                | Self::TrackedProperty(_)
                 | Self::SetOverlap(_)
         )
     }
@@ -349,27 +338,6 @@ impl PlayerCmd {
         match self {
             Self::Load(_) | Self::LoadWithResume(_) => Some(true),
             Self::Stop => Some(false),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn tracked_property(
-        name: String,
-        value: Value,
-        barrier: &crate::util::command_barrier::CommandBarrier,
-    ) -> Self {
-        Self::TrackedProperty(TrackedProperty {
-            name,
-            value,
-            acknowledgement: barrier.signal(),
-        })
-    }
-
-    #[cfg(test)]
-    pub(crate) fn property(&self) -> Option<(&str, &Value)> {
-        match self {
-            Self::SetProperty { name, value } => Some((name, value)),
-            Self::TrackedProperty(tracked) => Some((&tracked.name, &tracked.value)),
             _ => None,
         }
     }
@@ -394,12 +362,6 @@ pub enum PlayerEvent {
     /// stream, the live edge. `None` when mpv reports the property as unavailable (the
     /// reducer must see the loss, unlike the always-numeric `time-pos`).
     CacheTime(Option<f64>),
-    /// mpv `audio-codec-name` (e.g. `mp3`, `aac`) — the radio recorder maps it to the
-    /// passthrough container extension. `None` when the property is unavailable.
-    AudioCodec(Option<String>),
-    /// mpv `file-format` (container) — a fallback / HLS signal for the recorder's extension
-    /// choice. `None` when unavailable.
-    FileFormat(Option<String>),
     /// mpv `chapter-list` for the current file: title + start time per boundary, empty when
     /// the media has none. Re-emitted per file, so the reducer replaces (never merges).
     Chapters(Vec<Chapter>),

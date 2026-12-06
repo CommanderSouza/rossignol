@@ -83,58 +83,12 @@ fn load_from_preserves_unloadable_config_before_defaulting() {
 }
 
 #[test]
-fn recording_defaults_and_clamps() {
-    let c = Config::default();
-    assert_eq!(c.recording.mode, crate::recorder::RecordingMode::Nothing);
-    assert_eq!(c.effective_recording_min(), 30);
-    assert_eq!(c.effective_recording_max(), 900);
-    assert_eq!(c.effective_recording_past_tracks(), 10);
-
-    let mut c = Config::default();
-    c.recording.min_duration_secs = 1; // below floor
-    c.recording.max_duration_secs = 999_999; // above ceil
-    c.recording.past_tracks_count = 9_999; // above ceil
-    assert_eq!(c.effective_recording_min(), RECORDING_MIN_SECONDS_MIN);
-    assert_eq!(c.effective_recording_max(), RECORDING_MAX_SECONDS_MAX);
-    assert_eq!(
-        c.effective_recording_past_tracks(),
-        RECORDING_PAST_TRACKS_MAX
-    );
-
-    // Max stays strictly above min even if hand-edited below it.
-    let mut c = Config::default();
-    c.recording.min_duration_secs = 600;
-    c.recording.max_duration_secs = 60;
-    assert!(c.effective_recording_max() > c.effective_recording_min());
-}
-
-#[test]
-fn recording_config_round_trips_and_forward_migrates() {
-    // An old config with no `recording` key loads with the defaults (opt-in Off).
-    let old: Config = serde_json::from_str(r#"{"volume": 50}"#).unwrap();
-    assert_eq!(old.recording.mode, crate::recorder::RecordingMode::Nothing);
-
-    // A round-trip preserves an explicit recording block.
-    let mut c = Config::default();
-    c.recording.mode = crate::recorder::RecordingMode::Everything;
-    c.recording.min_duration_secs = 45;
-    let json = serde_json::to_string(&c).unwrap();
-    let back: Config = serde_json::from_str(&json).unwrap();
-    assert_eq!(
-        back.recording.mode,
-        crate::recorder::RecordingMode::Everything
-    );
-    assert_eq!(back.recording.min_duration_secs, 45);
-
-    // A partial recording block fills the rest from defaults (nested serde default).
-    let partial: Config =
-        serde_json::from_str(r#"{"recording":{"min_duration_secs":45}}"#).unwrap();
-    assert_eq!(partial.recording.min_duration_secs, 45);
-    assert_eq!(partial.recording.past_tracks_count, 10);
-    assert_eq!(
-        partial.recording.mode,
-        crate::recorder::RecordingMode::Nothing
-    );
+fn saved_config_with_a_recording_block_still_loads() {
+    let old: Config = serde_json::from_str(
+        r#"{"volume": 50, "recording": {"mode": "decide", "min_duration_secs": 45}}"#,
+    )
+    .unwrap();
+    assert_eq!(old.volume, 50);
 }
 
 #[test]
@@ -146,7 +100,7 @@ fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
     let mut original = Config {
         volume: 42,
         cookie: Some("SID=keepme".to_owned()),
-        
+
         ..Config::default()
     };
     original
@@ -170,7 +124,7 @@ fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
         Some("SID=keepme"),
         "login preserved",
     );
-    
+
     assert_eq!(recovered.theme.preset, "midnight", "theme preserved");
     assert_eq!(
         recovered.album_art_quality,
@@ -318,14 +272,13 @@ fn json_round_trips() {
             visualizer: true,
             ..Default::default()
         },
-        
+
         ai_enabled: Some(false),
-        
-        
+
         theme,
         radio_theme: Some(radio_theme),
         local_theme: Some(local_theme),
-        
+
         language: Language::Korean,
         keybindings: std::collections::BTreeMap::new(),
         mouse_bindings: std::collections::BTreeMap::new(),
@@ -371,27 +324,12 @@ fn json_round_trips() {
                 extra_args: vec!["--audio-exclusive=no".to_owned()],
             },
         },
-        recording: RecordingConfig {
-            mode: crate::recorder::RecordingMode::Decide,
-            min_duration_secs: 20,
-            max_duration_secs: 1200,
-            track_directory: Some(PathBuf::from("/tmp/recs")),
-            past_tracks_count: 25,
-            notify: false,
-        },
         sleep_timer: crate::config::SleepTimerConfig::default(),
     };
     let s = serde_json::to_string(&c).unwrap();
     let back: Config = serde_json::from_str(&s).unwrap();
     assert!(back.beginner_mode);
     assert_eq!(back.beginner_tutorial.next_step, "settings");
-    assert_eq!(back.recording.mode, crate::recorder::RecordingMode::Decide);
-    assert_eq!(back.recording.min_duration_secs, 20);
-    assert_eq!(
-        back.recording.track_directory,
-        Some(PathBuf::from("/tmp/recs"))
-    );
-    assert!(!back.recording.notify);
     assert_eq!(back.volume, 70);
     assert_eq!(back.streaming.skip_non_music, Some(true));
     assert_eq!(back.cookie.as_deref(), Some("SID=abc"));
@@ -419,14 +357,10 @@ fn json_round_trips() {
     assert_eq!(back.autoplay_streaming, Some(true));
     assert_eq!(back.autoplay_on_start, Some(true));
     assert_eq!(back.ai_enabled, Some(false));
-    
-    
+
     assert!(back.animations.master);
     assert_eq!(back.animations.radio_master, Some(false));
-    
-    
-    
-    
+
     assert_eq!(back.media_controls, Some(false));
     assert_eq!(back.scrobble.lastfm.session_key.as_deref(), Some("sk-123"));
     assert_eq!(back.scrobble.lastfm.username.as_deref(), Some("listener"));
@@ -694,10 +628,6 @@ fn keybindings_persist_through_config_json() {
     );
 }
 
-
-
-
-
 #[test]
 fn playback_effective_defaults_and_overrides() {
     let d = Config::default();
@@ -821,7 +751,12 @@ fn album_art_quality_defaults_to_legacy_high_and_cycles() {
 #[test]
 fn retired_player_bar_position_is_ignored_in_legacy_config() {
     let config: Config = serde_json::from_str(r#"{"player_bar_position":"top"}"#).unwrap();
-    assert!(serde_json::to_value(config).unwrap().get("player_bar_position").is_none());
+    assert!(
+        serde_json::to_value(config)
+            .unwrap()
+            .get("player_bar_position")
+            .is_none()
+    );
 }
 
 #[test]
@@ -1009,8 +944,6 @@ fn imports_old_volume_and_cookie() {
     assert_eq!(cfg.cookie.as_deref(), Some("SID=fromold"));
     let _ = fs::remove_dir_all(&dir);
 }
-
-
 
 #[test]
 fn peek_saved_language_never_writes_and_mirrors_effective_language() {

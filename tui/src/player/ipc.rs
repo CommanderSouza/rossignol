@@ -249,7 +249,6 @@ fn publish_cache_status(state: &mut DispatchState) {
 struct PendingCommand {
     label: String,
     file_generation: Option<u64>,
-    acknowledgement: Option<crate::util::command_barrier::CommandBarrierSignal>,
     audio_output: Option<audio_output::Pending>,
     terminal_contract: Option<PendingTerminalContract>,
 }
@@ -423,9 +422,6 @@ pub(super) async fn run_actor(input: ActorInput) {
         (4, "volume"),
         (5, "metadata"),
         (6, "demuxer-cache-time"),
-        // For the radio recorder: pick the passthrough container from the stream codec.
-        (7, "audio-codec-name"),
-        (8, "file-format"),
         // Legacy mpv 0.32 has no playlist entry IDs, but its playlist property still exposes the
         // selected filename. That is the legacy correlation key for rapid replacements.
         (9, "playlist"),
@@ -954,7 +950,7 @@ async fn dispatch_command(
     if audio_output::is_command(&cmd) {
         return audio_output::dispatch_command(conn, emit, state, command_request_id, cmd).await;
     }
-    let (json, label, acknowledgement) = match cmd {
+    let (json, label) = match cmd {
         PlayerCmd::Load(_) | PlayerCmd::LoadWithResume(_) => {
             unreachable!("loads start in begin_or_dispatch_command")
         }
@@ -988,32 +984,27 @@ async fn dispatch_command(
                 cache.close_media();
             }
             publish_cache_status(state);
-            (proto::cmd_stop(command_request_id), "stop".to_owned(), None)
+            (proto::cmd_stop(command_request_id), "stop".to_owned())
         }
         PlayerCmd::CyclePause => (
             proto::cmd_cycle("pause", command_request_id),
             "cycle pause".to_owned(),
-            None,
         ),
         PlayerCmd::SeekRelative(secs) => (
             proto::cmd_seek_relative(secs, command_request_id),
             "seek".to_owned(),
-            None,
         ),
         PlayerCmd::SeekAbsolute { seconds, precision } => (
             proto::cmd_seek_absolute(seconds, precision, command_request_id),
             "seek".to_owned(),
-            None,
         ),
         PlayerCmd::SetVolume(vol) => (
             proto::cmd_set_volume(vol, command_request_id),
             "set volume".to_owned(),
-            None,
         ),
         PlayerCmd::SetAudioFilter(af) => (
             proto::cmd_set_property("af", &serde_json::Value::from(af), command_request_id),
             "set af".to_owned(),
-            None,
         ),
         PlayerCmd::AfCommand {
             label,
@@ -1022,22 +1013,12 @@ async fn dispatch_command(
         } => (
             proto::cmd_af_command(&label, &param, &value, command_request_id),
             "af-command".to_owned(),
-            None,
         ),
         PlayerCmd::SetProperty { name, value } => {
             let label = format!("set_property {name}");
             (
                 proto::cmd_set_property(&name, &value, command_request_id),
                 label,
-                None,
-            )
-        }
-        PlayerCmd::TrackedProperty(tracked) => {
-            let label = format!("set_property {}", tracked.name);
-            (
-                proto::cmd_set_property(&tracked.name, &tracked.value, command_request_id),
-                label,
-                Some(tracked.acknowledgement),
             )
         }
         PlayerCmd::SetOverlap(_) => {
@@ -1055,8 +1036,6 @@ async fn dispatch_command(
         if recovery_pause_restore {
             state.resume.finish_dispatch();
         }
-    } else if let Some(acknowledgement) = acknowledgement {
-        remember_pending_tracked(state, command_request_id, label, acknowledgement)?;
     } else {
         remember_pending_command(state, command_request_id, label);
     }

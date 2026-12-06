@@ -119,7 +119,6 @@ pub enum PlayerCommit {
     SourceRecovery(Box<super::player_recovery::SourceRecoveryPlan>),
     PrefetchWatchRetry(Box<super::player_recovery::PrefetchWatchRetryPlan>),
     RadioLiveSeek(Box<super::player_recovery::RadioLiveSeekPlan>),
-    Recorder(Box<crate::recorder::RecorderTransitionPlan>),
     Stop(Box<super::media_reducer::PlaybackStopPlan>),
     Track(Box<TrackTransitionPlan>),
     SetOverlap,
@@ -153,7 +152,6 @@ impl PlayerCommit {
             Self::SourceRecovery(plan) => app.source_recovery_is_current(plan),
             Self::PrefetchWatchRetry(plan) => app.prefetch_watch_retry_is_current(plan),
             Self::RadioLiveSeek(plan) => app.radio_live_seek_is_current(plan),
-            Self::Recorder(plan) => app.recorder_transition_is_current(plan),
             Self::Stop(plan) => app.media_stop_is_current(plan),
             Self::Track(plan) => app.track_transition_is_current(plan),
             Self::AudioOutputRefresh
@@ -369,7 +367,6 @@ impl App {
                 self.supersede_source_recovery();
                 return self.commit_radio_live_seek(*plan);
             }
-            PlayerCommit::Recorder(plan) => return self.commit_recorder_transition(*plan),
             PlayerCommit::Stop(plan) => {
                 self.supersede_source_recovery();
                 return self.commit_media_stop(*plan);
@@ -418,30 +415,6 @@ impl App {
         &mut self,
         cmds: &[Cmd],
     ) -> Vec<Cmd> {
-        self.admit_player_intents_with_recorder_replies_for_test(cmds, true, true)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn admit_player_intents_with_recorder_replies_for_test(
-        &mut self,
-        cmds: &[Cmd],
-        close_ok: bool,
-        open_ok: bool,
-    ) -> Vec<Cmd> {
-        for command in cmds.iter().flat_map(Cmd::player_commands) {
-            if let PlayerCmd::TrackedProperty(tracked) = command {
-                let succeeds = if tracked.value.as_str() == Some("") {
-                    close_ok
-                } else {
-                    open_ok
-                };
-                if succeeds {
-                    tracked.acknowledgement.succeed();
-                } else {
-                    tracked.acknowledgement.fail("injected mpv rejection");
-                }
-            }
-        }
         let commits: Vec<PlayerCommit> = cmds
             .iter()
             .filter_map(|cmd| match cmd {
@@ -449,29 +422,17 @@ impl App {
                 _ => None,
             })
             .collect();
-        let mut pending_follow_ups = std::collections::VecDeque::new();
+        let mut follow_ups = Vec::new();
         for commit in commits {
-            pending_follow_ups.extend(self.update(PlayerMsg::IntentAdmitted(commit)));
+            follow_ups.extend(self.update(PlayerMsg::IntentAdmitted(commit)));
         }
-        let mut all_follow_ups = Vec::new();
-        while let Some(follow_up) = pending_follow_ups.pop_front() {
-            match follow_up {
-                Cmd::Recorder(job @ crate::recorder::job::RecorderJob::AwaitTransition { .. }) => {
-                    let event = crate::recorder::job::run(job)
-                        .expect("recorder transition wait produces a correlated event");
-                    pending_follow_ups.extend(self.update(Msg::Recorder(event)));
-                }
-                other => all_follow_ups.push(other),
-            }
-        }
-        all_follow_ups
+        follow_ups
     }
 }
 
 impl Cmd {
     /// Every underlying actor command in dispatch order. Track transitions intentionally carry
-    /// recorder-clear → Load/Stop → AF in one batch, so boundary tests must not inspect only
-    /// the first element.
+    /// Load/Stop → AF in one batch, so boundary tests must not inspect only the first element.
     #[cfg(test)]
     pub(crate) fn player_commands(&self) -> impl Iterator<Item = &PlayerCmd> {
         let commands: &[PlayerCmd] = match self {

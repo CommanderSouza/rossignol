@@ -9,8 +9,6 @@ fn transport_recovery_reloads_current_without_duplicate_history_or_signals() {
     app.playback.duration = Some(180.0);
     app.playback.cache_time = Some(50.0);
     app.playback.cache_time_at = Some(Instant::now());
-    app.playback.audio_codec = Some("aac".to_owned());
-    app.playback.file_format = Some("mp4".to_owned());
 
     let history_len = app.library.history.len();
     let session_plays = app.session.plays;
@@ -42,8 +40,6 @@ fn transport_recovery_reloads_current_without_duplicate_history_or_signals() {
     assert_eq!(app.playback.time_pos, None);
     assert_eq!(app.playback.duration, None);
     assert_eq!(app.playback.cache_time, None);
-    assert_eq!(app.playback.audio_codec, None);
-    assert_eq!(app.playback.file_format, None);
     assert_eq!(app.playback.position_epoch, epoch + 1);
     assert_eq!(app.library.history.len(), history_len);
     assert_eq!(app.session.plays, session_plays);

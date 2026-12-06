@@ -16,8 +16,6 @@ impl App {
             || self.overlays.key_conflict.is_some()
             || self.overlays.pending_settings_confirm.is_some()
             || self.overlays.spotify_picker.is_some()
-            || self.overlays.recordings_browser.is_some()
-            || self.overlays.recording_settings.is_some()
             || self.radio_mode.pending_radio_mode_confirm.is_some()
             || self.local_mode.pending_confirm.is_some()
             || self.local_mode.find.pending_bulk_confirm.is_some()
@@ -102,7 +100,6 @@ impl App {
         }
         // Every fresh press cancels a prior scrub whose button-up was lost.
         self.cancel_seekbar_scrub();
-        self.interaction.recording_drag = None;
         self.interaction.context_menu_press = false;
         self.interaction.context_menu_click = None;
         self.interaction.color_picker_click = None;
@@ -368,79 +365,6 @@ impl App {
             }
             self.overlays.about_visible = false;
             self.dirty = true;
-            return Vec::new();
-        }
-        // The recordings browser is modal wherever it opens (over the player, or on top of the
-        // recording-settings popup), so it's checked first: a click outside closes it, and inside
-        // only its own rows act — nothing leaks to whatever is beneath.
-        if self.overlays.recordings_browser.is_some() {
-            let inside = self
-                .overlays
-                .recordings_browser
-                .as_ref()
-                .and_then(|b| b.rect.get())
-                .is_some_and(|r| rect_contains(r, col, row));
-            if !inside {
-                self.overlays.recordings_browser = None;
-                self.dirty = true;
-                return Vec::new();
-            }
-            if let Some(MouseTarget::RecordingBrowseRow(i)) = self.mouse_target_at(col, row) {
-                if let Some(b) = self.overlays.recordings_browser.as_mut() {
-                    b.selected = i;
-                }
-                self.dirty = true;
-            }
-            return Vec::new();
-        }
-        // The recording-settings popup is modal like the queue window: a click outside closes it,
-        // inside only its own rows act (no leak to the Settings form beneath). A row click focuses
-        // the row and activates it (mode cycles, sliders nudge up, folder edits, notify toggles,
-        // browse opens the list) — the mouse equivalent of moving there and pressing Enter.
-        if self.overlays.recording_settings.is_some() {
-            let inside = self
-                .overlays
-                .recording_settings
-                .as_ref()
-                .and_then(|p| p.rect.get())
-                .is_some_and(|r| rect_contains(r, col, row));
-            if !inside {
-                self.overlays.recording_settings = None;
-                self.dirty = true;
-                return Vec::new();
-            }
-            match self.mouse_region_at(col, row).map(|r| (r.target, r.rect)) {
-                // An arrow / the mode `< >` / (nothing else uses this): focus + signed nudge.
-                Some((MouseTarget::RecordingChange { row: i, delta }, _)) => {
-                    if let Some(p) = self.overlays.recording_settings.as_mut() {
-                        p.row = i;
-                    }
-                    self.dirty = true;
-                    return self.recording_settings_adjust(delta);
-                }
-                // The bar track: focus, arm the drag with the track rect, and seek to the click.
-                Some((MouseTarget::RecordingSlider(i), rect)) => {
-                    if let Some(p) = self.overlays.recording_settings.as_mut() {
-                        p.row = i;
-                    }
-                    self.interaction.recording_drag = Some((i, rect));
-                    self.dirty = true;
-                    return self.recording_slider_set(i, col, rect);
-                }
-                // A bare row click: focus it; folder / notify / browse also activate (Enter),
-                // but mode / sliders only focus (their arrows and track do the changing).
-                Some((MouseTarget::RecordingRow(i), _)) => {
-                    if let Some(p) = self.overlays.recording_settings.as_mut() {
-                        p.row = i;
-                    }
-                    self.dirty = true;
-                    if matches!(i, 3 | 5 | 6) {
-                        return self.recording_settings_confirm();
-                    }
-                    return Vec::new();
-                }
-                _ => {}
-            }
             return Vec::new();
         }
         // The queue window is modal: a click outside it closes it ("창 밖을 클릭하면 꺼지고"),
@@ -1149,12 +1073,6 @@ impl App {
                 self.dirty = true;
                 Vec::new()
             }
-            // The recording popup/browser rows are handled by their own modal guards in
-            // `on_mouse_click` (which never fall through to here); listed for exhaustiveness.
-            MouseTarget::RecordingRow(_)
-            | MouseTarget::RecordingChange { .. }
-            | MouseTarget::RecordingSlider(_)
-            | MouseTarget::RecordingBrowseRow(_) => Vec::new(),
             MouseTarget::AudioOutputRow(_)
             | MouseTarget::CommandPaletteSurface
             | MouseTarget::CommandPaletteRow(_) => Vec::new(),

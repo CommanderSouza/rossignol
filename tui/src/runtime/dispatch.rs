@@ -53,9 +53,6 @@ impl RuntimeHandles {
             Cmd::Data(cmd) => self.dispatch_data(app, cmd),
             Cmd::Download(cmd) => self.dispatch_download(app, cmd),
             Cmd::Local(cmd) => self.dispatch_local(cmd),
-            Cmd::Recorder(job) => {
-                self.dispatch_recorder(app, job);
-            }
             Cmd::Fetch(FetchCmd::Lyrics(request)) => {
                 if !report_actor_delivery(app, "lyrics", self.lyrics_handle.fetch(request)) {
                     recover_actor_rejection(app, ActorRejectionRecovery::Lyrics);
@@ -172,9 +169,6 @@ impl RuntimeHandles {
             Cmd::ReloadAi { assistant_enabled } => self.handle_ai_reload(app, assistant_enabled),
             Cmd::Scrobble(scrobble) => self.dispatch_scrobble(app, scrobble),
             Cmd::Transfer(cmd) => self.dispatch_transfer(app, cmd),
-            // Handled in the main loop (the OSC path writes to the terminal this scope doesn't
-            // own); never reaches here. Listed for exhaustiveness.
-            Cmd::DesktopNotify { .. } => {}
         }
     }
 }

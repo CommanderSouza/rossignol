@@ -15,8 +15,8 @@ use ytmapi_rs::YtMusic;
 use ytmapi_rs::auth::BrowserToken;
 use ytmapi_rs::common::{VideoID, YoutubeID};
 
-use super::radio_browser::parse_radio_station;
 use super::Song;
+use super::radio_browser::parse_radio_station;
 use crate::search_source::{SearchConfig, SearchSource};
 use crate::streaming::{self, StreamingConfig, StreamingMode};
 use crate::util::{format, http, sanitize};
@@ -586,10 +586,7 @@ async fn ytdlp_flat_search(query: &str, limit: usize) -> Result<Vec<Song>> {
         .and_then(|e| e.as_array())
         .map(Vec::as_slice)
         .unwrap_or_default();
-    Ok(entries
-        .iter()
-        .filter_map(parse_ytdlp_entry)
-        .collect())
+    Ok(entries.iter().filter_map(parse_ytdlp_entry).collect())
 }
 
 /// Best-effort related tracks for streaming/autoplay locally.

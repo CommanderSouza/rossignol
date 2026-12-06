@@ -2,7 +2,7 @@
 //!
 //! Switching modes swaps queues and may replace the active mpv file. The visible mode, theme,
 //! queue stashes, and transient UI therefore belong to the same accepted transaction as
-//! recorder teardown, `Stop`, and the optional replacement `Load`.
+//! `Stop` and the optional replacement `Load`.
 
 use super::*;
 

@@ -241,61 +241,6 @@ fn settings_modal_renders_expose_actionable_hit_targets() {
 }
 
 #[test]
-fn recording_popups_render_rows_and_controls() {
-    let _guard = crate::i18n::lock_for_test();
-    let mut app = App::new(100);
-    app.mode = Mode::Settings;
-    app.open_settings();
-    app.overlays.recording_settings = Some(RecordingSettingsPopup::default());
-
-    let buf = render_app_buffer(&app, 80, 24);
-    assert!(buffer_contains(&buf, "Radio recording"));
-    assert!(buffer_contains(&buf, "Min duration"));
-    assert!(
-        app.hits
-            .regions()
-            .iter()
-            .any(|r| r.target == MouseTarget::RecordingRow(0))
-    );
-    assert!(
-        app.hits
-            .regions()
-            .iter()
-            .any(|r| matches!(r.target, MouseTarget::RecordingSlider(1)))
-    );
-
-    app.overlays.recordings_browser = Some(RecordingsBrowser::default());
-    app.recorder
-        .history
-        .push_back(crate::recorder::RecordedTrack {
-            id: 1,
-            title: Some("Track".to_owned()),
-            artist: Some("Artist".to_owned()),
-            raw: String::new(),
-            station: Some("Station".to_owned()),
-            temp_path: PathBuf::from("/tmp/rec-1.mp3"),
-            ext: "mp3",
-            duration_secs: 181,
-            state: crate::recorder::RecordingState::Recorded,
-            final_path: None,
-            automatic_final_dir: None,
-            close_barrier: None,
-            save_request: None,
-        });
-    let buf = render_app_buffer(&app, 80, 24);
-    assert!(buffer_contains(&buf, "Radio recordings"));
-    assert!(buffer_contains(&buf, "Artist - Track"));
-    assert!(
-        app.hits
-            .regions()
-            .iter()
-            .any(|r| r.target == MouseTarget::RecordingBrowseRow(0))
-    );
-    assert!(buffer_contains(&buf, "s save"));
-    assert!(buffer_contains(&buf, "d discard"));
-}
-
-#[test]
 fn library_playlist_popups_render_create_picker_and_confirmations() {
     let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);

@@ -259,7 +259,6 @@ impl OwnerTeardown for LiveOwnerTeardown<'_> {
         self.player_startup.cancel_and_join().await;
     }
 
-
     async fn shutdown_terminal_background(&mut self) -> Option<std::io::Error> {
         self.terminal_background.shutdown().await
     }
@@ -360,8 +359,8 @@ pub(super) async fn complete_owner_teardown<T: OwnerTeardown>(
     teardown.shutdown_downloads().await;
     // A started `spawn_blocking` closure cannot be aborted. Reap it again only after the actor
     // shutdown windows have elapsed, but still before the final App snapshots are flushed. This
-    // both gives real work a second bounded completion window and prevents a timed-out deletion or
-    // recorder job from racing a clean-looking persistence barrier unnoticed.
+    // both gives real work a second bounded completion window and prevents a timed-out deletion
+    // job from racing a clean-looking persistence barrier unnoticed.
     if !first_background_shutdown.is_drained() {
         let _retry_diagnostic = teardown.shutdown_runtime_background().await;
     }

@@ -52,14 +52,6 @@ pub(crate) fn player_event_policy(event: &crate::player::PlayerEvent) -> EventPo
             lane: Lane::Telemetry,
             key: Key::PlayerCacheTime,
         },
-        crate::player::PlayerEvent::AudioCodec(_) => EventPolicy::CoalesceLatest {
-            lane: Lane::Telemetry,
-            key: Key::PlayerAudioCodec,
-        },
-        crate::player::PlayerEvent::FileFormat(_) => EventPolicy::CoalesceLatest {
-            lane: Lane::Telemetry,
-            key: Key::PlayerFileFormat,
-        },
         crate::player::PlayerEvent::Chapters(_) => EventPolicy::CoalesceLatest {
             lane: Lane::Telemetry,
             key: Key::PlayerChapters,

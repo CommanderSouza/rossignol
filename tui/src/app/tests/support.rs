@@ -223,45 +223,6 @@ pub(super) fn current(app: &App) -> &str {
     app.queue.current().unwrap().video_id.as_str()
 }
 
-/// A radio station playing with recording enabled in `mode` and a scratch temp dir. The
-/// reducer only builds `Cmd`s (no disk IO), so the temp dir is never actually written.
-pub(super) fn recording_app(mode: crate::recorder::RecordingMode) -> App {
-    let mut app = App::new(100);
-    app.queue.set(vec![radio_station("groove")], 0);
-    let mut cmds = app.load_song(app.queue.current().cloned());
-    admit_player_transition(&mut app, &mut cmds);
-    app.recorder.supported = true;
-    app.recorder.temp_dir = std::env::temp_dir().join("ytt-rec-test");
-    app.config.recording.mode = mode;
-    app
-}
-
-pub(super) fn feed_title(app: &mut App, title: &str) -> Vec<Cmd> {
-    let mut cmds = app.update(PlayerMsg::Metadata(
-        serde_json::json!({ "icy-title": title }),
-    ));
-    admit_player_transition(app, &mut cmds);
-    cmds
-}
-
-/// Pretend the open segment started `secs` ago so the min/max filters see real duration.
-pub(super) fn backdate_current(app: &mut App, secs: u64) {
-    if let Some(seg) = app.recorder.current.as_mut() {
-        seg.started_at = seg
-            .started_at
-            .checked_sub(std::time::Duration::from_secs(secs))
-            .unwrap_or(seg.started_at);
-    }
-}
-
-pub(super) fn emits_stream_record_clear(cmds: &[Cmd]) -> bool {
-    cmds.iter().flat_map(Cmd::player_commands).any(|command| {
-        command.property().is_some_and(|(name, value)| {
-            name == "stream-record" && value == &serde_json::Value::from("")
-        })
-    })
-}
-
 pub(super) fn radio_playing(id: &str) -> App {
     let mut app = App::new(100);
     app.queue.set(vec![radio_station(id)], 0);
@@ -856,7 +817,6 @@ pub(super) fn render_at(app: &App, w: u16, h: u16) -> (Vec<MouseTarget>, String)
         .collect();
     (targets, top)
 }
-
 
 pub(super) fn app_with_playlist_row() -> App {
     let mut app = App::new(100);

@@ -706,8 +706,7 @@ async fn cached_related_tracks(
         return Ok(songs);
     }
     let empty = HashSet::new();
-    let songs =
-        ytmusic::related_tracks_from_source(seed, source, limit, &empty, mode).await?;
+    let songs = ytmusic::related_tracks_from_source(seed, source, limit, &empty, mode).await?;
     cache.insert(cache_key, (now, songs.clone()));
     enforce_streaming_cache_cap(cache);
     Ok(songs)

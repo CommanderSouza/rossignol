@@ -71,7 +71,6 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
         | Msg::AutomaticSyncTick
         | Msg::LyricsTick
         | Msg::AnimTick
-        | Msg::RecordingTick
         | Msg::SleepTick => EventPolicy::BestEffort {
             reason: "loop-owned ticks and inert messages are redraw/status hints",
         },
@@ -92,7 +91,6 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
         | Msg::Focus(_)
         | Msg::Autoplay
         | Msg::ApiModeResolved { .. }
-        | Msg::Recorder(_)
         | Msg::Search(
             SearchMsg::PlaylistTracks { .. }
             | SearchMsg::PlaylistTracksError { .. }
@@ -168,14 +166,6 @@ pub(super) fn player_msg_policy(msg: &PlayerMsg) -> EventPolicy {
         PlayerMsg::CacheTime(_) => EventPolicy::CoalesceLatest {
             lane: Lane::Telemetry,
             key: Key::PlayerCacheTime,
-        },
-        PlayerMsg::AudioCodec(_) => EventPolicy::CoalesceLatest {
-            lane: Lane::Telemetry,
-            key: Key::PlayerAudioCodec,
-        },
-        PlayerMsg::FileFormat(_) => EventPolicy::CoalesceLatest {
-            lane: Lane::Telemetry,
-            key: Key::PlayerFileFormat,
         },
         PlayerMsg::Chapters(_) => EventPolicy::CoalesceLatest {
             lane: Lane::Telemetry,

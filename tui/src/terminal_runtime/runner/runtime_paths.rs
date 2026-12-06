@@ -7,7 +7,6 @@ pub(super) struct TerminalRuntimePaths {
     /// Every field below is a mutation destination and is absent for observational instances.
     pub(super) writable_data_dir: Option<PathBuf>,
     pub(super) writable_cache_dir: Option<PathBuf>,
-    pub(super) recorder_temp_dir: Option<PathBuf>,
 }
 
 pub(super) fn resolve(persistence_read_only: bool) -> TerminalRuntimePaths {
@@ -18,14 +17,10 @@ pub(super) fn resolve(persistence_read_only: bool) -> TerminalRuntimePaths {
     } else {
         (data_dir.clone(), cache_dir)
     };
-    let recorder_temp_dir = writable_cache_dir
-        .as_ref()
-        .map(|cache_dir| cache_dir.join("recordings"));
     TerminalRuntimePaths {
         data_dir,
         writable_data_dir,
         writable_cache_dir,
-        recorder_temp_dir,
     }
 }
 
@@ -54,7 +49,6 @@ mod tests {
                         data_dir: Some(data.clone()),
                         writable_data_dir: Some(data.clone()),
                         writable_cache_dir: Some(cache.clone()),
-                        recorder_temp_dir: Some(cache.join("recordings")),
                     }
                 );
                 assert_eq!(
@@ -63,7 +57,6 @@ mod tests {
                         data_dir: Some(data.clone()),
                         writable_data_dir: None,
                         writable_cache_dir: None,
-                        recorder_temp_dir: None,
                     },
                     "an observational instance may read data but cannot receive a write path"
                 );

@@ -232,9 +232,7 @@ pub(super) fn begin_player_shutdown_state<H, G>(
     app: &mut App,
 ) -> Vec<Cmd> {
     player.begin_shutdown();
-    let mut follow_ups = reject_pending_player_intents(pending_intents, app);
-    follow_ups.extend(app.settle_recorder_owner_shutdown());
-    follow_ups
+    reject_pending_player_intents(pending_intents, app)
 }
 
 pub(super) struct ActivePlayer<H, G> {
@@ -582,12 +580,6 @@ impl super::RuntimeHandles {
                 for follow_up in follow_ups {
                     self.dispatch(app, follow_up);
                 }
-                if was_recovery {
-                    // Only this readiness result can retire the recorder failure latch: the
-                    // lifecycle proves it belongs to the replacement generation, and all
-                    // queued restore work has already been admitted to that live actor.
-                    app.recorder_player_restart_completed(true);
-                }
             }
             PlayerStartupCompletion::Failed { kind, error: e } => {
                 let was_recovery = kind.is_replacement();
@@ -596,7 +588,6 @@ impl super::RuntimeHandles {
                 // reducer state or remote success was published while readiness was unknown.
                 self.reject_pending_player_intents(app);
                 if was_recovery {
-                    app.recorder_player_restart_completed(false);
                     app.set_status_error(format!("{}: {e}", "Player restart failed"));
                 } else if app.status.text.is_empty() {
                     if e.contains("mpv lifetime protection unavailable:") {
@@ -620,9 +611,6 @@ impl super::RuntimeHandles {
         // Requesting replacement retires any live player in handle-before-guard order and moves
         // the ordered restore batch into the same lifecycle transition.
         let (decision, restore_delivery) = self.player.request_restart(restore);
-        for effect in app.settle_recorder_player_retired() {
-            self.dispatch(app, effect);
-        }
 
         match decision {
             PlayerRestartDecision::Start => {
@@ -660,14 +648,8 @@ impl super::RuntimeHandles {
         for follow_up in follow_ups {
             self.dispatch(app, follow_up);
         }
-        // A first-pass automatic Save can itself fail synchronously before journal acceptance.
-        // Give that sole protected row the shutdown-only bounded bypass before closing admission.
-        for follow_up in app.settle_recorder_owner_shutdown() {
-            self.dispatch(app, follow_up);
-        }
-        // Automatic recorder Saves cross their synchronous journal boundary above. Closing the
-        // pool rejects any later worker while accepted completions retain their terminal outbox.
-        // The shared owner ingress and credential runtime stay live until the scrobble producer is
+        // Closing the pool rejects any later worker while accepted completions retain their
+        // terminal outbox. The shared owner ingress and credential runtime stay live until the scrobble producer is
         // joined and its final playback report crosses local durability.
         self.background_tasks.close_admission();
     }

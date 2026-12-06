@@ -86,7 +86,6 @@ impl Field {
                 "Detail level for online album art. Higher loads larger images."
             }
             Field::LocalCrossfade => "Blend the end of one local file into the next.",
-            Field::RadioRecording => "Opens radio recording options.",
             Field::AudioBackend => "The audio engine. mpv is the only one available.",
             Field::AudioOutput => "Opens a list of detected speakers and headphones.",
             Field::AudioMpvOutput => "mpv audio output driver. Empty or auto uses mpv's default.",
@@ -104,7 +103,9 @@ impl Field {
             Field::Band(_) => "Boost or cut this frequency band.",
             Field::Normalize => "Even out loud and quiet tracks.",
             Field::AiEnabled => "Turns DJAI chat on or off without signing you out.",
-            Field::DjAiSignIn => "Open a terminal to sign in with your selected subscription provider.",
+            Field::DjAiSignIn => {
+                "Open a terminal to sign in with your selected subscription provider."
+            }
             Field::AutoplayStreaming => "Keep playing similar tracks when the queue runs out.",
             Field::StreamingMode => "Focused stays close to the seed. Discovery explores further.",
             Field::ThemePreset => "A complete color theme. Color edits below apply on top of it.",
@@ -112,7 +113,9 @@ impl Field {
             Field::ThemeColor(_) => {
                 "Click the swatch for the palette, or press Enter to type #RRGGBB. none is transparent."
             }
-            Field::AnimMaster => "Turns interface animations on or off. The audio spectrum has its own switch.",
+            Field::AnimMaster => {
+                "Turns interface animations on or off. The audio spectrum has its own switch."
+            }
             Field::AnimFps => "Animation frame rate. Above 30 fps uses noticeably more CPU.",
             Field::AnimPauseUnfocused => {
                 "Stop animating while the terminal window is in the background."

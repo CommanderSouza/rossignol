@@ -187,12 +187,8 @@ pub enum Msg {
     /// volume, metadata, cache-time, codec, format), EOF and playback errors.
     /// See [`PlayerMsg`].
     Player(PlayerMsg),
-    /// 1 Hz tick while a radio recording is in progress; drives the max-duration force-split.
-    RecordingTick,
     /// 1 Hz tick while a sleep timer is armed (countdown, fade, fire).
     SleepTick,
-    /// A radio recorder disk job finished (a track was saved, or saving failed).
-    Recorder(crate::recorder::job::RecorderEvent),
     /// Search results, playlist-track fetches, and artist-page fetches.
     Search(SearchMsg),
     /// A redacted settings result or bounded OpenSubsonic library result.
@@ -374,9 +370,6 @@ pub enum Cmd {
     /// runtime accepts the whole command batch; transport recovery carries its ordered restore
     /// batch through the same bounded admission path.
     PlayerControl(PlayerControl),
-    /// Off-loop disk work for the radio recorder (copy/tag a saved track, delete a temp,
-    /// wipe the temp dir). Run via `spawn_blocking`; a `Save` reports back as `Msg::Recorder`.
-    Recorder(crate::recorder::job::RecorderJob),
     /// Search queries and remote search-row fetches.
     Search(SearchCmd),
     /// Test, commit, refresh, or remove the one configured music-server profile.
@@ -396,21 +389,12 @@ pub enum Cmd {
     /// Per-track metadata fetches served by leaf actors.
     Fetch(FetchCmd),
     /// Fetch + decode album art for a track (only when album art is enabled).
-    FetchArtwork {
-        video_id: String,
-        source: ArtSource,
-    },
+    FetchArtwork { video_id: String, source: ArtSource },
     /// Prefetch a track's direct stream URL for instant skip.
-    Resolve {
-        video_id: String,
-        watch_url: String,
-    },
+    Resolve { video_id: String, watch_url: String },
     /// Resolve the current self-healing track after yt-dlp was updated. Unlike ordinary
     /// prefetch, an identical request already in flight must not satisfy this command.
-    ResolveForSelfHeal {
-        video_id: String,
-        watch_url: String,
-    },
+    ResolveForSelfHeal { video_id: String, watch_url: String },
     /// Playback self-heal: run a yt-dlp update check now (extraction-shaped failure on
     /// `video_id`). Answered by [`Msg::YtdlpHealResult`]; carries the tools config so
     /// the runtime needs no config plumbing of its own.
@@ -418,18 +402,9 @@ pub enum Cmd {
         video_id: String,
         tools: crate::config::ToolsConfig,
     },
-    /// Fire a desktop notification (radio-recording saved). Handled in the main loop where the
-    /// terminal is owned: emits an OSC 9/777 escape when the terminal supports it, else a native
-    /// `notify-rust` toast off-thread. Best-effort; the in-app status toast is the final fallback.
-    DesktopNotify {
-        title: String,
-        body: String,
-    },
     /// Off-path: ask the assistant to distill a recent-feedback digest into artists to avoid /
     /// re-allow for the active station. The result returns as [`AiMsg::StationPatch`].
-    SummarizeFeedback {
-        digest: String,
-    },
+    SummarizeFeedback { digest: String },
     /// Ask the DJAI assistant to handle a prompt, given a read-only state snapshot.
     AskAi {
         prompt: String,
@@ -470,9 +445,7 @@ pub enum Cmd {
     },
     /// (Re)build the DJAI actor (settings save, DJAI switched on or off), so the change
     /// takes effect immediately, with no relaunch.
-    ReloadAi {
-        assistant_enabled: bool,
-    },
+    ReloadAi { assistant_enabled: bool },
     /// Last.fm owner controls (browser auth and live settings reconfiguration).
     Scrobble(ScrobbleCmd),
     /// A command for the transfer actor (Spotify auth / playlist listing / jobs).

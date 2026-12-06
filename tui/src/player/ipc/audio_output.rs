@@ -235,9 +235,6 @@ pub(super) fn dispatch_reply(
 
 pub(super) fn fail_pending_commands(state: &DispatchState, emit: &EventSink, error: &str) {
     for pending in state.pending.values() {
-        if let Some(acknowledgement) = &pending.acknowledgement {
-            acknowledgement.fail(error.to_owned());
-        }
         match pending.audio_output.as_ref() {
             Some(Pending::Selection(selection)) => {
                 emit_selection_result(emit, selection, Err(sanitize_audio_error_text(error)))
@@ -260,7 +257,6 @@ pub(super) fn evict_oldest_unprotected_pending(state: &mut DispatchState) -> boo
         .iter()
         .filter(|(_, pending)| {
             pending.file_generation.is_none()
-                && pending.acknowledgement.is_none()
                 && pending.terminal_contract.is_none()
                 && !is_protected(pending)
         })
@@ -283,7 +279,6 @@ pub(super) fn remember_refresh(state: &mut DispatchState, request_id: u64) -> bo
         PendingCommand {
             label: "refresh audio-device-list".to_owned(),
             file_generation: None,
-            acknowledgement: None,
             audio_output: Some(Pending::Refresh),
             terminal_contract: None,
         },
@@ -310,7 +305,6 @@ pub(super) fn remember_selection(
         PendingCommand {
             label: label.to_owned(),
             file_generation: None,
-            acknowledgement: None,
             audio_output: Some(Pending::Selection(selection)),
             terminal_contract: None,
         },

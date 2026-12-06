@@ -144,10 +144,6 @@ impl SettingsTab {
                     Field::SkipNonMusic,
                     Field::AlbumArtQuality,
                     Field::LocalCrossfade,
-                    // Radio-only entry (the recording popup); filtered out by
-                    // `SettingsState::fields` when not in radio mode. Keep it last in the
-                    // "Now Playing" section so the static count below stays partition-correct.
-                    Field::RadioRecording,
                 ];
                 f.extend([
                     Field::AudioBackend,
@@ -196,11 +192,7 @@ impl SettingsTab {
                 ]);
                 f
             }
-            SettingsTab::Ai => vec![
-                Field::AiEnabled,
-                Field::DjAiSignIn,
-                Field::StreamingMode,
-            ],
+            SettingsTab::Ai => vec![Field::AiEnabled, Field::DjAiSignIn, Field::StreamingMode],
             // Per-service account sections; see `sections` for the headers.
             SettingsTab::Accounts => vec![
                 Field::LastfmEnabled,
@@ -279,9 +271,6 @@ pub enum Field {
     AlbumArtQuality,
     /// Crossfade between two local files, off to 3.0s.
     LocalCrossfade,
-    /// Opens the radio-recording settings popup. Radio-mode only — hidden outside it by
-    /// [`SettingsState::fields`]; lives in the "Now Playing" section.
-    RadioRecording,
     /// The selected audio backend. v1 exposes mpv as the only backend.
     AudioBackend,
     /// Opens the automatically populated local audio-output picker.
@@ -513,15 +502,6 @@ pub struct SettingsDraft {
     /// offers a one-press browser reconnect instead of disconnect.
     pub spotify_stale: bool,
     pub spotify_username: String,
-    /// Recording mode (Off / Decide / Save all); the `RadioRecording` button summarizes it.
-    pub recording_mode: crate::recorder::RecordingMode,
-    pub recording_min_seconds: u32,
-    pub recording_max_seconds: u32,
-    /// Recordings folder ("" = the default). Edited inside the recording popup, not as a
-    /// top-level text field — so the Playback tab stays at one radio item.
-    pub recording_dir: String,
-    pub recording_past_tracks: usize,
-    pub recording_notify: bool,
 }
 
 impl SettingsDraft {
@@ -582,16 +562,6 @@ impl SettingsDraft {
         cfg.audio.mpv.cache_back = blank_to_none(&self.audio_mpv_cache_back)
             .unwrap_or_else(|| MPV_CACHE_BACK_DEFAULT.to_owned());
         cfg.audio.mpv.mark_cache_defaults_current();
-        // Radio recording. Keep max strictly above min so the two sliders can't invert.
-        cfg.recording.mode = self.recording_mode;
-        cfg.recording.min_duration_secs = self.recording_min_seconds;
-        cfg.recording.max_duration_secs = self
-            .recording_max_seconds
-            .max(self.recording_min_seconds + 1);
-        cfg.recording.track_directory =
-            blank_to_none(&self.recording_dir).map(std::path::PathBuf::from);
-        cfg.recording.past_tracks_count = self.recording_past_tracks;
-        cfg.recording.notify = self.recording_notify;
         cfg.autoplay_streaming = Some(self.autoplay_streaming);
         cfg.streaming.mode = self.streaming_mode;
         cfg.streaming.ai.enabled = false;
@@ -663,21 +633,12 @@ pub struct SettingsState {
     pub spotify_import_mode_dropdown: Option<usize>,
     /// Progress/result for the non-destructive personal-data export button.
     pub personal_data_export: PersonalDataExportStatus,
-    /// Whether the user was in a radio context when Settings opened — dedicated Radio mode OR
-    /// a radio station currently loaded/playing. Gates the radio-only `RadioRecording` item's
-    /// visibility. Captured once at open (neither input can change while Settings is open), so
-    /// it never goes stale mid-session.
-    pub radio_mode: bool,
 }
 
 impl SettingsState {
     /// The current tab's fields after applying draft/mode-dependent visibility rules.
     pub fn fields(&self) -> Vec<Field> {
-        let mut fields = self.tab.fields();
-        if self.tab == SettingsTab::Playback && !self.radio_mode {
-            fields.retain(|field| !matches!(field, Field::RadioRecording));
-        }
-        fields
+        self.tab.fields()
     }
 
     /// Section headers whose counts partition [`Self::fields`] exactly, after applying the
@@ -686,23 +647,7 @@ impl SettingsState {
     /// hidden field otherwise desyncs the counts and `fields[i]` panics. This also fixes the
     /// pre-existing Ai+retro desync (Assistant count) for free.
     pub fn sections(&self) -> Vec<(&'static str, usize)> {
-        let mut sections = self.tab.sections();
-        match self.tab {
-            // `RadioRecording` lives in "Now Playing" (section 0); hidden outside radio mode.
-            SettingsTab::Playback if !self.radio_mode => {
-                if let Some((_, n)) = sections.first_mut() {
-                    *n = n.saturating_sub(1);
-                }
-            }
-            SettingsTab::General
-            | SettingsTab::Playback
-            | SettingsTab::Keys
-            | SettingsTab::Graphics
-            | SettingsTab::Ai
-            | SettingsTab::Accounts
-            | SettingsTab::Sync | SettingsTab::MusicServer => {}
-        }
-        sections
+        self.tab.sections()
     }
 
     /// The field the cursor is on, or `None` when the tab has no `Field`s (Keys and Sync use

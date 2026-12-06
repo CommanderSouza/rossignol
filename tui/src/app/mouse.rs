@@ -222,17 +222,6 @@ impl App {
         if self.interaction.context_menu_press {
             return Vec::new();
         }
-        // Radio-recording slider scrub: a press that grabbed a bar track sets the value
-        // continuously as the pointer moves (row ignored — grab and drag anywhere horizontally,
-        // exactly like the seekbar). `recording_slider_set` dedupes and clamps.
-        if let Some((slider_row, rect)) = self.interaction.recording_drag {
-            if self.overlays.recording_settings.is_some() {
-                return self.recording_slider_set(slider_row, col, rect);
-            }
-            // Popup closed mid-drag — stop scrubbing.
-            self.interaction.recording_drag = None;
-            return Vec::new();
-        }
         // Seekbar movement is preview-only; mouse-up commits the final target once.
         if self.interaction.seekbar_scrub.is_some() {
             self.update_seekbar_scrub(col);
@@ -448,31 +437,6 @@ impl App {
             } else {
                 (p.selected + n).min(p.items.len().saturating_sub(1))
             };
-            self.dirty = true;
-            return Vec::new();
-        }
-        // The recording overlays capture the wheel so it moves their own selection/focus instead
-        // of leaking to the Settings form underneath. Browser (on top) wins over the popup.
-        if self.overlays.recordings_browser.is_some() {
-            let total = usize::from(self.recorder.current.is_some()) + self.recorder.history.len();
-            if let Some(b) = self.overlays.recordings_browser.as_mut() {
-                b.selected = if up {
-                    b.selected.saturating_sub(n)
-                } else {
-                    (b.selected + n).min(total.saturating_sub(1))
-                };
-            }
-            self.dirty = true;
-            return Vec::new();
-        }
-        if self.overlays.recording_settings.is_some() {
-            if let Some(p) = self.overlays.recording_settings.as_mut() {
-                p.row = if up {
-                    p.row.saturating_sub(n)
-                } else {
-                    (p.row + n).min(RECORDING_POPUP_ROWS - 1)
-                };
-            }
             self.dirty = true;
             return Vec::new();
         }

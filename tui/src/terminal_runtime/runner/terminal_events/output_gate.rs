@@ -84,14 +84,6 @@ impl TerminalOutputLock {
         self.run(operation)?
     }
 
-    pub(in crate::terminal_runtime::runner) fn run_io_for<T>(
-        &self,
-        budget: Duration,
-        operation: impl FnOnce(Instant) -> io::Result<T>,
-    ) -> io::Result<T> {
-        self.run_for(budget, operation)?
-    }
-
     pub(super) fn run_liveness_io<T>(
         &self,
         operation: impl FnOnce() -> io::Result<T>,

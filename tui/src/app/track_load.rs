@@ -90,14 +90,7 @@ impl App {
 
         self.begin_source_logical_item();
         self.reset_progress();
-        if let Some(warning) = self.recorder.health_warning.as_ref() {
-            // Startup autoplay and ordinary track changes may refresh transient playback status,
-            // but recorder recovery/backpressure remains an actionable persistent condition.
-            self.status.kind = StatusKind::Error;
-            self.status.text.clone_from(warning);
-        } else {
-            self.status.text.clear();
-        }
+        self.status.text.clear();
         self.begin_listening_track(&song, listening_reason);
         self.library_mut().record_play(&song);
         if !song.is_radio_station() {

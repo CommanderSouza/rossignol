@@ -249,47 +249,6 @@ fn admitted_next_uses_the_exact_prefetched_url_selected_during_prepare() {
 }
 
 #[test]
-fn recorder_clear_load_and_filter_share_one_ordered_batch() {
-    let mut app = recording_app(crate::recorder::RecordingMode::Decide);
-    feed_title(&mut app, "Artist - Live Track");
-    assert!(app.recorder.current.is_some());
-    app.queue
-        .extend(vec![Song::remote("next", "Next", "Artist", "3:00")]);
-    app.audio.bands[0] = 1.0;
-
-    let cmds = app.on_player_action(Action::NextTrack);
-    let batch = player_batch(&cmds);
-
-    assert_eq!(batch.len(), 4);
-    assert!(batch[0].property().is_some_and(|(name, value)| {
-        name == "stream-record" && value == &serde_json::Value::from("")
-    }));
-    assert!(matches!(batch[1], PlayerCmd::Load(_)));
-    assert!(matches!(batch[2], PlayerCmd::SetAudioFilter(_)));
-    assert!(is_pause(batch[3], false));
-    assert!(
-        app.recorder.current.is_some(),
-        "recorder state waits for whole-batch admission"
-    );
-
-    let follow_ups = app.admit_player_intents_with_followups_for_test(&cmds);
-    assert!(app.recorder.current.is_none());
-    assert_eq!(
-        follow_ups
-            .iter()
-            .filter(|cmd| matches!(cmd, Cmd::Recorder(_)))
-            .count(),
-        1
-    );
-    assert!(
-        follow_ups
-            .iter()
-            .all(|cmd| cmd.player_commands().next().is_none()),
-        "required player commands must not be resent after commit"
-    );
-}
-
-#[test]
 fn stream_load_arm_unpauses_after_load() {
     let mut app = app_playing(3, 0);
     app.playback.paused = true;

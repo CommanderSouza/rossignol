@@ -19,9 +19,9 @@ impl SettingsDraft {
             | Field::ResetKeybindings
             | Field::ResetAll
             | Field::About => self.value_display_general(field),
-            Field::StreamingSource
-            | Field::SearchYoutube
-            | Field::SearchRadioBrowser => self.value_display_search(field),
+            Field::StreamingSource | Field::SearchYoutube | Field::SearchRadioBrowser => {
+                self.value_display_search(field)
+            }
             Field::Speed
             | Field::SeekInterval
             | Field::LocalCrossfade
@@ -31,7 +31,6 @@ impl SettingsDraft {
             | Field::AutoplayStreaming
             | Field::SkipNonMusic
             | Field::AlbumArtQuality
-            | Field::RadioRecording
             | Field::AudioBackend
             | Field::AudioOutput
             | Field::AudioMpvOutput
@@ -42,10 +41,10 @@ impl SettingsDraft {
             | Field::EqPreset
             | Field::Band(_)
             | Field::Normalize => self.value_display_playback(field),
-            Field::AiEnabled
-            | Field::DjAiSignIn
-            | Field::StreamingMode => self.value_display_ai(field),
-            | Field::ThemePreset
+            Field::AiEnabled | Field::DjAiSignIn | Field::StreamingMode => {
+                self.value_display_ai(field)
+            }
+            Field::ThemePreset
             | Field::BackgroundNone
             | Field::ThemeColor(_)
             | Field::AnimMaster
@@ -76,8 +75,7 @@ impl SettingsDraft {
             | Field::AnimTimeGlow
             | Field::AnimProgressSparkle
             | Field::AnimBorderChase
-            | Field::AnimVisualizer
-            => self.value_display_graphics(field),
+            | Field::AnimVisualizer => self.value_display_graphics(field),
             Field::LastfmEnabled
             | Field::LastfmConnect
             | Field::LastfmLoveSync
@@ -152,7 +150,6 @@ impl SettingsDraft {
 
     fn value_display_playback(&self, field: Field) -> String {
         match field {
-            Field::RadioRecording => self.recording_mode.label(),
             Field::Speed => format!("{:.1}x", self.speed),
             Field::SeekInterval => format!("{:.0}s", self.seek_seconds),
             Field::LocalCrossfade => self.local_crossfade.label(),
@@ -233,8 +230,7 @@ impl SettingsDraft {
             | Field::AnimTimeGlow
             | Field::AnimProgressSparkle
             | Field::AnimBorderChase
-            | Field::AnimVisualizer
-            => {
+            | Field::AnimVisualizer => {
                 let mut a = self.animations;
                 toggle_str(field.anim_flag(&mut a).map(|b| *b).unwrap_or(false))
             }

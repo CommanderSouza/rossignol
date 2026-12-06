@@ -298,8 +298,6 @@ pub struct Session {
     pub last_activity_at: Option<i64>,
 }
 
-
-
 /// Live playback transport: position, track length, pause state, output volume, and speed.
 /// These mirror mpv's current state (distinct from the persisted defaults in [`Config`]).
 #[derive(Default)]
@@ -332,12 +330,6 @@ pub struct Playback {
     pub(in crate::app) ab_loop: yututui_core::ab_loop::AbLoopState,
     /// Current live-radio now-playing metadata, when the active stream exposes it.
     pub stream_now_playing: Option<StreamNowPlaying>,
-    /// mpv `audio-codec-name` for the active stream (e.g. `mp3`, `aac`); the radio recorder
-    /// maps it to the passthrough container extension.
-    pub audio_codec: Option<String>,
-    /// mpv `file-format` (container) for the active stream; fallback/HLS signal for the
-    /// recorder's extension choice.
-    pub file_format: Option<String>,
     /// mpv `demuxer-cache-time`: the newest demuxed timestamp. On a live radio stream this
     /// approximates the live edge, so `cache_time − time_pos` is how far behind live the
     /// playhead sits (the timeshift depth).
@@ -447,36 +439,6 @@ pub struct SpotifyPicker {
     pub selected: usize,
 }
 
-/// The radio-recording settings popup (opened from the Playback tab's one radio item). Edits
-/// the live `SettingsDraft.recording_*` fields directly, so its values commit with the rest of
-/// the draft when Settings closes.
-#[derive(Default)]
-pub struct RecordingSettingsPopup {
-    /// Focused row: 0 mode · 1 min · 2 max · 3 folder · 4 past-tracks · 5 notify · 6 browse.
-    pub row: usize,
-    /// True while the output-folder text field is being typed into.
-    pub editing_dir: bool,
-    /// Caret within the output-folder draft while [`Self::editing_dir`] is active.
-    pub dir_cursor: TextCursor,
-    /// Screen rect of the popup, written each render so a click outside it can be detected
-    /// (which closes it) and clicks inside can be hit-tested. `Cell` because render only has
-    /// `&App`.
-    pub rect: Cell<Option<Rect>>,
-}
-
-/// The recordings browser (Decide-mode save/discard/play over `recorder.history`).
-#[derive(Default)]
-pub struct RecordingsBrowser {
-    pub selected: usize,
-    /// Screen rect of the browser, written each render (same role as
-    /// [`RecordingSettingsPopup::rect`]).
-    pub rect: Cell<Option<Rect>>,
-}
-
-/// Row count of the recording-settings popup: mode · min · max · folder · past-tracks ·
-/// notify · browse.
-pub const RECORDING_POPUP_ROWS: usize = 7;
-
 /// Lyrics-panel state: fetched lines plus session-only sync controls for the current track.
 #[derive(Default)]
 pub struct Lyrics {
@@ -572,7 +534,6 @@ pub struct AiState {
     pub focus: AiFocus,
 }
 
-
 /// Album-art state: the terminal graphics picker, the held render protocol, its decoded
 /// source image and dimensions, the owning track id, and the in-flight flag.
 #[derive(Default)]
@@ -616,10 +577,7 @@ pub struct ArtState {
     /// the inputs that MOVE the art rect within the Player screen. A separate key rather
     /// than overlay-mask bits: the mask budget is nearly exhausted, and geometry is a
     /// different axis than occlusion. `None` until the first sync.
-    pub(in crate::app) geometry_key: Option<(
-        bool,
-        crate::ui::layout::UiTier,
-    )>,
+    pub(in crate::app) geometry_key: Option<(bool, crate::ui::layout::UiTier)>,
 }
 
 /// Streaming autoplay runtime: the cooldown clock, the in-flight pool flag, a handed-off DJAI
@@ -916,10 +874,6 @@ pub struct Interaction {
     /// Preview-only seekbar scrub. Authoritative playback state changes only after its single
     /// release command is admitted by the player lane.
     pub(in crate::app) seekbar_scrub: Option<SeekbarScrub>,
-    /// Active radio-recording slider drag: the focused slider row (1 min · 2 max · 4 keep) and
-    /// the track rect captured at press, so pointer-x maps to a value even after the pointer
-    /// leaves the track. `None` = not dragging; cleared on the next press like the seekbar scrub.
-    pub(in crate::app) recording_drag: Option<(usize, Rect)>,
     /// Held-key auto-repeat accelerator for list navigation (see [`NavRepeat`]). Idle at rest.
     pub(in crate::app) nav_repeat: NavRepeat,
 }
@@ -1224,8 +1178,7 @@ impl Default for Animation {
 }
 
 /// The transient modal/overlay layer: which cheat-sheets and cards are open, the pending
-/// confirmations, the popup payloads (Spotify picker, recording settings/browser), the
-/// background update-check result, and the "what's playing" identify overlay with its cache and
+/// confirmations, the popup payloads (Spotify picker), and the "what's playing" identify overlay with its cache and
 /// epoch. Grouping them keeps the overlay-visibility surface — which render and the modal
 /// dismissal paths both read — in one place. The `transfer_running` job guard stays on [`App`].
 #[derive(Default)]
@@ -1249,10 +1202,6 @@ pub struct Overlays {
     pub spotify_picker: Option<SpotifyPicker>,
     /// Hotplug-aware local audio-output chooser opened from Settings › Playback.
     pub audio_output_picker: Option<AudioOutputPicker>,
-    /// The radio-recording settings popup (over the Playback settings tab).
-    pub recording_settings: Option<RecordingSettingsPopup>,
-    /// The recordings browser (Decide-mode save/discard/play), opened from the popup or a key.
-    pub recordings_browser: Option<RecordingsBrowser>,
     /// Whether the About card overlay is showing. Opened by clicking the `yututui` brand in the
     /// nav bar or via `Action::ToggleAbout` (F1); any key/click (other than the GitHub link)
     /// dismisses it.

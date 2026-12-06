@@ -654,7 +654,8 @@ fn personal_data_import_preview_runs_beside_owner_but_apply_requires_writer_leas
     create_private_dir_all(&data_dir);
     let import_file = root.join("personal-state-v2.json");
     let state =
-        rossignol::personal_state::PersonalStateV2::empty("preview-beside-owner".to_owned()).unwrap();
+        rossignol::personal_state::PersonalStateV2::empty("preview-beside-owner".to_owned())
+            .unwrap();
     std::fs::write(&import_file, serde_json::to_vec_pretty(&state).unwrap())
         .expect("write import fixture");
 
@@ -1242,13 +1243,13 @@ mod remote_owner {
 
     use interprocess::local_socket::tokio::prelude::*;
     use interprocess::local_socket::{GenericFilePath, ListenerOptions};
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use rossignol::remote::proto::{
         ClientFrame, ClientOp, HelloAck, HelloRequest, PushEvent, QueueItemSnapshot, RemoteCommand,
         RemoteRequest, RemoteResponse, ServerFrame, SettingsSnapshot, StatusSnapshot, Topic,
     };
     use rossignol::search_source::SearchSource;
     use rossignol::streaming::StreamingMode;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     const OWNER_IO_TIMEOUT: Duration = Duration::from_secs(10);
 

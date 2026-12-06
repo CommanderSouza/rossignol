@@ -73,20 +73,6 @@ fn nothing_is_skipped_when_the_setting_is_off() {
 }
 
 #[test]
-fn nothing_is_skipped_while_a_transport_recovery_is_active() {
-    let mut app = app_playing(2, 0);
-    app.playback.duration = Some(200.0);
-    app.install_sponsorblock_parity_state(&[(60.0, 90.0)]);
-    app.recorder.transport_recovery_active = true;
-    for position in [58.0, 59.0, 60.4] {
-        assert!(!has_skip_intent(&app.update(PlayerMsg::TimePos(position))));
-    }
-
-    app.recorder.transport_recovery_active = false;
-    assert!(has_skip_intent(&app.update(PlayerMsg::TimePos(61.0))));
-}
-
-#[test]
 fn a_seek_into_a_segment_plays_it() {
     let mut app = app_playing(2, 0);
     app.playback.duration = Some(200.0);

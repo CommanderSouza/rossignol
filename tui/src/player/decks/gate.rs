@@ -156,8 +156,6 @@ impl EventGate {
                 | PlayerEvent::Metadata(_)
                 | PlayerEvent::Chapters(_)
                 | PlayerEvent::CacheTime(_)
-                | PlayerEvent::AudioCodec(_)
-                | PlayerEvent::FileFormat(_)
         )
     }
 }

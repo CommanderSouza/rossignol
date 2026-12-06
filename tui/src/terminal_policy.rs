@@ -25,7 +25,6 @@ pub(crate) const HARD_EXIT_QUERY_QUIESCE_TIMEOUT: Duration = Duration::from_mill
 // Kept as a literal because `Duration::add` is not const-stable on the minimum Rust toolchain.
 // The policy test below protects the derived relationship.
 pub(crate) const HARD_EXIT_TOTAL_TIMEOUT: Duration = Duration::from_millis(1_650);
-pub(crate) const NOTIFICATION_OUTPUT_TIMEOUT: Duration = Duration::from_millis(1_000);
 
 // Mirrors the protected values in the vendored crossterm Unix parser.
 pub(crate) const GENERIC_PENDING_INPUT_IDLE: Duration = Duration::from_millis(1_000);

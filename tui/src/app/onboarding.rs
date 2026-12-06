@@ -296,8 +296,6 @@ impl App {
             || self.overlays.key_conflict.is_some()
             || self.overlays.pending_settings_confirm.is_some()
             || self.overlays.spotify_picker.is_some()
-            || self.overlays.recording_settings.is_some()
-            || self.overlays.recordings_browser.is_some()
             || self.overlays.context_menu.is_some()
             || self.radio_mode.pending_radio_mode_confirm.is_some()
             || self.local_mode.pending_confirm.is_some()
@@ -979,8 +977,6 @@ mod tests {
         );
         assert_eq!(crate::i18n::current(), crate::i18n::Language::English);
     }
-
-
 
     #[test]
     fn finish_primary_can_toggle_the_setting_before_saving() {

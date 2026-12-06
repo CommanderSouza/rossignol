@@ -86,11 +86,8 @@ impl App {
     pub fn help_footer(&self) -> String {
         format!(
             "{}  {}",
-            self.keymap.label_for_display(
-                KeyContext::Global,
-                Action::ToggleHelp,
-                false
-            ),
+            self.keymap
+                .label_for_display(KeyContext::Global, Action::ToggleHelp, false),
             "keybindings"
         )
     }
@@ -117,11 +114,9 @@ impl App {
         self.local_mode.pending_accept_all_confirm = None;
         self.local_mode.pending_import_record_delete = None;
         self.playlist_picker = None;
-        // These three render as top-level overlays but route input only inside Settings-mode
+        // These render as top-level overlays but route input only inside Settings-mode
         // dispatch, so leaving the screen must drop them explicitly or they'd paint on top of
-        // the Player, unreachable. (`spotify_picker` shares the same shape.)
-        self.overlays.recording_settings = None;
-        self.overlays.recordings_browser = None;
+        // the Player, unreachable.
         self.overlays.spotify_picker = None;
         self.overlays.audio_output_picker = None;
         self.reset_playlist_ui_state();
@@ -290,7 +285,11 @@ impl App {
             Some(SettingsTab::MusicServer) => self.select_sync_area(SyncArea::MusicServer),
             Some(SettingsTab::Sync) => {
                 let area = self.server.settings.area;
-                self.select_sync_area(if area == SyncArea::MusicServer { SyncArea::Status } else { area })
+                self.select_sync_area(if area == SyncArea::MusicServer {
+                    SyncArea::Status
+                } else {
+                    area
+                })
             }
             _ => Vec::new(),
         }

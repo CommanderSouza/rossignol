@@ -515,46 +515,6 @@ fn reparse_point_reads_and_appends_are_rejected() {
     let _ = fs::remove_dir_all(dir);
 }
 
-#[cfg(windows)]
-#[test]
-fn windows_recorder_sync_uses_a_write_capable_non_reparse_handle() {
-    use std::os::windows::fs::symlink_file;
-
-    let dir = temp_root("windows-recorder-source-sync");
-    fs::create_dir_all(&dir).unwrap();
-    let source = dir.join("source.mkv");
-    fs::write(&source, b"durable recorder source").unwrap();
-
-    sync_regular_file_durable(&source)
-        .expect("FlushFileBuffers succeeds only because the sync handle has GENERIC_WRITE");
-    sync_regular_file_durable(&source).expect("the deterministic marker is safely replaceable");
-    assert_eq!(
-        fs::read(dir.join(SOURCE_DURABILITY_MARKER)).unwrap(),
-        b"v1\n"
-    );
-    assert_eq!(
-        fs::read_dir(&dir)
-            .unwrap()
-            .filter_map(Result::ok)
-            .filter(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with(SOURCE_DURABILITY_MARKER)
-            })
-            .count(),
-        1,
-        "repeated source syncs retain one bounded write-through marker"
-    );
-
-    let link = dir.join("source-link.mkv");
-    if symlink_file(&source, &link).is_ok() {
-        assert!(sync_regular_file_durable(&link).is_err());
-    }
-    assert_eq!(fs::read(source).unwrap(), b"durable recorder source");
-    let _ = fs::remove_dir_all(dir);
-}
-
 #[test]
 fn limited_load_reads_within_cap_and_sets_oversized_aside() {
     use serde::{Deserialize, Serialize};

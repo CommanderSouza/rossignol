@@ -171,26 +171,6 @@ fn daemon_event_policy_covers_representative_events() {
         }
     );
     assert_eq!(
-        DaemonEvent::Player(crate::player::PlayerEvent::AudioCodec(Some(
-            "aac".to_owned()
-        )))
-        .policy(),
-        EventPolicy::CoalesceLatest {
-            lane: EventLane::Telemetry,
-            key: EventKey::PlayerAudioCodec
-        }
-    );
-    assert_eq!(
-        DaemonEvent::Player(crate::player::PlayerEvent::FileFormat(Some(
-            "mp4".to_owned()
-        )))
-        .policy(),
-        EventPolicy::CoalesceLatest {
-            lane: EventLane::Telemetry,
-            key: EventKey::PlayerFileFormat
-        }
-    );
-    assert_eq!(
         DaemonEvent::Player(crate::player::PlayerEvent::Eof).policy(),
         EventPolicy::MustDeliver {
             lane: EventLane::Control,

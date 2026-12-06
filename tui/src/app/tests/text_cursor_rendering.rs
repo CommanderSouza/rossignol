@@ -105,14 +105,6 @@ fn every_overlay_and_local_text_editor_activates_the_caret_clock() {
     local.local_mode.ui.filter_editing = true;
     assert_live_text_caret(&local, "Local Deck filter");
 
-    let mut recording = App::new(100);
-    enable_caret_animation(&mut recording);
-    recording.overlays.recording_settings = Some(RecordingSettingsPopup {
-        editing_dir: true,
-        ..RecordingSettingsPopup::default()
-    });
-    assert_live_text_caret(&recording, "recording folder editor");
-
     let mut audio = App::new(100);
     enable_caret_animation(&mut audio);
     let _ = audio.open_audio_output_picker();

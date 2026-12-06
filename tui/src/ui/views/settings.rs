@@ -6,7 +6,6 @@ mod dialogs;
 mod footer;
 mod keys;
 mod music_server;
-mod recording;
 mod spotify;
 mod sync;
 mod sync_wizard;
@@ -14,7 +13,6 @@ mod tabs;
 
 pub use dialogs::{render_confirm, render_conflict};
 pub(crate) use music_server::render_music_server_wizard;
-pub use recording::{render_recording_settings, render_recordings_browser};
 pub(super) use spotify::render_spotify_import_mode_dropdown_popup;
 pub use spotify::render_spotify_picker;
 pub(crate) use sync::render_sync;
@@ -696,9 +694,7 @@ fn detail_rows(
         }
     }
     if let Some(cost) = crate::settings::anim_cost(field) {
-        let meter: String = (1..=5)
-            .map(|i| if i <= cost { '■' } else { '□' })
-            .collect();
+        let meter: String = (1..=5).map(|i| if i <= cost { '■' } else { '□' }).collect();
         lines.push(Line::from(vec![
             Span::styled(format!("{INDENT}{} ", "cost"), theme.style(R::TextMuted)),
             Span::styled(meter, theme.style(R::Warning)),

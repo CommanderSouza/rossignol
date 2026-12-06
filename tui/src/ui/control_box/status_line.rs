@@ -232,8 +232,7 @@ fn push_rating(
 }
 
 /// The live-radio transport occupying the shuffle/repeat slots (and the same actions/keys):
-/// `LIVE:` sync verdict, `SYNC:` re-sync, the `ID?` identify card, and the `REC` chip while
-/// the radio recorder is writing a track.
+/// `LIVE:` sync verdict, `SYNC:` re-sync, and the `ID?` identify card.
 fn push_live_transport(
     parts: &mut StatusLineParts,
     app: &App,
@@ -315,28 +314,6 @@ fn push_live_transport(
         Some(MouseTarget::Player(Action::IdentifyNowPlaying)),
         Cow::Owned(identify),
     ));
-    // While the radio recorder is writing a track, a click-to-open `REC` chip. A plain
-    // text label (not a glyph) for the same EAW-neutral reason as `ID?` above — an
-    // ambiguous-width mark would drift later hit rects on some CJK terminals.
-    if app.recorder.is_recording() {
-        parts.push((None, Cow::Borrowed(gap)));
-        let recordings = if labels.beginner() {
-            beginner_control_label(
-                app,
-                labels,
-                KeyContext::Player,
-                Action::ToggleRecordings,
-                if retro { "Recordings" } else { "Recordings" },
-                None,
-            )
-        } else {
-            "REC".to_owned()
-        };
-        parts.push((
-            Some(MouseTarget::Player(Action::ToggleRecordings)),
-            Cow::Owned(recordings),
-        ));
-    }
 }
 
 /// The shuffle and repeat click toggles (the non-radio form of the two transport slots).

@@ -161,23 +161,6 @@ pub(super) fn normalize_user_dir(raw: &str) -> Option<PathBuf> {
     Some(PathBuf::from(trimmed))
 }
 
-/// Default directory for saved radio recordings: `<music>/rossignol/recordings`.
-pub fn default_recording_dir() -> PathBuf {
-    default_ytm_dir()
-        .map(|d| d.join("recordings"))
-        .unwrap_or_else(|| PathBuf::from("rossignol/recordings"))
-}
-
-fn default_ytm_dir() -> Option<PathBuf> {
-    directories::UserDirs::new()
-        .and_then(|u| u.audio_dir().map(std::path::Path::to_path_buf))
-        .map(ytm_dir_under_audio_dir)
-}
-
-pub(super) fn ytm_dir_under_audio_dir(audio_dir: PathBuf) -> PathBuf {
-    audio_dir.join("rossignol")
-}
-
 pub(crate) fn config_path() -> Option<PathBuf> {
     crate::paths::config_dir().map(|d| d.join("config.json"))
 }

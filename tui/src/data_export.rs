@@ -72,7 +72,7 @@ const OMITTED_CATEGORIES: &[&str] = &[
     "authentication cookies, API keys, OAuth tokens, and account identifiers",
     "filesystem paths and machine-specific audio device settings",
     "playable, origin, artwork, and radio stream URLs",
-    "actual downloads and recordings, download manifests, and media sidecars",
+    "actual downloads, download manifests, and media sidecars",
     "pending scrobbles, transfer jobs and reports, and session queues",
     "AI usage logs, generated caches, artwork caches, and application logs",
     "managed tool binaries and paths, desktop geometry, and recovery backups",
@@ -232,7 +232,6 @@ struct PortableSettingsV1 {
     integrations: Value,
     tools: Value,
     audio: Value,
-    recording: Value,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -725,13 +724,6 @@ fn project_settings(config: &Config) -> PortableSettingsV1 {
                 "cache_back": audio.mpv.cache_back,
                 "long_form_seek_optimization": audio.mpv.long_form_seek_optimization,
             },
-        }),
-        recording: json!({
-            "mode": config.recording.mode,
-            "min_duration_secs": config.recording.min_duration_secs,
-            "max_duration_secs": config.recording.max_duration_secs,
-            "past_tracks_count": config.recording.past_tracks_count,
-            "notify": config.recording.notify,
         }),
     }
 }

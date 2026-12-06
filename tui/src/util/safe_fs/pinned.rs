@@ -278,45 +278,6 @@ impl PinnedDir {
         platform::sync_directory(&self.inner.handle)?;
         self.verify()
     }
-
-    /// Try to lock one exact child without reopening it by pathname.
-    pub(crate) fn try_lock_child(
-        &self,
-        basename: &OsStr,
-        expected: Option<FileObjectId>,
-        create_if_missing: bool,
-    ) -> io::Result<Option<(super::AdvisoryFileLock, FileObjectId)>> {
-        validate_basename(basename)?;
-        self.verify()?;
-        let generation = match expected {
-            Some(expected) => self.open_existing_child(basename, expected)?,
-            None => match self.open_child(basename) {
-                Ok(generation) => generation,
-                Err(error) if create_if_missing && error.kind() == io::ErrorKind::NotFound => {
-                    match self.create_new(basename) {
-                        Ok(generation) => generation,
-                        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                            self.open_child(basename)?
-                        }
-                        Err(error) => return Err(error),
-                    }
-                }
-                Err(error) => return Err(error),
-            },
-        };
-        generation.verify()?;
-        let identity = generation.identity;
-        if super::try_lock_file(&generation.file)? {
-            Ok(Some((
-                super::AdvisoryFileLock {
-                    _file: generation.file,
-                },
-                identity,
-            )))
-        } else {
-            Ok(None)
-        }
-    }
 }
 
 impl OwnedGeneration {

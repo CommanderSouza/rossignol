@@ -18,7 +18,6 @@ pub fn default_bindings() -> Vec<(KeyContext, Action, Chord)> {
         // Player (the main screen; self-contained transport + screen switches).
         (C::Player, A::TogglePause, ch(' ')),
         (C::Player, A::ToggleRadioMode, alt_shift('r')),
-        (C::Player, A::ToggleRecordings, alt_shift('e')),
         (C::Player, A::SeekBack, key(KeyCode::Left)),
         (C::Player, A::SeekForward, key(KeyCode::Right)),
         (C::Player, A::VolUp, key(KeyCode::Up)),

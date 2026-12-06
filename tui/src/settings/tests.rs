@@ -31,17 +31,16 @@ fn base_draft() -> SettingsDraft {
         audio_mpv_cache_forward: MPV_CACHE_FORWARD_DEFAULT.to_owned(),
         audio_mpv_cache_back: MPV_CACHE_BACK_DEFAULT.to_owned(),
         autoplay_streaming: false,
-        
+
         streaming_mode: StreamingMode::Balanced,
         eq_preset: EqPreset::Flat,
         eq_bands: EqPreset::Flat.gains(),
         normalize: false,
-        
+
         ai_enabled: true,
-        
-        
+
         theme: ThemeConfig::default(),
-        
+
         language: Language::English,
         animations: AnimationsConfig::default(),
         lastfm_enabled: true,
@@ -57,19 +56,13 @@ fn base_draft() -> SettingsDraft {
         spotify_connected: false,
         spotify_stale: false,
         spotify_username: String::new(),
-        recording_mode: crate::recorder::RecordingMode::Nothing,
-        recording_min_seconds: 30,
-        recording_max_seconds: 900,
-        recording_dir: String::new(),
-        recording_past_tracks: 10,
-        recording_notify: true,
     }
 }
 
 /// A `SettingsState` on the given tab for partition tests.
-fn state_on(tab: SettingsTab, radio_mode: bool, retro: bool) -> SettingsState {
+fn state_on(tab: SettingsTab, retro: bool) -> SettingsState {
     let mut draft = base_draft();
-    
+
     SettingsState {
         tab,
         row: 0,
@@ -83,25 +76,21 @@ fn state_on(tab: SettingsTab, radio_mode: bool, retro: bool) -> SettingsState {
         capturing: None,
         spotify_import_mode_dropdown: None,
         personal_data_export: PersonalDataExportStatus::default(),
-        radio_mode,
     }
 }
 
 #[test]
-fn playback_sections_partition_in_both_radio_states() {
+fn playback_sections_partition_the_fields() {
     let _guard = crate::i18n::lock_for_test();
-    for radio in [false, true] {
-        let st = state_on(SettingsTab::Playback, radio, false);
-        let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
-        assert_eq!(sum, st.fields().len(), "radio={radio}");
-        assert_eq!(st.fields().contains(&Field::RadioRecording), radio);
-    }
+    let st = state_on(SettingsTab::Playback, false);
+    let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
+    assert_eq!(sum, st.fields().len());
 }
 
 #[test]
 fn general_sections_partition_the_field_list() {
     let _guard = crate::i18n::lock_for_test();
-    let st = state_on(SettingsTab::General, false, false);
+    let st = state_on(SettingsTab::General, false);
     let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
     assert_eq!(sum, st.fields().len());
 }
@@ -110,7 +99,7 @@ fn general_sections_partition_the_field_list() {
 fn ai_sections_partition_the_fields() {
     let _guard = crate::i18n::lock_for_test();
     for retro in [false, true] {
-        let st = state_on(SettingsTab::Ai, false, retro);
+        let st = state_on(SettingsTab::Ai, retro);
         let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
         assert_eq!(sum, st.fields().len(), "retro={retro}");
     }
@@ -201,7 +190,9 @@ fn graphics_tab_groups_theme_colors_and_animations() {
     assert_eq!(draft.value_display(Field::AnimMaster), "[ ]");
     // Flipping a couple through the shared mapping shows + persists.
     *Field::AnimMaster.anim_flag(&mut draft.animations).unwrap() = true;
-    *Field::AnimVisualizer.anim_flag(&mut draft.animations).unwrap() = true;
+    *Field::AnimVisualizer
+        .anim_flag(&mut draft.animations)
+        .unwrap() = true;
     assert_eq!(draft.value_display(Field::AnimMaster), "[x]");
     assert_eq!(draft.value_display(Field::AnimVisualizer), "[x]");
 
@@ -248,7 +239,7 @@ fn playback_tab_groups_now_playing_and_eq() {
     let _guard = crate::i18n::lock_for_test();
     crate::i18n::set_language(crate::i18n::Language::English);
     let f = SettingsTab::Playback.fields();
-    assert_eq!(f.len(), 10 + 3 + eq::BANDS + 2);
+    assert_eq!(f.len(), 9 + 3 + eq::BANDS + 2);
     assert_eq!(f[0], Field::Speed);
     assert_eq!(f[1], Field::SeekInterval);
     assert_eq!(f[2], Field::MouseWheelVolume);
@@ -258,15 +249,14 @@ fn playback_tab_groups_now_playing_and_eq() {
     assert_eq!(f[6], Field::SkipNonMusic);
     assert_eq!(f[7], Field::AlbumArtQuality);
     assert_eq!(f[8], Field::LocalCrossfade);
-    assert_eq!(f[9], Field::RadioRecording);
-    assert_eq!(f[10], Field::AudioBackend);
-    assert_eq!(f[11], Field::AudioOutput);
-    assert_eq!(f[12], Field::LongFormSeekOptimization);
+    assert_eq!(f[9], Field::AudioBackend);
+    assert_eq!(f[10], Field::AudioOutput);
+    assert_eq!(f[11], Field::LongFormSeekOptimization);
     assert!(!f.contains(&Field::AudioMpvOutput));
     assert!(!f.contains(&Field::AudioMpvDevice));
     assert!(!f.contains(&Field::AudioMpvCacheForward));
     assert!(!f.contains(&Field::AudioMpvCacheBack));
-    assert_eq!(f[13], Field::EqPreset);
+    assert_eq!(f[12], Field::EqPreset);
     assert_eq!(f.last(), Some(&Field::Normalize));
     assert_eq!(Field::MouseWheelVolume.kind(), FieldKind::Toggle);
     assert_eq!(Field::AlbumArtQuality.kind(), FieldKind::Select);
@@ -282,7 +272,7 @@ fn playback_tab_groups_now_playing_and_eq() {
     );
     assert_eq!(Field::LongFormSeekOptimization.kind(), FieldKind::Select);
     let sections = SettingsTab::Playback.sections();
-    assert_eq!(sections[0].1, 10);
+    assert_eq!(sections[0].1, 9);
     assert_eq!(sections[1].1, 3);
     let total: usize = sections.iter().map(|(_, n)| n).sum();
     assert_eq!(total, f.len());
@@ -370,16 +360,9 @@ fn ai_tab_sections_cover_every_field() {
     assert!(!Field::AiEnabled.is_secret());
     // Enabled by default in a fresh draft.
     assert_eq!(base_draft().value_display(Field::AiEnabled), "[x]");
-    
-    
-    
-    
-    
-    
+
     // Curating mode + style are non-secret cycle fields; both default to DJAI / Balanced.
-    
-    
-    
+
     assert_eq!(Field::StreamingMode.kind(), FieldKind::Select);
     assert!(!Field::StreamingMode.is_secret());
     assert_eq!(base_draft().value_display(Field::StreamingMode), "Balanced");
@@ -389,7 +372,7 @@ fn ai_tab_sections_cover_every_field() {
 fn theme_and_colors_are_editable_and_persistent() {
     // Retro mode + theme preset + transparent-bg toggle lead the Graphics tab; colors follow.
     let f = SettingsTab::Graphics.fields();
-    
+
     assert_eq!(f[1], Field::ThemePreset);
     assert_eq!(f[2], Field::BackgroundNone);
     let color_fields: Vec<Field> = f
@@ -416,8 +399,6 @@ fn theme_and_colors_are_editable_and_persistent() {
         Some("#123456")
     );
 }
-
-
 
 #[test]
 fn apply_to_persists_every_settings_field() {
@@ -461,17 +442,16 @@ fn apply_to_persists_every_settings_field() {
         audio_mpv_cache_forward: "64MiB".to_owned(),
         audio_mpv_cache_back: "16MiB".to_owned(),
         autoplay_streaming: true,
-        
+
         streaming_mode: StreamingMode::Discovery,
         eq_preset: EqPreset::Custom,
         eq_bands: bands,
         normalize: true,
-        
+
         ai_enabled: false,
-        
-        
+
         theme,
-        
+
         language: Language::Korean,
         animations: AnimationsConfig {
             master: true,
@@ -493,12 +473,6 @@ fn apply_to_persists_every_settings_field() {
         spotify_connected: true,
         spotify_stale: false,
         spotify_username: "listener".to_owned(),
-        recording_mode: crate::recorder::RecordingMode::Decide,
-        recording_min_seconds: 20,
-        recording_max_seconds: 1200,
-        recording_dir: "/tmp/recs".to_owned(),
-        recording_past_tracks: 25,
-        recording_notify: false,
     };
 
     let mut cfg = Config::default();
@@ -506,23 +480,14 @@ fn apply_to_persists_every_settings_field() {
     draft.apply_to(&mut cfg);
     assert!(cfg.beginner_mode);
     assert_eq!(cfg.beginner_tutorial, BeginnerTutorialProgress::start());
-    assert_eq!(cfg.recording.mode, crate::recorder::RecordingMode::Decide);
-    assert_eq!(cfg.recording.min_duration_secs, 20);
-    assert_eq!(cfg.recording.max_duration_secs, 1200);
-    assert_eq!(
-        cfg.recording.track_directory,
-        Some(PathBuf::from("/tmp/recs"))
-    );
-    assert_eq!(cfg.recording.past_tracks_count, 25);
-    assert!(!cfg.recording.notify);
     assert_eq!(cfg.language, Language::Korean);
     // The raw pick round-trips (not retro-forced here); `Auto` would too.
-    
+
     assert_eq!(cfg.ai_enabled, Some(false));
-    
+
     assert!(cfg.animations.master);
     assert!(cfg.animations.border);
-    
+
     assert_eq!(cfg.animations.fps, 45);
     assert!(!cfg.animations.pause_unfocused);
     assert_eq!(cfg.cookies_file, Some(PathBuf::from("/tmp/cookies.txt")));
@@ -581,7 +546,7 @@ fn apply_to_persists_every_settings_field() {
     assert_eq!(cfg.eq_preset, EqPreset::Custom);
     assert_eq!(cfg.eq_bands, Some(bands));
     assert_eq!(cfg.normalize, Some(true));
-    
+
     assert_eq!(cfg.theme.preset, "high_contrast");
     assert_eq!(
         cfg.theme
@@ -591,8 +556,6 @@ fn apply_to_persists_every_settings_field() {
         Some("#123456")
     );
 }
-
-
 
 #[test]
 fn eq_section_lives_under_playback() {

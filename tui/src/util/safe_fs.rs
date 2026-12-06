@@ -43,9 +43,6 @@ const PRIVATE_DIR_MODE: u32 = 0o700;
 #[cfg(unix)]
 const PRIVATE_FILE_MODE: u32 = 0o600;
 
-#[cfg(all(windows, test))]
-const SOURCE_DURABILITY_MARKER: &str = ".ytt-recorder-source-durable";
-
 static DO_NOT_CLOBBER: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
 
 #[cfg(not(test))]
@@ -69,8 +66,8 @@ thread_local! {
 }
 
 /// Fix the process-wide durable mutation capability immediately after the persistence root lease
-/// is decided. This guard deliberately sits below individual stores: artwork, recorder, scrobble,
-/// managed-tool, update, AI-usage, transfer, and download metadata writers all share these
+/// is decided. This guard deliberately sits below individual stores: artwork, scrobble,
+/// managed-tool, AI-usage, transfer, and download metadata writers all share these
 /// primitives even though they are not members of the eight-store persistence actor.
 #[cfg(not(test))]
 pub(crate) fn configure_process_mutations(access: Result<(), Arc<str>>) -> io::Result<()> {
@@ -749,33 +746,6 @@ pub(crate) fn atomic_replace(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(from, to)
 }
 
-/// Publish a complete same-volume staged file without replacing an existing destination.
-///
-/// Unix hard-links the stage so its private name remains available until the caller durably
-/// unlinks it. Windows atomically moves the stage with no replace flag; `WRITE_THROUGH` requests
-/// the strongest available metadata boundary before returning.
-#[cfg(all(not(windows), test))]
-pub(crate) fn install_file_noreplace(from: &Path, to: &Path) -> io::Result<()> {
-    ensure_process_mutation_allowed()?;
-    fs::hard_link(from, to)
-}
-
-#[cfg(all(windows, test))]
-pub(crate) fn install_file_noreplace(from: &Path, to: &Path) -> io::Result<()> {
-    ensure_process_mutation_allowed()?;
-    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
-
-    let from = wide_path(from)?;
-    let to = wide_path(to)?;
-    // SAFETY: both UTF-16 buffers are NUL-terminated and remain alive for the call. Omitting
-    // MOVEFILE_REPLACE_EXISTING makes an external destination collision fail atomically.
-    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_WRITE_THROUGH) } == 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
-}
-
 impl AtomicWriteOps for RealAtomicWriteOps {
     fn create(&self, path: &Path) -> io::Result<File> {
         create_private_file(path)
@@ -994,73 +964,6 @@ pub fn volume_space(path: &Path) -> io::Result<VolumeSpace> {
         available_bytes: available,
         total_bytes: total,
     })
-}
-
-#[cfg(all(windows, test))]
-pub(crate) fn open_regular_for_sync_no_symlink(path: &Path) -> io::Result<File> {
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    };
-
-    let mut options = OpenOptions::new();
-    options
-        .read(true)
-        // `File::sync_all` maps to FlushFileBuffers, whose Win32 contract requires a handle
-        // opened with GENERIC_WRITE. Keep this privilege isolated from ordinary read helpers.
-        .write(true)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-        // Inspect the final path itself rather than following a junction/symlink between a
-        // path-level preflight and CreateFileW.
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    let file = options.open(path)?;
-    let metadata = file.metadata()?;
-    if is_windows_reparse_point(&metadata) || !metadata.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!(
-                "refusing non-regular or reparse-point path {}",
-                path.display()
-            ),
-        ));
-    }
-    Ok(file)
-}
-
-#[cfg(all(windows, test))]
-fn sync_source_parent_publication(path: &Path) -> io::Result<()> {
-    let parent = path.parent().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("recording source has no parent: {}", path.display()),
-        )
-    })?;
-    // Windows does not document FlushFileBuffers for directory handles. Publish one deterministic
-    // tiny marker in the *source's own parent* instead: `write_private_atomic` flushes its file,
-    // then MoveFileExW(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) establishes the same-
-    // directory metadata barrier without ever renaming the source. One marker per owner namespace
-    // is bounded and disappears with that namespace's normal lifecycle cleanup.
-    write_private_atomic(&parent.join(SOURCE_DURABILITY_MARKER), b"v1\n")
-}
-
-/// Flush an existing regular recorder source without following a final symlink/reparse point.
-/// Unix additionally fsyncs the parent directory. Windows uses a GENERIC_WRITE, open-reparse
-/// handle for FlushFileBuffers, then a bounded same-parent marker published through
-/// MoveFileExW(MOVEFILE_WRITE_THROUGH) because Windows has no documented directory-fsync API.
-#[cfg(all(windows, test))]
-pub(crate) fn sync_regular_file_durable(path: &Path) -> io::Result<()> {
-    sync_regular_file_contents(path)?;
-    sync_source_parent_publication(path)
-}
-
-/// Flush only the contents of an existing regular file without following a final
-/// symlink/reparse point. Callers that publish the file with their own durable directory
-/// primitive can use this without creating the Windows source-parent publication marker.
-#[cfg(all(windows, test))]
-pub(crate) fn sync_regular_file_contents(path: &Path) -> io::Result<()> {
-    ensure_process_mutation_allowed()?;
-    let file = open_regular_for_sync_no_symlink(path)?;
-    file.sync_all()?;
-    Ok(())
 }
 
 /// Stable kernel identity for one open regular file. Content equality is deliberately not a

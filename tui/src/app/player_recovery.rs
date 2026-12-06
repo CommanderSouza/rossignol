@@ -328,8 +328,7 @@ impl App {
     }
 
     /// A reconnect is an ordinary reload of the current track. Reuse the track transaction so
-    /// recorder teardown, `Load`, AF, progress reset, and the live-status toast share one
-    /// admission result.
+    /// `Load`, AF, progress reset, and the live-status toast share one admission result.
     pub(in crate::app) fn reconnect_radio_to_live(&mut self) -> Vec<Cmd> {
         let mut cmds = self.stay_on_current_track();
         Self::attach_track_commit_status(

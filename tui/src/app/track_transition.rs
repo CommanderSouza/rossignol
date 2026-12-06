@@ -2,7 +2,7 @@
 //!
 //! A transition is prepared from immutable queue/player state, admitted as one ordered mpv
 //! batch, and only then committed to the reducer. This keeps queue position, listening signals,
-//! history, playback epochs, art/lyrics, recorder state, persistence, and correlated remote
+//! history, playback epochs, art/lyrics, persistence, and correlated remote
 //! replies aligned with the command lane's authoritative acceptance result.
 
 use super::*;
@@ -112,8 +112,6 @@ enum TrackTransitionKind {
     },
 }
 
-
-
 /// Reducer state that becomes valid only after the complete track command batch is accepted.
 #[derive(Clone)]
 pub struct TrackTransitionPlan {
@@ -121,7 +119,6 @@ pub struct TrackTransitionPlan {
     expected_cursor: usize,
     expected_video_id: Option<String>,
     mutation: Option<QueueMutationPlan>,
-    recorder: Option<crate::recorder::RecorderTransitionPlan>,
     kind: TrackTransitionKind,
     outgoing: Option<bool>,
     listening_reason: crate::listening::ListeningLoadReason,
@@ -161,10 +158,6 @@ impl App {
                 .mode_switch
                 .as_ref()
                 .is_none_or(|mode| self.mode_switch_is_current(mode))
-            && plan
-                .recorder
-                .as_ref()
-                .is_some_and(|recorder| self.recorder_transition_is_current(recorder))
     }
 
     /// Release only the token-scoped Local intent/continuation owned by this rejected batch.
@@ -293,7 +286,6 @@ impl App {
                 expected_cursor,
                 expected_video_id,
                 mutation: None,
-                recorder: None,
                 kind: TrackTransitionKind::End {
                     target_cursor: None,
                 },
@@ -319,7 +311,6 @@ impl App {
                         expected_cursor,
                         expected_video_id,
                         mutation: None,
-                        recorder: None,
                         kind: TrackTransitionKind::Load {
                             cursor: CursorTransition::from_cursors(expected_cursor, cursor),
                             load: Box::new(load),
@@ -345,7 +336,6 @@ impl App {
             expected_cursor,
             expected_video_id,
             mutation: None,
-            recorder: None,
             kind: TrackTransitionKind::End {
                 target_cursor: Some(last_cursor),
             },
@@ -421,13 +411,9 @@ impl App {
         cmds
     }
 
-    fn track_transition_intent(&self, mut plan: TrackTransitionPlan) -> Vec<Cmd> {
-        let recorder = self.prepare_recorder_teardown();
-        let mut commands = Vec::with_capacity(5);
-        commands.extend(self.recorder_transition_commands(&recorder));
+    fn track_transition_intent(&self, plan: TrackTransitionPlan) -> Vec<Cmd> {
+        let mut commands = Vec::with_capacity(4);
         self.push_ab_loop_clear_if_set(&mut commands);
-        debug_assert!(plan.recorder.is_none());
-        plan.recorder = Some(recorder);
         match &plan.kind {
             TrackTransitionKind::Load { load, .. } => {
                 let incoming = load.as_playback_load();
@@ -459,7 +445,6 @@ impl App {
         )))]
     }
 
-
     /// Preserve a caller-specific post-load status (for example, the categorized reason an
     /// automatic playback-error skip occurred) without committing it before admission.
     pub(in crate::app) fn attach_track_commit_status(
@@ -487,7 +472,6 @@ impl App {
             expected_cursor,
             expected_video_id,
             mut mutation,
-            recorder,
             kind,
             outgoing,
             listening_reason,
@@ -523,8 +507,6 @@ impl App {
         if let Some(plan) = post_commit.mode_switch.as_ref() {
             self.validate_mode_switch(plan);
         }
-        let recorder = recorder.expect("track transition must carry recorder teardown");
-        self.validate_recorder_transition(&recorder);
         let mut effects = if matches!(&kind, TrackTransitionKind::Load { .. }) {
             self.snapshot_listening_progress()
         } else {
@@ -533,7 +515,6 @@ impl App {
         if let Some(full) = outgoing {
             effects.extend(self.record_outgoing(full));
         }
-        effects.extend(self.commit_recorder_transition(recorder));
         if let Some(plan) = post_commit.mode_switch.as_ref() {
             self.commit_mode_switch_before_track(plan);
         }

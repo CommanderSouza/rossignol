@@ -757,47 +757,6 @@ fn audio_device_control_replies_are_not_evicted_by_diagnostics() {
 }
 
 #[test]
-fn tracked_reply_is_non_evictable_and_resolves_exact_success_or_failure() {
-    let mut state = DispatchState::default();
-    let success = crate::util::command_barrier::CommandBarrier::pending();
-    remember_pending_tracked(
-        &mut state,
-        1,
-        "set_property stream-record".to_owned(),
-        success.signal(),
-    )
-    .unwrap();
-    for request_id in 2..=128 {
-        remember_pending_command(&mut state, request_id, "ordinary");
-    }
-    remember_pending_command(&mut state, 500, "new ordinary");
-    assert!(state.pending.contains_key(&1));
-    let emit: EventSink = std::sync::Arc::new(|_| {});
-    dispatch_incoming(r#"{"error":"success","request_id":1}"#, &emit, &mut state);
-    assert!(success.wait_for_test(std::time::Duration::ZERO).is_ok());
-
-    let failure = crate::util::command_barrier::CommandBarrier::pending();
-    remember_pending_tracked(
-        &mut state,
-        501,
-        "set_property stream-record".to_owned(),
-        failure.signal(),
-    )
-    .unwrap();
-    dispatch_incoming(
-        r#"{"error":"invalid parameter","request_id":501}"#,
-        &emit,
-        &mut state,
-    );
-    assert!(
-        failure
-            .wait_for_test(std::time::Duration::ZERO)
-            .unwrap_err()
-            .contains("invalid parameter")
-    );
-}
-
-#[test]
 fn internal_terminal_contract_resolves_success_and_recycles_on_rejection() {
     let emit: EventSink = std::sync::Arc::new(|_| {});
     let mut state = DispatchState {
@@ -857,7 +816,6 @@ fn expired_internal_terminal_contract_recycles_with_timeout_reason() {
         PendingCommand {
             label: "set_property pause".to_owned(),
             file_generation: Some(9),
-            acknowledgement: None,
             audio_output: None,
             terminal_contract: Some(PendingTerminalContract {
                 operation: "recovery pause restore",
@@ -880,27 +838,6 @@ fn expired_internal_terminal_contract_recycles_with_timeout_reason() {
         [PlayerEvent::TransportClosed(reason)]
             if reason.contains("recovery pause restore") && reason.contains("timed out")
     ));
-}
-
-#[test]
-fn actor_exit_fails_every_pending_tracked_reply() {
-    let mut state = DispatchState::default();
-    let first = crate::util::command_barrier::CommandBarrier::pending();
-    let second = crate::util::command_barrier::CommandBarrier::pending();
-    remember_pending_tracked(&mut state, 1, "first".to_owned(), first.signal()).unwrap();
-    remember_pending_tracked(&mut state, 2, "second".to_owned(), second.signal()).unwrap();
-
-    let emit: EventSink = std::sync::Arc::new(|_| {});
-    fail_pending_commands(&state, &emit, "actor cancelled");
-
-    assert_eq!(
-        first.wait_for_test(std::time::Duration::ZERO).unwrap_err(),
-        "actor cancelled"
-    );
-    assert_eq!(
-        second.wait_for_test(std::time::Duration::ZERO).unwrap_err(),
-        "actor cancelled"
-    );
 }
 
 #[test]

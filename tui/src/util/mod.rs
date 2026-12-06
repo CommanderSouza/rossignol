@@ -20,7 +20,6 @@ pub mod background_task;
 pub mod backpressure;
 pub mod blocking;
 pub mod browser;
-pub(crate) mod command_barrier;
 pub mod delivery;
 pub mod event_policy;
 pub mod format;

@@ -864,15 +864,8 @@ impl App {
         }
 
         // 5. Settings fields (jump directly to tab + row).
-        let radio_context = self.radio_dedicated_mode || self.current_is_radio_stream();
         for tab in SettingsTab::ALL {
             for field in tab.fields() {
-                if tab == SettingsTab::Playback
-                    && !radio_context
-                    && matches!(field, Field::RadioRecording)
-                {
-                    continue;
-                }
                 // Color-role overrides and individual animation flags have dedicated entries/pickers.
                 if matches!(field, Field::ThemeColor(_) | Field::Band(_)) {
                     continue;
@@ -958,11 +951,7 @@ impl App {
         }
 
         // 8. Popular animation toggles (in-memory live preview, Esc reverts, Enter persists).
-        let anim_fields = [
-            Field::AnimMaster,
-            Field::AnimSeekbar,
-            Field::AnimVisualizer,
-        ];
+        let anim_fields = [Field::AnimMaster, Field::AnimSeekbar, Field::AnimVisualizer];
         for field in anim_fields {
             // `animations()` resolves Radio's `radio_master`, so the on/off subtitle matches
             // the switch the preview and the renderer actually use.

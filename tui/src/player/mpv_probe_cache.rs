@@ -260,17 +260,17 @@ mod tests {
         };
 
         assert_eq!(
-            lookup_flag_at(&cache_file, &stamp_v1, "--stream-record="),
+            lookup_flag_at(&cache_file, &stamp_v1, "--example-flag="),
             None
         );
         assert_eq!(lookup_lifeline_at(&cache_file, &stamp_v1), None);
 
-        store_flag_at(&cache_file, stamp_v1.clone(), "--stream-record=", true);
+        store_flag_at(&cache_file, stamp_v1.clone(), "--example-flag=", true);
         store_flag_at(&cache_file, stamp_v1.clone(), "--media-controls=no", false);
         store_lifeline_at(&cache_file, stamp_v1.clone(), true);
 
         assert_eq!(
-            lookup_flag_at(&cache_file, &stamp_v1, "--stream-record="),
+            lookup_flag_at(&cache_file, &stamp_v1, "--example-flag="),
             Some(true)
         );
         assert_eq!(
@@ -281,7 +281,7 @@ mod tests {
 
         // Equal-length replacement within the same second invalidates via subsecond precision.
         assert_eq!(
-            lookup_flag_at(&cache_file, &stamp_same_sec_diff_nanos, "--stream-record="),
+            lookup_flag_at(&cache_file, &stamp_same_sec_diff_nanos, "--example-flag="),
             None
         );
         assert_eq!(
@@ -291,7 +291,7 @@ mod tests {
 
         // Upgrading the binary (different mtime/len) invalidates cached answers.
         assert_eq!(
-            lookup_flag_at(&cache_file, &stamp_v2, "--stream-record="),
+            lookup_flag_at(&cache_file, &stamp_v2, "--example-flag="),
             None
         );
         assert_eq!(lookup_lifeline_at(&cache_file, &stamp_v2), None);
@@ -314,7 +314,7 @@ mod tests {
         // Corrupt JSON must not be renamed aside by read-only lookup.
         std::fs::write(&cache_file, b"{not valid json").unwrap();
         assert_eq!(
-            lookup_flag_at(&cache_file, &stamp, "--stream-record="),
+            lookup_flag_at(&cache_file, &stamp, "--example-flag="),
             None
         );
         assert_eq!(lookup_lifeline_at(&cache_file, &stamp), None);
@@ -328,11 +328,11 @@ mod tests {
         // Legacy entries lacking subsecond mtime_nanos must be treated as misses.
         std::fs::write(
             &cache_file,
-            br#"{"entries":[{"path":"/usr/bin/mpv","mtime_unix":100,"len":4096,"flags":{"--stream-record=":true},"lifeline":true}]}"#,
+            br#"{"entries":[{"path":"/usr/bin/mpv","mtime_unix":100,"len":4096,"flags":{"--example-flag=":true},"lifeline":true}]}"#,
         )
         .unwrap();
         assert_eq!(
-            lookup_flag_at(&cache_file, &stamp, "--stream-record="),
+            lookup_flag_at(&cache_file, &stamp, "--example-flag="),
             None
         );
         assert_eq!(lookup_lifeline_at(&cache_file, &stamp), None);

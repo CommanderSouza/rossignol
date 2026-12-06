@@ -31,22 +31,6 @@ fn netscape_cookies_reject_lookalike_domains_and_header_breakers() {
 }
 
 #[test]
-fn default_cookies_file_lives_under_audio_dir() {
-    assert_eq!(
-        ytm_dir_under_audio_dir(PathBuf::from("/Users/alice/Music")).join("cookies.txt"),
-        PathBuf::from("/Users/alice/Music/rossignol/cookies.txt")
-    );
-}
-
-#[test]
-fn default_download_dir_lives_under_audio_dir() {
-    assert_eq!(
-        ytm_dir_under_audio_dir(PathBuf::from("/Users/alice/Music")),
-        PathBuf::from("/Users/alice/Music/rossignol")
-    );
-}
-
-#[test]
 fn configured_cookies_file_overrides_default() {
     let cfg = Config {
         cookies_file: Some(PathBuf::from("/custom/cookies.txt")),

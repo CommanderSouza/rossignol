@@ -161,7 +161,6 @@ fn remember_pending_command(state: &mut DispatchState, request_id: u64, label: i
         PendingCommand {
             label: label.into(),
             file_generation: None,
-            acknowledgement: None,
             audio_output: None,
             terminal_contract: None,
         },
@@ -182,35 +181,11 @@ fn remember_pending_load(
         PendingCommand {
             label: label.into(),
             file_generation: Some(generation),
-            acknowledgement: None,
             audio_output: None,
             terminal_contract: None,
         },
     );
     true
-}
-
-fn remember_pending_tracked(
-    state: &mut DispatchState,
-    request_id: u64,
-    label: String,
-    acknowledgement: crate::util::command_barrier::CommandBarrierSignal,
-) -> io::Result<()> {
-    if state.pending.len() >= 128 && !evict_oldest_unprotected_pending(state) {
-        acknowledgement.fail("mpv acknowledgement queue saturated");
-        return Err(io::Error::other("mpv acknowledgement queue saturated"));
-    }
-    state.pending.insert(
-        request_id,
-        PendingCommand {
-            label,
-            file_generation: None,
-            acknowledgement: Some(acknowledgement),
-            audio_output: None,
-            terminal_contract: None,
-        },
-    );
-    Ok(())
 }
 
 fn remember_pending_terminal(
@@ -228,7 +203,6 @@ fn remember_pending_terminal(
         PendingCommand {
             label,
             file_generation: Some(generation),
-            acknowledgement: None,
             audio_output: None,
             terminal_contract: Some(PendingTerminalContract {
                 operation,
@@ -262,7 +236,6 @@ fn evict_oldest_unprotected_pending(state: &mut DispatchState) -> bool {
         .iter()
         .filter(|(_, pending)| {
             pending.file_generation.is_none()
-                && pending.acknowledgement.is_none()
                 && pending.audio_output.is_none()
                 && pending.terminal_contract.is_none()
         })

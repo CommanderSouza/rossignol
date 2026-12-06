@@ -481,30 +481,8 @@ impl App {
             return Some(Vec::new());
         }
 
-        // The recordings browser (Decide-mode save/discard/play) is modal wherever it opens —
-        // over the player, or on top of the recording-settings popup. Quit still works; its own
-        // keys (↑/↓, s/d/Enter) act on the selected track; its toggle / Esc / Back close it.
-        if self.overlays.recordings_browser.is_some() {
-            if matches!(self.keymap.global_action(chord), Some(Action::Quit)) {
-                return Some(self.quit_app());
-            }
-            return Some(self.recordings_browser_key(k));
-        }
-
         if self.overlays.audio_output_picker.is_some() {
             return Some(self.audio_output_picker_key(k));
-        }
-
-        // The recording-settings popup renders as a top-level overlay (`ui::mod`), so it must
-        // capture input here too — not only inside Settings-mode dispatch. Otherwise a global
-        // shortcut (`?`/`w`) or Home would open/enter another window *behind* it and strand the
-        // popup painting on top. Quit still works; the recordings browser (checked above) can
-        // still open on top of it; everything else routes to its own handler.
-        if self.overlays.recording_settings.is_some() {
-            if matches!(self.keymap.global_action(chord), Some(Action::Quit)) {
-                return Some(self.quit_app());
-            }
-            return Some(self.recording_settings_key(k));
         }
 
         // The per-track WhyDjAi card behaves like the About card: while it is up, swallow input;
@@ -646,8 +624,6 @@ impl App {
             && self.local_mode.pending_confirm.is_none()
             && self.overlays.spotify_picker.is_none()
             && self.overlays.now_playing_overlay.is_none()
-            && self.overlays.recording_settings.is_none()
-            && self.overlays.recordings_browser.is_none()
             && matches!(
                 self.keymap
                     .context_action(KeyContext::Player, Chord::from(key)),
@@ -734,11 +710,6 @@ impl App {
             .audio_output_picker
             .as_ref()
             .is_some_and(|picker| picker.editing_manual)
-            || self
-                .overlays
-                .recording_settings
-                .as_ref()
-                .is_some_and(|settings| settings.editing_dir)
         {
             return true;
         }

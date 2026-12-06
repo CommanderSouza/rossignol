@@ -4,7 +4,6 @@ use super::*;
 mod commit;
 mod navigation;
 mod persist_text;
-mod recording;
 mod transfer;
 
 /// Decide the Spotify account row's state from the saved token's embedded Client ID
@@ -71,7 +70,13 @@ impl App {
             .env_remove("TERM_PROGRAM")
             .env_remove("ANTHROPIC_API_KEY")
             .env_remove("ANTHROPIC_AUTH_TOKEN")
-            .args(["--session", "none", "--title", "DJAI subscription sign-in", "--"])
+            .args([
+                "--session",
+                "none",
+                "--title",
+                "DJAI subscription sign-in",
+                "--",
+            ])
             .args(auth)
             .spawn();
         match launched {
@@ -84,7 +89,10 @@ impl App {
             }
             Err(error) => {
                 self.status.kind = StatusKind::Error;
-                self.status.text = format!("Could not open sign-in: {error}. Run `{}` in a terminal.", auth.join(" "));
+                self.status.text = format!(
+                    "Could not open sign-in: {error}. Run `{}` in a terminal.",
+                    auth.join(" ")
+                );
             }
         }
         self.dirty = true;
@@ -201,12 +209,6 @@ impl App {
             spotify_connected,
             spotify_stale,
             spotify_username: String::new(),
-            recording_mode: self.config.recording.mode,
-            recording_min_seconds: self.config.effective_recording_min(),
-            recording_max_seconds: self.config.effective_recording_max(),
-            recording_dir: path_str(&self.config.recording.track_directory),
-            recording_past_tracks: self.config.effective_recording_past_tracks(),
-            recording_notify: self.config.recording.notify,
         };
         self.settings = Some(Box::new(SettingsState {
             tab: SettingsTab::General,
@@ -221,11 +223,6 @@ impl App {
             capturing: None,
             spotify_import_mode_dropdown: None,
             personal_data_export: self.personal_export_status(),
-            // Show the radio-recording item whenever the user is in a radio context —
-            // dedicated Radio mode OR a radio station is currently loaded/playing (recording
-            // runs on any station, not only in the dedicated UI), so it's never hidden when
-            // it's actually usable.
-            radio_mode: self.radio_dedicated_mode || self.current_is_radio_stream(),
         }));
         self.mode = Mode::Settings;
         self.overlays.pending_settings_confirm = None;
@@ -236,12 +233,6 @@ impl App {
     }
 
     pub(in crate::app) fn on_key_settings(&mut self, k: KeyEvent) -> Vec<Cmd> {
-        // The recording-settings popup fully owns input while open (checked before the base
-        // text-edit path so the popup's own output-folder editor works). The recordings browser
-        // is intercepted higher up in `on_key`, since it can also open over the player.
-        if self.overlays.recording_settings.is_some() {
-            return self.recording_settings_key(k);
-        }
         if self
             .settings
             .as_ref()
@@ -508,8 +499,7 @@ impl App {
                 );
                 Vec::new()
             }
-            Field::SearchYoutube
-            | Field::SearchRadioBrowser => {
+            Field::SearchYoutube | Field::SearchRadioBrowser => {
                 let s = self.settings_mut();
                 let source = search_source_for(field)
                     .expect("field listed in the search arm but missing from search_source_for");
@@ -653,8 +643,7 @@ impl App {
             | Field::AnimTimeGlow
             | Field::AnimProgressSparkle
             | Field::AnimBorderChase
-            | Field::AnimVisualizer
-            => {
+            | Field::AnimVisualizer => {
                 let s = self.settings_mut();
                 if let Some(flag) = field.anim_flag(&mut s.draft.animations) {
                     *flag = !*flag;
@@ -676,11 +665,11 @@ impl App {
             | Field::ResetKeybindings
             | Field::ResetAll
             | Field::About
-            | Field::RadioRecording
             | Field::AudioOutput
             | Field::LastfmConnect
             | Field::SpotifyConnect
-            | Field::SpotifyImport | Field::DjAiSignIn => Vec::new(),
+            | Field::SpotifyImport
+            | Field::DjAiSignIn => Vec::new(),
         }
     }
 
@@ -824,11 +813,6 @@ impl App {
                     vec![Cmd::Transfer(
                         crate::transfer::actor::TransferCmd::ListSpotifyPlaylists,
                     )]
-                }
-                Field::RadioRecording => {
-                    self.overlays.recording_settings = Some(RecordingSettingsPopup::default());
-                    self.dirty = true;
-                    Vec::new()
                 }
                 _ => Vec::new(),
             },

@@ -11,22 +11,6 @@ use crate::app::{App, Mode, Msg, PlayerMsg};
 use super::*;
 
 #[test]
-fn uncertain_recorder_inventory_has_an_actionable_startup_status() {
-    let _guard = crate::i18n::lock_for_test();
-    let report = crate::recorder::job::RecoveryReport {
-        admission_uncertain: true,
-        warnings: vec!["registry enumeration failed".to_owned()],
-        ..Default::default()
-    };
-
-    let status = recorder_capacity_blocked_status(&report);
-
-    assert!(status.contains("inventory is uncertain"));
-    assert!(status.contains("registry enumeration failed"));
-    assert!(!status.contains("0 pending / 0 bytes"));
-}
-
-#[test]
 fn normal_quit_requests_owner_exit_without_an_external_signal() {
     let mut app = App::new(50);
     let shutdown = player::lifetime::ShutdownLatch::new();

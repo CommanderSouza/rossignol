@@ -189,7 +189,7 @@ fn settings_mouse_binding_row_is_rendered_and_clickable() {
 #[test]
 fn settings_accounts_tab_renders_service_sections() {
     let mut app = App::new(100);
-     // English labels for stable assertions
+    // English labels for stable assertions
     app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings
     app.settings.as_mut().unwrap().tab = SettingsTab::Accounts;
 
@@ -222,7 +222,7 @@ fn settings_whole_row_click_activates_a_button_row() {
     // Client ID set, activating the Spotify "connect" row surfaces the guidance message — proof
     // the click reached the handler rather than only focusing the row.
     let mut app = App::new(100);
-    
+
     app.config.spotify.client_id = None; // force the empty-Client-ID connect path
     app.update(Msg::Key(key(KeyCode::Char('o'))));
     app.settings.as_mut().unwrap().tab = SettingsTab::Accounts;
@@ -296,7 +296,7 @@ fn settings_keys_lists_radio_normal_mode_binding() {
     let _guard = crate::i18n::lock_for_test();
     crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
-    
+
     app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings
     app.settings.as_mut().unwrap().tab = SettingsTab::Keys;
 
@@ -334,7 +334,7 @@ fn help_overlay_shows_player_radio_normal_mode_binding() {
     let _guard = crate::i18n::lock_for_test();
     crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
-    
+
     app.overlays.help_visible = true;
 
     let buf = render_app_buffer(&app, 80, 24);
@@ -353,8 +353,6 @@ fn help_overlay_shows_player_radio_normal_mode_binding() {
         "Help should show the default mode-switch key"
     );
 }
-
-
 
 #[test]
 fn remapped_focus_keys_switch_library_and_settings_tabs() {
@@ -500,7 +498,7 @@ fn settings_context_menu_fallback_is_rendered_rebindable_and_persisted() {
     let _guard = crate::i18n::lock_for_test();
     crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = app_playing(1, 0);
-    
+
     app.update(Msg::Key(key(KeyCode::Char('o'))));
     let row = crate::keymap::editable_entries()
         .iter()
@@ -585,7 +583,6 @@ fn settings_key_capture_conflict_raises_modal_warning() {
     );
     assert!(app.settings.is_some(), "settings stayed open after dismiss");
 }
-
 
 #[test]
 fn personal_data_export_button_sets_busy_and_carries_live_sources_once() {
@@ -760,7 +757,7 @@ fn reset_all_button_confirms_then_restores_defaults() {
         let d = &mut app.settings.as_mut().unwrap().draft;
         d.speed = 1.8;
         d.seek_seconds = 45.0;
-        
+
         d.album_art_quality = crate::config::AlbumArtQuality::Original;
     }
     // Enter opens the confirmation modal (does not reset yet).
@@ -776,7 +773,7 @@ fn reset_all_button_confirms_then_restores_defaults() {
     let d = &app.settings.as_ref().unwrap().draft;
     assert!((d.speed - 1.0).abs() < 1e-9);
     assert!((d.seek_seconds - 10.0).abs() < 1e-9);
-    
+
     assert_eq!(d.album_art_quality, crate::config::AlbumArtQuality::High);
     assert!(d.beginner_mode);
     assert!(d.restart_beginner_tutorial);
@@ -988,19 +985,6 @@ fn settings_text_field_edits_path_buffer() {
         Some(std::path::PathBuf::from("/x.txt"))
     );
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 #[test]
 fn reset_all_re_enables_ai() {

@@ -43,7 +43,6 @@ pub mod player;
 pub mod playlists;
 pub mod queue;
 pub mod rating;
-pub mod recorder;
 pub mod remote;
 pub mod resolver;
 pub mod runtime;
@@ -73,4 +72,3 @@ pub mod zoom;
 
 #[cfg(test)]
 pub mod test_util;
-

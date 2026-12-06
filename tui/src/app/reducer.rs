@@ -56,17 +56,9 @@ impl App {
             cmds.extend(self.ensure_local_find_corpus());
         }
         cmds.extend(self.observe_beginner_tutorial(beginner_before));
-        if self.status.text.is_empty()
-            && let Some(warning) = self.recorder.health_warning.as_ref()
-        {
-            self.status.kind = StatusKind::Error;
-            self.status.text.clone_from(warning);
-        }
         let status_changed = self.status.text != status_before;
         if status_changed {
-            let persistent_recorder_health =
-                self.recorder.health_warning.as_deref() == Some(self.status.text.as_str());
-            self.status.set_at = if self.status.text.is_empty() || persistent_recorder_health {
+            self.status.set_at = if self.status.text.is_empty() {
                 None
             } else {
                 Some(Instant::now())
@@ -180,22 +172,9 @@ impl App {
     }
 
     fn handle_status_tick(&mut self) -> Vec<Cmd> {
-        // Transient status expires back to the recorder's persistent recovery/
-        // backpressure condition. That condition clears only when its exact source is
-        // settled or explicitly discarded, never merely because three seconds elapsed.
         if matches!(self.status.set_at, Some(t) if t.elapsed() >= STATUS_TTL) {
-            if let Some(warning) = self.recorder.health_warning.as_ref() {
-                if self.status.text != *warning {
-                    self.status.kind = StatusKind::Error;
-                    self.status.text.clone_from(warning);
-                    self.dirty = true;
-                } else {
-                    self.status.set_at = None;
-                }
-            } else {
-                self.status.text.clear();
-                self.dirty = true;
-            }
+            self.status.text.clear();
+            self.dirty = true;
         }
         if self.expire_lyrics_delay_osd(Instant::now()) {
             self.dirty = true;
@@ -262,13 +241,6 @@ impl App {
                     }
                 }
             }
-            PlayerMsg::AudioCodec(codec) => {
-                // Passthrough container hint for the recorder; no redraw needed.
-                self.playback.audio_codec = codec;
-            }
-            PlayerMsg::FileFormat(format) => {
-                self.playback.file_format = format;
-            }
             PlayerMsg::Chapters(chapters) => {
                 self.playback.chapters = chapters;
                 self.playback.chapters_track = self.prefetch.loaded_video_id.clone();
@@ -333,12 +305,9 @@ impl App {
                 if self.playback.stream_now_playing != parsed {
                     self.playback.stream_now_playing = parsed.clone();
                     self.dirty = true;
-                    // Rotate the recorder first (finalize the ended track, start the next),
-                    // then let the overlay re-populate from the fresh ICY title (a
-                    // favorite-resolve in flight for the old title is now stale).
-                    let mut cmds = self.recorder_on_title(parsed.as_ref());
-                    cmds.extend(self.on_stream_title_changed());
-                    return cmds;
+                    // Let the overlay re-populate from the fresh ICY title (a favorite-resolve
+                    // in flight for the old title is now stale).
+                    return self.on_stream_title_changed();
                 }
             }
             PlayerMsg::Eof => {
@@ -1110,14 +1079,8 @@ impl App {
                 self.dirty = true;
             }
             Msg::Player(pm) => return self.handle_player(pm),
-            Msg::RecordingTick => {
-                return self.recorder_on_tick();
-            }
             Msg::SleepTick => {
                 return self.handle_sleep_tick();
-            }
-            Msg::Recorder(event) => {
-                return self.on_recorder_event(event);
             }
             Msg::TrackResolved { seq, result } => {
                 return self.on_track_resolved(seq, result);

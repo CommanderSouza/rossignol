@@ -47,7 +47,6 @@ impl App {
         reason: crate::player::long_form_seek::CacheReason,
     ) -> Vec<Cmd> {
         self.supersede_source_recovery();
-        self.recorder_player_transport_recovery_started();
         // The actor snapshot can be older than an already-admitted owner intent: cache safety
         // actions have priority over the actor command backlog, and their terminal event can
         // also wait behind a UI/remote message. This reducer is reached only after the runtime
@@ -69,8 +68,6 @@ impl App {
         self.playback.stream_now_playing = None;
         self.playback.cache_time = None;
         self.playback.cache_time_at = None;
-        self.playback.audio_codec = None;
-        self.playback.file_format = None;
         self.anim.last_shown_sec = -1;
         self.anim.last_shown_cache_sec = -1;
         self.radio_resync_at = None;
@@ -82,7 +79,7 @@ impl App {
             reason.id()
         );
 
-        let mut cmds = self.recorder_teardown();
+        let mut cmds = Vec::new();
         let restore = Vec::new();
         let Some(song) = self.queue.current().cloned() else {
             self.playback.ab_loop = yututui_core::ab_loop::AbLoopState::Off;
@@ -128,7 +125,6 @@ impl App {
     /// duplicate library history, session activity, signals, artwork, lyrics, or prefetch work.
     pub(in crate::app) fn recover_player_transport(&mut self, reason: String) -> Vec<Cmd> {
         self.supersede_source_recovery();
-        self.recorder_player_transport_recovery_started();
         let reason = crate::util::sanitize::sanitize_error_text(reason);
         let was_paused = self.playback.paused;
 
@@ -140,8 +136,6 @@ impl App {
         self.playback.stream_now_playing = None;
         self.playback.cache_time = None;
         self.playback.cache_time_at = None;
-        self.playback.audio_codec = None;
-        self.playback.file_format = None;
         self.anim.last_shown_sec = -1;
         self.anim.last_shown_cache_sec = -1;
         self.radio_resync_at = None;
@@ -149,7 +143,7 @@ impl App {
         self.status.kind = StatusKind::Error;
         self.status.text = format!("{}: {reason}", "Player disconnected; restarting");
 
-        let mut cmds = self.recorder_teardown();
+        let mut cmds = Vec::new();
         let restore = Vec::new();
         let Some(song) = self.queue.current().cloned() else {
             self.playback.ab_loop = yututui_core::ab_loop::AbLoopState::Off;

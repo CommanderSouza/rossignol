@@ -569,8 +569,6 @@ impl DaemonEngine {
             // The headless engine has no live-sync surface; timeshift state is the TUI
             // reducer's concern (`PlayerMsg::CacheTime`).
             PlayerEvent::CacheTime(_) => Vec::new(),
-            // Recording is a TUI-only feature; the headless engine ignores container hints.
-            PlayerEvent::AudioCodec(_) | PlayerEvent::FileFormat(_) => Vec::new(),
             PlayerEvent::Chapters(chapters) => {
                 self.chapters = chapters;
                 self.chapters_track = self.loaded_video_id.clone();

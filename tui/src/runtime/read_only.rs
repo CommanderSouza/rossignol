@@ -2,7 +2,6 @@ use crate::app::{App, Cmd, DataCmd, DownloadCmd, Msg};
 
 pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
     match cmd {
-        Cmd::Recorder(_) => Some("recorder"),
         Cmd::Persist(crate::app::PersistCmd::TransferPlaylistCommit(commit))
             if matches!(
                 &commit.kind,
@@ -22,9 +21,9 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
             DownloadCmd::Start(_) | DownloadCmd::SetDir(_) | DownloadCmd::Delete { .. },
         ) => Some("downloads"),
         Cmd::YtdlpSelfHeal { .. } => Some("managed yt-dlp"),
-        Cmd::SummarizeFeedback { .. }
-        | Cmd::AskAi { .. }
-        | Cmd::AiRerank { .. } => Some("AI usage"),
+        Cmd::SummarizeFeedback { .. } | Cmd::AskAi { .. } | Cmd::AiRerank { .. } => {
+            Some("AI usage")
+        }
         Cmd::Scrobble(_) => Some("scrobble state"),
         Cmd::Transfer(_) => Some("transfer state"),
         Cmd::Data(DataCmd::PersonalSync { .. }) => Some("personal sync"),
@@ -57,7 +56,6 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
         | Cmd::Fetch(_)
         | Cmd::Resolve { .. }
         | Cmd::ResolveForSelfHeal { .. }
-        | Cmd::DesktopNotify { .. }
         | Cmd::ResolveTrack { .. }
         | Cmd::StreamingFallback { .. }
         | Cmd::StreamingPreflight { .. }

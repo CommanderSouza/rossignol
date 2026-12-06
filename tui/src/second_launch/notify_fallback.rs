@@ -38,8 +38,7 @@ pub(crate) fn notification_body(instance: Option<&InstanceFile>, focused: bool) 
         body.push(' ');
         body.push_str("Switched to it.");
     }
-    // Same hygiene as the recording notifications: never let captured env strings smuggle
-    // control bytes into a notification payload.
+    // Never let captured env strings smuggle control bytes into a notification payload.
     body.chars().filter(|c| !c.is_control()).collect()
 }
 

@@ -110,9 +110,7 @@ mod open_subsonic_bridge;
 mod personal_sync;
 mod rating_action;
 pub(crate) use helpers::open_in_browser;
-pub(in crate::app) use helpers::{
-    fetch_lyrics_cmd, rect_contains, song_label,
-};
+pub(in crate::app) use helpers::{fetch_lyrics_cmd, rect_contains, song_label};
 pub(crate) use personal_sync::PersonalStateRuntime;
 pub use personal_sync::{
     PersonalSyncAction, PersonalSyncCommit, PersonalSyncPersisted, PersonalSyncPrepared,
@@ -181,8 +179,8 @@ pub use player_intent::{
 mod player_recovery;
 mod player_transport;
 mod tool_setup;
-mod track_load;
 mod track_labels;
+mod track_load;
 mod track_transition;
 pub use tool_setup::{ToolSetupContext, ToolSetupPrompt};
 pub(in crate::app) use track_transition::QueueReplacementOptions;
@@ -192,7 +190,6 @@ mod why_djai;
 pub use player::PlayerMsg;
 mod playlists_reducer;
 mod queue;
-mod recorder_reducer;
 mod remote_reducer;
 mod scrobble_reducer;
 mod search;
@@ -330,8 +327,8 @@ pub struct App {
     /// Local Deck UI state and pending enter/leave confirmation.
     pub local_mode: LocalMode,
     /// All transient modal/overlay state — help/mouse-help/about/Why DJAI toggles, the
-    /// key-conflict + settings confirmations, the Spotify picker, the recording popups, the
-    /// update-check result, and the identify overlay with its cache/epoch. See [`Overlays`].
+    /// key-conflict + settings confirmations, the Spotify picker, and the identify overlay with
+    /// its cache/epoch. See [`Overlays`].
     /// `transfer_running` below stays flat (a job guard, not overlay state).
     pub overlays: Overlays,
     /// A transfer job is running (guards double-starts; progress rides the status line).
@@ -349,10 +346,6 @@ pub struct App {
     /// The state machine lives in `yututui_core::sleep_timer` so App and daemon fade/fire
     /// identically.
     pub sleep: SleepState,
-    /// Radio recorder (a Shortwave-style feature): the open segment, the bounded browser
-    /// history, and the mpv-support probe. All volatile — only [`crate::config::RecordingConfig`]
-    /// persists. See [`crate::recorder`].
-    pub recorder: crate::recorder::RecorderState,
     /// The media-session artwork cache's resolved local file for the current (or a
     /// recent) track, keyed by `video_id`. Set by [`Msg::MediaArtworkReady`]; read by
     /// [`App::media_snapshot`], which only surfaces it while the keys still match.
@@ -445,7 +438,7 @@ pub struct App {
     /// The "add to playlist" picker popup, when open (from Library rows, Search results,
     /// or the Player's current track).
     pub playlist_picker: Option<PlaylistPicker>,
-    /// Live pointer-interaction sessions (drag selections, seekbar/recording scrubs) and the
+    /// Live pointer-interaction sessions (drag selections, seekbar scrubs) and the
     /// held-key nav accelerator — see [`Interaction`]. All transient; cleared on button release.
     pub interaction: Interaction,
 

@@ -41,7 +41,7 @@ fn secret_config() -> Config {
         cookie: Some(SECRET.to_owned()),
         cookies_file: Some(PathBuf::from(PRIVATE_PATH)),
         download_dir: Some(PathBuf::from(PRIVATE_PATH)),
-        
+
         ..Config::default()
     };
     config.local.roots.push(crate::config::LocalRootConfig {
@@ -62,7 +62,6 @@ fn secret_config() -> Config {
     config.audio.mpv.device = Some(PRIVATE_PATH.to_owned());
     config.audio.mpv.extra_args = vec![format!("--cookies={PRIVATE_PATH}")];
     config.audio.mpv.long_form_seek_optimization = crate::config::LongFormSeekOptimization::Auto;
-    config.recording.track_directory = Some(PathBuf::from(PRIVATE_PATH));
     let mut local_theme = crate::theme::ThemeConfig::local_launch();
     local_theme.set_preset(crate::theme::ThemePreset::Custom);
     local_theme

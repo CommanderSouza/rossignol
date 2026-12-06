@@ -35,21 +35,6 @@ fn stale_radio_live_seek_is_rejected_before_resume_or_seek_reaches_player() {
 }
 
 #[test]
-fn stale_recorder_plan_is_rejected_before_stream_record_reaches_player() {
-    let mut app = recording_app(crate::recorder::RecordingMode::Decide);
-    let cmds = app.update(PlayerMsg::Metadata(
-        serde_json::json!({ "icy-title": "Artist A - Track 1" }),
-    ));
-
-    app.recorder.temp_seq += 1;
-    assert_rejected_before_send(&mut app, cmds);
-
-    assert!(app.recorder.current.is_none());
-    assert!(!app.recorder.saw_first_title);
-    assert_eq!(app.recorder.temp_seq, 1);
-}
-
-#[test]
 fn stale_media_stop_is_rejected_before_stop_reaches_player() {
     let mut app = app_playing(2, 0);
     let loaded = app.prefetch.loaded_video_id.clone();
@@ -102,8 +87,6 @@ fn stale_settings_preview_and_save_are_rejected_before_audio_reaches_player() {
         "keep-me"
     );
 }
-
-
 
 #[test]
 fn stale_track_plan_is_rejected_before_load_reaches_player() {

@@ -69,7 +69,6 @@ struct SettingsResetGuard {
     secret_restore: Option<String>,
     capturing: Option<(KeyContext, Action)>,
     spotify_import_mode_dropdown: Option<usize>,
-    radio_mode: bool,
 }
 
 impl SettingsResetGuard {
@@ -83,7 +82,6 @@ impl SettingsResetGuard {
             secret_restore: state.secret_restore.clone(),
             capturing: state.capturing,
             spotify_import_mode_dropdown: state.spotify_import_mode_dropdown,
-            radio_mode: state.radio_mode,
         }
     }
 
@@ -96,7 +94,6 @@ impl SettingsResetGuard {
             && self.secret_restore == state.secret_restore
             && self.capturing == state.capturing
             && self.spotify_import_mode_dropdown == state.spotify_import_mode_dropdown
-            && self.radio_mode == state.radio_mode
     }
 }
 
@@ -512,12 +509,6 @@ fn reset_settings_state(state: &mut SettingsState, local_dedicated_mode: bool) {
     draft.scrobble_local_files = true;
     draft.spotify_redirect_port = String::new();
     draft.spotify_import_mode = defaults.spotify.import_mode;
-    draft.recording_mode = defaults.recording.mode;
-    draft.recording_min_seconds = defaults.effective_recording_min();
-    draft.recording_max_seconds = defaults.effective_recording_max();
-    draft.recording_dir = String::new();
-    draft.recording_past_tracks = defaults.effective_recording_past_tracks();
-    draft.recording_notify = defaults.recording.notify;
     state.keymap = KeyMap::default();
     state.mousemap.reset_all();
     state.editing_text = false;
@@ -683,7 +674,6 @@ mod tests {
                 draft.speed = 1.8;
                 draft.eq_bands[0] = 6.0;
                 draft.eq_preset = EqPreset::Custom;
-                
             }
             let cmds = app.settings_reset_all();
             assert_eq!(cmds[0].player_commands().count(), 3);
@@ -692,7 +682,7 @@ mod tests {
             let draft = &app.settings.as_deref().unwrap().draft;
             assert_eq!(draft.speed, 1.8);
             assert_eq!(draft.eq_bands[0], 6.0);
-            
+
             assert!(!draft.beginner_mode);
             assert!(!draft.restart_beginner_tutorial);
             assert_eq!(app.playback.speed, 1.0);
@@ -715,7 +705,7 @@ mod tests {
         assert!(accept(&mut app, &cmds).is_empty());
         let draft = &app.settings.as_deref().unwrap().draft;
         assert_eq!(draft.speed, 1.0);
-        
+
         assert!(draft.beginner_mode);
         assert!(draft.restart_beginner_tutorial);
         assert_eq!(app.playback.speed, 1.0);

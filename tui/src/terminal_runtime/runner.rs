@@ -6,11 +6,11 @@ use anyhow::Result;
 use ratatui_image::thread::ResizeRequest;
 use tokio::time::MissedTickBehavior;
 
-use crate::app::{self, App, Cmd, Msg};
+use crate::app::{self, App, Msg};
 use crate::runtime::RuntimeEvent;
 use crate::{
-    ai, api, artwork, deps, download, event, library, logging, lyrics, media, notify, persist,
-    player, remote, resolver, runtime, scrobble, tools, tui, zoom,
+    ai, api, artwork, deps, download, event, library, logging, lyrics, media, persist, player,
+    remote, resolver, runtime, scrobble, tools, tui, zoom,
 };
 
 use super::art::log_art_picker;
@@ -21,7 +21,6 @@ use super::startup::StartupTrace;
 mod buffered_events;
 mod perf_stats;
 mod player_startup;
-mod recorder_status;
 mod runtime_paths;
 mod teardown;
 #[cfg(test)]
@@ -33,7 +32,6 @@ use perf_stats::PerfStats;
 use player_startup::spawn_audio_player;
 #[cfg(test)]
 use player_startup::spawn_player_startup;
-use recorder_status::recorder_capacity_blocked_status;
 use runtime_paths::{TerminalRuntimePaths, resolve as terminal_runtime_paths};
 use teardown::{LiveOwnerTeardown, complete_owner_teardown};
 use terminal_events::TerminalEventWorker;
@@ -362,7 +360,6 @@ pub async fn run(
         data_dir,
         writable_data_dir: player_registry_dir,
         writable_cache_dir,
-        recorder_temp_dir,
     } = terminal_runtime_paths(persistence_read_only);
     let _log_guard = writable_cache_dir.as_deref().and_then(|dir| {
         std::fs::create_dir_all(dir).ok()?;
@@ -376,10 +373,6 @@ pub async fn run(
         player::lifetime::reap_orphans(dir);
     }
     startup.mark("dirs_ready");
-
-    // Detect the terminal's desktop-notification support once (env-only). Used by the
-    // `Cmd::DesktopNotify` arm in the loop below to pick OSC vs. the native fallback.
-    let notifier = notify::Notifier::detect();
 
     // Wrap the terminal-restoring panic hook so a panic also kills mpv (matters under
     // `panic = "abort"`, where Drop never runs). Install after `tui::init`.
@@ -403,15 +396,6 @@ pub async fn run(
     }
     if let Some(warning) = cookies_warning {
         app.status.text = warning;
-    }
-    // Radio recorder: point it at its temp dir. The dir wipe (only explicitly-saved files
-    // persist across runs) and the `stream-record` capability probe are deferred to just
-    // after `tools::init` below — off the pre-first-frame path. Neither is read by the first
-    // render (`recorder.supported` is only consulted when the user opens/uses the recorder),
-    // and the probe is an `mpv --version` fork/exec (~40-60ms) that must run *after*
-    // `tools::init` sets `mpv_program()`, so it probes the selected mpv, not the fallback.
-    if let Some(temp_dir) = recorder_temp_dir.as_ref() {
-        app.recorder.temp_dir = temp_dir.clone();
     }
     // Zoom wiring before `apply_config`, which restores the persisted scale (the handle
     // carries the probed mode, so an unsupported terminal never sees a scale above 1).
@@ -555,15 +539,9 @@ pub async fn run(
         return finish_interrupted_startup(&app, &persist, terminal_error).await;
     }
 
-    // Probe after `tools::init` so it hits the selected mpv. Warm both optional flag probes off
+    // Probe after `tools::init` so it hits the selected mpv. Warm the optional flag probe off
     // the async worker; warm starts hit the disk probe cache with zero subprocess spawns.
-    app.recorder.supported = tokio::task::spawn_blocking(move || {
-        let supported = !persistence_read_only && player::mpv::stream_record_supported();
-        let _ = player::mpv::media_controls_flag_supported();
-        supported
-    })
-    .await
-    .unwrap_or(false);
+    let _ = tokio::task::spawn_blocking(player::mpv::media_controls_flag_supported).await;
 
     // Preflight the external tools. If mpv/yt-dlp are missing, show an install hint up
     // front rather than surfacing an opaque spawn failure later.
@@ -739,44 +717,6 @@ pub async fn run(
         }
     }
 
-    // An explicit Save is journaled in the stable recorder cache before its copy worker is
-    // admitted. Recover those intents off the owner task and wait for the tracked job before
-    // deleting ordinary incomplete/Decide temps or admitting any live recorder command. The
-    // journal retains its originally accepted destination even if configuration changed.
-    if recorder_temp_dir.is_some() {
-        let report = handles
-            .recover_recordings(app.recorder.temp_dir.clone(), cfg.effective_recording_dir())
-            .await;
-        app.recorder.capacity_blocked = report.capacity_blocked();
-        if report.capacity_blocked() {
-            app.status.kind = app::StatusKind::Error;
-            app.status.text = recorder_capacity_blocked_status(&report);
-            app.recorder.health_warning = Some(app.status.text.clone());
-            app.recorder.health_sticky = true;
-            app.dirty = true;
-        } else if !report.warnings.is_empty() {
-            tracing::warn!(
-                recovered = report.recovered,
-                pending = report.pending,
-                warnings = ?report.warnings,
-                "recording crash recovery completed with warnings"
-            );
-            app.status.kind = app::StatusKind::Error;
-            app.status.text = format!(
-                "Recording recovery: {} recovered, {} pending — {}",
-                report.recovered, report.pending, report.warnings[0]
-            );
-            app.recorder.health_warning = Some(app.status.text.clone());
-            app.recorder.health_sticky = true;
-            app.dirty = true;
-        } else if report.recovered > 0 {
-            app.status.kind = app::StatusKind::Info;
-            app.status.text = format!("Recovered {} interrupted recording saves", report.recovered);
-            app.dirty = true;
-        }
-    }
-    startup.mark("recorder_ready");
-
     // Opt-in autoplay-on-launch: every actor handle now exists, so reduce and dispatch this
     // owner-local startup action directly. Sending it through the bounded worker ingress before
     // the owner loop starts could reject the action behind an early burst of actor callbacks.
@@ -838,10 +778,6 @@ pub async fn run(
     let mut translator = event::Translator::default();
     let mut ime_scrub = ime_scrub_interval();
 
-    // 1 Hz while a radio recording is in progress; parked otherwise (like the other guarded
-    // ticks). Drives the max-duration force-split.
-    let mut recording_tick = tokio::time::interval(Duration::from_secs(1));
-    recording_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
     // 1 Hz while a sleep timer is armed; parked otherwise. Drives the countdown, fade steps,
     // and the fire path.
     let mut sleep_tick = tokio::time::interval(Duration::from_secs(1));
@@ -1110,7 +1046,6 @@ pub async fn run(
                     }
                     continue;
                 },
-                _ = recording_tick.tick(), if app.recorder_active() => OwnerTurnInput::Local(Msg::RecordingTick),
                 _ = sleep_tick.tick(), if app.sleep_timer_active() => OwnerTurnInput::Local(Msg::SleepTick),
                 _ = scrobble_retry_tick.tick(), if handles.scrobble_retry_needed() => {
                     let snapshot = app.media_snapshot();
@@ -1258,24 +1193,6 @@ pub async fn run(
                 if shutdown.is_triggered() {
                     handles.begin_player_shutdown(&mut app);
                     break 'owner;
-                }
-                // Desktop notifications are handled here (not in `RuntimeHandles`) because the
-                // OSC path writes to the terminal's stdout, which this scope owns; do it between
-                // frames (before the draw below) so it never interleaves with a partial frame.
-                if let Cmd::DesktopNotify { title, body } = cmd {
-                    if capture_owner_io_result(
-                        terminal_output.run_io_for(
-                            crate::terminal_policy::NOTIFICATION_OUTPUT_TIMEOUT,
-                            |deadline| notifier.emit_until(&title, &body, deadline),
-                        ),
-                        &mut owner_error,
-                    )
-                    .is_none()
-                    {
-                        handles.begin_player_shutdown(&mut app);
-                        break 'owner;
-                    }
-                    continue;
                 }
                 handles.dispatch(&mut app, cmd);
             }

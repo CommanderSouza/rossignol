@@ -1094,16 +1094,6 @@ pub(crate) fn output_operation_snapshot() -> Option<OutputOperationSnapshot> {
     terminal_io::active_operation_snapshot()
 }
 
-pub(crate) fn write_control_until<T>(
-    label: &'static str,
-    deadline: Instant,
-    operation: impl FnOnce(&mut dyn Write) -> io::Result<T>,
-) -> io::Result<T> {
-    let mut output = terminal_io::active_writer()?;
-    let _guard = output.begin_operation_until(label, deadline)?;
-    operation(&mut output)
-}
-
 /// Run a CPR on the exclusive event worker while routing its request through the independently
 /// reopened output descriptor. The request write has a short budget; crossterm applies
 /// `total_timeout` as one absolute response deadline.

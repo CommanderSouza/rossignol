@@ -32,7 +32,6 @@ mod personal_sync_commit;
 pub(crate) mod player_delivery;
 mod publish_track_task;
 mod read_only;
-mod recorder_recovery;
 mod sync_activation_commit;
 mod sync_ui_worker;
 mod task_set;
@@ -41,9 +40,9 @@ mod transfer_commit;
 #[cfg(test)]
 use crate::util::delivery::DeliveryError;
 use delivery_reporting::{ActorRejectionRecovery, recover_actor_rejection, report_actor_delivery};
+use event_policy::app_msg_policy;
 #[cfg(test)]
 use event_policy::player_msg_policy as app_player_msg_policy;
-use event_policy::app_msg_policy;
 #[cfg(test)]
 use player_delivery::{
     PENDING_PLAYER_CMDS_MAX, PENDING_PLAYER_INTENTS_MAX, PlayerRestartDecision,
@@ -114,8 +113,7 @@ impl RuntimeEvent {
                 | crate::ai::AiEvent::CreatePlaylist(_)
                 | crate::ai::AiEvent::AddToPlaylist { .. }
                 | crate::ai::AiEvent::PlayPlaylist(_)
-                | crate::ai::AiEvent::StationPatch { .. }
-                => EventPolicy::MustDeliver {
+                | crate::ai::AiEvent::StationPatch { .. } => EventPolicy::MustDeliver {
                     lane: Lane::WorkResult,
                 },
             },
@@ -381,8 +379,6 @@ impl From<RuntimeEvent> for Msg {
                     Msg::Player(PlayerMsg::Metadata(metadata))
                 }
                 crate::player::PlayerEvent::CacheTime(t) => Msg::Player(PlayerMsg::CacheTime(t)),
-                crate::player::PlayerEvent::AudioCodec(c) => Msg::Player(PlayerMsg::AudioCodec(c)),
-                crate::player::PlayerEvent::FileFormat(f) => Msg::Player(PlayerMsg::FileFormat(f)),
                 crate::player::PlayerEvent::Chapters(chapters) => {
                     Msg::Player(PlayerMsg::Chapters(chapters))
                 }
@@ -634,7 +630,6 @@ pub struct RuntimeHandles {
         std::collections::VecDeque<open_subsonic_bridge::PendingOpenSubsonicScrobble>,
 }
 
-
 /// Return the durable-mutation reason which is authoritative *now*.
 ///
 /// `persistence_read_only` captures the writer-lease decision made at process startup. Recovery
@@ -882,7 +877,6 @@ impl RuntimeHandles {
             self.dispatch(app, follow_up);
         }
     }
-
 }
 
 #[cfg(test)]

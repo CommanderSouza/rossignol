@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{
     LIBRARY_SUBTREE, PublishOutcome, PublishTrack, plan_publish_path, publish_into_library,
+    sanitize_track_filename,
 };
 
 fn temp_root(label: &str) -> PathBuf {
@@ -386,4 +387,29 @@ fn a_subtree_too_closed_for_the_server_is_refused_rather_than_published_into() {
         "{message}"
     );
     assert!(!fixture.music.join(plan.relative_path()).exists());
+}
+
+#[test]
+fn sanitize_track_filename_caps_by_bytes_not_chars() {
+    // 300 Hangul syllables = 900 UTF-8 bytes; the char-count cap would have kept ~540.
+    let long = "가".repeat(300);
+    let out = sanitize_track_filename(&long);
+    assert!(out.len() <= 200, "byte length is capped: got {}", out.len());
+    assert!(!out.is_empty());
+    // The result is still valid UTF-8 (no mid-codepoint truncation) and non-empty.
+    assert!(out.chars().all(|c| c == '가'));
+    // A normal short ASCII title passes through untouched.
+    assert_eq!(sanitize_track_filename("Artist - Title"), "Artist - Title");
+}
+
+#[test]
+fn sanitize_track_filename_avoids_windows_device_names() {
+    assert_eq!(sanitize_track_filename("CON"), "_CON");
+    assert_eq!(sanitize_track_filename("con.txt"), "_con.txt");
+    assert_eq!(sanitize_track_filename("COM1"), "_COM1");
+    assert_eq!(sanitize_track_filename("lpt9.mix"), "_lpt9.mix");
+    assert_eq!(sanitize_track_filename("COM¹"), "_COM¹");
+    assert_eq!(sanitize_track_filename("lpt².mix"), "_lpt².mix");
+    assert_eq!(sanitize_track_filename("CON .txt"), "_CON .txt");
+    assert_eq!(sanitize_track_filename("COM10"), "COM10");
 }

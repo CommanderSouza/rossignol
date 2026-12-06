@@ -86,7 +86,6 @@ impl Field {
             | Field::About
             | Field::ResetKeybindings
             | Field::ResetAll
-            | Field::RadioRecording
             | Field::AudioOutput
             | Field::LastfmConnect
             | Field::SpotifyConnect
@@ -160,7 +159,6 @@ impl Field {
             Field::Gapless => "Gapless (next launch)".to_owned(),
             Field::MediaControls => "OS media controls".to_owned(),
             Field::SkipNonMusic => "Skip non-music segments".to_owned(),
-            Field::RadioRecording => "Radio recording".to_owned(),
             Field::AudioBackend => "Backend (mpv)".to_owned(),
             Field::AudioOutput => "Audio output".to_owned(),
             Field::AudioMpvOutput => "mpv output (next launch)".to_owned(),

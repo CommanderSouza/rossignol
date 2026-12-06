@@ -90,10 +90,6 @@ pub(super) fn run(verbose: bool) -> i32 {
             yes_no(status.caps.supports_device_selection)
         );
         println!(
-            "  stream record: {}",
-            yes_no(status.caps.supports_stream_record)
-        );
-        println!(
             "  visualization tap: {}",
             yes_no(status.caps.supports_visualization_tap)
         );

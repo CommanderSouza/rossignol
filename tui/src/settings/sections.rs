@@ -17,7 +17,7 @@ pub(super) fn general_sections() -> Vec<(&'static str, usize)> {
 
 pub(super) fn playback_sections() -> Vec<(&'static str, usize)> {
     vec![
-        ("Now Playing", 10),
+        ("Now Playing", 9),
         ("Audio backend", 3),
         ("EQ", eq::BANDS + 2),
     ]

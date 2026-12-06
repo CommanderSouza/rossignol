@@ -43,7 +43,6 @@ impl App {
                 ..Default::default()
             },
             sleep: SleepState::default(),
-            recorder: crate::recorder::RecorderState::default(),
             media_art: None,
             queue: Queue::default(),
             status: Status::default(),
@@ -208,7 +207,6 @@ impl App {
         }
         search.normalized()
     }
-
 
     /// Live Beginner Mode flag. Settings previews the explanatory labels immediately, while the
     /// persisted value controls whether a walkthrough is eligible on the next writable launch.

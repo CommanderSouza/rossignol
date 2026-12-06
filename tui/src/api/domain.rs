@@ -684,8 +684,7 @@ impl Song {
             return None;
         }
         match &self.playable {
-            Some(PlayableRef::OpenSubsonic { .. })
-            | Some(PlayableRef::RadioStream { .. }) => None,
+            Some(PlayableRef::OpenSubsonic { .. }) | Some(PlayableRef::RadioStream { .. }) => None,
             Some(PlayableRef::YoutubeVideo { .. }) | None => self
                 .unplayable_youtube_ref_reason()
                 .is_none()
@@ -699,4 +698,3 @@ impl Song {
         format!("local:{}", stable.to_string_lossy())
     }
 }
-

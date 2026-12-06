@@ -250,7 +250,6 @@ fn rejected_recovery_exact_is_terminal_before_pause_restore_can_dispatch() {
         PendingCommand {
             label: "seek".to_owned(),
             file_generation: Some(9),
-            acknowledgement: None,
             audio_output: None,
             terminal_contract: Some(PendingTerminalContract {
                 operation: "recovery exact seek",
@@ -298,7 +297,6 @@ fn rejected_ordinary_seek_recycles_instead_of_leaving_optimistic_position() {
         PendingCommand {
             label: "seek".to_owned(),
             file_generation: Some(9),
-            acknowledgement: None,
             audio_output: None,
             terminal_contract: Some(PendingTerminalContract {
                 operation: "seek",
@@ -795,7 +793,6 @@ fn dispatched_recovery_keeps_zero_quarantine_across_real_start_file_sequence() {
         PendingCommand {
             label: "loadfile".to_owned(),
             file_generation: Some(9),
-            acknowledgement: None,
             audio_output: None,
             terminal_contract: None,
         },

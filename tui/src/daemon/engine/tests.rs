@@ -319,12 +319,6 @@ async fn player_events_normalize_transport_state_without_player_runtime() {
         .handle_player_event(PlayerEvent::CacheTime(None))
         .await;
     assert_eq!(engine.playback.position_epoch, epoch);
-    engine
-        .handle_player_event(PlayerEvent::AudioCodec(Some("aac".to_owned())))
-        .await;
-    engine
-        .handle_player_event(PlayerEvent::FileFormat(Some("mp4".to_owned())))
-        .await;
 }
 
 #[tokio::test]

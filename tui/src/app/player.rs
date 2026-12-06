@@ -25,10 +25,6 @@ pub enum PlayerMsg {
     /// mpv `demuxer-cache-time`: the newest demuxed timestamp (≈ the live edge on a radio
     /// stream), or `None` when the property became unavailable.
     CacheTime(Option<f64>),
-    /// mpv `audio-codec-name` for the active stream (radio recorder container hint).
-    AudioCodec(Option<String>),
-    /// mpv `file-format` (container) for the active stream (radio recorder container hint).
-    FileFormat(Option<String>),
     /// mpv `chapter-list` for the current file: title + start time per boundary, empty when
     /// the media has none. Replaces (never merges) the stored list — mpv re-emits per file.
     Chapters(Vec<crate::player::Chapter>),
@@ -341,8 +337,6 @@ impl App {
         eq::build_af_string(&self.audio.bands, self.audio.normalize)
     }
 
-
-
     /// Recover a YouTube video id for `song` even when `share_url()`/`youtube_id()` is `None`:
     /// (1) parse an `[id]` tag from its local filename (our downloader embeds it), then (2) match
     /// its normalized title against a remote favorite/history/downloaded entry that has a YouTube
@@ -392,11 +386,6 @@ impl App {
         });
         result
     }
-
-
-
-
-
 
     /// Apply an EQ preset chosen from the dropdown and close it. Mirrors the `e`-key cycle
     /// ([`Action::CycleEq`]) — applied live to mpv, session-scoped (persisted via Settings).
@@ -631,19 +620,6 @@ impl App {
                 Vec::new()
             }
             Action::IdentifyNowPlaying => self.open_now_playing_overlay(),
-            Action::ToggleRecordings => {
-                if self.overlays.recordings_browser.is_some() {
-                    self.overlays.recordings_browser = None;
-                } else if self.current_is_radio_stream() || !self.recorder.history.is_empty() {
-                    self.overlays.recordings_browser = Some(RecordingsBrowser::default());
-                } else {
-                    self.status.kind = StatusKind::Info;
-                    self.status.text =
-                        "Radio recordings appear here while a station plays".to_owned();
-                }
-                self.dirty = true;
-                Vec::new()
-            }
             Action::OpenSearch => {
                 if self.active_search_surface() == ActiveSearchSurface::Local {
                     return self.open_local_find();
@@ -1017,7 +993,7 @@ impl App {
         }
         // No usable edge (cache-less stream) or the seek didn't take → reconnect. A fresh
         // connection starts at the live edge by construction. The typed Stay transition owns
-        // recorder teardown, reload bookkeeping, and the success toast.
+        // reload bookkeeping and the success toast.
         self.reconnect_radio_to_live()
     }
 

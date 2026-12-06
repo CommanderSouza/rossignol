@@ -46,7 +46,6 @@ impl App {
             expected_cursor: self.queue.cursor_pos(),
             expected_video_id: self.queue.current().map(|song| song.video_id.clone()),
             mutation: Some(mutation),
-            recorder: None,
             kind: TrackTransitionKind::End {
                 target_cursor: None,
             },
@@ -78,7 +77,6 @@ impl App {
                 expected_cursor,
                 expected_video_id,
                 mutation: Some(mutation),
-                recorder: None,
                 kind: TrackTransitionKind::End {
                     target_cursor: None,
                 },
@@ -123,7 +121,6 @@ impl App {
             expected_cursor,
             expected_video_id,
             mutation: Some(mutation),
-            recorder: None,
             kind,
             outgoing,
             listening_reason,

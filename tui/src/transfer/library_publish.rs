@@ -24,7 +24,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::recorder::sanitize_track_filename;
 use crate::transfer::artifact_identity::{ARTIFACT_AUDIO_MAX_BYTES, file_identity_from_open};
 use crate::transfer::library_modes::{
     PublishAudience, ensure_scoped_directory, publish_modes, reject_symlink_or_non_directory,
@@ -87,7 +86,7 @@ pub(crate) enum PublishOutcome {
 
 /// Build the destination layout for one track.
 ///
-/// Every component goes through the recorder's filename sanitiser, which bounds length in bytes
+/// Every component goes through [`sanitize_track_filename`], which bounds length in bytes
 /// rather than characters, neutralises separators and Windows device names, and is already
 /// traversal-tested. The `[video_id]` suffix mirrors the download naming scheme; it keeps
 /// republication idempotent and leaves the identity breadcrumb a future server/local binding will
@@ -363,6 +362,67 @@ fn apply_publish_mode(stage: &mut safe_fs::OwnedGeneration, mode: u32) -> std::i
         let _ = (stage, mode);
         Ok(())
     }
+}
+
+/// Make an arbitrary title safe as a single path component: strip control chars and path
+/// separators / Windows-reserved chars, collapse whitespace, trim leading/trailing dots and
+/// spaces, and cap the length. Prevents path traversal from untrusted track metadata.
+pub(crate) fn sanitize_track_filename(base: &str) -> String {
+    let mut cleaned = String::with_capacity(base.len());
+    for ch in base.chars() {
+        let bad = ch.is_control()
+            || matches!(
+                ch,
+                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0'
+            );
+        cleaned.push(if bad { ' ' } else { ch });
+    }
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = collapsed.trim_matches(|c: char| c == '.' || c == ' ');
+    // Cap by UTF-8 *byte* length, not char count: a 180-char CJK/Hangul title is ~540 bytes,
+    // over the 255-byte filename limit on common filesystems, so it would fail to save. 200
+    // bytes leaves headroom for the `.<ext>` suffix and any ` (N)` de-duplication suffix.
+    const FILENAME_MAX_BYTES: usize = 200;
+    let mut capped = String::with_capacity(FILENAME_MAX_BYTES);
+    for ch in trimmed.chars() {
+        if capped.len() + ch.len_utf8() > FILENAME_MAX_BYTES {
+            break;
+        }
+        capped.push(ch);
+    }
+    let mut capped = capped
+        .trim_matches(|c: char| c == '.' || c == ' ')
+        .to_owned();
+    if capped.is_empty() {
+        "Untitled".to_owned()
+    } else {
+        if windows_device_name(&capped) {
+            while capped.len() > FILENAME_MAX_BYTES - 1 {
+                capped.pop();
+            }
+            capped.insert(0, '_');
+        }
+        capped
+    }
+}
+
+fn windows_device_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|number| {
+                matches!(
+                    number,
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
 }
 
 #[cfg(test)]

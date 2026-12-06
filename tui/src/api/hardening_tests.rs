@@ -62,8 +62,11 @@ fn playable_url_validator_handles_deterministic_fuzz_corpus() {
 
 #[test]
 fn playable_url_validator_accepts_public_http_urls() {
-    let url = validate_playable_url(SearchSource::RadioBrowser, " HTTPS://Example.com/audio.mp3 ")
-        .expect("public https URL should be accepted");
+    let url = validate_playable_url(
+        SearchSource::RadioBrowser,
+        " HTTPS://Example.com/audio.mp3 ",
+    )
+    .expect("public https URL should be accepted");
     assert_eq!(url, "https://example.com/audio.mp3");
 }
 
@@ -108,11 +111,13 @@ fn playable_url_validator_reports_specific_failure_classes() {
         }
     );
     assert_eq!(
-        validate_playable_url(SearchSource::RadioBrowser, "https://user@example.com/a").unwrap_err(),
+        validate_playable_url(SearchSource::RadioBrowser, "https://user@example.com/a")
+            .unwrap_err(),
         PlayableUrlError::Credentials
     );
     assert_eq!(
-        validate_playable_url(SearchSource::RadioBrowser, "https://service.localhost/a").unwrap_err(),
+        validate_playable_url(SearchSource::RadioBrowser, "https://service.localhost/a")
+            .unwrap_err(),
         PlayableUrlError::Localhost
     );
     assert_eq!(

@@ -115,8 +115,6 @@ pub enum Action {
     CopyLink,
     /// The "what's playing" (지듣노) radio identify overlay.
     IdentifyNowPlaying,
-    /// Open the radio recordings browser (Decide-mode save/discard/play).
-    ToggleRecordings,
     // Inside the "what's playing" card.
     NowPlayingFavorite,
     NowPlayingAskAi,
@@ -324,11 +322,6 @@ const ACTION_META: &[(Action, &str, &str)] = &[
         Action::IdentifyNowPlaying,
         "identify_now_playing",
         "What's playing (radio)",
-    ),
-    (
-        Action::ToggleRecordings,
-        "toggle_recordings",
-        "Radio recordings",
     ),
     (
         Action::NowPlayingFavorite,

@@ -789,20 +789,6 @@ fn dispatch_incoming(line: &str, emit: &EventSink, state: &mut DispatchState) {
             "metadata" => {
                 emit_file_event(emit, state, PlayerEvent::Metadata(value));
             }
-            "audio-codec-name" => {
-                emit_file_event(
-                    emit,
-                    state,
-                    PlayerEvent::AudioCodec(value.as_str().map(str::to_owned)),
-                );
-            }
-            "file-format" => {
-                emit_file_event(
-                    emit,
-                    state,
-                    PlayerEvent::FileFormat(value.as_str().map(str::to_owned)),
-                );
-            }
             "chapter-list" => {
                 emit_file_event(emit, state, PlayerEvent::Chapters(chapters::parse_chapter_list(&value)));
             }
@@ -1018,13 +1004,6 @@ fn dispatch_incoming(line: &str, emit: &EventSink, state: &mut DispatchState) {
                     operation: contract.operation,
                     rejected: true,
                 });
-            }
-            if let Some(acknowledgement) = &pending.acknowledgement {
-                if error == "success" || error.is_empty() {
-                    acknowledgement.succeed();
-                } else {
-                    acknowledgement.fail(format!("mpv rejected {} ({error})", pending.label));
-                }
             }
             if pending.label == "loadfile" {
                 let file_generation = pending

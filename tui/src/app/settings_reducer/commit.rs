@@ -167,8 +167,6 @@ impl App {
         self.overlays.pending_settings_confirm = None;
         // Drop the top-level overlays that live over the Settings screen so leaving it (Esc/q,
         // or any early-return path below) can't strand them painting on top of the Player.
-        self.overlays.recording_settings = None;
-        self.overlays.recordings_browser = None;
         self.overlays.spotify_picker = None;
         self.overlays.audio_output_picker = None;
         // A connection test may still be completing off-thread. Bump its generation and drop
@@ -283,7 +281,6 @@ impl App {
         if self.local_dedicated_mode && self.local_scan_roots() != old_local_roots {
             cmds.extend(self.request_local_scan(false));
         }
-        cmds.extend(self.reconcile_recorder());
         // Hand the scrobble actor the committed account settings. Unconditional: the
         // snapshot is a few strings and the actor's swap is trivial, so this is cheaper
         // than tracking which of the scrobble fields changed.

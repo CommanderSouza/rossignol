@@ -18,16 +18,14 @@ use crate::media::{
 };
 use crate::streaming::candidate::parse_duration_secs;
 
-/// Reducer projection paired with the ordered recorder-clear → Stop player batch. None of the
-/// playback, recorder, loaded-track, or video-latch state is changed until the runtime accepts
-/// the complete batch.
+/// Reducer projection paired with the Stop player batch. None of the playback, loaded-track, or
+/// video-latch state is changed until the runtime accepts the complete batch.
 #[derive(Clone)]
 pub struct PlaybackStopPlan {
     expected_queue_rev: u64,
     expected_cursor: usize,
     expected_video_id: Option<String>,
     expected_loaded_video_id: Option<String>,
-    recorder: crate::recorder::RecorderTransitionPlan,
 }
 
 impl App {
@@ -282,8 +280,7 @@ impl App {
         if self.queue.current().is_none() && self.prefetch.loaded_video_id.is_none() {
             return Vec::new();
         }
-        let recorder = self.prepare_recorder_teardown();
-        let mut commands = self.recorder_transition_commands(&recorder);
+        let mut commands = Vec::new();
         self.push_ab_loop_clear_if_set(&mut commands);
         commands.push(PlayerCmd::Stop);
         let plan = PlaybackStopPlan {
@@ -291,7 +288,6 @@ impl App {
             expected_cursor: self.queue.cursor_pos(),
             expected_video_id: self.queue.current().map(|song| song.video_id.clone()),
             expected_loaded_video_id: self.prefetch.loaded_video_id.clone(),
-            recorder,
         };
         vec![Cmd::PlayerControl(PlayerControl::Intent(Box::new(
             PlayerIntent::batch("media_stop", commands, PlayerCommit::Stop(Box::new(plan))),
@@ -307,7 +303,6 @@ impl App {
                 .as_ref()
                 .map(|_| plan.expected_cursor),
         ) && self.prefetch.loaded_video_id == plan.expected_loaded_video_id
-            && self.recorder_transition_is_current(&plan.recorder)
     }
 
     pub(in crate::app) fn commit_media_stop(&mut self, plan: PlaybackStopPlan) -> Vec<Cmd> {
@@ -316,7 +311,6 @@ impl App {
             expected_cursor,
             expected_video_id,
             expected_loaded_video_id,
-            recorder,
         } = plan;
         self.queue.validate_planned_transition(
             expected_queue_rev,
@@ -328,9 +322,6 @@ impl App {
             self.prefetch.loaded_video_id, expected_loaded_video_id,
             "loaded track changed before media Stop commit"
         );
-        self.validate_recorder_transition(&recorder);
-
-        let effects = self.commit_recorder_transition(recorder);
         self.playback.paused = true;
         self.playback.ab_loop = yututui_core::ab_loop::AbLoopState::Off;
         self.playback.time_pos = None;
@@ -342,7 +333,7 @@ impl App {
         // instead of just unpausing mid-track.
         self.prefetch.loaded_video_id = None;
         self.dirty = true;
-        effects
+        Vec::new()
     }
 
     /// macOS like/dislike commands: a targeted set/clear of the same tri-state the

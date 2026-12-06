@@ -37,14 +37,13 @@ pub use audio::{
 pub use sleep_timer::SleepTimerConfig;
 pub use spotify::SpotifyImportMode;
 pub use storage::{
-    default_cookies_file, default_download_dir, default_music_dir, default_recording_dir,
-    peek_saved_language,
+    default_cookies_file, default_download_dir, default_music_dir, peek_saved_language,
 };
 pub use visual::AlbumArtQuality;
 
 pub(crate) use storage::config_path;
 #[cfg(test)]
-use storage::{config_for_missing_profile, import_old_from, ytm_dir_under_audio_dir};
+use storage::{config_for_missing_profile, import_old_from};
 use storage::{
     external_cookies_warning, import_external_cookies_file, normalize_user_dir,
     parse_netscape_cookies, validate_external_cookies_file,
@@ -126,18 +125,6 @@ pub fn clamp_seek_seconds(s: f64) -> f64 {
 pub const DOWNLOAD_CONCURRENCY_MIN: usize = 1;
 pub const DOWNLOAD_CONCURRENCY_MAX: usize = 3;
 pub const DOWNLOAD_CONCURRENCY_DEFAULT: usize = 2;
-
-/// Radio recording (a Shortwave-style feature) bounds. Durations are seconds; the settings
-/// slider shows the max in minutes. Defaults match Shortwave (30s min, 15min max, 10 kept).
-pub const RECORDING_MIN_SECONDS_MIN: u32 = 5;
-pub const RECORDING_MIN_SECONDS_MAX: u32 = 600;
-pub const RECORDING_MIN_SECONDS_DEFAULT: u32 = 30;
-pub const RECORDING_MAX_SECONDS_MIN: u32 = 60;
-pub const RECORDING_MAX_SECONDS_MAX: u32 = 3600;
-pub const RECORDING_MAX_SECONDS_DEFAULT: u32 = 900;
-pub const RECORDING_PAST_TRACKS_MIN: usize = 1;
-pub const RECORDING_PAST_TRACKS_MAX: usize = 50;
-pub const RECORDING_PAST_TRACKS_DEFAULT: usize = 10;
 
 /// Scrobbling accounts (the **Accounts** settings tab) plus shared behavior, grouped under
 /// one JSON key (`"scrobble"`). Every field is `#[serde(default)]` so older config files
@@ -400,7 +387,6 @@ pub struct Config {
     /// defaults are stored; everything else falls back to [`crate::mousemap`]'s defaults.
     pub mouse_bindings: std::collections::BTreeMap<String, String>,
 
-
     /// Publish playback to the OS media session — macOS Now Playing, Windows SMTC,
     /// Linux MPRIS — and accept media keys / widget control. `None` → on.
     pub media_controls: Option<bool>,
@@ -418,12 +404,8 @@ pub struct Config {
     /// makes its output/device/cache policy explicit instead of relying only on escape hatches.
     pub audio: AudioConfig,
 
-    /// Shortwave-style recording of the live radio stream. See [`RecordingConfig`].
-    pub recording: RecordingConfig,
-
     /// Sleep-timer defaults: the popup preset and the fade-out length. See [`SleepTimerConfig`].
     pub sleep_timer: SleepTimerConfig,
-
 }
 
 /// Local Deck library roots. Kept separate from `download_dir`: the download folder remains the
@@ -482,39 +464,6 @@ impl LocalRootConfig {
 
     pub fn normalized_path(&self) -> Option<PathBuf> {
         normalize_user_dir(&self.path.to_string_lossy())
-    }
-}
-
-/// Radio recording (a Shortwave-style feature). Only takes effect while an internet-radio
-/// station plays. `#[serde(default)]` so older config files forward-migrate cleanly and an
-/// unknown `mode` string degrades to the default rather than resetting the whole file.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct RecordingConfig {
-    /// What to do with each track heard (Off / Decide / Save all). Defaults to Off (opt-in).
-    pub mode: crate::recorder::RecordingMode,
-    /// Discard tracks shorter than this many seconds. Clamped to [5, 600].
-    pub min_duration_secs: u32,
-    /// Force-split a track once it reaches this many seconds. Clamped to [60, 3600].
-    pub max_duration_secs: u32,
-    /// Where saved recordings go. `None` → `<music>/yututui/recordings`.
-    pub track_directory: Option<PathBuf>,
-    /// Max recent tracks kept in the in-memory recordings browser. Clamped to [1, 50].
-    pub past_tracks_count: usize,
-    /// Show a toast when a track is recorded / saved. Defaults to on.
-    pub notify: bool,
-}
-
-impl Default for RecordingConfig {
-    fn default() -> Self {
-        Self {
-            mode: crate::recorder::RecordingMode::Nothing,
-            min_duration_secs: RECORDING_MIN_SECONDS_DEFAULT,
-            max_duration_secs: RECORDING_MAX_SECONDS_DEFAULT,
-            track_directory: None,
-            past_tracks_count: RECORDING_PAST_TRACKS_DEFAULT,
-            notify: true,
-        }
     }
 }
 
@@ -587,7 +536,6 @@ impl Default for Config {
             spotify: SpotifyConfig::default(),
             tools: ToolsConfig::default(),
             audio: AudioConfig::default(),
-            recording: RecordingConfig::default(),
             sleep_timer: SleepTimerConfig::default(),
         }
     }
@@ -720,48 +668,6 @@ impl Config {
         default_download_dir()
     }
 
-    /// Where saved recordings go. Precedence: `YTM_RECORDING_DIR` env override (tests), then
-    /// the configured `recording.track_directory`, then `<music>/yututui/recordings`.
-    pub fn effective_recording_dir(&self) -> PathBuf {
-        if let Ok(env) = std::env::var("YTM_RECORDING_DIR")
-            && let Some(dir) = normalize_user_dir(&env)
-        {
-            return dir;
-        }
-        if let Some(dir) = self
-            .recording
-            .track_directory
-            .as_ref()
-            .and_then(|d| normalize_user_dir(&d.to_string_lossy()))
-        {
-            return dir;
-        }
-        default_recording_dir()
-    }
-
-    /// Minimum kept-track duration in seconds (clamped).
-    pub fn effective_recording_min(&self) -> u32 {
-        self.recording
-            .min_duration_secs
-            .clamp(RECORDING_MIN_SECONDS_MIN, RECORDING_MIN_SECONDS_MAX)
-    }
-
-    /// Maximum track duration before a force-split, in seconds (clamped, always `> min`).
-    pub fn effective_recording_max(&self) -> u32 {
-        let min = self.effective_recording_min();
-        self.recording
-            .max_duration_secs
-            .clamp(RECORDING_MAX_SECONDS_MIN, RECORDING_MAX_SECONDS_MAX)
-            .max(min + 1)
-    }
-
-    /// Max recent tracks kept in the recordings browser (clamped).
-    pub fn effective_recording_past_tracks(&self) -> usize {
-        self.recording
-            .past_tracks_count
-            .clamp(RECORDING_PAST_TRACKS_MIN, RECORDING_PAST_TRACKS_MAX)
-    }
-
     /// Concurrent downloads, with an env override for quick one-off throttling.
     pub fn effective_download_concurrency(&self) -> usize {
         if let Ok(env) = std::env::var("YTM_DOWNLOAD_CONCURRENCY")
@@ -783,7 +689,6 @@ impl Config {
     pub fn effective_album_art(&self) -> bool {
         self.album_art.unwrap_or(false)
     }
-
 
     /// Whether the docked control box is collapsed on non-Player screens (default false).
     pub fn control_box_collapsed(&self) -> bool {
@@ -895,7 +800,6 @@ impl Config {
         self.autoplay_on_start.unwrap_or(false)
     }
 
-
     /// Search provider settings with a valid selected source.
     pub fn effective_search(&self) -> SearchConfig {
         self.search.clone().normalized()
@@ -929,7 +833,6 @@ impl Config {
     pub fn effective_language(&self) -> Language {
         Language::English
     }
-
 }
 
 #[cfg(test)]

@@ -637,35 +637,6 @@ async fn overlap_replays_a_known_cycle_pause_state() {
 }
 
 #[tokio::test]
-async fn overlap_never_replays_a_tracked_property() {
-    let mut harness = BlackBoxHarness::new();
-    let barrier = crate::util::command_barrier::CommandBarrier::pending();
-    assert!(
-        harness
-            .handle_command(PlayerCmd::tracked_property(
-                "stream-record".to_owned(),
-                serde_json::Value::from("next.mkv"),
-                &barrier,
-            ))
-            .await
-    );
-    let _ = harness.primary_commands();
-
-    assert!(
-        harness
-            .handle_command(overlap_load("/music/b.flac", 4))
-            .await
-    );
-    assert!(
-        harness
-            .extra_commands()
-            .iter()
-            .all(|command| !matches!(command, PlayerCmd::TrackedProperty(_))),
-        "recorder barriers must never be replayed onto the incoming deck"
-    );
-}
-
-#[tokio::test]
 async fn proof_timeout_failure_stops_incoming_before_cut_fallback() {
     let mut harness = BlackBoxHarness::new();
     assert!(

@@ -37,7 +37,6 @@ fn base_draft() -> SettingsDraft {
         eq_preset: EqPreset::Flat,
         eq_bands: EqPreset::Flat.gains(),
         normalize: false,
-        ai_provider: AiProvider::default(),
         
         ai_enabled: true,
         
@@ -109,7 +108,7 @@ fn general_sections_partition_the_field_list() {
 }
 
 #[test]
-fn ai_sections_partition_under_retro() {
+fn ai_sections_partition_the_fields() {
     let _guard = crate::i18n::lock_for_test();
     for retro in [false, true] {
         let st = state_on(SettingsTab::Ai, false, retro);
@@ -363,10 +362,8 @@ fn beginner_mode_projection_restarts_only_when_requested() {
 }
 
 #[test]
-fn ai_tab_has_model_key_autoplay_and_streaming_mode() {
+fn ai_tab_sections_cover_every_field() {
     let _guard = crate::i18n::lock_for_test();
-    let f = SettingsTab::Ai.fields();
-    
     // Section header counts must partition the fields exactly, or the renderer drops the tail.
     let secs: usize = SettingsTab::Ai.sections().iter().map(|(_, n)| n).sum();
     assert_eq!(secs, SettingsTab::Ai.fields().len());
@@ -374,10 +371,8 @@ fn ai_tab_has_model_key_autoplay_and_streaming_mode() {
     assert!(!Field::AiEnabled.is_secret());
     // Enabled by default in a fresh draft.
     assert_eq!(base_draft().value_display(Field::AiEnabled), "[x]");
-    assert_eq!(Field::AiProvider.kind(), FieldKind::Select);
     
     
-    assert!(!Field::AiProvider.is_secret());
     
     
     
@@ -474,7 +469,6 @@ fn apply_to_persists_every_settings_field() {
         eq_preset: EqPreset::Custom,
         eq_bands: bands,
         normalize: true,
-        ai_provider: AiProvider::Gpt,
         
         ai_enabled: false,
         
@@ -592,7 +586,6 @@ fn apply_to_persists_every_settings_field() {
     assert_eq!(cfg.eq_preset, EqPreset::Custom);
     assert_eq!(cfg.eq_bands, Some(bands));
     assert_eq!(cfg.normalize, Some(true));
-    assert_eq!(cfg.ai_provider, AiProvider::Gpt);
     
     assert_eq!(cfg.theme.preset, "high_contrast");
     assert_eq!(
@@ -604,25 +597,7 @@ fn apply_to_persists_every_settings_field() {
     );
 }
 
-#[test]
-fn api_key_display_is_masked() {
-    let _guard = crate::i18n::lock_for_test();
-    let mut draft = base_draft();
-    
-    
-    
-}
 
-#[test]
-fn apply_to_persists_ai_fields() {
-    let mut draft = base_draft();
-    draft.ai_provider = AiProvider::Gpt;
-    
-    let mut cfg = Config::default();
-    draft.apply_to(&mut cfg);
-    assert_eq!(cfg.ai_provider, AiProvider::Gpt);
-     // trimmed
-}
 
 #[test]
 fn eq_section_lives_under_playback() {

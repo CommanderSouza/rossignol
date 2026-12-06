@@ -547,7 +547,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         draft.mouse_wheel_volume = true;
         draft.gapless = true;
         draft.media_controls = true;
-        draft.ai_provider = crate::ai::AiProvider::Claude;
         draft.ai_enabled = true;
         draft.autoplay_streaming = false;
         draft.streaming_mode = crate::streaming::StreamingMode::Balanced;
@@ -600,11 +599,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
     change_stored!(SettingsTab::Playback, Field::MediaControls);
     assert!(!app.settings.as_ref().unwrap().draft.media_controls);
 
-    change_stored!(SettingsTab::Ai, Field::AiProvider);
-    assert_eq!(
-        app.settings.as_ref().unwrap().draft.ai_provider,
-        crate::ai::AiProvider::Gpt
-    );
     change_stored!(SettingsTab::Ai, Field::AiEnabled);
     assert!(!app.settings.as_ref().unwrap().draft.ai_enabled);
     change_stored!(SettingsTab::Playback, Field::AutoplayStreaming);

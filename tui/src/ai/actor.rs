@@ -5,8 +5,6 @@ use super::client::{
 };
 use super::context::context_summary;
 use super::dto::AiContext;
-use super::model::AiProvider;
-use super::model_control::{self, ModelUpdateReceiver, ModelUpdateSender};
 use super::protocol::{AiCmd, AiEvent, EventSink};
 use super::tools;
 
@@ -61,17 +59,15 @@ Never fabricate tool results or videoIds you haven't seen.";
 /// Handle for issuing DJAI requests; results return as [`AiEvent`]s.
 pub struct AiHandle {
     pub(super) tx: Sender<AiCmd>,
-    pub(super) model_updates: ModelUpdateSender,
 }
 
 impl AiHandle {
     fn send(&self, cmd: AiCmd) -> DeliveryResult {
-        self.model_updates
-            .send_work(|| match self.tx.try_send(cmd) {
-                Ok(()) => Ok(DeliveryReceipt::Enqueued),
-                Err(mpsc::error::TrySendError::Full(_)) => Err(DeliveryError::Busy),
-                Err(mpsc::error::TrySendError::Closed(_)) => Err(DeliveryError::Closed),
-            })
+        match self.tx.try_send(cmd) {
+            Ok(()) => Ok(DeliveryReceipt::Enqueued),
+            Err(mpsc::error::TrySendError::Full(_)) => Err(DeliveryError::Busy),
+            Err(mpsc::error::TrySendError::Closed(_)) => Err(DeliveryError::Closed),
+        }
     }
 
     pub fn ask(&self, prompt: String, context: Box<AiContext>) -> DeliveryResult {
@@ -92,18 +88,10 @@ impl AiHandle {
         self.send(AiCmd::SummarizeFeedback { digest })
     }
 
-
-    /// Hot-swap the model for future requests through a latest-value control slot.
-    /// The actor prioritizes this slot before dequeuing the next request, so a full
-    /// work inbox cannot leave the persisted/UI model ahead of the live client.
-    pub fn set_model(&self, model: AiProvider) -> DeliveryResult {
-        self.model_updates.send(model)
-    }
 }
 
 /// Start DJAI when it is enabled.
 pub fn spawn<F>(
-    model: AiProvider,
     assistant_enabled: bool,
     emit: F,
 ) -> Option<AiHandle>
@@ -114,27 +102,24 @@ where
         return None;
     }
     let (tx, rx) = crate::util::backpressure::bounded_channel(crate::util::backpressure::AI_QUEUE);
-    let (model_updates, model_rx) = model_control::channel(model);
     let actor = AiActor {
-        model,
         emit: Arc::new(emit),
         call_times: VecDeque::new(),
         history: Vec::new(),
     };
-    tokio::spawn(actor.run(rx, model_rx));
-    Some(AiHandle { tx, model_updates })
+    tokio::spawn(actor.run(rx));
+    Some(AiHandle { tx })
 }
 
 pub(super) struct AiActor {
-    pub(super) model: AiProvider,
     pub(super) emit: EventSink,
     /// Timestamps of recent DJAI calls, for the rate limiter.
     pub(super) call_times: VecDeque<Instant>,
     /// Rolling chat memory: finalized user/model TEXT turns only (tool-call rounds and
     /// their `thoughtSignature`s are per-prompt and never persisted; failed prompts
     /// record nothing so they can't poison later context). Always whole pairs, so the
-    /// assembled `contents` opens with a user turn for CLI bridges. Survives
-    /// `SetModel` (plain text is model-agnostic); a `ReloadAi` rebuild resets it.
+    /// assembled `contents` opens with a user turn for the CLI bridge. A `ReloadAi`
+    /// rebuild resets it.
     pub(super) history: Vec<HistoryTurn>,
 }
 
@@ -164,39 +149,19 @@ impl AiActor {
         (self.emit)(event);
     }
 
-    fn select_model(&mut self, model: AiProvider) {
-        if self.model != model {
-            self.history.clear();
-        }
-        self.model = model;
-    }
-
-    pub(super) async fn run(mut self, mut rx: Receiver<AiCmd>, mut model_rx: ModelUpdateReceiver) {
-        let mut model_updates_open = true;
-        loop {
-            tokio::select! {
-                biased;
-                changed = model_rx.changed(), if model_updates_open => {
-                    if changed.is_ok() {
-                        self.select_model(model_rx.take_latest());
-                    } else {
-                        // The handle owns both senders. Once it is dropped, drain any work that
-                        // was already accepted instead of abandoning it merely because the
-                        // control slot closed first.
-                        model_updates_open = false;
-                    }
-                }
-                cmd = rx.recv() => match cmd {
-                    Some(AiCmd::Ask { prompt, context }) => self.converse(prompt, *context).await,
-                    Some(AiCmd::Rerank {
-                        request_id,
-                        seed_video_id,
-                        ..
-                    }) => self.rerank(request_id, seed_video_id),
-                    Some(AiCmd::SummarizeFeedback { .. }) => self.emit(AiEvent::StationPatch { down_artists: Vec::new(), boost_artists: Vec::new() }),
-                    Some(AiCmd::SetModel(model)) => self.select_model(model),
-                    None => break,
-                }
+    pub(super) async fn run(mut self, mut rx: Receiver<AiCmd>) {
+        while let Some(cmd) = rx.recv().await {
+            match cmd {
+                AiCmd::Ask { prompt, context } => self.converse(prompt, *context).await,
+                AiCmd::Rerank {
+                    request_id,
+                    seed_video_id,
+                    ..
+                } => self.rerank(request_id, seed_video_id),
+                AiCmd::SummarizeFeedback { .. } => self.emit(AiEvent::StationPatch {
+                    down_artists: Vec::new(),
+                    boost_artists: Vec::new(),
+                }),
             }
         }
     }
@@ -250,7 +215,7 @@ impl AiActor {
             };
 
             self.throttle().await;
-            let content = match super::login::generate(self.model, &req).await {
+            let content = match super::login::generate(&req).await {
                 Ok(r) => r,
                 Err(e) => {
                     // The transcript gets the short human line; the log keeps the body.

@@ -62,7 +62,6 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
         | Cmd::ResolveTrack { .. }
         | Cmd::StreamingFallback { .. }
         | Cmd::StreamingPreflight { .. }
-        | Cmd::SetAiModel(_)
         | Cmd::ReloadAi { .. } => None,
     }
 }

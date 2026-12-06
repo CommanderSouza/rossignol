@@ -475,13 +475,9 @@ pub enum Cmd {
         seed_video_id: String,
         prompt: String,
     },
-    /// Switch the running DJAI actor's model (settings save). No effect without a key.
-    SetAiModel(AiProvider),
-    /// (Re)build the DJAI actor with a new key + model (settings save, key changed). A
-    /// `None` key tears the assistant down; a valid key brings it up live — so a key
-    /// entered at runtime takes effect immediately, with no relaunch.
+    /// (Re)build the DJAI actor (settings save, DJAI switched on or off), so the change
+    /// takes effect immediately, with no relaunch.
     ReloadAi {
-        model: AiProvider,
         assistant_enabled: bool,
     },
     /// Last.fm owner controls (browser auth and live settings reconfiguration).

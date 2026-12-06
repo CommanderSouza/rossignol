@@ -64,24 +64,6 @@ impl App {
         self.dirty = true;
     }
 
-    /// Cycle the committed DJAI model from the chat screen. Unlike the Settings tab, this
-    /// is not draft state: the visible model, saved config, and live actor all update now.
-    pub(in crate::app) fn cycle_ai_model_from_chat(&mut self) -> Vec<Cmd> {
-        let next = self
-            .ai
-            .model
-            .cycled(true);
-        self.ai.model = next;
-        self.config.ai_provider = next;
-        self.status.kind = StatusKind::Info;
-        self.status.text = format!("DJAI provider: {}", next.label());
-        self.dirty = true;
-        vec![
-            Cmd::Persist(PersistCmd::Config(Box::new(self.config.clone()))),
-            Cmd::SetAiModel(next),
-        ]
-    }
-
     pub(in crate::app) fn on_key_ai(&mut self, k: KeyEvent) -> Vec<Cmd> {
         match self.ai.focus {
             AiFocus::Input => {
@@ -205,11 +187,14 @@ impl App {
         if prompt.is_empty() {
             return Vec::new();
         }
-        if matches!(prompt.as_str(), "claude auth login" | "opencode auth login") {
+        if prompt == "claude auth login" {
             self.ai.input.clear();
             self.ai.input_cursor = TextCursor::default();
             self.ai.select_all = false;
-            self.push_ai_message(AiRole::Error, self.ai.model.sign_in().to_owned());
+            self.push_ai_message(
+                AiRole::Error,
+                "Open Settings → DJAI → Sign in, or run `claude auth login` in a terminal.".to_owned(),
+            );
             self.dirty = true;
             return Vec::new();
         }

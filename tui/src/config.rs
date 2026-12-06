@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::util::safe_fs;
 
-use crate::ai::AiProvider;
 use crate::eq::{self, EqPreset};
 use crate::i18n::Language;
 use crate::queue::Repeat;
@@ -373,8 +372,6 @@ pub struct Config {
     /// [`AnimationsConfig`].
     pub animations: AnimationsConfig,
 
-    #[serde(alias = "gemini_model")]
-    pub ai_provider: AiProvider,
     pub ai_enabled: Option<bool>,
 
     /// Color theme preset plus per-role `#RRGGBB` overrides.
@@ -544,7 +541,6 @@ pub struct DownloadRuntimeConfig {
 
 #[derive(Clone)]
 pub struct AiRuntimeConfig {
-    pub model: AiProvider,
     pub assistant_enabled: bool,
 }
 
@@ -584,7 +580,6 @@ impl Default for Config {
             search: SearchConfig::default(),
             streaming: StreamingConfig::default(),
             animations: AnimationsConfig::default(),
-            ai_provider: AiProvider::Claude,
             ai_enabled: None,
             theme: ThemeConfig::noctalia(),
             radio_theme: None,
@@ -633,7 +628,6 @@ impl Config {
 
     pub fn ai_runtime(&self) -> AiRuntimeConfig {
         AiRuntimeConfig {
-            model: self.effective_ai_provider(),
             assistant_enabled: self.effective_ai_enabled(),
         }
     }
@@ -915,10 +909,6 @@ impl Config {
 
     pub fn effective_ai_enabled(&self) -> bool {
         self.ai_enabled.unwrap_or(true)
-    }
-
-    pub fn effective_ai_provider(&self) -> AiProvider {
-        self.ai_provider
     }
 
     /// The normalized theme config to apply at runtime.

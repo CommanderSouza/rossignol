@@ -185,8 +185,6 @@ pub enum MouseTarget {
     AiInput,
     /// The DJAI prompt submit button.
     AiSubmit,
-    /// The DJAI model label under the prompt — cycles the active model.
-    AiModel,
     /// A pickable DJAI suggestion row.
     AiSuggestionRow(usize),
     /// The `N/M` queue-position label on the player status line — opens the queue window.

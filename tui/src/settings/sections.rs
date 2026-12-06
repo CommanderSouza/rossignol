@@ -47,5 +47,5 @@ pub(super) fn accounts_sections() -> Vec<(&'static str, usize)> {
 }
 
 pub(super) fn ai_sections() -> Vec<(&'static str, usize)> {
-    vec![("Assistant", 3), ("Curation", 1)]
+    vec![("Assistant", 2), ("Curation", 1)]
 }

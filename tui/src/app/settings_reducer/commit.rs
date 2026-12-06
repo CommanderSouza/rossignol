@@ -193,8 +193,6 @@ impl App {
         // This is the post-admission commit boundary only: do not reset the streaming failure
         // counter or start a refill from here.
         self.autoplay_streaming = d.autoplay_streaming;
-        let model_changed = self.ai.model != d.ai_provider;
-        self.ai.model = d.ai_provider;
         let old_beginner_mode = self.config.beginner_mode;
         let old_ai_enabled = self.config.effective_ai_enabled();
         let old_album_art_quality = self.config.album_art_quality;
@@ -222,14 +220,11 @@ impl App {
             || old_streaming_mode != self.config.streaming.mode
             || old_streaming_ai_enabled != self.config.streaming.ai.enabled
             || old_streaming_source != self.config.effective_search().streaming_source
-            || old_ai_enabled != self.config.effective_ai_enabled()
-            || model_changed;
+            || old_ai_enabled != self.config.effective_ai_enabled();
         if streaming_generation_changed {
             self.cancel_pending_streaming_recommendation();
         }
-        if old_ai_enabled != self.config.effective_ai_enabled()
-            || model_changed
-        {
+        if old_ai_enabled != self.config.effective_ai_enabled() {
             self.streaming.ai_cache.clear();
         }
         let album_art_quality_changed = self.config.album_art_quality != old_album_art_quality;
@@ -279,11 +274,8 @@ impl App {
         )))];
         if ai_enabled_changed {
             cmds.push(Cmd::ReloadAi {
-                model: self.ai.model,
                 assistant_enabled: self.config.effective_ai_enabled(),
             });
-        } else if model_changed {
-            cmds.push(Cmd::SetAiModel(self.ai.model));
         }
         let new_download_dir = self.config.effective_download_dir();
         if new_download_dir != old_download_dir {

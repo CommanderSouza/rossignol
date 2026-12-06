@@ -61,7 +61,7 @@ emulator, OS session, font, shell, and ytm-tui configuration.
 - Keyboard input negotiates one of four modes: native Windows console events,
   Kitty keyboard protocol, Win32 input mode, or a conservative legacy fallback.
   Kitty enhancement intentionally omits `REPORT_ALL_KEYS_AS_ESCAPE_CODES` so
-  Hangul/CJK text input can compose normally in search and DJ Gem fields.
+  Hangul/CJK text input can compose normally in search and DJAI fields.
 - Mouse support is a ytm-tui setting plus terminal support for mouse reporting.
 
 ## Keyboard Input Modes
@@ -234,7 +234,7 @@ No `Yes` entries are recorded yet. Keep entries in `Expected`, `Versioned`,
 | v8 sessions (watch / tray mini player) | Additive where possible; breaking changes need explicit release notes until declared stable. |
 | Config files | Additive migrations; avoid destructive changes. |
 | Terminal graphics / zoom | Best-effort by terminal capability; this matrix owns support expectations. |
-| AI / DJ Gem | Optional; may change faster due model and provider behavior. |
+| AI / DJAI | Optional; may change faster due model and provider behavior. |
 
 ## References
 

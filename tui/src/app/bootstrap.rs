@@ -63,7 +63,6 @@ impl App {
             settings: None,
             ai: AiState {
                 available: false,
-                model: AiProvider::default(),
                 messages: Vec::new(),
                 transcript_revision: 0,
                 transcript_cache_token: Arc::new(()),
@@ -143,7 +142,6 @@ impl App {
             cfg.effective_autoplay_streaming(),
             self.queue.repeat,
         );
-        self.ai.model = cfg.effective_ai_provider();
         self.ai.available = cfg.effective_ai_enabled();
         self.keymap = KeyMap::from_config(cfg);
         self.mousemap = MouseMap::from_config(cfg);

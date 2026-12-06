@@ -1,6 +1,6 @@
 [package]
 name = "rossignol"
-version = "0.6.5"
+version = "0.7.0"
 edition = "2024"
 # Releases are repository-built binaries. The application depends on a private workspace core,
 # so make the existing non-crates.io distribution contract explicit and fail closed on publish.
@@ -11,7 +11,6 @@ repository = "https://git.disroot.org/souzaricardo/rossignol"
 authors = ["Ochichan <ohstar94@gmail.com>"]
 keywords = ["youtube-music", "tui", "music", "mpv", "yt-dlp"]
 categories = ["command-line-utilities", "multimedia::audio"]
-readme = "README.md"
 default-run = "rossignol"
 
 [workspace]

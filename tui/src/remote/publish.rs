@@ -611,7 +611,7 @@ pub(crate) fn settings_model(view: &CoreView<'_>, rev: u64) -> super::proto::Set
         },
         streaming: StreamingSettingsModel {
             ai_enabled: c.ai_enabled.unwrap_or(true),
-            ai_provider: c.ai_provider.api_id().to_string(),
+            ai_provider: "claude".to_string(),
             autoplay: c.autoplay_streaming.unwrap_or(false),
             mode: serde_json::to_value(c.streaming.mode)
                 .ok()

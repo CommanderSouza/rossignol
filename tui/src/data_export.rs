@@ -675,7 +675,6 @@ fn project_settings(config: &Config) -> PortableSettingsV1 {
         streaming: project_streaming(&config.streaming, &streaming_defaults),
         animations: project_animations(config),
         assistant: json!({
-            "ai_provider": config.ai_provider,
             "enabled": config.ai_enabled,
         }),
         appearance: json!({

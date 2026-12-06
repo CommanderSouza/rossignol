@@ -69,13 +69,11 @@ fn search_source_for(field: Field) -> Option<SearchSource> {
 
 impl App {
     fn settings_launch_djai_sign_in(&mut self) -> Vec<Cmd> {
-        let provider = self.settings_mut().draft.ai_provider;
-        let auth = provider.auth_command();
+        let auth = ["claude", "auth", "login"];
         let launched = std::process::Command::new("kitty")
             .env_remove("TMUX")
             .env_remove("TMUX_PANE")
             .env_remove("TERM_PROGRAM")
-            .env_remove("OPENAI_API_KEY")
             .env_remove("ANTHROPIC_API_KEY")
             .env_remove("ANTHROPIC_AUTH_TOKEN")
             .args(["--session", "none", "--title", "DJAI subscription sign-in", "--"])
@@ -87,10 +85,7 @@ impl App {
                     let _ = terminal.wait();
                 });
                 self.status.kind = StatusKind::Info;
-                self.status.text = match provider {
-                    crate::ai::AiProvider::Claude => "Complete Claude sign-in in the new terminal.",
-                    crate::ai::AiProvider::Gpt => "Choose OpenAI → ChatGPT in the new terminal.",
-                }.to_owned();
+                self.status.text = "Complete Claude sign-in in the new terminal.".to_owned();
             }
             Err(error) => {
                 self.status.kind = StatusKind::Error;
@@ -170,7 +165,6 @@ impl App {
             eq_preset: self.audio.preset,
             eq_bands: self.audio.bands,
             normalize: self.audio.normalize,
-            ai_provider: self.ai.model,
             ai_enabled: self.config.effective_ai_enabled(),
             theme: self.theme.clone(),
             language: self.config.effective_language(),
@@ -616,11 +610,6 @@ impl App {
             }
             Field::EqPreset => self.settings_preview_eq_preset(dir),
             Field::Band(i) => self.settings_preview_band(i, dir),
-            Field::AiProvider => {
-                let draft = &mut self.settings_mut().draft;
-                draft.ai_provider = draft.ai_provider.cycled(dir >= 0);
-                Vec::new()
-            }
             Field::ThemePreset => {
                 let s = self.settings_mut();
                 let next = s.draft.theme.preset_enum().stepped(dir);

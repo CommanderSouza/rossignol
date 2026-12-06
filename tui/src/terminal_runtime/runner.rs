@@ -695,7 +695,6 @@ pub async fn run(
     );
 
     let ai_handle = ai::spawn(
-        ai_runtime.model,
         ai_runtime.assistant_enabled,
         runtime::sink(worker_tx.clone(), RuntimeEvent::Ai),
     );

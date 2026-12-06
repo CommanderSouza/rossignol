@@ -7,7 +7,7 @@
 use super::*;
 use crate::remote::proto::WhyDjAiModel;
 
-pub(crate) const DJ_GEM_SLOT: &str = "dj_ai";
+pub(crate) const DJAI_SLOT: &str = "dj_ai";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WhyDjAiPick {
@@ -55,7 +55,7 @@ pub(crate) fn streaming_origin_model(mode: StreamingMode) -> WhyDjAiModel {
 
 pub(crate) fn dj_ai_origin_model() -> WhyDjAiModel {
     WhyDjAiModel {
-        slot: DJ_GEM_SLOT.to_owned(),
+        slot: DJAI_SLOT.to_owned(),
         reasons: Vec::new(),
         confidence: None,
     }
@@ -66,7 +66,7 @@ pub(crate) fn model_from_ai_pick(pick: &AiPick, confidence: Option<f32>) -> WhyD
         .role
         .as_deref()
         .filter(|role| is_known_role(role))
-        .unwrap_or(DJ_GEM_SLOT)
+        .unwrap_or(DJAI_SLOT)
         .to_owned();
     let mut reasons = Vec::with_capacity(pick.reasons.len().min(7));
     for reason in &pick.reasons {
@@ -267,7 +267,7 @@ mod tests {
             reasons: vec!["tr".to_owned(), "raw".to_owned(), "tr".to_owned()],
         };
         let model = model_from_ai_pick(&pick, Some(1.7));
-        assert_eq!(model.slot, DJ_GEM_SLOT);
+        assert_eq!(model.slot, DJAI_SLOT);
         assert_eq!(model.reasons, ["tr"]);
         assert_eq!(model.confidence.and_then(|value| value.as_f64()), Some(1.0));
         assert!(
@@ -411,7 +411,7 @@ mod tests {
         assert_eq!(
             app.why_djai_for("recommended")
                 .map(|model| model.slot.as_str()),
-            Some(DJ_GEM_SLOT)
+            Some(DJAI_SLOT)
         );
     }
 }

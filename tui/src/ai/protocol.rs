@@ -5,7 +5,6 @@ use std::sync::Arc;
 use crate::api::Song;
 
 use super::dto::{AiContext, AiPick};
-use super::model::AiProvider;
 
 /// Commands sent to the DJAI actor.
 pub enum AiCmd {
@@ -22,8 +21,6 @@ pub enum AiCmd {
     },
     /// Off-path: distill a recent-feedback digest into station avoid/boost artists.
     SummarizeFeedback { digest: String },
-    /// Switch the model used for subsequent requests (settings save).
-    SetModel(AiProvider),
 }
 
 /// Events emitted by the DJAI actor.

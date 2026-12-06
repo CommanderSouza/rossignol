@@ -1,11 +1,11 @@
 pkgname=rossignol
-pkgver=0.6.5
+pkgver=0.7.0
 pkgrel=1
 pkgdesc='A Noctalia terminal player for YouTube Music, radio, music servers and local audio'
 arch=('x86_64')
 license=('MIT')
 depends=('cava' 'ffmpeg' 'glibc' 'hicolor-icon-theme' 'kitty' 'libgcc' 'mpv' 'openssl' 'yt-dlp')
-optdepends=('opencode: DJAI with a ChatGPT sign-in' 'claude-code: DJAI with a Claude sign-in')
+optdepends=('claude-code: DJAI, the Claude playback assistant')
 makedepends=('pkgconf' 'rust')
 checkdepends=('desktop-file-utils')
 

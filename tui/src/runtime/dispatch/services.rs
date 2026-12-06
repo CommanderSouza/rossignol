@@ -223,23 +223,12 @@ impl RuntimeHandles {
         }
     }
 
-    pub(super) fn handle_ai_model(&mut self, app: &mut App, model: crate::ai::AiProvider) {
-        if let Some(h) = &self.ai_handle {
-            report_actor_delivery(app, "ai.model", h.set_model(model));
-        } else {
-            let runtime = app.config.ai_runtime();
-            self.handle_ai_reload(app, model, runtime.assistant_enabled);
-        }
-    }
-
     pub(super) fn handle_ai_reload(
         &mut self,
         app: &mut App,
-        model: crate::ai::AiProvider,
         assistant_enabled: bool,
     ) {
         self.ai_handle = crate::ai::spawn(
-            model,
             assistant_enabled,
             sink(self.worker_tx.clone(), RuntimeEvent::Ai),
         );

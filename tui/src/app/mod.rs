@@ -21,7 +21,6 @@ use ratatui_image::thread::{ResizeRequest, ResizeResponse, ThreadProtocol};
 // Keep the pre-DJ-actor-split DTO paths source-compatible for callers which still import
 // `app::{AiContext, AiPick, PlaylistInfo}`. Their neutral owner-independent definitions now live
 // in `crate::ai`, but the app facade remains the compatibility boundary.
-use crate::ai::AiProvider;
 pub use crate::ai::{AiContext, AiPick, PlaylistInfo};
 use crate::api::{ApiMode, Song};
 use crate::artwork::ArtSource;

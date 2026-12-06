@@ -346,13 +346,8 @@ impl App {
             return fps.min(12);
         }
         if self.ai_mascot_active() {
-            // Every Momoring size shares one cadence, so the largest entry speaks for all.
-            return fps.min(
-                crate::ui::mascot::generated::momoring::LADDER[0]
-                    .1
-                    .fps
-                    .max(1),
-            );
+            // Every Clawd size shares one cadence, so the largest entry speaks for all.
+            return fps.min(crate::ui::mascot::generated::clawd::LADDER[0].1.fps.max(1));
         }
         if self.bridges.marquee_ran.get() {
             // Only the marquee is awake (both masters may be off): it advances one column

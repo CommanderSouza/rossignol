@@ -170,11 +170,7 @@ impl RuntimeHandles {
                 mode,
                 config,
             ),
-            Cmd::SetAiModel(model) => self.handle_ai_model(app, model),
-            Cmd::ReloadAi {
-                model,
-                assistant_enabled,
-            } => self.handle_ai_reload(app, model, assistant_enabled),
+            Cmd::ReloadAi { assistant_enabled } => self.handle_ai_reload(app, assistant_enabled),
             Cmd::Scrobble(scrobble) => self.dispatch_scrobble(app, scrobble),
             Cmd::Transfer(cmd) => self.dispatch_transfer(app, cmd),
             // Handled in the main loop (the OSC path writes to the terminal this scope doesn't

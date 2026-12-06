@@ -319,7 +319,6 @@ fn json_round_trips() {
             ..Default::default()
         },
         
-        ai_provider: AiProvider::Gpt,
         ai_enabled: Some(false),
         
         
@@ -429,7 +428,6 @@ fn json_round_trips() {
     
     
     
-    assert_eq!(back.ai_provider, AiProvider::Gpt);
     
     assert_eq!(back.media_controls, Some(false));
     assert_eq!(back.scrobble.lastfm.session_key.as_deref(), Some("sk-123"));

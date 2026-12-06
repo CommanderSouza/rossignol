@@ -114,7 +114,6 @@ impl Field {
             Field::Band(_) => "Boost or cut this frequency band.",
             Field::Normalize => "Even out loud and quiet tracks.",
             Field::AiEnabled => "Turns DJAI chat on or off without signing you out.",
-            Field::AiProvider => "Use a signed-in Claude Code or OpenCode (ChatGPT) provider.",
             Field::DjAiSignIn => "Open a terminal to sign in with your selected subscription provider.",
             Field::AutoplayStreaming => "Keep playing similar tracks when the queue runs out.",
             Field::StreamingMode => "Focused stays close to the seed. Discovery explores further.",

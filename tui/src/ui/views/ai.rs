@@ -95,35 +95,6 @@ fn render_mascot(frame: &mut Frame, app: &App, inner: Rect, transcript: Rect) {
 
 fn render_footer(frame: &mut Frame, app: &App, area: Rect) {
     buttons::render_help_button(frame, app, area);
-
-    let provider = match app.ai.model {
-        crate::ai::AiProvider::Claude => "Claude",
-        crate::ai::AiProvider::Gpt => "ChatGPT",
-    };
-    let label = format!(" DJAI: {provider} ");
-    let label_w = buttons::text_width(&label);
-    let key_label = app.help_footer();
-    let mouse_label = format!("🖱 {}", "mouse");
-    let help_w = buttons::text_width(key_label.as_str())
-        .saturating_add(buttons::text_width("   "))
-        .saturating_add(buttons::text_width(mouse_label.as_str()));
-    let help_left = area.x + area.width.saturating_sub(help_w) / 2;
-    if area.x.saturating_add(label_w).saturating_add(1) <= help_left {
-        let model_area = Rect {
-            width: label_w,
-            ..area
-        };
-        let segs = [buttons::Seg::button(MouseTarget::AiModel, label.as_str())];
-        buttons::render_segments(
-            frame,
-            app,
-            model_area,
-            &segs,
-            app.theme.style(R::Accent).add_modifier(Modifier::BOLD),
-            app.theme.style(R::TextMuted),
-            Alignment::Left,
-        );
-    }
 }
 
 fn render_transcript(frame: &mut Frame, app: &App, area: Rect) {

@@ -496,7 +496,6 @@ fn reset_settings_state(state: &mut SettingsState, local_dedicated_mode: bool) {
     draft.eq_preset = defaults.eq_preset;
     draft.eq_bands = defaults.effective_eq_bands();
     draft.normalize = defaults.effective_normalize();
-    draft.ai_provider = defaults.effective_ai_provider();
     draft.ai_enabled = defaults.effective_ai_enabled();
     draft.theme = if local_dedicated_mode {
         // Reset All is a factory reset for the active appearance slot. Local Deck's factory

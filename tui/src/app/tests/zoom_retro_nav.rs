@@ -372,31 +372,6 @@ fn nav_arrows_hollow_at_first_and_last_tab() {
     assert!(top.contains('◀'), "left arrow stays filled: {top:?}");
 }
 
-#[test]
-fn ai_model_label_stays_off_nav_border_when_narrow() {
-    let _guard = crate::i18n::lock_for_test();
-    let mut app = App::new(100);
-    app.mode = Mode::Ai;
-    // Pin the model so the label under test is stable. The label now lives below the prompt,
-    // so no part of it should survive on the nav border at any width.
-    app.ai.model = crate::ai::AiProvider::Gpt;
-
-    let (targets, top) = render_at(&app, 100, 30);
-    assert!(
-        !top.contains("ChatGPT"),
-        "wide: the model label should not be on the nav border: {top:?}"
-    );
-    assert!(
-        targets.contains(&MouseTarget::AiModel),
-        "wide: the model label should remain clickable below the prompt"
-    );
-
-    let (_, top) = render_at(&app, 30, 30);
-    assert!(
-        !top.contains("ChatGPT") && !top.contains("GPT"),
-        "narrow: no model label and no clipped remnant on the nav border: {top:?}"
-    );
-}
 
 #[test]
 fn search_rows_keep_alignment_when_selection_scrolls_off() {

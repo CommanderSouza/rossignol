@@ -50,7 +50,6 @@ impl SettingsDraft {
             | Field::Band(_)
             | Field::Normalize => self.value_display_playback(field),
             Field::AiEnabled
-            | Field::AiProvider
             | Field::DjAiSignIn
             | Field::StreamingMode => self.value_display_ai(field),
             | Field::ThemePreset
@@ -211,7 +210,6 @@ impl SettingsDraft {
         match field {
             Field::StreamingMode => self.streaming_mode.label().to_owned(),
             Field::AiEnabled => toggle_str(self.ai_enabled),
-            Field::AiProvider => self.ai_provider.label().to_owned(),
             Field::DjAiSignIn => "↵ open sign-in".to_owned(),
             _ => unreachable!("non-AI field delegated to AI display"),
         }

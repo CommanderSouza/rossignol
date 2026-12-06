@@ -51,7 +51,7 @@
       queueEmpty: "대기열이 비어 있습니다", remove: "삭제", confirmRemove: "삭제 확인", removing: "삭제 중",
       applying: "변경 사항 적용 중", commandTimeout: "명령 응답이 지연되고 있습니다. 다시 시도해 주세요.",
       updated: "변경 사항이 적용되었습니다",
-      focused: "집중", balanced: "균형", discovery: "발견", djGem: "DJ Gem",
+      focused: "집중", balanced: "균형", discovery: "발견", djGem: "DJAI",
       pinned: "미니플레이어 고정됨", unpinned: "미니플레이어 고정 해제됨", back: "뒤로",
     }, ja: {
       now: "再生中", queue: "キュー", more: "その他", moreControls: "その他の操作", stream: "自動再生", tune: "再生設定",
@@ -68,7 +68,7 @@
       queueEmpty: "キューは空です", remove: "削除", confirmRemove: "削除を確認", removing: "削除中",
       applying: "変更を適用中", commandTimeout: "コマンドの応答が遅延しています。もう一度お試しください。",
       updated: "変更を適用しました",
-      focused: "集中", balanced: "バランス", discovery: "発見", djGem: "DJ Gem",
+      focused: "集中", balanced: "バランス", discovery: "発見", djGem: "DJAI",
       pinned: "ミニプレイヤーを固定しました", unpinned: "ミニプレイヤーの固定を解除しました", back: "戻る",
     }, en: {
       now: "Now", queue: "Queue", more: "More", moreControls: "More controls", stream: "Autoplay", tune: "Playback",
@@ -85,7 +85,7 @@
       queueEmpty: "queue is napping…", remove: "Remove", confirmRemove: "Confirm removal of", removing: "Removing",
       applying: "Applying change", commandTimeout: "The command response is delayed. Please try again.",
       updated: "Change applied",
-      focused: "Focused", balanced: "Balanced", discovery: "Discovery", djGem: "DJ Gem",
+      focused: "Focused", balanced: "Balanced", discovery: "Discovery", djGem: "DJAI",
       pinned: "Mini player pinned", unpinned: "Mini player unpinned", back: "Back",
     }};
     let copy = copyByLocale[locale];

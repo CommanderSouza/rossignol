@@ -548,8 +548,6 @@ pub struct SearchState {
 pub struct AiState {
     /// Whether DJAI chat is enabled (gates the assistant; `false` → onboarding).
     pub available: bool,
-    /// The subscription provider DJAI uses (shown in the DJAI view header).
-    pub model: AiProvider,
     /// The chat transcript (user prompts, assistant replies, errors).
     pub messages: Vec<AiMessage>,
     /// Production mutation generation for the wrapped-transcript render cache. Every reducer

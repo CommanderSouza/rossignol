@@ -463,19 +463,6 @@ fn streaming_mode_cycles_on_the_ai_tab_and_persists() {
 
 
 
-#[test]
-fn djai_provider_cycles_and_persists() {
-    let mut app = app_playing(1, 0);
-    app.ai.model = crate::ai::AiProvider::Claude;
-    focus_settings_field(&mut app, SettingsTab::Ai, Field::AiProvider);
-    app.update(Msg::Key(key(KeyCode::Right)));
-    let cmds = update_and_admit(&mut app, Msg::Key(key(KeyCode::Esc)));
-    assert_eq!(app.config.ai_provider, crate::ai::AiProvider::Gpt);
-    assert_eq!(
-        save_config(&cmds).unwrap().ai_provider,
-        crate::ai::AiProvider::Gpt
-    );
-}
 
 
 
@@ -1033,31 +1020,6 @@ fn settings_text_field_edits_path_buffer() {
     );
 }
 
-#[test]
-fn settings_ai_tab_switches_model_live_and_persists() {
-    let mut app = app_playing(1, 0);
-    let start = app.ai.model;
-    app.update(Msg::Key(key(KeyCode::Char('o')))); // open (General)
-    for _ in 0..4 {
-        app.update(Msg::Key(key(KeyCode::Tab))); // → DJAI tab (index 4)
-    }
-    app.update(Msg::Key(key(KeyCode::Down))); // row 0 = AiEnabled → row 1 = model
-    app.update(Msg::Key(key(KeyCode::Right))); // cycle model (draft only)
-    let drafted = app.settings.as_ref().unwrap().draft.ai_provider;
-    assert_ne!(drafted, start, "← /→ cycles the model in the draft");
-    assert_eq!(
-        app.ai.model, start,
-        "committed model unchanged while editing"
-    );
-    let cmds = update_and_admit(&mut app, Msg::Key(key(KeyCode::Char('q')))); // save+quit
-    assert_eq!(app.ai.model, drafted, "model committed on close");
-    // The running actor is told to hot-swap; config persists the choice.
-    assert!(
-        cmds.iter()
-            .any(|c| matches!(c, Cmd::SetAiModel(m) if *m == drafted))
-    );
-    assert_eq!(save_config(&cmds).unwrap().ai_provider, drafted);
-}
 
 
 

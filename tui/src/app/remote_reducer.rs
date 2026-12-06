@@ -439,7 +439,6 @@ impl App {
                 )))];
                 if self.config.effective_ai_enabled() != old_ai_enabled {
                     cmds.push(Cmd::ReloadAi {
-                        model: self.ai.model,
                         assistant_enabled: self.config.effective_ai_enabled(),
                     });
                 }

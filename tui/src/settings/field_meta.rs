@@ -77,7 +77,6 @@ impl Field {
             Field::Language
             | Field::StreamingSource
             | Field::EqPreset
-            | Field::AiProvider
             | Field::ThemePreset
             | Field::AudioBackend
             | Field::LongFormSeekOptimization
@@ -189,7 +188,6 @@ impl Field {
             Field::Band(i) => format!("{:>5}", freq_label(i)),
             Field::Normalize => "Normalize (loudness)".to_owned(),
             Field::AiEnabled => "DJAI chat".to_owned(),
-            Field::AiProvider => "Provider".to_owned(),
             Field::DjAiSignIn => "Sign in".to_owned(),
             Field::ThemePreset => "Preset".to_owned(),
             Field::BackgroundNone => "Background: None".to_owned(),

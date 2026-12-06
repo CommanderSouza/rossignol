@@ -9,7 +9,6 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::ai::AiProvider;
 use crate::config::{
     AlbumArtQuality, AnimationsConfig, BeginnerTutorialProgress, Config, LocalRootConfig,
     LongFormSeekOptimization, MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT, SpotifyImportMode,
@@ -199,7 +198,6 @@ impl SettingsTab {
             }
             SettingsTab::Ai => vec![
                 Field::AiEnabled,
-                Field::AiProvider,
                 Field::DjAiSignIn,
                 Field::StreamingMode,
             ],
@@ -313,7 +311,6 @@ pub enum Field {
     /// Master on/off for the DJAI assistant. Turning it off keeps the saved key but tears the
     /// assistant down, so DJAI can be disabled without discarding the API key.
     AiEnabled,
-    AiProvider,
     DjAiSignIn,
     AutoplayStreaming,
     /// Who curates the autoplay stream: YouTube-native local engine, or DJAI's AI rerank.
@@ -488,7 +485,6 @@ pub struct SettingsDraft {
     pub eq_preset: EqPreset,
     pub eq_bands: [f64; eq::BANDS],
     pub normalize: bool,
-    pub ai_provider: AiProvider,
     /// Whether the DJAI assistant is enabled. Lets the user keep the key saved but turn DJAI off.
     pub ai_enabled: bool,
     /// Whether CJK track names should be shown as Latin-script display overlays.
@@ -622,7 +618,6 @@ impl SettingsDraft {
             Some(self.eq_bands)
         };
         cfg.normalize = Some(self.normalize);
-        cfg.ai_provider = self.ai_provider;
         cfg.ai_enabled = Some(self.ai_enabled);
         cfg.theme = self.theme.normalized();
         cfg.language = self.language;

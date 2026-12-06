@@ -33,7 +33,7 @@ Linux media keys can control `org.mpris.MediaPlayer2.rossignol`. New profiles st
 
 ## DJAI
 
-Press `g` to open DJAI. In **Settings → DJAI**, choose **Claude (Claude Code)** or **ChatGPT (OpenCode)**, then press Enter on **Sign in**. This opens the provider's interactive login in a separate terminal. For ChatGPT, choose **OpenAI → ChatGPT** there. Existing CLI sign-ins also work. Submitting a prompt sends it with relevant playback context; the CLIs own authentication. Set `ROSSIGNOL_GPT_MODEL` to select a different OpenAI model available in OpenCode.
+Press `g` to open DJAI, a playback assistant that runs on your Claude subscription through [Claude Code](https://claude.com/claude-code). In **Settings → DJAI**, press Enter on **Sign in** to open `claude auth login` in a separate terminal; an existing Claude Code sign-in also works. Submitting a prompt sends it with relevant playback context; Claude Code owns authentication. Clawd, the Claude Code character, keeps you company on the DJAI screen: he dances while music plays and looks around while DJAI is thinking.
 
 Enable **Settings → Playback → Autoplay** to keep listening after the queue runs out. Rossignol ranks related tracks locally; **Settings → DJAI → Curating style** controls how closely it follows the current track: Focused, Balanced, or Discovery.
 
@@ -46,8 +46,8 @@ Rossignol plays audio only, including tracks from YouTube Music.
 ## Arch package
 
 ```sh
-tar -czf packaging/arch/rossignol-0.6.5.tar.gz \
-  --transform='s,^,rossignol-0.6.5/,' --exclude=tui/target \
+tar -czf packaging/arch/rossignol-0.7.0.tar.gz \
+  --transform='s,^,rossignol-0.7.0/,' --exclude=tui/target \
   tui assets/local.rossignol.Player.desktop.in assets/local.rossignol.Player.svg LICENSE README.md
 PKGDEST="$PWD/dist" makepkg -D packaging/arch -Cf
 ```

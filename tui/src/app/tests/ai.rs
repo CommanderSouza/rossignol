@@ -278,63 +278,7 @@ fn ai_submit_button_matches_enter_submit() {
     assert!(app.ai.input.is_empty());
 }
 
-#[test]
-fn ai_model_label_renders_under_prompt_and_not_on_nav_border() {
-    let mut app = App::new(100);
-    app.mode = Mode::Ai;
-    app.ai.model = crate::ai::AiProvider::Gpt;
 
-    let buf = render_app_buffer(&app, 80, 24);
-    assert!(
-        !buffer_row(&buf, 0).contains("ChatGPT"),
-        "model label should no longer ride the top nav border"
-    );
-    assert!(
-        (0..buf.area.height).any(|y| buffer_row(&buf, y).contains("Provider: ChatGPT")),
-        "model label should render below the prompt"
-    );
-
-    let model = app
-        .hits
-        .regions()
-        .iter()
-        .find(|b| b.target == MouseTarget::AiModel)
-        .map(|b| b.rect)
-        .expect("model label hit rect");
-    let input = app
-        .hits
-        .regions()
-        .iter()
-        .find(|b| b.target == MouseTarget::AiInput)
-        .map(|b| b.rect)
-        .expect("prompt input hit rect");
-    assert!(
-        model.y > input.y,
-        "model label should sit below prompt input: model={model:?} input={input:?}"
-    );
-}
-
-#[test]
-fn clicking_ai_model_label_cycles_model_live_and_persists() {
-    let mut app = App::new(100);
-    app.mode = Mode::Ai;
-    app.ai.model = crate::ai::AiProvider::Claude;
-    app.config.ai_provider = crate::ai::AiProvider::Claude;
-    let next = crate::ai::AiProvider::Gpt;
-
-    let cmds = click_target(&mut app, MouseTarget::AiModel);
-
-    assert_eq!(app.ai.model, next);
-    assert_eq!(app.config.ai_provider, next);
-    assert_eq!(save_config(&cmds).unwrap().ai_provider, next);
-    assert!(
-        cmds.iter()
-            .any(|c| matches!(c, Cmd::SetAiModel(model) if *model == next)),
-        "click should hot-swap the running DJAI actor"
-    );
-    assert_eq!(app.status.kind, StatusKind::Info);
-    assert!(app.status.text.contains(next.label()));
-}
 
 #[test]
 fn ai_suggestion_rows_are_clickable_choices() {
@@ -1037,7 +981,7 @@ fn dj_queue_replacement_installs_provenance_only_after_player_admission() {
     assert!(app.why_djai_for("id0").is_none());
     assert_eq!(
         app.why_djai_for("dj").map(|model| model.slot.as_str()),
-        Some(why_djai::DJ_GEM_SLOT)
+        Some(why_djai::DJAI_SLOT)
     );
 }
 

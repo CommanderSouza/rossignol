@@ -31,8 +31,6 @@ fn playback_settings_replaces_raw_route_fields_with_one_picker_action() {
 
 #[test]
 fn picker_renders_auto_detected_unavailable_and_manual_rows_responsively() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     app.config.audio.mpv.device = Some("wasapi/missing-guid".to_owned());
     app.audio_devices.loading = false;
@@ -78,8 +76,6 @@ fn picker_renders_auto_detected_unavailable_and_manual_rows_responsively() {
 
 #[test]
 fn narrow_picker_keeps_route_state_and_core_actions_visible() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     app.config
         .audio
@@ -158,8 +154,6 @@ fn manual_editor_bounds_input_rejects_invisible_controls_and_esc_returns_then_cl
 
 #[test]
 fn manual_editor_keeps_long_id_tail_and_caret_visible() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     app.audio_devices.loading = false;
     open_audio_output_picker(&mut app);

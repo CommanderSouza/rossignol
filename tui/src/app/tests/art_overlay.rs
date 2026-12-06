@@ -257,7 +257,6 @@ fn clearing_halfblocks_art_under_overlay_does_not_request_native_clear() {
 
 #[test]
 fn popup_surfaces_render_opaque_backgrounds_with_transparent_theme() {
-    let _guard = crate::i18n::lock_for_test();
     let player_area = ratatui::layout::Rect::new(0, 0, 80, 20);
     let modal_area = ratatui::layout::Rect::new(0, 0, 80, 24);
 

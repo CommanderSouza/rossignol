@@ -1,11 +1,9 @@
 //! Audio-backend and mpv-lifetime diagnostics for `ytt doctor audio`.
 
-use crate::{config, i18n};
+use crate::config;
 
 pub(super) fn run(verbose: bool) -> i32 {
     let cfg = config::Config::load();
-    i18n::set_language(cfg.effective_language());
-    let lang = i18n::current();
     super::init_tools_sync(&cfg);
 
     let status = crate::player::backend::runtime_status(&cfg);
@@ -31,7 +29,6 @@ pub(super) fn run(verbose: bool) -> i32 {
         mpv_lifetime_report(
             status.mpv_lifetime_supported,
             status.mpv_lifetime_error.as_deref(),
-            lang
         )
     );
     match (
@@ -103,11 +100,7 @@ fn yes_no(value: bool) -> &'static str {
     if value { "yes" } else { "no" }
 }
 
-pub(super) fn mpv_lifetime_report(
-    supported: bool,
-    error: Option<&str>,
-    _lang: i18n::Language,
-) -> String {
+pub(super) fn mpv_lifetime_report(supported: bool, error: Option<&str>) -> String {
     if supported {
         if cfg!(unix) {
             "ready · heartbeat guardian + inherited IPC lease (mpv 0.33+)".to_owned()
@@ -151,8 +144,6 @@ mod tests {
 
     #[test]
     fn the_crossfade_line_never_promises_a_fade_this_build_cannot_perform() {
-        let _guard = crate::i18n::lock_for_test();
-        crate::i18n::set_language(crate::i18n::Language::English);
         let on = LocalCrossfade::from_tenths(15);
 
         assert_eq!(
@@ -189,18 +180,14 @@ mod tests {
 
     #[test]
     fn mpv_lifetime_report_distinguishes_ready_and_unusable() {
-        let ready = mpv_lifetime_report(true, None, crate::i18n::Language::English);
+        let ready = mpv_lifetime_report(true, None);
         if cfg!(unix) {
             assert!(ready.contains("inherited IPC lease (mpv 0.33+)"));
         } else {
             assert!(ready.contains("Windows Job Object"));
         }
         assert_eq!(
-            mpv_lifetime_report(
-                false,
-                Some("probe rejected"),
-                crate::i18n::Language::English
-            ),
+            mpv_lifetime_report(false, Some("probe rejected")),
             "unavailable · probe rejected"
         );
     }

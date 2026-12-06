@@ -218,8 +218,6 @@ mod tests {
 
     #[test]
     fn card_lists_a_ban_and_the_live_term_field() {
-        let _guard = crate::i18n::lock_for_test();
-        crate::i18n::set_language(crate::i18n::Language::English);
         let mut app = App::new(50);
         let song = Song::remote("vid", "Night Drive", "Nova", "3:00");
         assert_eq!(

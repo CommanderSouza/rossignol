@@ -714,8 +714,6 @@ mod tests {
 
     #[test]
     fn the_label_reads_the_same_everywhere_it_is_shown() {
-        let _guard = crate::i18n::lock_for_test();
-        crate::i18n::set_language(crate::i18n::Language::English);
         assert_eq!(LocalCrossfade::Off.label(), "Off");
         assert_eq!(LocalCrossfade::from_tenths(1).label(), "0.1s");
         assert_eq!(LocalCrossfade::from_tenths(15).label(), "1.5s");

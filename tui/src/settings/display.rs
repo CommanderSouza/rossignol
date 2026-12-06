@@ -4,8 +4,7 @@ impl SettingsDraft {
     /// Render the current value of `field` for display.
     pub fn value_display(&self, field: Field) -> String {
         match field {
-            Field::Language
-            | Field::CookiesFile
+            Field::CookiesFile
             | Field::DownloadDir
             | Field::LocalIncludeDownloadDir
             | Field::LocalMusicRoot
@@ -82,7 +81,6 @@ impl SettingsDraft {
         match field {
             // Each language names itself, so this value is the same regardless of the active
             // UI language (English / 한국어 / 日本語).
-            Field::Language => self.language.native_name().to_owned(),
             Field::CookiesFile => {
                 if self.cookies_file.is_empty() {
                     default_cookies_file()

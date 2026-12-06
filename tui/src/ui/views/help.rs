@@ -604,7 +604,6 @@ mod tests {
     #[test]
     fn roomy_group_wraps_long_description_and_spaces_items() {
         use unicode_width::UnicodeWidthStr;
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
         let rows = vec![
             (
@@ -647,7 +646,6 @@ mod tests {
 
     #[test]
     fn compact_group_keeps_one_line_rows() {
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
         let rows = vec![("Space".to_owned(), "Play / pause".to_owned())];
         let lines = build_group(&app, SheetStyle::Compact, "Player", &rows, 40);
@@ -660,8 +658,6 @@ mod tests {
 
     #[test]
     fn station_group_pins_the_three_streaming_chords() {
-        let _guard = crate::i18n::lock_for_test();
-        crate::i18n::set_language(crate::i18n::Language::English);
         let app = App::new(100);
         let station = help_groups(&app)
             .into_iter()
@@ -678,7 +674,6 @@ mod tests {
 
     #[test]
     fn search_enter_rows_are_listed_as_fixed_help_rows() {
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
         let groups = help_groups(&app);
 
@@ -721,7 +716,6 @@ mod tests {
 
     #[test]
     fn playlists_context_gets_its_own_cheat_sheet_group() {
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
         let groups = help_groups(&app);
 
@@ -747,7 +741,6 @@ mod tests {
 
     #[test]
     fn library_lists_play_add_to_queue_and_play_whole_tab() {
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
         let library = help_groups(&app)
             .into_iter()
@@ -765,8 +758,6 @@ mod tests {
 
     #[test]
     fn server_library_help_lists_only_supported_library_actions_and_fixed_navigation() {
-        let _guard = crate::i18n::lock_for_test();
-        crate::i18n::set_language(crate::i18n::Language::English);
         let mut app = App::new(100);
         app.mode = Mode::Library;
         app.server.library.source = LibrarySource::OpenSubsonic;
@@ -825,7 +816,6 @@ mod tests {
 
     #[test]
     fn local_deck_group_lists_the_crossfade_nudge_keys() {
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
         let local_deck = help_groups(&app)
             .into_iter()
@@ -844,7 +834,6 @@ mod tests {
 
     #[test]
     fn active_local_find_help_lists_its_fixed_result_actions() {
-        let _guard = crate::i18n::lock_for_test();
         let mut app = App::new(100);
         app.local_dedicated_mode = true;
         app.mode = Mode::Search;
@@ -867,7 +856,6 @@ mod tests {
 
     #[test]
     fn player_lists_delete_current_queue_binding() {
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
         let player = help_groups(&app)
             .into_iter()
@@ -879,7 +867,6 @@ mod tests {
 
     #[test]
     fn page_and_jump_keys_appear_in_the_cheatsheet() {
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
         let nav = help_groups(&app)
             .into_iter()
@@ -897,7 +884,6 @@ mod tests {
 
     #[test]
     fn text_zoom_appears_in_both_cheat_sheets() {
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
 
         // Keyboard sheet: the Global group lists both zoom chords via the keymap table.
@@ -927,7 +913,6 @@ mod tests {
 
     #[test]
     fn player_mouse_help_lists_lyric_navigation_and_sync_controls() {
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
         let player = mouse_help_groups(&app)
             .into_iter()
@@ -944,8 +929,6 @@ mod tests {
 
     #[test]
     fn context_menu_fallback_is_editable_and_draft_live_in_both_cheat_sheets() {
-        let _guard = crate::i18n::lock_for_test();
-        crate::i18n::set_language(crate::i18n::Language::English);
         assert!(
             keymap::editable_entries().contains(&(KeyContext::Global, Action::OpenContextMenu)),
             "the keyboard Settings list must expose the context-menu fallback"

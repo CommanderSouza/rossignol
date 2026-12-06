@@ -37,8 +37,6 @@ fn load_requests_segments_only_when_the_setting_is_on() {
 
 #[test]
 fn entering_a_segment_skips_once_and_reports_it() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = app_playing(2, 0);
     app.playback.duration = Some(200.0);
     app.install_sponsorblock_parity_state(&[(60.0, 90.0)]);

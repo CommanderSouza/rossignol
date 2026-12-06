@@ -46,7 +46,6 @@ fn disjoint(a: Rect, b: Rect) -> bool {
 
 #[test]
 fn bottom_final_art_rects_follow_requested_frame_geometry_and_yield_tiny_space() {
-    let _guard = crate::i18n::lock_for_test();
     let app = bottom_player_with_art_and_lyrics();
     let cases = [
         ((160, 50), Some(Rect::new(38, 12, 42, 21))),
@@ -85,7 +84,6 @@ fn bottom_final_art_rects_follow_requested_frame_geometry_and_yield_tiny_space()
 
 #[test]
 fn docked_player_art_uses_the_large_frame_preferred_size() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(2, 0);
     make_test_art_active(&mut app, ProtocolType::Halfblocks);
     let _ = render_app_buffer(&app, 160, 50);
@@ -94,7 +92,6 @@ fn docked_player_art_uses_the_large_frame_preferred_size() {
 
 #[test]
 fn bottom_art_never_overlaps_controls_or_footer() {
-    let _guard = crate::i18n::lock_for_test();
     let app = bottom_player_with_art_and_lyrics();
 
     for (width, height) in [(160, 50), (100, 30), (80, 24), (60, 18)] {
@@ -169,7 +166,6 @@ fn docked_art_rect_tracks_art_visibility() {
 
 #[test]
 fn animations_off_frames_are_stable_across_animation_phase_changes() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.config.animations.master = false;
     app.playback.paused = true;
@@ -187,7 +183,6 @@ fn animations_off_frames_are_stable_across_animation_phase_changes() {
 
 #[test]
 fn bottom_field_animations_never_paint_the_docked_bar_or_footer() {
-    let _guard = crate::i18n::lock_for_test();
     let make_app = |animations: bool| {
         let mut app = app_playing(1, 0);
         app.config.album_art = Some(false);

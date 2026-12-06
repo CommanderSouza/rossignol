@@ -293,7 +293,6 @@ fn d_starts_download_of_current_track() {
 
 #[test]
 fn d_ignores_local_tracks() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.queue.set(
         vec![Song::local_file(PathBuf::from("/tmp/local-track.m4a"))],

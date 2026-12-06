@@ -15,8 +15,6 @@ fn text_for<'a>(
 
 #[test]
 fn taste_chip_follows_streaming_mode_and_stays_off_when_the_station_is_off() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     app.queue
         .set(vec![Song::remote("a", "Night", "Nova", "3:00")], 0);

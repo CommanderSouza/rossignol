@@ -6,8 +6,6 @@
 
 use std::time::Duration;
 
-use crate::i18n::Language;
-
 const PLUGIN_DIRS_PREFIX: &str = "[debug] Plugin directories:";
 const PROVIDER_NAME_HINTS: &[&str] = &["bgutil", "getpot", "pot-provider", "pot_provider"];
 
@@ -83,7 +81,7 @@ pub(super) fn probe_plugin_dirs() -> PluginDirs {
 /// The probe ignores the user's yt-dlp config unless `YTM_YTDLP_USER_CONFIG=1`, and mpv's
 /// ytdl_hook always reads it. Say so, because a plugin option set there changes what playback
 /// loads without changing the line above.
-pub(super) fn scope_note(_lang: Language) -> Option<&'static str> {
+pub(super) fn scope_note() -> Option<&'static str> {
     let reads_user_config =
         std::env::var("YTM_YTDLP_USER_CONFIG").is_ok_and(|value| value.trim() == "1");
     (!reads_user_config).then_some({
@@ -91,7 +89,7 @@ pub(super) fn scope_note(_lang: Language) -> Option<&'static str> {
         })
 }
 
-pub(super) fn provider_line(dirs: &PluginDirs, _lang: Language) -> String {
+pub(super) fn provider_line(dirs: &PluginDirs) -> String {
     match dirs {
         PluginDirs::Provider(dir) => format!("✓ PO-token provider plugin — yt-dlp loads {dir}"),
         PluginDirs::Other(count) => format!(
@@ -160,21 +158,5 @@ mod tests {
             )),
             PluginDirs::Other(2)
         );
-    }
-
-    #[test]
-    fn every_state_has_a_line_in_every_language() {
-        let states = [
-            PluginDirs::Unknown,
-            PluginDirs::Disabled,
-            PluginDirs::None,
-            PluginDirs::Provider("/p".to_owned()),
-            PluginDirs::Other(3),
-        ];
-        for state in &states {
-            for lang in [Language::English, Language::Korean, Language::Japanese] {
-                assert!(!provider_line(state, lang).is_empty());
-            }
-        }
     }
 }

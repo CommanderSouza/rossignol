@@ -5,12 +5,6 @@
 
 use super::*;
 
-const LANGUAGES: [crate::i18n::Language; 3] = [
-    crate::i18n::Language::English,
-    crate::i18n::Language::Korean,
-    crate::i18n::Language::Japanese,
-];
-
 /// Every visible character in reading order, with whitespace, frame borders, and the list
 /// scrollbar removed, so text that wrapped across rows reads as one run.
 fn compact_text(buffer: &ratatui::buffer::Buffer) -> String {
@@ -85,10 +79,6 @@ fn wheel(up: bool) -> impl FnMut(&mut App) {
     }
 }
 
-fn wheel_down(app: &mut App) {
-    wheel(false)(app);
-}
-
 /// Wheel all the way up, then all the way down, as a reader would.
 fn frames_by_wheel(app: &mut App, width: u16, height: u16) -> Vec<Frame> {
     let mut frames = frames_by_input(app, width, height, wheel(true));
@@ -126,53 +116,41 @@ fn assert_clickable(frames: &[Frame], target: MouseTarget, context: &str) {
 
 #[test]
 fn narrow_djai_settings_show_the_sign_in_action_and_description() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
-    for language in LANGUAGES {
-        crate::i18n::set_language(language);
-        focus_settings_field(&mut app, SettingsTab::Ai, Field::DjAiSignIn);
-        let text = compact_text(&render_app_buffer(&app, 40, 24));
-        assert!(text.contains("Signin"));
-        assert!(text.contains(&compact(Field::DjAiSignIn.description())));
-    }
-    crate::i18n::set_language(crate::i18n::Language::English);
+    focus_settings_field(&mut app, SettingsTab::Ai, Field::DjAiSignIn);
+    let text = compact_text(&render_app_buffer(&app, 40, 24));
+    assert!(text.contains("Signin"));
+    assert!(text.contains(&compact(Field::DjAiSignIn.description())));
 }
 
 #[test]
 fn a_very_long_path_and_its_description_stay_reachable_at_narrow_sizes() {
-    let _guard = crate::i18n::lock_for_test();
     let path = format!(
         "/Users/someone/Music/Collections/Lossless/Archive/{}/Tail-Marker-End",
         "Very-Long-Folder-Name".repeat(12)
     );
     assert!(path.len() > 250);
     let mut app = App::new(100);
-    for language in LANGUAGES {
-        crate::i18n::set_language(language);
-        focus_settings_field(&mut app, SettingsTab::General, Field::LocalMusicRoot);
-        app.settings.as_mut().unwrap().draft.local_music_root = path.clone();
-        for (width, height) in [(40, 24), (40, 16)] {
-            for (how, frames) in [
-                (
-                    "PageDown",
-                    frames_by_input(&mut app, width, height, press(KeyCode::PageDown)),
-                ),
-                ("wheel", frames_by_wheel(&mut app, width, height)),
-            ] {
-                let context = format!("{language:?} {width}x{height} {how}");
-                assert_reachable(&frames, &path, &context);
-                assert_reachable(&frames, Field::LocalMusicRoot.description(), &context);
-            }
-            focus_settings_field(&mut app, SettingsTab::General, Field::LocalMusicRoot);
+    focus_settings_field(&mut app, SettingsTab::General, Field::LocalMusicRoot);
+    app.settings.as_mut().unwrap().draft.local_music_root = path.clone();
+    for (width, height) in [(40, 24), (40, 16)] {
+        for (how, frames) in [
+            (
+                "PageDown",
+                frames_by_input(&mut app, width, height, press(KeyCode::PageDown)),
+            ),
+            ("wheel", frames_by_wheel(&mut app, width, height)),
+        ] {
+            let context = format!("{width}x{height} {how}");
+            assert_reachable(&frames, &path, &context);
+            assert_reachable(&frames, Field::LocalMusicRoot.description(), &context);
         }
+        focus_settings_field(&mut app, SettingsTab::General, Field::LocalMusicRoot);
     }
-    crate::i18n::set_language(crate::i18n::Language::English);
 }
 
 #[test]
 fn keyboard_focus_scrolls_the_detail_rows_into_view() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     // The last General field: its detail rows sit at the very end of the list.
     focus_settings_field(&mut app, SettingsTab::General, Field::ResetAll);
@@ -185,46 +163,39 @@ fn keyboard_focus_scrolls_the_detail_rows_into_view() {
 
 #[test]
 fn short_music_server_pane_reaches_every_message_and_action_by_keyboard_and_wheel() {
-    let _guard = crate::i18n::lock_for_test();
-    for language in LANGUAGES {
-        crate::i18n::set_language(language);
-        let mut app = App::new(100);
-        app.open_settings();
-        app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
+    let mut app = App::new(100);
+    app.open_settings();
+    app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
 
-        // Music server: the failure, its recovery step, the summary, and every action.
-        app.server.settings.summary.configured = true;
-        app.server.settings.summary.custom_ca = true;
-        let failure = crate::app::MusicServerFailure::Certificate;
-        app.server.settings.failure = Some(failure);
-        for (width, height) in [(40, 14), (40, 24)] {
-            for how in ["Home+PageDown", "wheel", "Down"] {
-                app.server.settings.selected = 0;
-                app.bridges.settings_scroll.reset();
-                let frames = match how {
-                    "Home+PageDown" => frames_by_paging(&mut app, width, height),
-                    "wheel" => frames_by_wheel(&mut app, width, height),
-                    _ => frames_by_input(&mut app, width, height, press(KeyCode::Down)),
-                };
-                let context = format!("{language:?} server {width}x{height} {how}");
-                if how != "Down" {
-                    assert_reachable(&frames, failure.label(), &context);
-                    assert_reachable(&frames, failure.recovery_label(), &context);
-                    assert_reachable(&frames, "Custom CA file", &context);
-                }
-                for row in 0..4 {
-                    assert_clickable(&frames, MouseTarget::SettingsMusicServerRow(row), &context);
-                }
+    // Music server: the failure, its recovery step, the summary, and every action.
+    app.server.settings.summary.configured = true;
+    app.server.settings.summary.custom_ca = true;
+    let failure = crate::app::MusicServerFailure::Certificate;
+    app.server.settings.failure = Some(failure);
+    for (width, height) in [(40, 14), (40, 24)] {
+        for how in ["Home+PageDown", "wheel", "Down"] {
+            app.server.settings.selected = 0;
+            app.bridges.settings_scroll.reset();
+            let frames = match how {
+                "Home+PageDown" => frames_by_paging(&mut app, width, height),
+                "wheel" => frames_by_wheel(&mut app, width, height),
+                _ => frames_by_input(&mut app, width, height, press(KeyCode::Down)),
+            };
+            let context = format!("server {width}x{height} {how}");
+            if how != "Down" {
+                assert_reachable(&frames, failure.label(), &context);
+                assert_reachable(&frames, failure.recovery_label(), &context);
+                assert_reachable(&frames, "Custom CA file", &context);
+            }
+            for row in 0..4 {
+                assert_clickable(&frames, MouseTarget::SettingsMusicServerRow(row), &context);
             }
         }
     }
-    crate::i18n::set_language(crate::i18n::Language::English);
 }
 
 #[test]
 fn field_footer_names_the_scroll_keys() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     app.open_settings();
     // A field list that overflows names the page keys.
@@ -235,8 +206,6 @@ fn field_footer_names_the_scroll_keys() {
 
 #[test]
 fn scrolled_off_cursor_is_revealed_before_any_action_and_targets_stay_aligned() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     focus_settings_field(
         &mut app,
@@ -284,8 +253,6 @@ fn scrolled_off_cursor_is_revealed_before_any_action_and_targets_stay_aligned() 
 
 #[test]
 fn music_server_click_targets_match_their_rows_after_scrolling() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     app.open_settings();
     app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
@@ -319,8 +286,6 @@ fn music_server_click_targets_match_their_rows_after_scrolling() {
 
 #[test]
 fn tab_switch_and_resize_after_scrolling_keep_the_view_sane() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     focus_settings_field(&mut app, SettingsTab::General, Field::CookiesFile);
     let _ = frame(&app, 40, 16);
@@ -344,8 +309,6 @@ fn tab_switch_and_resize_after_scrolling_keep_the_view_sane() {
 
 #[test]
 fn short_music_server_setup_keeps_every_field_and_save_reachable_and_masks_the_secret() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     app.open_settings();
     let mut form = crate::app::MusicServerSetupForm::default();
@@ -379,8 +342,6 @@ fn short_music_server_setup_keeps_every_field_and_save_reachable_and_masks_the_s
 
 #[test]
 fn music_server_list_follows_remapped_move_and_confirm_keys() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     for (action, chord) in [
         (Action::MoveDown, "f5"),
@@ -426,70 +387,58 @@ fn music_server_list_follows_remapped_move_and_confirm_keys() {
 }
 
 #[test]
-fn narrow_footer_keeps_every_essential_hint_in_every_language() {
-    let _guard = crate::i18n::lock_for_test();
-    for language in LANGUAGES {
-        crate::i18n::set_language(language);
-        let mut app = App::new(100);
-        let tab = format!("Tab{}", compact("switch tab"));
-        let close = format!("q{}", "close");
-        let quit = format!("q{}", compact("save + quit"));
-        let open = format!("Enter{}", "open");
-        let edit = format!("Enter{}", "edit/toggle");
-        let keys = format!("?{}", compact("all keys"));
+fn narrow_footer_keeps_every_essential_hint() {
+    let mut app = App::new(100);
+    let tab = format!("Tab{}", compact("switch tab"));
+    let close = format!("q{}", "close");
+    let quit = format!("q{}", compact("save + quit"));
+    let open = format!("Enter{}", "open");
+    let edit = format!("Enter{}", "edit/toggle");
+    let keys = format!("?{}", compact("all keys"));
 
-        focus_settings_field(&mut app, SettingsTab::General, Field::Mouse);
-        let mut cases: Vec<(&str, Vec<String>)> = vec![(
-            "General",
-            vec![edit.clone(), tab.clone(), quit.clone(), keys.clone()],
-        )];
-        let server_case = vec![open.clone(), tab.clone(), close.clone()];
-        let footer_of = |app: &App| {
-            let buffer = render_app_buffer(app, 40, 24);
-            // The footer is the last one or two rows above the bottom border; drop the frame
-            // and collapse-toggle cells so a hint wrapped across the two rows reads as one run.
-            compact(&format!(
-                "{}{}",
-                buffer_row(&buffer, 21),
-                buffer_row(&buffer, 22)
-            ))
-            .chars()
-            .filter(|c| !matches!(c, '│' | '▼' | '▲'))
-            .collect::<String>()
-        };
-        // The export privacy warning is never cut short, even though it must wrap.
-        focus_settings_field(&mut app, SettingsTab::General, Field::ExportPersonalData);
-        let export = footer_of(&app);
-        let warning = compact("unencrypted JSON · includes private listening history");
-        assert!(
-            export.contains(&warning),
-            "{language:?}: {warning} in {export}"
-        );
-        focus_settings_field(&mut app, SettingsTab::General, Field::Mouse);
-        let general = footer_of(&app);
-        for (name, needles) in cases.drain(..) {
-            for needle in needles {
-                assert!(
-                    general.contains(&needle),
-                    "{language:?} {name}: {needle} in {general}"
-                );
-            }
-        }
-        app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
-        let footer = footer_of(&app);
-        for needle in server_case {
-            assert!(
-                footer.contains(&needle),
-                "{language:?} Music server: {needle} in {footer}"
-            );
+    focus_settings_field(&mut app, SettingsTab::General, Field::Mouse);
+    let mut cases: Vec<(&str, Vec<String>)> = vec![(
+        "General",
+        vec![edit.clone(), tab.clone(), quit.clone(), keys.clone()],
+    )];
+    let server_case = vec![open.clone(), tab.clone(), close.clone()];
+    let footer_of = |app: &App| {
+        let buffer = render_app_buffer(app, 40, 24);
+        // The footer is the last one or two rows above the bottom border; drop the frame
+        // and collapse-toggle cells so a hint wrapped across the two rows reads as one run.
+        compact(&format!(
+            "{}{}",
+            buffer_row(&buffer, 21),
+            buffer_row(&buffer, 22)
+        ))
+        .chars()
+        .filter(|c| !matches!(c, '│' | '▼' | '▲'))
+        .collect::<String>()
+    };
+    // The export privacy warning is never cut short, even though it must wrap.
+    focus_settings_field(&mut app, SettingsTab::General, Field::ExportPersonalData);
+    let export = footer_of(&app);
+    let warning = compact("unencrypted JSON · includes private listening history");
+    assert!(export.contains(&warning), "{warning} in {export}");
+    focus_settings_field(&mut app, SettingsTab::General, Field::Mouse);
+    let general = footer_of(&app);
+    for (name, needles) in cases.drain(..) {
+        for needle in needles {
+            assert!(general.contains(&needle), "{name}: {needle} in {general}");
         }
     }
-    crate::i18n::set_language(crate::i18n::Language::English);
+    app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
+    let footer = footer_of(&app);
+    for needle in server_case {
+        assert!(
+            footer.contains(&needle),
+            "Music server: {needle} in {footer}"
+        );
+    }
 }
 
 #[test]
 fn help_key_opens_the_full_key_list_from_settings() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.open_settings();
     app.update(Msg::Key(key(KeyCode::Char('?'))));

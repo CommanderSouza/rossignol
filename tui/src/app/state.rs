@@ -1201,7 +1201,7 @@ pub struct Overlays {
     pub(crate) why_djai_queue_revision: Option<u64>,
     pub station_card: Option<StationCard>,
     pub listening: Option<ListeningDialog>,
-    /// The "what's playing" (지듣노) overlay — the radio identify card with favorite /
+    /// The "what's playing" overlay — the radio identify card with favorite /
     /// ask-DJAI actions. `None` = closed. Opened by `Action::IdentifyNowPlaying` (`i`).
     pub now_playing_overlay: Option<NowPlayingOverlay>,
     /// Short-TTL cache of identify results keyed on (station, title), so re-opening on

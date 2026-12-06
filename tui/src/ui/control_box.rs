@@ -264,7 +264,7 @@ pub(in crate::ui) fn render_status_line(frame: &mut Frame, app: &App, area: Rect
     // terminals, or text zoom shrinking the virtual grid). Content always wins over air —
     // the `EQ:` / repeat toggles at the tail must stay visible and clickable.
     let (gap_w, parts) = fitted_status_line_parts(app, area.width, animated);
-    // The identify chip (`ID?` / `지듣노`) is the smallest control on the line, and its
+    // The identify chip (`ID?`) is the smallest control on the line, and its
     // trailing `?` sits right on its rect's edge — fold up to two cells of the flanking
     // gaps into its hit rect (never more than the gap itself, so it can't annex a
     // neighbouring control's cells).
@@ -675,7 +675,6 @@ mod tests {
 
     #[test]
     fn radio_stream_swaps_shuffle_repeat_for_live_transport_controls() {
-        let _guard = crate::i18n::lock_for_test();
         let mut app = App::new(100);
         app.queue.set(vec![radio_song()], 0);
         let parts = status_line_parts(&app, "    ", false, true);
@@ -712,7 +711,7 @@ mod tests {
     fn identify_segment_is_offered_on_any_radio_stream() {
         let mut app = App::new(100);
         app.queue.set(vec![radio_song()], 0);
-        // Radio with DJAI down: still offered — 지듣노 is ICY-metadata-backed now — and it
+        // Radio with DJAI down: still offered — it is ICY-metadata-backed now — and it
         // survives the minimal responsive tier because it's a control.
         for minimal in [false, true] {
             let parts = status_line_parts(&app, " ", minimal, true);
@@ -810,7 +809,6 @@ mod tests {
 
     #[test]
     fn status_line_uses_live_default_key_labels() {
-        let _guard = crate::i18n::lock_for_test();
         let mut app = App::new(100);
         app.queue.set(vec![Song::remote("a", "A", "x", "1:00")], 0);
         let parts = status_line_parts(&app, "    ", false, false);

@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 use crate::util::safe_fs;
 
 use crate::eq::{self, EqPreset};
-use crate::i18n::Language;
 use crate::queue::Repeat;
 use crate::search_source::SearchConfig;
 use crate::streaming::StreamingConfig;
@@ -249,10 +248,6 @@ pub struct Config {
     /// appearance cannot overwrite the normal theme. `None` → Local Launch on Local entry,
     /// including for configs written before this field existed.
     pub local_theme: Option<ThemeConfig>,
-    /// UI language. `English` is the default; switching it re-renders every label, button,
-    /// hint, and message in the chosen language (see [`crate::i18n`]).
-    pub language: Language,
-
     /// User keybinding overrides, keyed `"<context>.<action>"` → chord string (e.g.
     /// `"player.toggle_pause" -> "space"`). Only entries that differ from the built-in
     /// defaults are stored; everything else falls back to [`crate::keymap`]'s defaults.
@@ -383,7 +378,6 @@ impl Default for Config {
             theme: ThemeConfig::noctalia(),
             radio_theme: None,
             local_theme: None,
-            language: Language::default(),
             keybindings: std::collections::BTreeMap::new(),
             mouse_bindings: std::collections::BTreeMap::new(),
             media_controls: None,
@@ -657,11 +651,6 @@ impl Config {
             .as_ref()
             .map(ThemeConfig::normalized)
             .unwrap_or_else(|| self.effective_theme())
-    }
-
-    /// Legacy profiles retain their saved language on disk, but Rossignol runs in English.
-    pub fn effective_language(&self) -> Language {
-        Language::English
     }
 }
 

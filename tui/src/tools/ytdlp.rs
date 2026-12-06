@@ -996,7 +996,6 @@ mod tests {
 
     #[test]
     fn preserve_current_records_previous_slot_metadata() {
-        let _guard = crate::i18n::lock_for_test();
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_nanos())

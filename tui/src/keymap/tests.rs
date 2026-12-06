@@ -606,7 +606,6 @@ fn korean_2set_keys_resolve_default_actions() {
 
 #[test]
 fn contextual_labels_describe_close_and_global_targets() {
-    let _guard = crate::i18n::lock_for_test();
     assert_eq!(
         Action::Back.human_label_for(KeyContext::Library),
         "Close Library"
@@ -649,7 +648,6 @@ fn contextual_labels_describe_close_and_global_targets() {
 
 #[test]
 fn enter_backslash_and_play_all_resolve_in_library_and_search_results() {
-    let _guard = crate::i18n::lock_for_test();
     let km = KeyMap::default();
     // Library: Enter = play selected, `\` = add to queue, `a` = play the whole tab.
     assert_eq!(

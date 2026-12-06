@@ -99,31 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn body_names_the_terminal_in_all_languages() {
-        let instance = instance_with(HostTerminalHint {
-            term_program: Some("WezTerm".into()),
-            ..Default::default()
-        });
-        let _guard = crate::i18n::lock_for_test();
-        for (lang, expect) in [
-            (
-                crate::i18n::Language::English,
-                "already running in WezTerm.",
-            ),
-            (crate::i18n::Language::Korean, "WezTerm에서 실행 중입니다."),
-            (crate::i18n::Language::Japanese, "WezTermで実行中です。"),
-        ] {
-            crate::i18n::set_language(lang);
-            assert!(
-                notification_body(Some(&instance), false).contains(expect),
-                "missing {expect:?}"
-            );
-        }
-    }
-
-    #[test]
     fn tmux_beats_terminal_name_and_unknown_degrades_gracefully() {
-        let _guard = crate::i18n::lock_for_test();
         let tmuxed = instance_with(HostTerminalHint {
             term_program: Some("WezTerm".into()),
             tmux: Some("/tmp/tmux-1000/default,42,0".into()),
@@ -138,7 +114,6 @@ mod tests {
 
     #[test]
     fn focused_outcome_is_mentioned_and_control_bytes_are_stripped() {
-        let _guard = crate::i18n::lock_for_test();
         let sneaky = instance_with(HostTerminalHint {
             term_program: Some("WezTerm".into()),
             tmux: Some("\x1b]0;evil\x07".into()),

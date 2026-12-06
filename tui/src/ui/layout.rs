@@ -21,7 +21,7 @@ pub enum UiTier {
 /// compress or clip those fixed rows; the legacy Top layout simply gets the same stable boundary.
 pub const MINI_MIN_H: u16 = 14;
 /// Below this width even the tight transport strip clips when centered: 26 cells of
-/// controls in English, ~28 with the Korean `볼륨` label and a 3-digit volume, plus the
+/// controls plus a 3-digit volume, plus the
 /// 2 border columns and a margin.
 pub const MINI_MIN_W: u16 = 32;
 

@@ -122,7 +122,6 @@ fn selecting_streaming_mode_applies_and_persists() {
 
 #[test]
 fn now_playing_overlay_render_registers_state_specific_actions() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = radio_card("Artist - Track");
     app.ai.available = true;
 
@@ -165,7 +164,6 @@ fn now_playing_overlay_render_registers_state_specific_actions() {
 
 #[test]
 fn settings_modal_renders_expose_actionable_hit_targets() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.mode = Mode::Settings;
     app.open_settings();
@@ -199,7 +197,6 @@ fn settings_modal_renders_expose_actionable_hit_targets() {
 
 #[test]
 fn library_playlist_popups_render_create_picker_and_confirmations() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.mode = Mode::Library;
 

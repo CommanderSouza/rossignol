@@ -385,7 +385,6 @@ fn load_retry_result_cannot_restart_a_track_the_user_replayed() {
 
 #[test]
 fn generic_watch_url_load_failure_skips_when_resolver_also_fails() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(3, 0);
     app.prefetch.last_load_prefetched = false;
     app.update(PlayerMsg::Error(
@@ -407,7 +406,6 @@ fn generic_watch_url_load_failure_skips_when_resolver_also_fails() {
 
 #[test]
 fn update_heal_resolve_failure_still_points_at_yt_dlp() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(3, 0);
     app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
     app.update(Msg::YtdlpHealResult {
@@ -599,7 +597,6 @@ fn non_extraction_error_never_triggers_a_heal() {
 
 #[test]
 fn rejected_youtube_cookies_raise_an_error_status() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.update(StreamingMsg::CookiesRejected);
     assert_eq!(app.status.kind, StatusKind::Error);
@@ -608,7 +605,6 @@ fn rejected_youtube_cookies_raise_an_error_status() {
 
 #[test]
 fn failed_load_retries_stop_at_the_skip_breaker() {
-    let _guard = crate::i18n::lock_for_test();
     let failures = MAX_CONSECUTIVE_PLAY_ERRORS as usize + 1;
     let mut app = app_playing(failures + 2, 0);
     for attempt in 1..=failures {
@@ -638,7 +634,6 @@ fn failed_load_retries_stop_at_the_skip_breaker() {
 
 #[test]
 fn rejected_cookies_name_the_cause_when_the_load_retry_fails() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(3, 0);
     app.prefetch.last_load_prefetched = false;
     app.update(PlayerMsg::Error(
@@ -657,7 +652,6 @@ fn rejected_cookies_name_the_cause_when_the_load_retry_fails() {
 
 #[test]
 fn rejected_cookies_stay_visible_when_the_retry_starts_playback() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(3, 0);
     app.prefetch.last_load_prefetched = false;
     app.update(PlayerMsg::Error(

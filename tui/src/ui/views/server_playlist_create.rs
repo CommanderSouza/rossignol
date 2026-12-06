@@ -160,53 +160,6 @@ mod tests {
     }
 
     #[test]
-    fn confirmation_fits_thirty_columns_with_hit_targets_in_all_languages() {
-        let _guard = crate::i18n::lock_for_test();
-        let original = crate::i18n::current();
-        for (language, expected) in [
-            (
-                crate::i18n::Language::English,
-                [
-                    "Yourlocalplayliststaysunchanged",
-                    "Noexistingserverplaylistisremoved",
-                ],
-            ),
-            (
-                crate::i18n::Language::Korean,
-                ["로컬목록은그대로유지돼요", "기존서버목록은삭제하지않아요"],
-            ),
-            (
-                crate::i18n::Language::Japanese,
-                [
-                    "ローカルリストは変わりません",
-                    "既存のサーバーリストは削除しません",
-                ],
-            ),
-        ] {
-            crate::i18n::set_language(language);
-            let app = app(ServerPlaylistCreateStage::Confirming);
-            let text = render_at(&app, 30, 30);
-            let comparable: String = text
-                .chars()
-                .filter(|ch| !ch.is_whitespace() && *ch != '│')
-                .collect();
-            assert!(comparable.contains('0'), "{language:?}: {text:?}");
-            for phrase in expected {
-                assert!(comparable.contains(phrase), "{language:?}: {text:?}");
-            }
-            for target in [
-                MouseTarget::ConfirmServerPlaylistCreate,
-                MouseTarget::CancelServerPlaylistCreate,
-            ] {
-                let rect = app.hits.rect_of_target(target).expect("visible button");
-                assert!(rect.right() <= 30, "{language:?}: {rect:?}");
-                assert!(rect.bottom() <= 30, "{language:?}: {rect:?}");
-            }
-        }
-        crate::i18n::set_language(original);
-    }
-
-    #[test]
     fn applying_state_has_no_live_confirmation_target() {
         let app = app(ServerPlaylistCreateStage::Applying);
         let text = render_at(&app, 30, 30);

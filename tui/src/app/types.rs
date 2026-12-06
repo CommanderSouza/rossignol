@@ -726,7 +726,7 @@ pub enum LocalDrill {
     Smart(crate::local::LocalSmartList),
 }
 
-/// What the "what's playing" (지듣노) card is showing — populated synchronously from the
+/// What the "what's playing" card is showing — populated synchronously from the
 /// live radio stream's own ICY metadata, no identification call. The name fields are
 /// (untrusted) stream text — never recall — and stay untrusted data wherever they flow
 /// (overlay, DJAI seed, search query).
@@ -747,7 +747,7 @@ pub enum NowPlayingOverlayState {
     NoMetadata,
 }
 
-/// The "what's playing" (지듣노) overlay: a compact card over the player showing the
+/// The "what's playing" overlay: a compact card over the player showing the
 /// current radio song straight from the stream's ICY metadata, with favorite / ask-DJAI
 /// actions. `None` on [`crate::app::App`] = closed. Snapshots the station + sanitized
 /// title it was opened for, so the favorite action stays pinned to that moment even if the

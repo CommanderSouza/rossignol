@@ -78,7 +78,6 @@ fn overlays_do_not_park_animations_but_focus_still_does() {
 
 #[test]
 fn all_animations_on_render_every_view_without_panic() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(3, 0);
     app.playback.paused = false;
     app.playback.time_pos = Some(30.0);

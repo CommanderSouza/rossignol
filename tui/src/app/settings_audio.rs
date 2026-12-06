@@ -349,7 +349,6 @@ impl App {
                 self.settings = Some(next);
                 if let Some(current) = self.settings.as_deref() {
                     self.theme = current.draft.theme.normalized();
-                    crate::i18n::set_language(current.draft.language);
                 }
                 self.status.text = "All settings reset to defaults".to_owned();
             }
@@ -486,7 +485,6 @@ fn reset_settings_state(state: &mut SettingsState, local_dedicated_mode: bool) {
     } else {
         defaults.effective_theme()
     };
-    draft.language = defaults.effective_language();
     draft.animations = defaults.animations;
     state.keymap = KeyMap::default();
     state.mousemap.reset_all();
@@ -645,7 +643,6 @@ mod tests {
 
     #[test]
     fn reset_all_audio_batch_is_admission_atomic() {
-        let _guard = crate::i18n::lock_for_test();
         for error in [DeliveryError::Busy, DeliveryError::Closed] {
             let mut app = app_with_settings();
             {

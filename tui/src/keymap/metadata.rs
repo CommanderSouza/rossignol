@@ -112,7 +112,7 @@ pub enum Action {
     ToggleZoomWheelLock,
     // Player extra: copy link.
     CopyLink,
-    /// The "what's playing" (지듣노) radio identify overlay.
+    /// The "what's playing" radio identify overlay.
     IdentifyNowPlaying,
     // Inside the "what's playing" card.
     NowPlayingFavorite,
@@ -134,7 +134,7 @@ pub enum Action {
     ListeningClearPassport,
 }
 
-/// Stable id (for config keys) + English + Korean + Japanese human label (for the editor
+/// Stable id (for config keys) + English human label (for the editor
 /// and cheat-sheet), in a single table so they never fall out of sync. The `id` is never
 /// translated — it is the persisted config key.
 const ACTION_META: &[(Action, &str, &str)] = &[
@@ -482,7 +482,7 @@ pub enum KeyContext {
     Settings,
     AiInput,
     AiSuggestions,
-    /// The "what's playing" (지듣노) identify card over the player.
+    /// The "what's playing" identify card over the player.
     NowPlaying,
     Station,
     StationCard,

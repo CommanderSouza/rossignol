@@ -14,7 +14,6 @@ use crate::config::{
     MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT, default_cookies_file, default_download_dir,
 };
 use crate::eq::{self, EqPreset};
-use crate::i18n::Language;
 use crate::keymap::{Action, KeyContext, KeyMap};
 use crate::mousemap::MouseMap;
 use crate::search_source::SearchConfig;
@@ -202,8 +201,6 @@ impl SettingsTab {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
     // General
-    /// The UI language (English / 한국어), cycled like any other Select field.
-    Language,
     /// Source used for autoplay/DJAI streaming candidate search.
     StreamingSource,
     SearchYoutube,
@@ -397,9 +394,6 @@ pub struct SettingsDraft {
     pub ai_enabled: bool,
     /// Color theme preset plus role overrides.
     pub theme: ThemeConfig,
-    /// UI language. Applied live (via [`crate::i18n::set_language`]) as the user cycles the
-    /// dropdown, and persisted on close.
-    pub language: Language,
     /// Player-view animation toggles (the Animations tab). Edited in place; the whole struct
     /// is copied into `Config` on save. See [`AnimationsConfig`].
     pub animations: AnimationsConfig,
@@ -469,7 +463,6 @@ impl SettingsDraft {
         cfg.normalize = Some(self.normalize);
         cfg.ai_enabled = Some(self.ai_enabled);
         cfg.theme = self.theme.normalized();
-        cfg.language = self.language;
         cfg.animations = self.animations;
     }
 }

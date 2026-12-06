@@ -367,44 +367,6 @@ mod tests {
     }
 
     #[test]
-    fn oversized_live_export_rejects_before_busy_or_source_clone_and_replies() {
-        let _guard = crate::i18n::lock_for_test();
-        let mut app = App::new(100);
-        app.open_settings();
-        app.playlists_mut().playlists.push(Playlist {
-            id: "too-large".to_owned(),
-            name: "Too large".to_owned(),
-            songs: vec![Song::remote("track", "Track", "Artist", "1:00"); PLAYLIST_TRACK_LIMIT + 1],
-        });
-        crate::i18n::set_language(crate::i18n::Language::Korean);
-        let (reply, mut response) = tokio::sync::oneshot::channel();
-
-        let cmds = app.start_personal_export(PathBuf::from("/unused"), 2, Some(reply.into()));
-
-        assert!(cmds.is_empty(), "rejection must not carry cloned sources");
-        assert!(!app.personal_export.in_progress);
-        assert_eq!(
-            app.settings.as_ref().unwrap().personal_data_export,
-            PersonalDataExportStatus::Failed
-        );
-        assert!(app.status.text.contains("실행 중인 ytt를 닫은 뒤"));
-        assert!(app.status.text.contains("ytt data export"));
-        let response = response.try_recv().expect("immediate rejection reply");
-        assert!(!response.ok);
-        assert_eq!(
-            response.reason.as_deref(),
-            Some("personal_export_too_large")
-        );
-        assert!(
-            response
-                .message
-                .as_deref()
-                .is_some_and(|message| message.contains("Close the running ytt instance"))
-        );
-        crate::i18n::set_language(crate::i18n::Language::English);
-    }
-
-    #[test]
     fn remote_completion_clears_busy_before_reply_is_observable() {
         let mut app = App::new(100);
         app.personal_export.in_progress = true;

@@ -225,8 +225,7 @@ pub(super) fn fit_footer(hints: &[Hint], help: &str, width: usize) -> Vec<String
     }
     let joined = kept.join(TIGHT);
     let by_word = crate::ui::text::wrap_to_width(&joined, width.max(1));
-    // Japanese copy has no spaces to break at, where breaking between any two characters is
-    // the normal rule; this fills every line and so needs the fewest.
+    // Breaking between any two characters fills every line and so needs the fewest.
     let by_char = wrap_by_char(&joined, width.max(1));
     let mut lines = [by_word, by_char].into_iter().fold(by_hint, |best, next| {
         if next.len() < best.len() { next } else { best }

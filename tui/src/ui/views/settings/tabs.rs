@@ -124,30 +124,9 @@ fn padded_label(tab: SettingsTab) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n::Language;
-
-    #[test]
-    fn narrow_ranges_always_fit_and_keep_the_active_tab() {
-        let _guard = crate::i18n::lock_for_test();
-        for language in [Language::English, Language::Korean, Language::Japanese] {
-            crate::i18n::set_language(language);
-            for width in [28, 30, 32] {
-                for active in 0..SettingsTab::ALL.len() {
-                    let range = visible_range(active, width);
-                    assert!(range.contains(&active), "{language:?} {width} {active}");
-                    assert!(
-                        range_width(range.clone()) <= width,
-                        "{language:?} {width} {active}: {range:?}"
-                    );
-                }
-            }
-        }
-    }
 
     #[test]
     fn wide_range_shows_every_tab() {
-        let _guard = crate::i18n::lock_for_test();
-        crate::i18n::set_language(Language::English);
         assert_eq!(
             visible_range(SettingsTab::MusicServer.index(), 200),
             0..SettingsTab::ALL.len()

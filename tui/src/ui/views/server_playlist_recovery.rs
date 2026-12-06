@@ -174,50 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn destructive_recovery_modal_is_complete_at_thirty_by_thirty_in_all_languages() {
-        let _guard = crate::i18n::lock_for_test();
-        let original = crate::i18n::current();
-        for (language, delete, back) in [
-            (crate::i18n::Language::English, "Delete", "Back"),
-            (crate::i18n::Language::Korean, "삭제", "뒤로"),
-            (crate::i18n::Language::Japanese, "削除", "戻る"),
-        ] {
-            crate::i18n::set_language(language);
-            let app = recovery_app(Action::DeleteBoth, Stage::Confirming);
-            let text = draw(&app, 30, 30);
-            let comparable: String = text.chars().filter(|ch| !ch.is_whitespace()).collect();
-            let delete: String = delete.chars().filter(|ch| !ch.is_whitespace()).collect();
-            let back: String = back.chars().filter(|ch| !ch.is_whitespace()).collect();
-            assert!(
-                comparable.contains("Road") && comparable.contains("Trip"),
-                "{language:?}: {text:?}"
-            );
-            assert!(comparable.contains(&delete), "{language:?}: {text:?}");
-            assert!(comparable.contains(&back), "{language:?}: {text:?}");
-            for (target, expected_width) in [
-                (
-                    MouseTarget::ConfirmServerPlaylistRecovery,
-                    buttons::text_width(" Delete "),
-                ),
-                (
-                    MouseTarget::CancelServerPlaylistRecovery,
-                    buttons::text_width(" Back "),
-                ),
-            ] {
-                let rect = app.hits.rect_of_target(target).expect("recovery action");
-                assert_eq!(rect.width, expected_width);
-                assert!(rect.right() <= 30);
-                assert!(rect.bottom() <= 30);
-            }
-        }
-        crate::i18n::set_language(original);
-    }
-
-    #[test]
     fn applying_recovery_has_no_cancellable_mouse_target_at_thirty_by_thirty() {
-        let _guard = crate::i18n::lock_for_test();
-        let original = crate::i18n::current();
-        crate::i18n::set_language(crate::i18n::Language::English);
         let app = recovery_app(Action::DeleteLocal, Stage::Applying);
         let text = draw(&app, 30, 30);
         let comparable: String = text.chars().filter(|ch| !ch.is_whitespace()).collect();
@@ -233,52 +190,5 @@ mod tests {
                 .rect_of_target(MouseTarget::CancelServerPlaylistRecovery)
                 .is_none()
         );
-        crate::i18n::set_language(original);
-    }
-
-    #[test]
-    fn delete_local_warning_is_complete_at_thirty_by_thirty_in_every_language() {
-        let _guard = crate::i18n::lock_for_test();
-        let original = crate::i18n::current();
-        for (language, expected) in [
-            (
-                crate::i18n::Language::English,
-                [
-                    "Anotherservercopymayexist",
-                    "onlythelocalcopy",
-                    "cannotbeundone",
-                ],
-            ),
-            (
-                crate::i18n::Language::Korean,
-                ["다른서버복사본", "로컬복사본만", "되돌릴수없"],
-            ),
-            (
-                crate::i18n::Language::Japanese,
-                ["別のサーバー側コピー", "ローカル側だけ", "元に戻せません"],
-            ),
-        ] {
-            crate::i18n::set_language(language);
-            let app = recovery_app(Action::DeleteLocal, Stage::Confirming);
-            let text = draw(&app, 30, 30);
-            let comparable: String = text
-                .chars()
-                .filter(|ch| !ch.is_whitespace() && *ch != '│')
-                .collect();
-            for phrase in expected {
-                assert!(comparable.contains(phrase), "{language:?}: {text:?}");
-            }
-            assert!(
-                app.hits
-                    .rect_of_target(MouseTarget::ConfirmServerPlaylistRecovery)
-                    .is_some()
-            );
-            assert!(
-                app.hits
-                    .rect_of_target(MouseTarget::CancelServerPlaylistRecovery)
-                    .is_some()
-            );
-        }
-        crate::i18n::set_language(original);
     }
 }

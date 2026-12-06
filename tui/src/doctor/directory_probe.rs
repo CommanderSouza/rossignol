@@ -1,7 +1,7 @@
 use std::io;
 use std::path::Path;
 
-pub(super) fn report_dir(label: &str, dir: &Path, _lang: crate::i18n::Language) -> bool {
+pub(super) fn report_dir(label: &str, dir: &Path) -> bool {
     if dir_is_writable(dir) {
         println!("  ✓ {label} — {}", dir.display());
         true

@@ -213,7 +213,6 @@ fn rendering_settings_registers_clickable_controls() {
 
 #[test]
 fn exporting_personal_data_disables_its_mouse_action_without_breaking_narrow_rendering() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.update(Msg::Key(key(KeyCode::Char('o'))));
     let export = SettingsTab::General
@@ -246,7 +245,6 @@ fn exporting_personal_data_disables_its_mouse_action_without_breaking_narrow_ren
 
 #[test]
 fn personal_data_export_row_renders_idle_and_result_states() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.update(Msg::Key(key(KeyCode::Char('o'))));
     let export = SettingsTab::General

@@ -8,8 +8,8 @@
 //! playback-critical tool or a required directory is unusable; zero otherwise (download-only
 //! ffmpeg and the Linux helpers are warnings, not failures).
 
+use crate::config;
 use crate::deps::{self, Need};
-use crate::{config, i18n};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -108,8 +108,6 @@ struct SecretFile {
 
 fn run_privacy(cleanup: bool) -> i32 {
     let cfg = config::Config::load();
-    i18n::set_language(cfg.effective_language());
-    let lang = i18n::current();
     let files = secret_files(&cfg);
     let mut ok = true;
     let mut removed_total = 0usize;
@@ -155,7 +153,7 @@ fn run_privacy(cleanup: bool) -> i32 {
                 {
                     over_retention = true;
                 }
-                println!("    {}", backup_summary(&backups, lang));
+                println!("    {}", backup_summary(&backups));
             }
             Err(e) => {
                 ok = false;
@@ -221,10 +219,7 @@ fn push_secret_file(files: &mut Vec<SecretFile>, file: SecretFile) {
     }
 }
 
-fn backup_summary(
-    backups: &[crate::util::safe_fs::RecoveryBackup],
-    _lang: i18n::Language,
-) -> String {
+fn backup_summary(backups: &[crate::util::safe_fs::RecoveryBackup]) -> String {
     if backups.is_empty() {
         return "recovery backups: 0".to_owned();
     }
@@ -276,8 +271,6 @@ fn privacy_path(path: &Path) -> String {
 fn run_inner(verbose: bool) -> i32 {
     // Localize using the saved UI language, exactly as the TUI does at startup.
     let cfg = config::Config::load();
-    i18n::set_language(cfg.effective_language());
-    let lang = i18n::current();
 
     init_tools_sync(&cfg);
 
@@ -291,7 +284,7 @@ fn run_inner(verbose: bool) -> i32 {
     // 1) External tools.
     println!("{}", "External tools");
     for &(bin, need) in deps::TOOLS {
-        let role = tool_role(bin, lang);
+        let role = tool_role(bin);
         match bin {
             // yt-dlp reports the *selection* (managed/system/override), not bare PATH
             // presence — the managed binary lives outside PATH by design.
@@ -324,7 +317,7 @@ fn run_inner(verbose: bool) -> i32 {
                             };
                             println!(
                                 "  ✓ {bin:<8} ({role}) — {}{selected}",
-                                mpv_lifetime_report(true, None, lang)
+                                mpv_lifetime_report(true, None)
                             );
                         }
                         Err(error) => {
@@ -355,7 +348,7 @@ fn run_inner(verbose: bool) -> i32 {
     println!();
 
     // 1b) Managed yt-dlp status (the auto-updated copy in <data>/tools).
-    print_managed_ytdlp(&cfg, lang);
+    print_managed_ytdlp(&cfg);
     if verbose {
         print_ytdlp_verbose(&cfg);
     }
@@ -408,14 +401,14 @@ fn run_inner(verbose: bool) -> i32 {
 
     // 1d) YouTube bot-protection readiness (advisory; the 403/429 era). Read-only:
     // never downloads or runs a provider — it only reports what is already installed.
-    print_potoken_readiness(&cfg, lang);
+    print_potoken_readiness(&cfg);
     println!();
 
     // 2) Directories the app needs to write into.
     println!("{}", "Directories");
-    ok &= report_dir("downloads", &cfg.effective_download_dir(), lang);
+    ok &= report_dir("downloads", &cfg.effective_download_dir());
     if let Some(data) = data_dir() {
-        ok &= report_dir("data", &data, lang);
+        ok &= report_dir("data", &data);
     }
     println!();
 
@@ -572,7 +565,7 @@ fn linux_wsl_detected() -> bool {
 /// YouTube bot-protection readiness (advisory; the 403/429 era). Read-only: it never
 /// downloads or runs a provider — it reports the plugin directories the selected yt-dlp
 /// loads and the cookies file the app would actually use.
-fn print_potoken_readiness(cfg: &config::Config, lang: i18n::Language) {
+fn print_potoken_readiness(cfg: &config::Config) {
     println!(
         "{}",
         "YouTube bot protection / sign-in readiness (advisory)"
@@ -580,9 +573,9 @@ fn print_potoken_readiness(cfg: &config::Config, lang: i18n::Language) {
 
     println!(
         "  {}",
-        potoken::provider_line(&potoken::probe_plugin_dirs(), lang)
+        potoken::provider_line(&potoken::probe_plugin_dirs())
     );
-    if let Some(note) = potoken::scope_note(lang) {
+    if let Some(note) = potoken::scope_note() {
         println!("    {note}");
     }
 
@@ -601,7 +594,7 @@ fn print_potoken_readiness(cfg: &config::Config, lang: i18n::Language) {
 
 /// The "Managed yt-dlp" section: whether the app-managed copy is enabled/installed,
 /// its channel, and how fresh the last update check is.
-fn print_managed_ytdlp(cfg: &config::Config, _lang: i18n::Language) {
+fn print_managed_ytdlp(cfg: &config::Config) {
     use crate::tools::ytdlp;
 
     println!("{}", "Managed yt-dlp");
@@ -738,7 +731,7 @@ fn inspect_sync(path: &Path) -> Option<crate::tools::ytdlp::BinaryInspection> {
 }
 
 /// A short description of what a tool is for.
-fn tool_role(bin: &str, _lang: i18n::Language) -> &'static str {
+fn tool_role(bin: &str) -> &'static str {
     match bin {
         "mpv" => "playback",
         "yt-dlp" => "search & streaming",
@@ -983,22 +976,6 @@ mod tests {
         with_terminal_env(&[("KONSOLE_VERSION", Some("260400"))], || {
             assert_eq!(terminal_keyboard_hint(), Some(true));
         });
-    }
-
-    #[test]
-    fn every_known_tool_has_a_localized_role() {
-        // Every language must yield a non-empty, non-fallback label for each real tool.
-        for &(bin, _) in deps::TOOLS {
-            for lang in [
-                i18n::Language::English,
-                i18n::Language::Korean,
-                i18n::Language::Japanese,
-            ] {
-                let role = tool_role(bin, lang);
-                assert!(!role.is_empty());
-                assert_ne!(role, "external tool");
-            }
-        }
     }
 
     #[test]

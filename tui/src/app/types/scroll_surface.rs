@@ -15,7 +15,7 @@ pub enum ScrollSurface {
     AiSuggestions,
     Settings,
     Queue,
-    /// The radio "now playing" (지듣노) card's title line — marquee-only, no scrollbar.
+    /// The radio "now playing" card's title line — marquee-only, no scrollbar.
     NowPlaying,
     /// The player/mini/docked title row — marquee-only, no scrollbar.
     PlayerTitle,

@@ -33,7 +33,6 @@ fn artist_page() -> crate::api::ArtistPage {
 
 #[test]
 fn ctrl_p_cycles_songs_playlists_artists_and_routes_submit() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.update(Msg::Key(key(KeyCode::Char('s')))); // Search screen, input focus
     app.update(Msg::Key(ctrl(KeyCode::Char('p'))));
@@ -64,7 +63,6 @@ fn ctrl_p_cycles_songs_playlists_artists_and_routes_submit() {
 
 #[test]
 fn enter_on_an_artist_row_fetches_the_page_to_open() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_artist_row();
     let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
     assert!(cmds.iter().any(|c| matches!(
@@ -80,7 +78,6 @@ fn enter_on_an_artist_row_fetches_the_page_to_open() {
 
 #[test]
 fn enqueue_and_import_keys_map_to_their_artist_intents() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_artist_row();
     let cmds = app.update(Msg::Key(key(KeyCode::Char('\\'))));
     assert!(cmds.iter().any(|c| matches!(
@@ -102,7 +99,6 @@ fn enqueue_and_import_keys_map_to_their_artist_intents() {
 
 #[test]
 fn favorite_and_download_on_an_artist_row_only_hint() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_artist_row();
     let cmds = app.update(Msg::Key(key(KeyCode::Char('f'))));
     assert!(cmds.is_empty());
@@ -114,7 +110,6 @@ fn favorite_and_download_on_an_artist_row_only_hint() {
 
 #[test]
 fn artist_rows_are_excluded_from_the_multi_selection() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_artist_row();
     app.search
         .results
@@ -128,7 +123,6 @@ fn artist_rows_are_excluded_from_the_multi_selection() {
 
 #[test]
 fn artist_page_opens_the_detail_screen_and_esc_returns_to_search() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_artist_row();
     app.update(Msg::Search(SearchMsg::ArtistPage {
         page: artist_page(),
@@ -148,7 +142,6 @@ fn artist_page_opens_the_detail_screen_and_esc_returns_to_search() {
 
 #[test]
 fn empty_artist_page_stays_on_search_with_a_status() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_artist_row();
     app.update(Msg::Search(SearchMsg::ArtistPage {
         page: crate::api::ArtistPage {
@@ -164,7 +157,6 @@ fn empty_artist_page_stays_on_search_with_a_status() {
 
 #[test]
 fn artist_screen_album_row_fetches_the_album_to_play() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_artist_row();
     app.update(Msg::Search(SearchMsg::ArtistPage {
         page: artist_page(),
@@ -193,7 +185,6 @@ fn artist_screen_album_row_fetches_the_album_to_play() {
 
 #[test]
 fn artist_page_error_reports_in_the_status_line() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_artist_row();
     app.update(Msg::Search(SearchMsg::ArtistPageError {
         title: "Some Artist".to_owned(),

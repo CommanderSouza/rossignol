@@ -192,8 +192,6 @@ fn ctrl_backspace_edits_settings_paths() {
 
 #[test]
 fn local_crossfade_slider_runs_off_to_three_seconds_and_survives_a_save() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = app_playing(1, 0);
 
     app.open_settings();
@@ -256,8 +254,6 @@ fn local_crossfade_slider_runs_off_to_three_seconds_and_survives_a_save() {
 
 #[test]
 fn the_crossfade_row_admits_that_this_build_cannot_overlap() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = app_playing(1, 0);
     app.open_settings();
 

@@ -261,29 +261,6 @@ fn global_status_takes_precedence_over_local_activity() {
 }
 
 #[test]
-fn korean_render_and_row_metadata_are_localized() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::Korean);
-    let mut app = result_app();
-    app.local_mode.find.snapshot = None;
-    app.local_mode.index.loading = true;
-    let text = draw(&app, 80, 24).replace(' ', "");
-    let hit = LocalFindHit {
-        id: LocalFindHitId::Playlist("ko".to_owned()),
-        label: "밤의 목록".to_owned(),
-        secondary: String::new(),
-        year: None,
-        locally_playable_count: 2,
-        total_track_count: 3,
-        match_reason: Some(LocalFindMatchReason::PlaylistName),
-    };
-    let row = format_hit_row(&hit, LocalFindScope::Playlists, 0, 1, FindWidthTier::Wide);
-    assert!(text.contains("로컬덱인덱스를불러오는중"), "{text:?}");
-    assert!(row.starts_with("[플레이리스트] 2/3 로컬"), "{row}");
-    assert!(row.contains("이름 일치"), "{row}");
-}
-
-#[test]
 fn dense_drill_keeps_its_breadcrumb() {
     let mut app = result_app();
     app.local_mode.find.drill = Some(LocalFindDrill {

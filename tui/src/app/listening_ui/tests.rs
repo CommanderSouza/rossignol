@@ -140,86 +140,78 @@ fn escape_cancels_the_editor_before_closing_and_text_does_not_trigger_actions() 
 
 #[test]
 fn narrow_and_full_dialogs_render_localized_controls_within_the_frame() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = saved_app();
-    for language in crate::i18n::Language::CYCLE {
-        crate::i18n::set_language(language);
-        for (width, height) in [(30, 12), (80, 24), (120, 40)] {
-            for tab in ListeningTab::ALL {
-                app.open_listening(tab);
-                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-                terminal
-                    .draw(|frame| crate::ui::views::listening::render(frame, &app, frame.area()))
-                    .unwrap();
-                let buffer = terminal.backend().buffer();
-                let text = buffer
-                    .content
-                    .iter()
-                    .map(|cell| cell.symbol())
-                    .collect::<String>();
-                let compact = text
-                    .chars()
-                    .filter(|character| !character.is_whitespace())
-                    .collect::<String>();
-                let label = tab
-                    .label()
-                    .chars()
-                    .filter(|character| !character.is_whitespace())
-                    .collect::<String>();
-                assert!(
-                    compact.contains(&label),
-                    "missing {tab:?} at {width}x{height}: {text}"
-                );
-                assert!(
-                    text.contains("Esc"),
-                    "close control must remain visible: {text}"
-                );
-            }
+    for (width, height) in [(30, 12), (80, 24), (120, 40)] {
+        for tab in ListeningTab::ALL {
+            app.open_listening(tab);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal
+                .draw(|frame| crate::ui::views::listening::render(frame, &app, frame.area()))
+                .unwrap();
+            let buffer = terminal.backend().buffer();
+            let text = buffer
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect::<String>();
+            let compact = text
+                .chars()
+                .filter(|character| !character.is_whitespace())
+                .collect::<String>();
+            let label = tab
+                .label()
+                .chars()
+                .filter(|character| !character.is_whitespace())
+                .collect::<String>();
+            assert!(
+                compact.contains(&label),
+                "missing {tab:?} at {width}x{height}: {text}"
+            );
+            assert!(
+                text.contains("Esc"),
+                "close control must remain visible: {text}"
+            );
         }
     }
 }
 
 #[test]
 fn narrow_activation_keeps_the_compatibility_notice_and_confirmation_visible() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app();
     app.config.listening_records_enabled = Some(false);
-    for language in crate::i18n::Language::CYCLE {
-        crate::i18n::set_language(language);
-        app.open_listening(ListeningTab::Bookmarks);
-        let mut terminal = Terminal::new(TestBackend::new(30, 12)).unwrap();
-        terminal
-            .draw(|frame| crate::ui::views::listening::render(frame, &app, frame.area()))
-            .unwrap();
-        let text = terminal
-            .backend()
-            .buffer()
-            .content
-            .iter()
-            .map(|cell| cell.symbol())
-            .collect::<String>();
-        let compact = text
-            .chars()
-            .filter(|character| !character.is_whitespace() && *character != '│')
-            .collect::<String>();
-        let notice = "older versions will stop syncing";
-        assert!(
-            compact.contains(
-                &notice
-                    .chars()
-                    .filter(|character| !character.is_whitespace())
-                    .collect::<String>()
-            ),
-            "compatibility notice clipped: {text}"
+    app.open_listening(ListeningTab::Bookmarks);
+    let mut terminal = Terminal::new(TestBackend::new(30, 12)).unwrap();
+    terminal
+        .draw(|frame| crate::ui::views::listening::render(frame, &app, frame.area()))
+        .unwrap();
+    let text = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect::<String>();
+    let compact = text
+        .chars()
+        .filter(|character| !character.is_whitespace() && *character != '│')
+        .collect::<String>();
+    let notice = "older versions will stop syncing";
+    assert!(
+        compact.contains(
+            &notice
+                .chars()
+                .filter(|character| !character.is_whitespace())
+                .collect::<String>()
+        ),
+        "compatibility notice clipped: {text}"
+    );
+    assert!(text.contains("Enter") && text.contains("Esc"));
+    for row in 1..11 {
+        assert_eq!(
+            terminal.backend().buffer()[(29, row)].symbol(),
+            "│",
+            "activation text crossed its border"
         );
-        assert!(text.contains("Enter") && text.contains("Esc"));
-        for row in 1..11 {
-            assert_eq!(
-                terminal.backend().buffer()[(29, row)].symbol(),
-                "│",
-                "activation text crossed its border"
-            );
-        }
     }
 }
 
@@ -253,8 +245,6 @@ fn same_name_preset_details_expose_the_saved_preferences_without_loading_them() 
 
 #[test]
 fn narrow_errors_keep_recovery_instructions_visible_and_return_to_the_list() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = saved_app();
     app.listening_error(
         "Records changed while editing. Press Esc and open the record again.".to_owned(),

@@ -2,7 +2,6 @@ use super::*;
 
 #[test]
 fn ctrl_p_toggles_playlist_search_kind_and_routes_submit() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.update(Msg::Key(key(KeyCode::Char('s')))); // Search screen, input focus
     app.update(Msg::Key(ctrl(KeyCode::Char('p'))));
@@ -36,7 +35,6 @@ fn ctrl_p_toggles_playlist_search_kind_and_routes_submit() {
 
 #[test]
 fn enter_on_a_playlist_row_fetches_tracks_to_play() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_playlist_row();
     let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
     assert!(cmds.iter().any(|c| matches!(
@@ -52,7 +50,6 @@ fn enter_on_a_playlist_row_fetches_tracks_to_play() {
 
 #[test]
 fn enqueue_and_import_keys_map_to_their_playlist_intents() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_playlist_row();
     let cmds = app.update(Msg::Key(key(KeyCode::Char('\\'))));
     assert!(cmds.iter().any(|c| matches!(
@@ -74,7 +71,6 @@ fn enqueue_and_import_keys_map_to_their_playlist_intents() {
 
 #[test]
 fn playlist_tracks_play_replaces_the_queue() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(2, 0);
     let before = serde_json::to_value(app.queue.snapshot()).unwrap();
     let before_rev = app.queue.rev();
@@ -113,7 +109,6 @@ fn playlist_tracks_play_replaces_the_queue() {
 
 #[test]
 fn playlist_tracks_enqueue_appends_to_the_queue() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(2, 0);
     app.why_djai.upsert(
         "id1".to_owned(),
@@ -134,7 +129,6 @@ fn playlist_tracks_enqueue_appends_to_the_queue() {
 
 #[test]
 fn playlist_tracks_import_creates_a_local_playlist() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     let cmds = app.update(Msg::Search(SearchMsg::PlaylistTracks {
         title: "Rainy Mix".to_owned(),
@@ -156,7 +150,6 @@ fn playlist_tracks_import_creates_a_local_playlist() {
 
 #[test]
 fn empty_playlist_fetch_reports_instead_of_wiping_the_queue() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(2, 0);
     let cmds = app.update(Msg::Search(SearchMsg::PlaylistTracks {
         title: "Rainy Mix".to_owned(),

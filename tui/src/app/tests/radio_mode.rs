@@ -373,7 +373,6 @@ fn settings_enqueue_next_toggle_persists_on_close() {
 
 #[test]
 fn radio_mode_nav_labels_player_as_radio_without_shifting_tabs() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
 
     let normal = render_app_buffer(&app, 80, 24);

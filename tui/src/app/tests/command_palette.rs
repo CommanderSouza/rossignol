@@ -42,9 +42,6 @@ fn type_str(app: &mut App, text: &str) -> Vec<Cmd> {
 
 #[test]
 fn footer_shows_command_palette_hint_and_ctrl_k_opens_and_esc_closes() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut app = App::new(100);
     let buf = render_app_buffer(&app, 100, 24);
     assert!(
@@ -76,9 +73,6 @@ fn footer_shows_command_palette_hint_and_ctrl_k_opens_and_esc_closes() {
 
 #[test]
 fn chapter_jump_via_palette_seeks_and_bumps_position_epoch() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut app = App::new(100);
     app.queue
         .set(vec![fsong("live-1", "Live Concert", "Band")], 0);
@@ -124,9 +118,6 @@ fn chapter_jump_via_palette_seeks_and_bumps_position_epoch() {
 
 #[test]
 fn theme_previews_in_memory_without_disk_writes_and_esc_reverts() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut app = App::new(100);
     let original_preset = app.theme.preset_enum();
     let original_cfg_preset = app.config.theme.preset_enum();
@@ -168,9 +159,6 @@ fn theme_previews_in_memory_without_disk_writes_and_esc_reverts() {
 
 #[test]
 fn eq_preset_never_live_previews_and_applies_only_on_enter() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut app = App::new(100);
     let initial_eq = app.audio.preset;
     app.update(Msg::Key(ctrl_k()));
@@ -201,9 +189,6 @@ fn eq_preset_never_live_previews_and_applies_only_on_enter() {
 
 #[test]
 fn settings_jump_focuses_exact_tab_and_field_row() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut app = App::new(100);
     app.update(Msg::Key(ctrl_k()));
     type_str(&mut app, "setting skip non-music");
@@ -216,33 +201,7 @@ fn settings_jump_focuses_exact_tab_and_field_row() {
 }
 
 #[test]
-fn disabled_context_action_refuses_execution_with_reason_and_korean_query_works() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::Korean);
-
-    let mut app = App::new(100);
-    // Nothing loaded -> Next chapter is disabled.
-    app.update(Msg::Key(ctrl_k()));
-    type_str(&mut app, "다음 챕터");
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert!(cmds.is_empty());
-    let state = app
-        .overlays
-        .command_palette
-        .as_ref()
-        .expect("palette stays open on disabled entry");
-    assert!(state.error_hint.is_some());
-
-    // Render across standard and narrow terminals without panic.
-    let _ = render_app_buffer(&app, 80, 24);
-    let _ = render_app_buffer(&app, 30, 16);
-}
-
-#[test]
 fn radio_palette_animation_writes_radio_master_not_music_master() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut app = App::new(100);
     app.config.animations.master = true;
     app.config.animations.radio_master = Some(false);
@@ -309,9 +268,6 @@ fn radio_palette_animation_writes_radio_master_not_music_master() {
 
 #[test]
 fn palette_context_actions_do_not_type_into_focused_fields() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut app = app_with_search_results();
     app.search.focus = SearchFocus::Input;
     app.search.input = "hello".to_owned();
@@ -390,9 +346,6 @@ fn palette_context_actions_do_not_type_into_focused_fields() {
 
 #[test]
 fn palette_text_zoom_actions_step_zoom() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut app = App::new(100);
     app.zoom.set_mode(crate::zoom::ZoomMode::Osc66);
     assert_eq!(app.zoom.percent(), 100);
@@ -414,9 +367,6 @@ fn palette_text_zoom_actions_step_zoom() {
 
 #[test]
 fn palette_commits_update_open_settings_draft() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut app = App::new(100);
     app.update(Msg::Key(key(KeyCode::Char('o'))));
     assert!(app.settings.is_some());

@@ -29,8 +29,6 @@ fn assert_live_text_caret(app: &App, editor: &str) {
 
 #[test]
 fn search_renders_the_caret_at_a_middle_cursor() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let app = search_with_cursor("alpha beta", "alpha".len());
 
     let buffer = render_app_buffer(&app, 80, 24);
@@ -43,8 +41,6 @@ fn search_renders_the_caret_at_a_middle_cursor() {
 
 #[test]
 fn narrow_search_keeps_whole_wide_graphemes_next_to_the_caret() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let app = search_with_cursor("가나다라마바사", "가나다".len());
 
     let buffer = render_app_buffer(&app, 36, 14);
@@ -72,8 +68,6 @@ fn narrow_search_keeps_whole_wide_graphemes_next_to_the_caret() {
 
 #[test]
 fn local_find_renders_the_caret_at_a_middle_cursor() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     app.local_dedicated_mode = true;
     app.mode = Mode::Search;

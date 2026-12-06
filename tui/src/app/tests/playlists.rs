@@ -91,7 +91,6 @@ fn enter_in_the_drilldown_plays_the_selected_song() {
 
 #[test]
 fn delete_on_the_playlist_root_asks_then_deletes_on_confirm() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_playlists();
     app.update(Msg::Key(key(KeyCode::Delete)));
     // Nothing deleted yet — the modal is pending.
@@ -142,7 +141,6 @@ fn delete_in_the_drilldown_removes_the_song_from_the_playlist() {
 
 #[test]
 fn n_opens_the_create_popup_and_enter_creates_and_selects() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_playlists();
     app.update(Msg::Key(key(KeyCode::Char('n'))));
     assert_eq!(app.library_ui.create_input.as_deref(), Some(""));
@@ -233,7 +231,6 @@ fn both_playlist_name_inputs_insert_at_the_word_cursor() {
 
 #[test]
 fn blank_create_popup_enter_hints_instead_of_creating() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_playlists();
     app.update(Msg::Key(key(KeyCode::Char('n'))));
     let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
@@ -314,7 +311,6 @@ fn p_is_bound_to_add_to_playlist_and_listed_in_the_cheat_sheet() {
 
 #[test]
 fn p_on_a_library_row_opens_the_picker_and_enter_adds() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_picker_fixture();
     app.update(Msg::Key(key(KeyCode::Char('p'))));
     let picker = app.playlist_picker.as_ref().expect("picker open");
@@ -343,7 +339,6 @@ fn p_with_a_multiselect_range_adds_the_whole_range() {
 
 #[test]
 fn adding_a_duplicate_reports_already_there_without_saving() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_picker_fixture();
     app.update(Msg::Key(key(KeyCode::Char('p'))));
     app.update(Msg::Key(key(KeyCode::Enter))); // first add
@@ -359,7 +354,6 @@ fn adding_a_duplicate_reports_already_there_without_saving() {
 
 #[test]
 fn picker_n_creates_a_playlist_and_adds_in_one_go() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_picker_fixture();
     app.update(Msg::Key(key(KeyCode::Char('p'))));
     app.update(Msg::Key(key(KeyCode::Char('n')))); // jump to the name entry
@@ -428,7 +422,6 @@ fn p_is_a_noop_on_the_playlists_root() {
 
 #[test]
 fn entering_the_playlists_tab_nudges_playlist_creation() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     open_library_tab(&mut app, LibraryTab::Playlists);
     assert_eq!(app.status.kind, StatusKind::Info);
@@ -437,7 +430,6 @@ fn entering_the_playlists_tab_nudges_playlist_creation() {
 
 #[test]
 fn the_playlist_create_nudge_follows_a_rebind() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.keymap
         .rebind(
@@ -452,7 +444,6 @@ fn the_playlist_create_nudge_follows_a_rebind() {
 
 #[test]
 fn mouse_tab_click_on_playlists_also_nudges() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.update(Msg::Key(key(KeyCode::Char('l'))));
     app.on_mouse_target(MouseTarget::LibraryTab(LibraryTab::Playlists));

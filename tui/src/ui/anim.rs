@@ -1103,7 +1103,6 @@ mod tests {
     /// build without this module would. (The per-frame clock is gated separately in `main.rs`.)
     #[test]
     fn all_effects_off_is_a_no_op() {
-        let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);
         assert!(!app.animations().master, "animations are off by default");
         assert!(title_line(&app, "Title", "Artist", true, 40).is_none());
@@ -1120,7 +1119,6 @@ mod tests {
     /// identity styles, `None` builders, the plain solid caret, and an untouched seek ratio.
     #[test]
     fn new_effects_off_are_identity_too() {
-        let _guard = crate::i18n::lock_for_test();
         let mut app = App::new(100);
         app.status.text = "Saved: something".to_owned();
         let base = Style::default()
@@ -1151,7 +1149,6 @@ mod tests {
     /// window's duration.
     #[test]
     fn one_shots_require_an_armed_window() {
-        let _guard = crate::i18n::lock_for_test();
         let mut app = App::new(100);
         app.config.animations.master = true;
         app.config.animations.track_intro = true;
@@ -1169,7 +1166,6 @@ mod tests {
 
     #[test]
     fn enabled_element_helpers_return_visible_values() {
-        let _guard = crate::i18n::lock_for_test();
         let mut app = App::new(100);
         app.config.animations.master = true;
         app.config.animations.title = true;
@@ -1227,7 +1223,6 @@ mod tests {
 
     #[test]
     fn title_line_matches_previous_cells_and_styles_across_frames() {
-        let _guard = crate::i18n::lock_for_test();
         for (title_on, heart_on) in [(true, false), (true, true), (false, true)] {
             let mut app = App::new(100);
             app.config.animations.master = true;
@@ -1327,7 +1322,6 @@ mod tests {
 
     #[test]
     fn one_shot_and_ui_helpers_produce_expected_output_when_armed() {
-        let _guard = crate::i18n::lock_for_test();
         let mut app = App::new(100);
         app.config.animations.master = true;
         app.config.animations.track_intro = true;

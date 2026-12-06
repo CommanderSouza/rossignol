@@ -129,7 +129,6 @@ fn highlighted_ai_suggestion_replaces_from_the_selected_row_only_after_admission
 
 #[test]
 fn ai_enqueue_reports_count_and_extends() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(2, 0); // queue has id0, id1
     app.update(AiMsg::Enqueue(songs(3)));
     assert_eq!(app.queue.len(), 5);
@@ -209,7 +208,6 @@ fn ai_transcript_scrolls_history_and_new_chat_snaps_to_latest() {
 
 #[test]
 fn dragging_ai_transcript_rows_copies_selection() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.mode = Mode::Ai;
     app.ai.messages.push(AiMessage {
@@ -312,7 +310,6 @@ fn ai_suggestion_rows_are_clickable_choices() {
 
 #[test]
 fn ai_streaming_circuit_breaker_disables_after_repeated_empties() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.autoplay_streaming = true;
     for _ in 0..AUTOPLAY_MAX_FAILURES {
@@ -415,7 +412,6 @@ fn a_signed_in_djai_provider_does_not_change_local_autoplay() {
 
 #[test]
 fn smart_gate_skips_the_ai_call_and_enqueues_the_local_pick() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0); // current id0, remaining 0 → a refill is due
     app.ai.available = true;
     app.autoplay_streaming = true;
@@ -461,7 +457,6 @@ fn smart_gate_skips_the_ai_call_and_enqueues_the_local_pick() {
 
 #[test]
 fn ai_set_station_profile_applies_mode_and_avoids_artists() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0); // current id0
 
     let cmds = app.update(AiMsg::SetStationProfile {
@@ -509,7 +504,6 @@ fn a_plain_start_streaming_without_hints_leaves_no_station() {
 
 #[test]
 fn station_patch_folds_feedback_into_avoid_list_and_clears_inflight() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.station.active = Some(crate::station::StationProfile::from_intent(
         "late night",
@@ -546,7 +540,6 @@ fn station_patch_folds_feedback_into_avoid_list_and_clears_inflight() {
 
 #[test]
 fn empty_station_patch_clears_inflight_without_persisting() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.station.active = Some(crate::station::StationProfile::from_intent("q", None, &[]));
     app.streaming.feedback_in_flight = true;
@@ -846,7 +839,6 @@ fn low_confidence_rerank_marks_only_model_owned_slots_as_detailed() {
 
 #[test]
 fn why_djai_records_final_rerank_per_track_and_targets_the_queue_selection() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(2, 0); // queue id0 (current), id1
     app.ai.available = true;
     app.autoplay_streaming = true;
@@ -926,7 +918,6 @@ fn why_djai_records_final_rerank_per_track_and_targets_the_queue_selection() {
 
 #[test]
 fn why_djai_without_provenance_shows_a_note_not_an_overlay() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(2, 0);
     app.status.text.clear();
     assert!(app.why_djai.is_empty());
@@ -944,7 +935,6 @@ fn why_djai_without_provenance_shows_a_note_not_an_overlay() {
 
 #[test]
 fn why_djai_w_targets_the_current_track_when_queue_is_closed() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(2, 0);
     app.why_djai.upsert(
         "id0".to_owned(),
@@ -1109,7 +1099,6 @@ fn streaming_mode_change_cancels_every_refill_stage() {
 
 #[test]
 fn streaming_results_run_through_local_engine_and_clear_pending() {
-    let _guard = crate::i18n::lock_for_test();
     fastrand::seed(7);
     let mut app = app_playing(2, 0);
     app.autoplay_streaming = true;
@@ -1145,7 +1134,6 @@ fn streaming_results_run_through_local_engine_and_clear_pending() {
 
 #[test]
 fn streaming_error_uses_circuit_breaker() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.autoplay_streaming = true;
 

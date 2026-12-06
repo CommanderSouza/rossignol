@@ -59,8 +59,7 @@ impl Field {
             | Field::AnimProgressSparkle
             | Field::AnimBorderChase
             | Field::AnimVisualizer => FieldKind::Toggle,
-            Field::Language
-            | Field::StreamingSource
+            Field::StreamingSource
             | Field::EqPreset
             | Field::ThemePreset
             | Field::AudioBackend
@@ -121,7 +120,6 @@ impl Field {
 
     pub fn label(self) -> String {
         match self {
-            Field::Language => "Language".to_owned(),
             Field::StreamingSource => "Streaming source".to_owned(),
             Field::SearchYoutube => "YouTube".to_owned(),
             Field::SearchRadioBrowser => "Radio Browser".to_owned(),

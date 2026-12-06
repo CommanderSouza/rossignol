@@ -214,8 +214,6 @@ fn settings_whole_row_click_activates_a_button_row() {
 
 #[test]
 fn settings_keys_lists_radio_normal_mode_binding() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
 
     app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings
@@ -252,8 +250,6 @@ fn settings_keys_lists_radio_normal_mode_binding() {
 
 #[test]
 fn help_overlay_shows_player_radio_normal_mode_binding() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
 
     app.overlays.help_visible = true;
@@ -354,7 +350,6 @@ fn transient_status_expires_after_ttl_and_restores_the_title() {
 
 #[test]
 fn streaming_mode_cycles_on_the_ai_tab_and_persists() {
-    let _guard = crate::i18n::lock_for_test();
     use crate::streaming::StreamingMode;
     let mut app = app_playing(1, 0);
     app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings (General)
@@ -416,8 +411,6 @@ fn settings_key_capture_accepts_ctrl_chords() {
 
 #[test]
 fn settings_context_menu_fallback_is_rendered_rebindable_and_persisted() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = app_playing(1, 0);
 
     app.update(Msg::Key(key(KeyCode::Char('o'))));
@@ -507,7 +500,6 @@ fn settings_key_capture_conflict_raises_modal_warning() {
 
 #[test]
 fn personal_data_export_button_sets_busy_and_carries_live_sources_once() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.update(Msg::Key(key(KeyCode::Char('o'))));
     focus_current_settings_field(&mut app, Field::ExportPersonalData);
@@ -598,7 +590,6 @@ fn personal_data_export_mouse_activation_focuses_the_row_and_starts_export() {
 
 #[test]
 fn reset_keybindings_button_restores_defaults_and_persists_on_close() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.keymap
         .rebind(

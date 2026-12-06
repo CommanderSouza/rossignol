@@ -128,7 +128,6 @@ impl App {
             normalize: self.audio.normalize,
             ai_enabled: self.config.effective_ai_enabled(),
             theme: self.theme.clone(),
-            language: self.config.effective_language(),
             animations: self.config.animations,
         };
         self.settings = Some(Box::new(SettingsState {
@@ -443,7 +442,6 @@ impl App {
                     s.draft.long_form_seek_optimization.cycled(dir >= 0);
                 Vec::new()
             }
-            Field::Language => Vec::new(),
             Field::Normalize => self.settings_preview_normalize(),
             Field::Speed => self.settings_preview_speed(dir),
             Field::SeekInterval => {

@@ -371,7 +371,6 @@ fn enrich_downloads_restores_id_from_manifest_then_title_match() {
 
 #[test]
 fn copy_link_recovers_id_from_filename_for_bare_local_track() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     // A bare queue entry (no yt id) whose on-disk file carries the `[id]` tag.
     app.queue.set(
@@ -392,7 +391,6 @@ fn copy_link_recovers_id_from_filename_for_bare_local_track() {
 
 #[test]
 fn copy_link_recovers_id_via_title_match_against_favorites() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.library_mut().favorites = vec![Song::remote("favmatch1234", "My Tune", "A", "3:00")];
     app.queue
@@ -411,7 +409,6 @@ fn copy_link_works_on_all_tab_when_history_holds_a_bare_local_entry() {
     // Finding 1: All-tab dedup prefers the history entry over the enriched download for the same
     // title. The history entry is bare (`local:`, no yt id), but its file is `[id]`-tagged, so the
     // copy-time recovery still produces a YouTube URL.
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     let path = "/tmp/Shared [dQw4w9WgXcQ].m4a";
     app.library_mut()
@@ -441,7 +438,6 @@ fn copy_link_works_on_all_tab_when_history_holds_a_bare_local_entry() {
 
 #[test]
 fn download_done_records_manifest_and_saves() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     let remote = Song::remote("dQw4w9WgXcQ", "Title", "Real Artist", "3:00");
     app.start_download(remote); // populates downloads.sources

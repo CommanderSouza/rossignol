@@ -166,7 +166,6 @@ fn local_reset_all_restores_and_persists_factory_noctalia_theme() {
 
 #[test]
 fn local_theme_choice_is_saved_without_overwriting_normal_theme() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.theme.set_preset(crate::theme::ThemePreset::Midnight);
     app.config.theme = app.theme.clone();

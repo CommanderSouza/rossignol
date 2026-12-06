@@ -200,34 +200,7 @@ mod tests {
     }
 
     #[test]
-    fn first_sync_copy_is_exact_in_all_languages() {
-        let _guard = crate::i18n::lock_for_test();
-        let original = crate::i18n::current();
-        for (language, expected) in [
-            (
-                crate::i18n::Language::English,
-                "Nothing will be removed in this first sync.",
-            ),
-            (
-                crate::i18n::Language::Korean,
-                "첫 동기화에서는 아무것도 삭제하지 않아요.",
-            ),
-            (
-                crate::i18n::Language::Japanese,
-                "初回同期では何も削除しません。",
-            ),
-        ] {
-            crate::i18n::set_language(language);
-            assert_eq!(first_sync_message(), expected);
-        }
-        crate::i18n::set_language(original);
-    }
-
-    #[test]
     fn ready_preview_fits_thirty_by_thirty_and_registers_both_actions() {
-        let _guard = crate::i18n::lock_for_test();
-        let original = crate::i18n::current();
-        crate::i18n::set_language(crate::i18n::Language::English);
         let app = ready_app();
         let backend = TestBackend::new(30, 30);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -254,6 +227,5 @@ mod tests {
                 .rect_of_target(MouseTarget::CancelServerPlaylistPreview)
                 .is_some()
         );
-        crate::i18n::set_language(original);
     }
 }

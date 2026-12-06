@@ -131,21 +131,6 @@ fn recognized_prefix_errors_do_not_turn_into_literal_terms() {
 }
 
 #[test]
-fn parse_errors_are_localized_from_the_typed_error_kind() {
-    let _guard = crate::i18n::lock_for_test();
-    let error = LocalFindQuery::parse("year:nope").unwrap_err();
-    assert_eq!(
-        error.localized_message(),
-        "year: expects a year or inclusive start..end range"
-    );
-
-    crate::i18n::set_language(crate::i18n::Language::Korean);
-    let korean = error.localized_message();
-    assert!(korean.contains("유효하지 않은 연도"));
-    assert!(korean.contains("year:nope"));
-}
-
-#[test]
 fn unknown_prefix_is_literal_text() {
     let query = LocalFindQuery::parse("mood:blue").unwrap();
     assert_eq!(

@@ -257,7 +257,6 @@ fn ai_suggestions_scrollbar_renders_inside_borderless_list() {
 
 #[test]
 fn help_button_is_centered_on_footer_screens() {
-    let _guard = crate::i18n::lock_for_test();
     let inner = Rect {
         x: 1,
         y: 1,

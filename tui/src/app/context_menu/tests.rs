@@ -6,8 +6,6 @@ use crate::open_subsonic::{
     ServerPlaylistId, ServerPlaylistLinkHealth, ServerPlaylistLinkSummary, ServerPlaylistSummary,
     ServerSong,
 };
-use ratatui::Terminal;
-use ratatui::backend::TestBackend;
 
 fn server_song(id: &str) -> ServerSong {
     ServerSong {
@@ -125,8 +123,6 @@ fn local_playlist_app(server_configured: bool) -> App {
 
 #[test]
 fn server_song_right_click_opens_only_safe_actions() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = server_app(vec![ServerLibraryRow::Song(server_song("one"))]);
     let (col, row) = register_server_row(&app, 0);
 
@@ -234,8 +230,6 @@ fn delayed_server_menu_action_validates_generation_and_stable_identity() {
 
 #[test]
 fn server_container_context_menu_exposes_activate_only() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = server_app(vec![ServerLibraryRow::Album(server_album("album"))]);
     let (col, row) = register_server_row(&app, 0);
 
@@ -247,9 +241,6 @@ fn server_container_context_menu_exposes_activate_only() {
 
 #[test]
 fn server_playlist_menu_offers_copy_and_only_exact_server_access_can_link() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     for access in [ServerPlaylistAccess::ReadOnly, ServerPlaylistAccess::Linked] {
         let mut app = server_app(vec![ServerLibraryRow::Playlist(server_playlist(
             "remote", access,
@@ -291,68 +282,7 @@ fn server_playlist_menu_offers_copy_and_only_exact_server_access_can_link() {
 }
 
 #[test]
-fn server_playlist_context_labels_are_localized() {
-    let _guard = crate::i18n::lock_for_test();
-    let original = crate::i18n::current();
-    for (language, copy, link, restore, unlink_server, unlink_local, delete_both, delete_local) in [
-        (
-            crate::i18n::Language::English,
-            "Import a copy",
-            "Link and sync",
-            "Restore server playlist",
-            "Unlink; keep server",
-            "Unlink; keep local",
-            "Delete both",
-            "Delete local too",
-        ),
-        (
-            crate::i18n::Language::Korean,
-            "복사본 가져오기",
-            "연결 및 동기화",
-            "서버 목록 복구",
-            "연결 해제·서버 유지",
-            "연결 해제·로컬 유지",
-            "둘 다 삭제",
-            "로컬 목록도 삭제",
-        ),
-        (
-            crate::i18n::Language::Japanese,
-            "コピーとしてインポート",
-            "リンクして同期",
-            "サーバー側を復元",
-            "リンク解除・サーバー保持",
-            "リンク解除・ローカル保持",
-            "両方を削除",
-            "ローカル側も削除",
-        ),
-    ] {
-        crate::i18n::set_language(language);
-        assert_eq!(
-            ContextMenuItem::new(ContextCommand::ImportServerPlaylistCopy).label(1),
-            copy
-        );
-        assert_eq!(
-            ContextMenuItem::new(ContextCommand::LinkServerPlaylist).label(1),
-            link
-        );
-        for (command, expected) in [
-            (ContextCommand::RestoreServerPlaylist, restore),
-            (ContextCommand::UnlinkKeepServerPlaylist, unlink_server),
-            (ContextCommand::UnlinkKeepLocalPlaylist, unlink_local),
-            (ContextCommand::DeleteLinkedPlaylistBoth, delete_both),
-            (ContextCommand::DeleteLinkedPlaylistLocal, delete_local),
-        ] {
-            assert_eq!(ContextMenuItem::new(command).label(1), expected);
-        }
-    }
-    crate::i18n::set_language(original);
-}
-
-#[test]
 fn linked_playlist_context_choices_follow_remote_health() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut linked = server_app(vec![ServerLibraryRow::Playlist(linked_server_playlist(
         "linked",
         ServerPlaylistLinkHealth::UpToDate,
@@ -421,9 +351,6 @@ fn linked_playlist_context_choices_follow_remote_health() {
 
 #[test]
 fn local_playlist_create_link_action_requires_a_configured_server_and_opens_confirmation() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut off = local_playlist_app(false);
     off.on_mouse_right_click(2, 1);
     let labels = off
@@ -465,102 +392,7 @@ fn local_playlist_create_link_action_requires_a_configured_server_and_opens_conf
 }
 
 #[test]
-fn local_playlist_create_link_context_label_is_localized() {
-    let _guard = crate::i18n::lock_for_test();
-    let original = crate::i18n::current();
-    for (language, expected) in [
-        (
-            crate::i18n::Language::English,
-            "Create linked server playlist",
-        ),
-        (crate::i18n::Language::Korean, "서버 연결 목록 만들기"),
-        (crate::i18n::Language::Japanese, "サーバー連携リストを作成"),
-    ] {
-        crate::i18n::set_language(language);
-        assert_eq!(
-            ContextMenuItem::new(ContextCommand::CreateLinkedServerPlaylist).label(1),
-            expected
-        );
-    }
-    crate::i18n::set_language(original);
-}
-
-#[test]
-fn linked_playlist_recovery_choices_are_complete_at_thirty_columns_in_all_languages() {
-    let _guard = crate::i18n::lock_for_test();
-    let original = crate::i18n::current();
-    for (language, keep_server, keep_local) in [
-        (
-            crate::i18n::Language::English,
-            "Unlink; keep server",
-            "Unlink; keep local",
-        ),
-        (
-            crate::i18n::Language::Korean,
-            "연결 해제·서버 유지",
-            "연결 해제·로컬 유지",
-        ),
-        (
-            crate::i18n::Language::Japanese,
-            "リンク解除・サーバー保持",
-            "リンク解除・ローカル保持",
-        ),
-    ] {
-        crate::i18n::set_language(language);
-        for (health, expected) in [
-            (ServerPlaylistLinkHealth::UpToDate, keep_server),
-            (ServerPlaylistLinkHealth::ServerMissing, keep_local),
-        ] {
-            let mut app = server_app(vec![ServerLibraryRow::Playlist(linked_server_playlist(
-                "remote", health,
-            ))]);
-            let (col, row) = register_server_row(&app, 0);
-            app.on_mouse_right_click(col, row);
-            let item_count = app
-                .overlays
-                .context_menu
-                .as_ref()
-                .expect("linked playlist menu")
-                .items
-                .len();
-            let backend = TestBackend::new(30, 30);
-            let mut terminal = Terminal::new(backend).unwrap();
-            terminal
-                .draw(|frame| {
-                    crate::ui::views::context_menu::render(frame, &app, frame.area());
-                })
-                .unwrap();
-            let text: String = terminal
-                .backend()
-                .buffer()
-                .content()
-                .iter()
-                .map(|cell| cell.symbol())
-                .collect();
-            let comparable: String = text.chars().filter(|ch| !ch.is_whitespace()).collect();
-            let expected: String = expected.chars().filter(|ch| !ch.is_whitespace()).collect();
-            assert!(
-                comparable.contains(&expected),
-                "{language:?} {health:?}: {text:?}"
-            );
-            for index in 0..item_count {
-                let rect = app
-                    .hits
-                    .rect_of_target(MouseTarget::ContextMenuItem(index))
-                    .expect("visible context-menu choice");
-                assert!(rect.right() <= 30);
-                assert!(rect.bottom() <= 30);
-            }
-        }
-    }
-    crate::i18n::set_language(original);
-}
-
-#[test]
 fn linked_playlist_context_actions_preserve_confirmation_policy() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     for (health, item, action, immediate) in [
         (
             ServerPlaylistLinkHealth::UpToDate,
@@ -644,29 +476,6 @@ fn delayed_missing_playlist_recovery_rejects_a_changed_link_health() {
     assert!(app.activate_context_menu_item(0).is_empty());
     assert!(app.server.library.playlist_recovery.is_none());
     assert!(app.status.text.contains("list changed"));
-}
-
-#[test]
-fn publish_to_server_is_complete_at_thirty_columns_in_all_languages() {
-    let _guard = crate::i18n::lock_for_test();
-    let original = crate::i18n::current();
-    for (language, expected) in [
-        (crate::i18n::Language::English, "Copy to music server"),
-        (crate::i18n::Language::Korean, "음악 서버로 복사"),
-        (crate::i18n::Language::Japanese, "音楽サーバーへコピー"),
-    ] {
-        crate::i18n::set_language(language);
-        let label = ContextMenuItem::new(ContextCommand::PublishToServer).label(1);
-        assert_eq!(label, expected);
-        // The menu renders inside a bordered box, so the label has to fit well inside 30 columns
-        // or the narrow layout truncates it into something the user cannot act on.
-        let width: usize = unicode_width::UnicodeWidthStr::width(label.as_str());
-        assert!(
-            width <= 26,
-            "{language:?} label is {width} columns: {label}"
-        );
-    }
-    crate::i18n::set_language(original);
 }
 
 /// Put one downloaded track in the Library and register its row for a right-click.

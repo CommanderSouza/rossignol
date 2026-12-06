@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{config, deps, i18n, session, tools};
+use crate::{config, deps, session, tools};
 
 pub fn run(args: &[String]) -> i32 {
     match args.first().map(String::as_str) {
@@ -67,8 +67,6 @@ fn block_on<F: std::future::Future>(fut: F) -> Option<F::Output> {
 
 fn status(why: bool) -> i32 {
     let cfg = config::Config::load();
-    i18n::set_language(cfg.effective_language());
-    let lang = i18n::current();
 
     let Some(()) = block_on(tools::init(&cfg.tools)) else {
         eprintln!("ytt tools: failed to build async runtime");
@@ -127,7 +125,7 @@ fn status(why: bool) -> i32 {
 
     println!("mpv: {}", cfg.tools.mpv_program());
     if why {
-        print_status_why(&cfg, lang);
+        print_status_why(&cfg);
     }
     match tools::ytdlp_selection() {
         Some(_) => 0,
@@ -159,7 +157,7 @@ fn same_path(a: &Path, b: &Path) -> bool {
     a == b
 }
 
-fn print_status_why(cfg: &config::Config, lang: i18n::Language) {
+fn print_status_why(cfg: &config::Config) {
     println!();
     println!("{}", "Selection reasons");
     println!(
@@ -183,7 +181,7 @@ fn print_status_why(cfg: &config::Config, lang: i18n::Language) {
                 version,
                 path.display()
             );
-            print_js_runtime_why(lang);
+            print_js_runtime_why();
             return;
         }
         None => println!("  - override: {}", "not set"),
@@ -224,7 +222,7 @@ fn print_status_why(cfg: &config::Config, lang: i18n::Language) {
         }
     }
 
-    print_js_runtime_why(lang);
+    print_js_runtime_why();
 }
 
 fn probe_ytdlp_path(path: &Path) -> Option<String> {
@@ -260,8 +258,6 @@ fn use_ytdlp(args: &[String]) -> i32 {
     }
 
     let mut cfg = config::Config::load();
-    i18n::set_language(cfg.effective_language());
-    let lang = i18n::current();
 
     let target = match parse_use_target(&args[0]) {
         Ok(target) => target,
@@ -272,7 +268,7 @@ fn use_ytdlp(args: &[String]) -> i32 {
         }
     };
 
-    let pin = match resolve_pin_target(&target, lang) {
+    let pin = match resolve_pin_target(&target) {
         Ok(pin) => pin,
         Err(msg) => {
             eprintln!("ytt tools use: {msg}");
@@ -296,14 +292,12 @@ fn use_ytdlp(args: &[String]) -> i32 {
         pin.version,
         pin.path.display()
     );
-    warn_env_override(lang);
+    warn_env_override();
     0
 }
 
 fn unpin_ytdlp() -> i32 {
     let mut cfg = config::Config::load();
-    i18n::set_language(cfg.effective_language());
-    let lang = i18n::current();
 
     cfg.tools.ytdlp_path = None;
     cfg.tools.ytdlp_managed = None;
@@ -316,7 +310,7 @@ fn unpin_ytdlp() -> i32 {
         "{}",
         "yt-dlp unpinned. The normal managed/system selection policy is active."
     );
-    warn_env_override(lang);
+    warn_env_override();
     0
 }
 
@@ -326,8 +320,6 @@ fn reset(args: &[String]) -> i32 {
         return 2;
     }
     let cfg = config::Config::load();
-    i18n::set_language(cfg.effective_language());
-    let _lang = i18n::current();
 
     let mut ok = true;
     match session::SessionCache::clear() {
@@ -365,8 +357,6 @@ fn reset(args: &[String]) -> i32 {
 
 fn diagnose() -> i32 {
     let cfg = config::Config::load();
-    i18n::set_language(cfg.effective_language());
-    let _lang = i18n::current();
     if block_on(tools::init(&cfg.tools)).is_none() {
         eprintln!("ytt tools diagnose: failed to refresh tool selection");
         return 1;
@@ -569,7 +559,7 @@ fn looks_like_path(raw: &str) -> bool {
     path.is_absolute() || path.components().count() > 1 || raw.contains('\\')
 }
 
-fn resolve_pin_target(target: &UseTarget, _lang: i18n::Language) -> Result<ResolvedPin, String> {
+fn resolve_pin_target(target: &UseTarget) -> Result<ResolvedPin, String> {
     match target {
         UseTarget::System => {
             let path = deps::resolve_on_path("yt-dlp")
@@ -630,7 +620,7 @@ fn apply_pin(cfg: &mut config::Config, pin: &ResolvedPin) {
     }
 }
 
-fn warn_env_override(_lang: i18n::Language) {
+fn warn_env_override() {
     let Some(value) = active_env_ytdlp_override() else {
         return;
     };
@@ -648,7 +638,7 @@ fn active_env_ytdlp_override() -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-fn print_js_runtime_why(_lang: i18n::Language) {
+fn print_js_runtime_why() {
     let probes = tools::js_runtime_diagnostics();
     if let Some(probe) = probes.iter().find(|probe| probe.supported) {
         let version = probe
@@ -685,8 +675,6 @@ fn print_js_runtime_why(_lang: i18n::Language) {
 
 fn update() -> i32 {
     let cfg = config::Config::load();
-    i18n::set_language(cfg.effective_language());
-    let _lang = i18n::current();
 
     let outcome = block_on(async {
         tools::init(&cfg.tools).await;
@@ -920,23 +908,11 @@ mod tests {
     }
 
     #[test]
-    fn resolve_pin_target_reports_missing_system_when_path_is_empty() {
-        with_var("PATH", Some(""), || {
-            let err = resolve_pin_target(&UseTarget::System, i18n::Language::English).unwrap_err();
-            assert!(err.contains("system yt-dlp was not found"));
-
-            let err = resolve_pin_target(&UseTarget::System, i18n::Language::Korean).unwrap_err();
-            assert!(err.contains("system yt-dlp"));
-        });
-    }
-
-    #[test]
     fn resolve_pin_target_rejects_missing_explicit_path() {
         let missing = temp_path("missing-path");
         let _ = std::fs::remove_file(&missing);
 
-        let err = resolve_pin_target(&UseTarget::Path(missing.clone()), i18n::Language::English)
-            .unwrap_err();
+        let err = resolve_pin_target(&UseTarget::Path(missing.clone())).unwrap_err();
         assert!(err.contains("could not open yt-dlp path"));
         assert!(err.contains(&missing.display().to_string()));
     }
@@ -952,8 +928,7 @@ mod tests {
         perms.set_mode(0o600);
         std::fs::set_permissions(&path, perms).unwrap();
 
-        let err = resolve_pin_target(&UseTarget::Path(path.clone()), i18n::Language::English)
-            .unwrap_err();
+        let err = resolve_pin_target(&UseTarget::Path(path.clone())).unwrap_err();
         assert!(err.contains("yt-dlp path is not executable"));
 
         let _ = std::fs::remove_file(path);

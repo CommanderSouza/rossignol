@@ -43,9 +43,6 @@ impl Field {
     /// row; the label and value stay on the row itself.
     pub fn description(self) -> &'static str {
         match self {
-            Field::Language => {
-                "Language for menus and messages. DJAI's reply language is set separately."
-            }
             Field::StreamingSource => "Where autoplay and DJAI look for the next tracks.",
             Field::SearchYoutube | Field::SearchRadioBrowser => {
                 "Show this source in the search source list."

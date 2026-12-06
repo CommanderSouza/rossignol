@@ -1,4 +1,4 @@
-//! The "what's playing" (지듣노) card: a compact centered popup over the player that shows
+//! The "what's playing" card: a compact centered popup over the player that shows
 //! the current radio song straight from the stream's ICY metadata, with two actions — save
 //! the song to the music favorites, or (when DJAI is connected) hand off to DJAI for
 //! the story. Opened with `i` ([`crate::keymap::Action::IdentifyNowPlaying`]); its inner

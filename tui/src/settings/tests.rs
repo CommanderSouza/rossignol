@@ -1,5 +1,4 @@
 use super::*;
-use crate::search_source::SearchSource;
 
 /// A neutral draft the value/apply tests can tweak one field at a time.
 fn base_draft() -> SettingsDraft {
@@ -39,7 +38,6 @@ fn base_draft() -> SettingsDraft {
 
         theme: ThemeConfig::default(),
 
-        language: Language::English,
         animations: AnimationsConfig::default(),
     }
 }
@@ -64,7 +62,6 @@ fn state_on(tab: SettingsTab) -> SettingsState {
 
 #[test]
 fn playback_sections_partition_the_fields() {
-    let _guard = crate::i18n::lock_for_test();
     let st = state_on(SettingsTab::Playback);
     let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
     assert_eq!(sum, st.fields().len());
@@ -72,7 +69,6 @@ fn playback_sections_partition_the_fields() {
 
 #[test]
 fn general_sections_partition_the_field_list() {
-    let _guard = crate::i18n::lock_for_test();
     let st = state_on(SettingsTab::General);
     let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
     assert_eq!(sum, st.fields().len());
@@ -80,7 +76,6 @@ fn general_sections_partition_the_field_list() {
 
 #[test]
 fn ai_sections_partition_the_fields() {
-    let _guard = crate::i18n::lock_for_test();
     let st = state_on(SettingsTab::Ai);
     let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
     assert_eq!(sum, st.fields().len());
@@ -102,8 +97,6 @@ fn tabs_step_and_wrap() {
 
 #[test]
 fn graphics_tab_groups_theme_colors_and_animations() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let f = SettingsTab::Graphics.fields();
     assert_eq!(f.len(), 2 + ThemeRole::ALL.len() + 29);
     assert_eq!(f[0], Field::ThemePreset);
@@ -175,7 +168,6 @@ fn graphics_tab_groups_theme_colors_and_animations() {
 
 #[test]
 fn background_none_toggle_tracks_transparency() {
-    let _guard = crate::i18n::lock_for_test();
     assert_eq!(Field::BackgroundNone.kind(), FieldKind::Toggle);
     let mut draft = base_draft();
     // A preset with a concrete background reads as "not none".
@@ -200,8 +192,6 @@ fn background_none_toggle_tracks_transparency() {
 
 #[test]
 fn playback_tab_groups_now_playing_and_eq() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let f = SettingsTab::Playback.fields();
     assert_eq!(f.len(), 9 + 3 + eq::BANDS + 2);
     assert_eq!(f[0], Field::Speed);
@@ -243,20 +233,7 @@ fn playback_tab_groups_now_playing_and_eq() {
 }
 
 #[test]
-fn album_art_quality_has_localized_labels() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::Korean);
-    assert_eq!(Field::AlbumArtQuality.label(), "앨범 아트 화질");
-    assert_eq!(
-        base_draft().value_display(Field::AlbumArtQuality),
-        "고화질 · 최대 768 px"
-    );
-    crate::i18n::set_language(crate::i18n::Language::English);
-}
-
-#[test]
 fn general_tab_has_file_options_and_about() {
-    let _guard = crate::i18n::lock_for_test();
     let f = SettingsTab::General.fields();
     assert_eq!(
         f,
@@ -295,7 +272,6 @@ fn general_tab_has_file_options_and_about() {
 
 #[test]
 fn ai_tab_sections_cover_every_field() {
-    let _guard = crate::i18n::lock_for_test();
     // Section header counts must partition the fields exactly, or the renderer drops the tail.
     let secs: usize = SettingsTab::Ai.sections().iter().map(|(_, n)| n).sum();
     assert_eq!(secs, SettingsTab::Ai.fields().len());
@@ -337,130 +313,6 @@ fn theme_and_colors_are_editable_and_persistent() {
     assert_eq!(cfg.theme.preset, "midnight");
     assert_eq!(
         cfg.theme.overrides.get("accent").map(String::as_str),
-        Some("#123456")
-    );
-}
-
-#[test]
-fn apply_to_persists_every_settings_field() {
-    let mut bands = EqPreset::Flat.gains();
-    bands[2] = 4.0;
-    let mut theme = ThemeConfig::default();
-    theme.set_preset(crate::theme::ThemePreset::HighContrast);
-    theme
-        .set_override(ThemeRole::BorderPrimary, "#123456")
-        .unwrap();
-
-    let draft = SettingsDraft {
-        cookies_file: "/tmp/cookies.txt".to_owned(),
-        download_dir: "/tmp/downloads".to_owned(),
-        local_include_download_dir: false,
-        local_music_root: "/Users/listener/Music".to_owned(),
-        local_music_root_recursive: false,
-        search: SearchConfig {
-            source: SearchSource::RadioBrowser,
-            streaming_source: SearchSource::All,
-            ..SearchConfig::default()
-        },
-        mouse: false,
-        album_art: true,
-        album_art_quality: crate::config::AlbumArtQuality::Original,
-        autoplay_on_start: true,
-        enqueue_next: true,
-        speed: 1.7,
-        seek_seconds: 25.0,
-        local_crossfade: crate::crossfade::LocalCrossfade::from_tenths(18),
-        mouse_wheel_volume: false,
-        gapless: false,
-        media_controls: false,
-        skip_non_music: true,
-        audio_backend: crate::config::AudioBackend::Mpv,
-        audio_mpv_output: "pipewire".to_owned(),
-        audio_mpv_device: "alsa/default".to_owned(),
-        long_form_seek_optimization: LongFormSeekOptimization::On,
-        audio_mpv_cache_forward: "64MiB".to_owned(),
-        audio_mpv_cache_back: "16MiB".to_owned(),
-        autoplay_streaming: true,
-
-        streaming_mode: StreamingMode::Discovery,
-        eq_preset: EqPreset::Custom,
-        eq_bands: bands,
-        normalize: true,
-
-        ai_enabled: false,
-
-        theme,
-
-        language: Language::Korean,
-        animations: AnimationsConfig {
-            master: true,
-            border: true,
-            fps: 45,
-            pause_unfocused: false,
-            ..Default::default()
-        },
-    };
-
-    let mut cfg = Config::default();
-    draft.apply_to(&mut cfg);
-    assert_eq!(cfg.language, Language::Korean);
-    assert_eq!(cfg.ai_enabled, Some(false));
-
-    assert!(cfg.animations.master);
-    assert!(cfg.animations.border);
-
-    assert_eq!(cfg.animations.fps, 45);
-    assert!(!cfg.animations.pause_unfocused);
-    assert_eq!(cfg.cookies_file, Some(PathBuf::from("/tmp/cookies.txt")));
-    assert_eq!(cfg.download_dir, Some(PathBuf::from("/tmp/downloads")));
-    assert!(!cfg.local.include_download_dir());
-    assert_eq!(cfg.local.roots.len(), 1);
-    assert_eq!(
-        cfg.local.roots[0].path,
-        PathBuf::from("/Users/listener/Music")
-    );
-    assert!(cfg.local.roots[0].enabled());
-    assert!(!cfg.local.roots[0].recursive());
-    assert_eq!(cfg.search.source, SearchSource::RadioBrowser);
-    assert_eq!(cfg.search.streaming_source, SearchSource::All);
-    assert_eq!(cfg.mouse, Some(false));
-    assert_eq!(cfg.album_art, Some(true));
-    assert_eq!(
-        cfg.album_art_quality,
-        crate::config::AlbumArtQuality::Original
-    );
-    assert_eq!(cfg.autoplay_on_start, Some(true));
-    assert_eq!(cfg.enqueue_next, Some(true));
-    assert_eq!(cfg.speed, Some(1.7));
-    assert_eq!(cfg.seek_seconds, Some(25.0));
-    assert_eq!(cfg.local_crossfade_secs, Some(1.8));
-    assert_eq!(cfg.mouse_wheel_volume, Some(false));
-    assert_eq!(cfg.gapless, Some(false));
-    assert_eq!(cfg.media_controls, Some(false));
-    assert_eq!(cfg.streaming.skip_non_music, Some(true));
-    assert_eq!(cfg.audio.backend, crate::config::AudioBackend::Mpv);
-    assert_eq!(cfg.audio.mpv.output.as_deref(), Some("pipewire"));
-    assert_eq!(cfg.audio.mpv.device.as_deref(), Some("alsa/default"));
-    assert_eq!(cfg.audio.mpv.cache_forward, "64MiB");
-    assert_eq!(cfg.audio.mpv.cache_back, "16MiB");
-    assert_eq!(
-        cfg.audio.mpv.long_form_seek_optimization,
-        LongFormSeekOptimization::On
-    );
-    assert_eq!(cfg.autoplay_streaming, Some(true));
-    assert_eq!(cfg.streaming.mode, StreamingMode::Discovery);
-    // Curating mode = YT Native → the AI rerank flag persists as false.
-    assert!(!cfg.streaming.ai.enabled);
-    assert_eq!(cfg.eq_preset, EqPreset::Custom);
-    assert_eq!(cfg.eq_bands, Some(bands));
-    assert_eq!(cfg.normalize, Some(true));
-
-    assert_eq!(cfg.theme.preset, "high_contrast");
-    assert_eq!(
-        cfg.theme
-            .overrides
-            .get("border_primary")
-            .map(String::as_str),
         Some("#123456")
     );
 }

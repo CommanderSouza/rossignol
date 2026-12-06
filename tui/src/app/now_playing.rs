@@ -1,4 +1,4 @@
-//! The "what's playing" (지듣노) card's pure pieces: the deterministic pre-pass over
+//! The "what's playing" card's pure pieces: the deterministic pre-pass over
 //! untrusted ICY titles (sanitize + a light station-content classification) and a tiny
 //! favorite-resolution cache.
 //!

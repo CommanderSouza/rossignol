@@ -194,7 +194,6 @@ mod tests {
 
     #[test]
     fn from_intent_normalizes_and_dedupes_avoid_artists() {
-        let _guard = crate::i18n::lock_for_test();
         let p = StationProfile::from_intent(
             "  late night drive  ",
             Some("wide"),
@@ -222,7 +221,6 @@ mod tests {
 
     #[test]
     fn apply_feedback_adds_down_removes_boost_and_reports_change() {
-        let _guard = crate::i18n::lock_for_test();
         let mut p = StationProfile {
             query: "q".to_owned(),
             explore: Explore::Balanced,

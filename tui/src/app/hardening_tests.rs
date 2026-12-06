@@ -53,7 +53,6 @@ fn app_with_hardening_search_results() -> App {
 
 #[test]
 fn search_input_rejects_over_cap_and_forbidden_chars() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.update(Msg::Key(key(KeyCode::Char('s'))));
     app.search.input = "a".repeat(crate::util::query::MAX_SEARCH_QUERY_BYTES);
@@ -74,7 +73,6 @@ fn search_input_rejects_over_cap_and_forbidden_chars() {
 
 #[test]
 fn search_submit_revalidates_existing_query_buffer() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
     app.mode = Mode::Search;
     app.search.input = format!("abc{}", '\u{202e}');
@@ -88,7 +86,6 @@ fn search_submit_revalidates_existing_query_buffer() {
 
 #[test]
 fn library_filter_rejects_over_cap_input() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_hardening_favorite();
     app.update(Msg::Key(key(KeyCode::Char('/'))));
     app.library_ui.filter_query = "a".repeat(crate::util::query::MAX_FILTER_QUERY_BYTES);
@@ -105,7 +102,6 @@ fn library_filter_rejects_over_cap_input() {
 
 #[test]
 fn search_filter_rejects_over_cap_input() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_with_hardening_search_results();
     app.update(Msg::Key(key(KeyCode::Char('/'))));
     app.search_filter.query = "a".repeat(crate::util::query::MAX_FILTER_QUERY_BYTES);
@@ -157,7 +153,6 @@ fn scrobble_queue_dropped_event_updates_status() {
 
 #[test]
 fn scrobble_append_recovery_does_not_claim_zero_items_are_waiting() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = App::new(100);
 
     app.update(Msg::Scrobble(

@@ -1,4 +1,4 @@
-//! The "what's playing" (지듣노) card reducer: the open flow (populated synchronously from
+//! The "what's playing" card reducer: the open flow (populated synchronously from
 //! the live radio stream's own ICY metadata — no API call, so it works with DJAI off),
 //! the card's two actions (save the song to the music favorites, or hand off to DJAI for
 //! the story), and live re-population when the stream's title changes under an open card.

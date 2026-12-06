@@ -284,7 +284,6 @@ mod tests {
 
     #[test]
     fn reasons_drop_unknown_codes_and_duplicates() {
-        let _guard = crate::i18n::lock_for_test();
         let codes = vec![
             "tr".to_owned(),
             "model-output".to_owned(),
@@ -299,7 +298,6 @@ mod tests {
 
     #[test]
     fn source_only_card_omits_confidence_and_reason_copy() {
-        let _guard = crate::i18n::lock_for_test();
         let app = card_app(WhyDjAiModel {
             slot: "Balanced".to_owned(),
             reasons: Vec::new(),
@@ -314,7 +312,6 @@ mod tests {
 
     #[test]
     fn detailed_card_localizes_known_model_codes_and_clamps_confidence() {
-        let _guard = crate::i18n::lock_for_test();
         let app = card_app(WhyDjAiModel {
             slot: "bridge".to_owned(),
             reasons: vec!["tr".to_owned(), "raw-control\u{1b}".to_owned()],
@@ -329,7 +326,6 @@ mod tests {
 
     #[test]
     fn discovery_source_and_discovery_role_are_not_confused() {
-        let _guard = crate::i18n::lock_for_test();
         let source = card_app(WhyDjAiModel {
             slot: "Discovery".to_owned(),
             reasons: Vec::new(),
@@ -352,7 +348,6 @@ mod tests {
 
     #[test]
     fn duplicate_video_card_uses_the_selected_queue_occurrence_metadata() {
-        let _guard = crate::i18n::lock_for_test();
         let mut app = App::new(50);
         app.queue.set(
             vec![

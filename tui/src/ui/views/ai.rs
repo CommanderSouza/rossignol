@@ -220,7 +220,6 @@ struct TranscriptCache {
     owner: Arc<()>,
     revision: u64,
     width: usize,
-    lang: crate::i18n::Language,
     thinking_text: Option<String>,
     styles: [Style; 6],
     #[cfg(test)]
@@ -349,7 +348,6 @@ fn transcript_thinking_text(app: &App) -> Option<String> {
 
 fn cached_transcript_lines(app: &App, width: usize) -> (Arc<[TranscriptLine]>, Arc<[Arc<str>]>) {
     let thinking_text = transcript_thinking_text(app);
-    let lang = crate::i18n::current();
     let styles = [
         R::Accent,
         R::AiUser,
@@ -373,7 +371,6 @@ fn cached_transcript_lines(app: &App, width: usize) -> (Arc<[TranscriptLine]>, A
             && Arc::ptr_eq(&cached.owner, &app.ai.transcript_cache_token)
             && cached.revision == app.ai.transcript_revision
             && cached.width == width
-            && cached.lang == lang
             && cached.thinking_text == thinking_text
             && cached.styles == styles
             && fixture_messages_match(cached, app)
@@ -392,7 +389,6 @@ fn cached_transcript_lines(app: &App, width: usize) -> (Arc<[TranscriptLine]>, A
             owner: Arc::clone(&app.ai.transcript_cache_token),
             revision: app.ai.transcript_revision,
             width,
-            lang,
             thinking_text,
             styles,
             #[cfg(test)]

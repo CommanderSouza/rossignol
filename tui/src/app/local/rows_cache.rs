@@ -79,7 +79,6 @@ pub(in crate::app) struct LocalRowsCache {
     section: LocalSection,
     drill: Vec<LocalDrill>,
     query: String,
-    lang: crate::i18n::Language,
     index: LocalIndexRowsFingerprint,
     downloads: LocalDownloadRowsFingerprint,
     errors: LocalErrorRowsFingerprint,
@@ -94,7 +93,6 @@ impl App {
         let section = self.local_mode.ui.section;
         let drill = self.local_mode.ui.drill.as_slice();
         let query = self.local_mode.ui.filter_query.as_str();
-        let lang = crate::i18n::current();
         let index = local_index_rows_fingerprint(&self.local_mode.index.index);
         let downloads = local_download_rows_fingerprint(
             self.library_ui.downloaded_rev,
@@ -111,7 +109,6 @@ impl App {
             && cache.section == section
             && cache.drill.as_slice() == drill
             && cache.query == query
-            && cache.lang == lang
             && cache.index == index
             && cache.downloads == downloads
             && cache.errors == errors
@@ -129,7 +126,6 @@ impl App {
             section,
             drill: drill.to_vec(),
             query: query.to_owned(),
-            lang,
             index,
             downloads,
             errors,

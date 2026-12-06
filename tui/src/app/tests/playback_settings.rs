@@ -364,8 +364,6 @@ fn local_deck_bracket_keys_nudge_crossfade_and_leave_player_speed_alone() {
 
 #[test]
 fn the_xfade_chip_appears_only_when_the_machine_can_actually_overlap() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = app_playing(3, 0);
     app.audio.local_crossfade = crate::crossfade::LocalCrossfade::from_tenths(15);
 

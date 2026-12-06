@@ -252,8 +252,6 @@ fn history_removes_a_projected_local_track_with_an_old_catalog_alias() {
 
 #[test]
 fn queue_menu_play_from_here_preserves_the_existing_queue() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = app_playing(6, 0);
     app.update(Msg::Key(key(KeyCode::Char('c'))));
     app.queue_popup.anchor = 2;

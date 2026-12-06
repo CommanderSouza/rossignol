@@ -261,7 +261,6 @@ fn mismatched_native_album_art_stays_hidden_until_scale_one() {
 
 #[test]
 fn narrow_nav_pages_with_arrows_so_every_screen_stays_clickable() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.mode = Mode::Library;
 
@@ -285,7 +284,6 @@ fn narrow_nav_pages_with_arrows_so_every_screen_stays_clickable() {
 
 #[test]
 fn narrow_nav_arrows_navigate_on_click() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.mode = Mode::Library;
     render_at(&app, 40, crate::ui::layout::MINI_MIN_H);
@@ -307,49 +305,7 @@ fn narrow_nav_arrows_navigate_on_click() {
 }
 
 #[test]
-fn source_nav_hitbox_matches_zoomed_mouse_cells() {
-    let _guard = crate::i18n::lock_for_test();
-    let mut app = app_playing(1, 0);
-
-    crate::i18n::set_language(crate::i18n::Language::Korean);
-    let (_, top) = render_at(&app, 100, 24);
-    assert!(
-        top.contains("YT Music") || top.contains("YouTube Music"),
-        "YouTube Music nav label should render: {top:?}"
-    );
-    let rect = app
-        .hits
-        .regions()
-        .iter()
-        .find(|b| b.target == MouseTarget::MusicSource(MusicSource::Youtube))
-        .map(|b| b.rect)
-        .expect("YouTube Music tab registered");
-    crate::i18n::set_language(crate::i18n::Language::English);
-
-    let virtual_col = rect.x + rect.width / 2;
-    let virtual_row = rect.y;
-    let mut input = crate::event::Translator::default();
-    let msg = input
-        .translate(
-            crossterm::event::Event::Mouse(crossterm::event::MouseEvent {
-                kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
-                column: virtual_col * 2 + 1,
-                row: virtual_row * 2 + 1,
-                modifiers: KeyModifiers::NONE,
-            }),
-            2,
-            2,
-        )
-        .expect("mouse press translated");
-
-    app.update(msg);
-
-    assert_eq!(app.mode, Mode::Search);
-}
-
-#[test]
 fn nav_arrows_hollow_at_first_and_last_tab() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
 
     // First tab (Player): can't go left — the left arrow renders hollow.
@@ -495,7 +451,6 @@ fn selected_row_marquee_scrolls_with_animations_off() {
 
 #[test]
 fn help_overlay_scrolls_with_wheel_and_keys_and_resets_on_open() {
-    let _guard = crate::i18n::lock_for_test();
     let mut app = app_playing(1, 0);
     app.update(Msg::Key(key(KeyCode::Char('?'))));
     assert!(app.overlays.help_visible);

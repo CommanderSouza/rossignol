@@ -285,7 +285,6 @@ fn json_round_trips() {
         radio_theme: Some(radio_theme),
         local_theme: Some(local_theme),
 
-        language: Language::Korean,
         keybindings: std::collections::BTreeMap::new(),
         mouse_bindings: std::collections::BTreeMap::new(),
         media_controls: Some(false),
@@ -444,14 +443,19 @@ fn custom_theme_palettes_round_trip_independently() {
 }
 
 #[test]
-fn removed_beginner_and_retro_fields_in_old_configs_are_ignored_and_dropped() {
+fn removed_ui_fields_in_old_configs_are_ignored_and_dropped() {
     let legacy: Config = serde_json::from_str(
-        r#"{"volume":42,"beginner_mode":true,"beginner_tutorial":{"next_step":"library"},"retro_mode":true}"#,
+        r#"{"volume":42,"beginner_mode":true,"beginner_tutorial":{"next_step":"library"},"retro_mode":true,"language":"korean"}"#,
     )
     .unwrap();
     assert_eq!(legacy.volume, 42);
     let rewritten = serde_json::to_value(&legacy).unwrap();
-    for key in ["beginner_mode", "beginner_tutorial", "retro_mode"] {
+    for key in [
+        "beginner_mode",
+        "beginner_tutorial",
+        "retro_mode",
+        "language",
+    ] {
         assert!(rewritten.get(key).is_none(), "{key} must not be rewritten");
     }
 }

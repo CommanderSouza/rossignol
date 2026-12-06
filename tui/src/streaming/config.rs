@@ -534,7 +534,6 @@ mod tests {
 
     #[test]
     fn mode_cycles_through_all_three_both_ways() {
-        let _guard = crate::i18n::lock_for_test();
         assert_eq!(
             StreamingMode::Balanced.cycled(true),
             StreamingMode::Discovery

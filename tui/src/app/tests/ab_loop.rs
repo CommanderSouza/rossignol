@@ -5,9 +5,6 @@ use yututui_core::ab_loop::AbLoopState;
 
 #[test]
 fn player_b_key_cycles_ab_loop_and_renders_status_and_seekbar_markers() {
-    let _guard = crate::i18n::lock_for_test();
-    crate::i18n::set_language(crate::i18n::Language::English);
-
     let mut app = App::new(100);
     app.queue.set(
         vec![

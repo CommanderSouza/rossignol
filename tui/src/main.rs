@@ -402,9 +402,6 @@ async fn async_main(new_instance: bool, mut startup: StartupTrace, files: Vec<So
     };
     let (cfg, persistent_state) = persist::load_verified_startup_state()?;
     startup.mark("config_loaded");
-    // Apply the saved UI language before anything renders, so the first frame is already
-    // translated. The Settings dropdown updates this global live as the user changes it.
-    i18n::set_language(cfg.effective_language());
     let mouse = cfg.effective_mouse();
     terminal_signals.set_mouse(mouse);
     if terminal_signals.shutdown_requested() {

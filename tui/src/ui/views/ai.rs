@@ -851,7 +851,7 @@ mod tests {
             .map(|cell| cell.symbol())
             .collect::<String>();
         assert!(text.contains("DJAI"));
-        assert!(text.contains("Change providers in Settings"));
+        assert!(text.contains("Hi! What would you like to listen to?"));
         assert!(!text.contains("press ,"));
     }
 
@@ -1023,10 +1023,10 @@ mod tests {
             role: AiRole::Ai,
             text: "**alpha beta** gamma".to_owned(),
         });
-        // Width 14 = 4 ("DJAI " chip+pad) + 10 body cells: the bold pair fills line one,
+        // Width 15 = 5 ("DJAI " chip+pad) + 10 body cells: the bold pair fills line one,
         // and the continuation hang-indents under the body, not under the chip.
-        let lines = build_transcript_lines(&app, 14);
+        let lines = build_transcript_lines(&app, 15);
         assert_eq!(lines[0].text.as_ref(), "DJAI alpha beta");
-        assert_eq!(lines[1].text.as_ref(), "    gamma");
+        assert_eq!(lines[1].text.as_ref(), "     gamma");
     }
 }

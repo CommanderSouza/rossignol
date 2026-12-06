@@ -281,11 +281,11 @@ fn ai_tab_sections_cover_every_field() {
 
 #[test]
 fn theme_and_colors_are_editable_and_persistent() {
-    // Retro mode + theme preset + transparent-bg toggle lead the Graphics tab; colors follow.
+    // The theme preset and transparent-bg toggle lead the Graphics tab; colors follow.
     let f = SettingsTab::Graphics.fields();
 
-    assert_eq!(f[1], Field::ThemePreset);
-    assert_eq!(f[2], Field::BackgroundNone);
+    assert_eq!(f[0], Field::ThemePreset);
+    assert_eq!(f[1], Field::BackgroundNone);
     let color_fields: Vec<Field> = f
         .into_iter()
         .filter(|fld| matches!(fld, Field::ThemeColor(_)))

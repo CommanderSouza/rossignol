@@ -10,7 +10,7 @@ use ratatui::widgets::Paragraph;
 
 use crate::app::{App, MouseTarget};
 use crate::settings::{SettingsState, SettingsTab};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 
 const DIVIDER: &str = " ";
@@ -21,12 +21,11 @@ pub(super) fn render(frame: &mut Frame, app: &App, settings: &SettingsState, are
     if area.is_empty() {
         return;
     }
-    let theme = &settings.draft.theme;
     let active_style = Style::default()
-        .fg(theme.color(R::SelectionFg))
-        .bg(theme.color(R::SelectionBg))
+        .fg(theme::color(R::SelectionFg))
+        .bg(theme::color(R::SelectionBg))
         .add_modifier(Modifier::BOLD);
-    let muted = theme.style(R::TextMuted);
+    let muted = theme::style(R::TextMuted);
     let visible = visible_range(settings.tab.index(), area.width);
     let mut spans = Vec::new();
     let mut x = area.x;

@@ -41,10 +41,7 @@ impl SettingsDraft {
             Field::AiEnabled | Field::DjAiSignIn | Field::StreamingMode => {
                 self.value_display_ai(field)
             }
-            Field::ThemePreset
-            | Field::BackgroundNone
-            | Field::ThemeColor(_)
-            | Field::AnimMaster
+            Field::AnimMaster
             | Field::AnimFps
             | Field::AnimPauseUnfocused
             | Field::AnimTitle
@@ -174,11 +171,6 @@ impl SettingsDraft {
 
     fn value_display_graphics(&self, field: Field) -> String {
         match field {
-            Field::ThemePreset => self.theme.preset_enum().label().to_owned(),
-            Field::BackgroundNone => {
-                toggle_str(self.theme.is_role_transparent(ThemeRole::Background))
-            }
-            Field::ThemeColor(role) => self.theme.effective_hex(role),
             // The lone numeric animation field: shown as "<n> fps" (clamped to the valid range).
             Field::AnimFps => format!("{} fps", self.animations.effective_fps()),
             // Behaviour knob, rendered as a checkbox (handled explicitly, not via `anim_flag`).

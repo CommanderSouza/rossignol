@@ -13,15 +13,15 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, MouseTarget, ScrollSurface, SearchFocus, SearchKind};
 use crate::library::FavoriteLookup;
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let favorite_lookup = search_favorite_lookup(app);
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderPrimary))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderPrimary))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -117,18 +117,18 @@ fn render_input(frame: &mut Frame, app: &App, area: Rect) {
     };
     // The title is text, not border: in the border's muted color it fell to about 1.8:1.
     let block = Block::default()
-        .title(Span::styled(title, app.theme.style(R::TextMuted)))
+        .title(Span::styled(title, theme::style(R::TextMuted)))
         .borders(Borders::ALL)
-        .border_style(app.theme.style(border))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(border))
+        .style(theme::style(R::TextPrimary));
 
     // Ctrl+A selects the whole query. Otherwise keep the editable window centered around the
     // grapheme-safe caret so both sides remain reachable even when the query is wider than the box.
     let content_width = block.inner(input_area).width as usize;
     let para = if focused && app.search.select_all && !app.search.input.is_empty() {
         let hl = Style::default()
-            .fg(app.theme.color(R::SelectionFg))
-            .bg(app.theme.color(R::SelectionBg));
+            .fg(theme::color(R::SelectionFg))
+            .bg(theme::color(R::SelectionBg));
         Paragraph::new(Line::from(Span::styled(app.search.input.clone(), hl)))
     } else {
         if focused {
@@ -136,16 +136,16 @@ fn render_input(frame: &mut Frame, app: &App, area: Rect) {
             let window = crate::ui::text::editable_window(&app.search.input, cursor, content_width);
             let caret = crate::ui::anim::caret_span(
                 app,
-                app.theme.style(R::TextPrimary),
-                app.theme.color(R::Background),
+                theme::style(R::TextPrimary),
+                theme::color(R::Background),
             );
             Paragraph::new(Line::from(vec![
-                Span::styled(window.before, app.theme.style(R::TextPrimary)),
+                Span::styled(window.before, theme::style(R::TextPrimary)),
                 caret,
-                Span::styled(window.after, app.theme.style(R::TextPrimary)),
+                Span::styled(window.after, theme::style(R::TextPrimary)),
             ]))
         } else {
-            Paragraph::new(app.search.input.clone()).style(app.theme.style(R::TextPrimary))
+            Paragraph::new(app.search.input.clone()).style(theme::style(R::TextPrimary))
         }
     };
     frame.render_widget(para.block(block), input_area);
@@ -167,8 +167,8 @@ const SEARCH_FILTER_BTN_W: u16 = 10;
 fn render_source_chip(frame: &mut Frame, app: &App, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderMuted))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderMuted))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let current_source = app
@@ -176,7 +176,7 @@ fn render_source_chip(frame: &mut Frame, app: &App, area: Rect) {
         .normalized_source(app.search.source);
     let label = format!("{}▾", current_source.code());
     let chip = Line::from(label)
-        .style(app.theme.style(R::Accent).add_modifier(Modifier::BOLD))
+        .style(theme::style(R::Accent).add_modifier(Modifier::BOLD))
         .alignment(Alignment::Center);
     frame.render_widget(Paragraph::new(chip), inner);
     app.register_mouse_button(area, MouseTarget::SearchSourceMenu);
@@ -195,8 +195,8 @@ fn render_search_bar_button(
 ) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderMuted))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderMuted))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     frame.render_widget(
@@ -214,7 +214,7 @@ fn render_search_button(frame: &mut Frame, app: &App, area: Rect) {
         app,
         area,
         "Search",
-        app.theme.style(R::Accent).add_modifier(Modifier::BOLD),
+        theme::style(R::Accent).add_modifier(Modifier::BOLD),
         MouseTarget::SearchSubmit,
     );
 }
@@ -224,9 +224,9 @@ fn render_search_button(frame: &mut Frame, app: &App, area: Rect) {
 /// (the click is a no-op then).
 fn render_filter_button(frame: &mut Frame, app: &App, area: Rect) {
     let style = if app.search.results.is_empty() {
-        app.theme.style(R::TextMuted)
+        theme::style(R::TextMuted)
     } else {
-        app.theme.style(R::Accent).add_modifier(Modifier::BOLD)
+        theme::style(R::Accent).add_modifier(Modifier::BOLD)
     };
     render_search_bar_button(
         frame,
@@ -353,7 +353,7 @@ fn render_results(
             Some(dots) => format!("{}{dots}", "Searching"),
             None => "Searching…".to_owned(),
         };
-        let msg = Line::from(text).style(app.theme.style(R::Warning));
+        let msg = Line::from(text).style(theme::style(R::Warning));
         frame.render_widget(Paragraph::new(msg), area);
         return;
     }
@@ -368,7 +368,7 @@ fn render_results(
         };
         frame.render_widget(
             Paragraph::new(hint)
-                .style(app.theme.style(R::TextMuted))
+                .style(theme::style(R::TextMuted))
                 .wrap(ratatui::widgets::Wrap { trim: true }),
             Rect {
                 x: area.x + 2,
@@ -398,8 +398,8 @@ fn render_results(
         crate::ui::selection_highlight(app)
     } else {
         Style::default()
-            .fg(app.theme.color(R::SelectionInactiveFg))
-            .bg(app.theme.color(R::SelectionInactiveBg))
+            .fg(theme::color(R::SelectionInactiveFg))
+            .bg(theme::color(R::SelectionInactiveBg))
     };
     // The effective multi-selection (drag range, Shift+nav, Ctrl/Cmd picks) highlights
     // like the Library list; the cursor row additionally gets the ▶ marker below. A
@@ -413,7 +413,7 @@ fn render_results(
     let cursor_style = if selected_rows.binary_search(&app.search.selected).is_ok() {
         highlight
     } else {
-        app.theme.style(R::TextPrimary)
+        theme::style(R::TextPrimary)
     };
 
     // Fresh results cascade in top-to-bottom while the stagger window runs. Render directly into
@@ -440,7 +440,7 @@ fn render_results(
         let base = if row_selected(i) {
             highlight
         } else {
-            app.theme.style(R::TextPrimary)
+            theme::style(R::TextPrimary)
         };
         let item_style = crate::ui::anim::stagger_style(app, crate::app::Mode::Search, i, base);
         let row_style = if is_cursor {
@@ -453,7 +453,7 @@ fn render_results(
         let muted = if row_selected(i) || is_cursor {
             Style::default()
         } else {
-            app.theme.style(R::TextMuted)
+            theme::style(R::TextMuted)
         };
         let marker = if is_cursor { "▶ " } else { "  " };
         let row = Rect {
@@ -555,12 +555,12 @@ fn render_dropdown(
         return;
     }
 
-    crate::ui::render_popup_background(frame, app, popup);
+    crate::ui::render_popup_background(frame, popup);
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::BorderPrimary))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::BorderPrimary))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let list = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -581,7 +581,7 @@ fn render_dropdown(
         let style = if *active {
             crate::ui::selection_highlight(app)
         } else {
-            app.theme.style(R::TextPrimary)
+            theme::style(R::TextPrimary)
         };
         frame.render_widget(Paragraph::new(Line::from(text).style(style)), row);
         app.register_mouse_button(row, target.clone());
@@ -611,12 +611,12 @@ fn render_filter_popup(
     }
     app.search_filter.rect.set(Some(popup));
 
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
     let block = Block::default()
         .title(" ⌕ Filter results ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     if inner.height < 3 || inner.width < 8 {
@@ -648,15 +648,15 @@ fn render_filter_popup(
         .byte_index(&app.search_filter.query);
     let query = crate::ui::text::editable_window(&app.search_filter.query, cursor, input_width);
     let input = Line::from(vec![
-        Span::styled(label, crate::ui::popup_style(app, R::TextMuted)),
-        Span::styled(query.before, crate::ui::popup_style(app, R::TextPrimary)),
+        Span::styled(label, crate::ui::popup_style(R::TextMuted)),
+        Span::styled(query.before, crate::ui::popup_style(R::TextPrimary)),
         crate::ui::anim::caret_span(
             app,
-            crate::ui::popup_style(app, R::Accent),
-            crate::ui::popup_bg(app),
+            crate::ui::popup_style(R::Accent),
+            crate::ui::popup_bg(),
         ),
-        Span::styled(query.after, crate::ui::popup_style(app, R::TextPrimary)),
-        Span::styled(count_hint, crate::ui::popup_style(app, R::TextMuted)),
+        Span::styled(query.after, crate::ui::popup_style(R::TextPrimary)),
+        Span::styled(count_hint, crate::ui::popup_style(R::TextMuted)),
     ]);
     frame.render_widget(Paragraph::new(input), sections[0]);
 
@@ -666,7 +666,7 @@ fn render_filter_popup(
         let msg =
             crate::ui::text::truncate_owned_to_width(format!("  {msg}"), list_area.width as usize);
         frame.render_widget(
-            Paragraph::new(Line::from(msg).style(crate::ui::popup_style(app, R::TextMuted))),
+            Paragraph::new(Line::from(msg).style(crate::ui::popup_style(R::TextMuted))),
             list_area,
         );
     } else {
@@ -700,12 +700,12 @@ fn render_filter_popup(
             let style = if selected {
                 crate::ui::selection_highlight(app)
             } else {
-                crate::ui::popup_style(app, R::TextPrimary)
+                crate::ui::popup_style(R::TextPrimary)
             };
             let muted = if selected {
                 Style::default()
             } else {
-                crate::ui::popup_style(app, R::TextMuted)
+                crate::ui::popup_style(R::TextMuted)
             };
             let row = Rect {
                 x: list_area.x,
@@ -747,7 +747,7 @@ fn render_filter_popup(
     frame.render_widget(
         Paragraph::new("↑↓ move · Enter play · Esc close")
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         sections[2],
     );
     crate::ui::seal_popup_background(frame, app, popup);

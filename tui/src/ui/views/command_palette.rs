@@ -9,7 +9,7 @@ use ratatui::{
 };
 
 use crate::app::{App, MouseTarget, PaletteCategory};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::text::truncate_to_width;
 
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
@@ -29,14 +29,14 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         height,
     );
 
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let title = format!(" {} ", "Command Palette");
     let block = Block::default()
         .borders(Borders::ALL)
         .title(title)
-        .style(crate::ui::popup_style(app, R::TextPrimary))
-        .border_style(crate::ui::popup_style(app, R::BorderFocused));
+        .style(crate::ui::popup_style(R::TextPrimary))
+        .border_style(crate::ui::popup_style(R::BorderFocused));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     app.register_mouse_button(popup, MouseTarget::CommandPaletteSurface);
@@ -53,15 +53,14 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     ])
     .split(inner);
 
-    render_input_row(frame, app, state, chunks[0]);
-    render_sub_bar(frame, app, state, chunks[1]);
+    render_input_row(frame, state, chunks[0]);
+    render_sub_bar(frame, state, chunks[1]);
     render_results(frame, app, state, chunks[2]);
-    render_footer(frame, app, state, chunks[3]);
+    render_footer(frame, state, chunks[3]);
 }
 
 fn render_input_row(
     frame: &mut Frame,
-    app: &App,
     state: &crate::app::CommandPaletteState,
     area: Rect,
 ) {
@@ -73,15 +72,15 @@ fn render_input_row(
 
     let mut spans = vec![Span::styled(
         prompt,
-        crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
+        crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD),
     )];
     if state.query.is_empty() {
-        let placeholder = "Jump to chapter, command, setting, theme…";
+        let placeholder = "Jump to chapter, command, setting…";
         let text = truncate_to_width(placeholder, query_budget);
         let used = unicode_width::UnicodeWidthStr::width(text.as_str());
         spans.push(Span::styled(
             text,
-            crate::ui::popup_style(app, R::TextMuted),
+            crate::ui::popup_style(R::TextMuted),
         ));
         if query_budget > used {
             spans.push(Span::raw(" ".repeat(query_budget - used)));
@@ -91,30 +90,29 @@ fn render_input_row(
         let used = unicode_width::UnicodeWidthStr::width(text.as_str());
         spans.push(Span::styled(
             text,
-            crate::ui::popup_style(app, R::TextPrimary),
+            crate::ui::popup_style(R::TextPrimary),
         ));
-        spans.push(Span::styled("▏", crate::ui::popup_style(app, R::Accent)));
+        spans.push(Span::styled("▏", crate::ui::popup_style(R::Accent)));
         if query_budget > used + 1 {
             spans.push(Span::raw(" ".repeat(query_budget - used - 1)));
         }
     }
     spans.push(Span::styled(
         count,
-        crate::ui::popup_style(app, R::TextSubtle),
+        crate::ui::popup_style(R::TextSubtle),
     ));
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
 fn render_sub_bar(
     frame: &mut Frame,
-    app: &App,
     state: &crate::app::CommandPaletteState,
     area: Rect,
 ) {
     if let Some(err) = state.error_hint.as_deref() {
         let line = Line::from(Span::styled(
             truncate_to_width(err, usize::from(area.width)),
-            crate::ui::popup_style(app, R::Warning),
+            crate::ui::popup_style(R::Warning),
         ));
         frame.render_widget(Paragraph::new(line), area);
         return;
@@ -123,7 +121,7 @@ fn render_sub_bar(
         let notice = "Live preview (in memory only · Enter save · Esc revert)";
         let line = Line::from(Span::styled(
             truncate_to_width(notice, usize::from(area.width)),
-            crate::ui::popup_style(app, R::Accent),
+            crate::ui::popup_style(R::Accent),
         ));
         frame.render_widget(Paragraph::new(line), area);
         return;
@@ -131,7 +129,7 @@ fn render_sub_bar(
     let sep = "─";
     let line = Line::from(Span::styled(
         sep.repeat(usize::from(area.width)),
-        crate::ui::popup_style(app, R::BorderMuted),
+        crate::ui::popup_style(R::BorderMuted),
     ));
     frame.render_widget(Paragraph::new(line), area);
 }
@@ -148,7 +146,7 @@ fn render_results(
         frame.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 truncate_to_width(empty, usize::from(area.width)),
-                crate::ui::popup_style(app, R::TextMuted),
+                crate::ui::popup_style(R::TextMuted),
             ))),
             area,
         );
@@ -174,13 +172,13 @@ fn render_results(
 
         let is_selected = visible_idx == state.selected;
         let base_style = if is_selected {
-            app.theme.style(R::SelectionBg)
+            theme::style(R::SelectionBg)
         } else {
-            crate::ui::popup_style(app, R::TextPrimary)
+            crate::ui::popup_style(R::TextPrimary)
         };
         let badge_role = match entry.category {
             PaletteCategory::Chapter | PaletteCategory::Bookmark => R::Accent,
-            PaletteCategory::Theme | PaletteCategory::Animation => R::AccentAlt,
+            PaletteCategory::Animation => R::AccentAlt,
             PaletteCategory::Eq | PaletteCategory::Setting => R::Success,
             _ => R::TextMuted,
         };
@@ -218,10 +216,10 @@ fn render_results(
         let pad = middle_budget.saturating_sub(shown_title_w + sub_w);
 
         let mut title_style = if !entry.enabled {
-            base_style.fg(app.theme.color(R::TextSubtle))
+            base_style.fg(theme::color(R::TextSubtle))
         } else if is_selected {
             base_style
-                .fg(app.theme.color(R::TextPrimary))
+                .fg(theme::color(R::TextPrimary))
                 .add_modifier(Modifier::BOLD)
         } else {
             base_style
@@ -230,12 +228,12 @@ fn render_results(
             title_style = title_style.add_modifier(Modifier::DIM);
         }
         let badge_style = if entry.enabled {
-            base_style.fg(app.theme.color(badge_role))
+            base_style.fg(theme::color(badge_role))
         } else {
             title_style
         };
-        let muted_style = base_style.fg(app.theme.color(R::TextMuted));
-        let key_style = base_style.fg(app.theme.color(if entry.enabled {
+        let muted_style = base_style.fg(theme::color(R::TextMuted));
+        let key_style = base_style.fg(theme::color(if entry.enabled {
             R::Accent
         } else {
             R::TextSubtle
@@ -260,8 +258,8 @@ fn render_results(
         && let Some(thumb) =
             crate::ui::scroll::scrollbar_thumb(total, viewport, area.height, offset)
     {
-        let track_style = crate::ui::popup_style(app, R::BorderMuted);
-        let thumb_style = crate::ui::popup_style(app, R::Accent);
+        let track_style = crate::ui::popup_style(R::BorderMuted);
+        let thumb_style = crate::ui::popup_style(R::Accent);
         let (track_ch, thumb_ch) = ("│", "┃");
         let buf = frame.buffer_mut();
         for row in 0..area.height {
@@ -281,7 +279,6 @@ fn render_results(
 
 fn render_footer(
     frame: &mut Frame,
-    app: &App,
     state: &crate::app::CommandPaletteState,
     area: Rect,
 ) {
@@ -292,7 +289,7 @@ fn render_footer(
     };
     let line = Line::from(Span::styled(
         truncate_to_width(hint, usize::from(area.width)),
-        crate::ui::popup_style(app, R::TextMuted),
+        crate::ui::popup_style(R::TextMuted),
     ));
     frame.render_widget(Paragraph::new(line), area);
 }

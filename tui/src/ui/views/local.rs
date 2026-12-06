@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 
 use crate::app::{App, LocalRowsSnapshot, LocalSection, MouseTarget, ScrollSurface};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
@@ -18,8 +18,8 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
 fn render_with_snapshot(frame: &mut Frame, app: &App, area: Rect, local_rows: &LocalRowsSnapshot) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderFocused))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderFocused))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -88,14 +88,14 @@ fn render_header(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, a
     let line = Line::from(vec![
         Span::styled(
             " LOCAL LIBRARY ",
-            app.theme.style(R::Accent).add_modifier(Modifier::BOLD),
+            theme::style(R::Accent).add_modifier(Modifier::BOLD),
         ),
-        Span::styled("  ", app.theme.style(R::TextMuted)),
-        Span::styled(section, app.theme.style(R::TextPrimary)),
-        Span::styled("  -  ", app.theme.style(R::TextMuted)),
-        Span::styled(count_label, app.theme.style(R::TextMuted)),
-        Span::styled("  -  ", app.theme.style(R::TextMuted)),
-        Span::styled(scan_label, app.theme.style(R::TextMuted)),
+        Span::styled("  ", theme::style(R::TextMuted)),
+        Span::styled(section, theme::style(R::TextPrimary)),
+        Span::styled("  -  ", theme::style(R::TextMuted)),
+        Span::styled(count_label, theme::style(R::TextMuted)),
+        Span::styled("  -  ", theme::style(R::TextMuted)),
+        Span::styled(scan_label, theme::style(R::TextMuted)),
     ]);
     let label_area = controls.map_or(area, |(label, _)| label);
     frame.render_widget(Paragraph::new(line), label_area);
@@ -110,8 +110,8 @@ fn render_header(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, a
             app,
             controls,
             &segments,
-            app.theme.style(R::Accent),
-            app.theme.style(R::TextMuted),
+            theme::style(R::Accent),
+            theme::style(R::TextMuted),
             Alignment::Right,
         );
     }
@@ -127,14 +127,14 @@ fn render_status(frame: &mut Frame, app: &App, area: Rect) {
             (area.width as usize).saturating_sub(1),
         );
         let line = Line::from(vec![
-            Span::styled("/", app.theme.style(R::TextMuted)),
-            Span::styled(window.before, app.theme.style(R::TextPrimary)),
+            Span::styled("/", theme::style(R::TextMuted)),
+            Span::styled(window.before, theme::style(R::TextPrimary)),
             crate::ui::anim::caret_span(
                 app,
-                app.theme.style(R::Accent),
-                app.theme.color(R::Background),
+                theme::style(R::Accent),
+                theme::color(R::Background),
             ),
-            Span::styled(window.after, app.theme.style(R::TextPrimary)),
+            Span::styled(window.after, theme::style(R::TextPrimary)),
         ]);
         frame.render_widget(Paragraph::new(line), area);
         return;
@@ -179,7 +179,7 @@ fn render_status(frame: &mut Frame, app: &App, area: Rect) {
         "Showing downloaded audio while the library index is built.".to_owned()
     };
     frame.render_widget(
-        Paragraph::new(Line::from(text).style(app.theme.style(R::TextMuted))),
+        Paragraph::new(Line::from(text).style(theme::style(R::TextMuted))),
         area,
     );
 }
@@ -229,8 +229,8 @@ fn render_details(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, 
         return;
     }
     let max_w = usize::from(area.width.saturating_sub(1));
-    let accent = app.theme.style(R::Accent).add_modifier(Modifier::BOLD);
-    let muted = app.theme.style(R::TextMuted);
+    let accent = theme::style(R::Accent).add_modifier(Modifier::BOLD);
+    let muted = theme::style(R::TextMuted);
     let now_label = "Now playing";
     let next_label = "Up next";
     let lines = app.local_details_lines_for_snapshot(local_rows);
@@ -265,7 +265,7 @@ fn render_details_strip(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnap
         area.width.saturating_sub(1) as usize,
     );
     frame.render_widget(
-        Paragraph::new(Line::from(text).style(app.theme.style(R::TextMuted))),
+        Paragraph::new(Line::from(text).style(theme::style(R::TextMuted))),
         area,
     );
 }
@@ -278,7 +278,7 @@ fn render_sidebar(frame: &mut Frame, app: &App, area: Rect) {
     let row_w = area.width.saturating_sub(1);
     let max_w = usize::from(row_w);
     let sel_style = crate::ui::selection_highlight(app);
-    let muted_style = app.theme.style(R::TextMuted);
+    let muted_style = theme::style(R::TextMuted);
     for (i, section) in LocalSection::ALL
         .iter()
         .enumerate()
@@ -351,7 +351,7 @@ fn render_rows(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, are
             .resolve(cursor, area.height, len, crate::ui::scroll::SCROLLOFF);
     let row_width = area.width.saturating_sub(1);
     let sel_style = crate::ui::selection_highlight(app);
-    let primary_style = app.theme.style(R::TextPrimary);
+    let primary_style = theme::style(R::TextPrimary);
 
     for (vis, i) in (0..len).skip(start).take(visible).enumerate() {
         let y = area.y + vis as u16;
@@ -435,7 +435,7 @@ fn render_empty_section(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(Line::from(msg))
             .alignment(Alignment::Center)
-            .style(app.theme.style(R::TextMuted)),
+            .style(theme::style(R::TextMuted)),
         area,
     );
 }
@@ -448,7 +448,7 @@ fn render_no_filter_matches(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(Line::from(msg))
             .alignment(Alignment::Center)
-            .style(app.theme.style(R::TextMuted)),
+            .style(theme::style(R::TextMuted)),
         area,
     );
 }

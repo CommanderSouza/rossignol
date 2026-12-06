@@ -352,7 +352,7 @@ pub(super) fn render_sponsorblock_ticks(
     let clamped_label_w = area.width.min(label_width);
     let label_start = area.x + (area.width - clamped_label_w) / 2;
     let label_end = label_start.saturating_add(clamped_label_w);
-    let warning = app.theme.color(crate::theme::ThemeRole::Warning);
+    let warning = crate::theme::color(crate::theme::ThemeRole::Warning);
     let max_x = area.right().saturating_sub(1);
     let span_w = f64::from(area.width.saturating_sub(1));
     let buf = frame.buffer_mut();
@@ -408,7 +408,7 @@ pub(super) fn render_ab_loop_markers(
     let label_end = label_start.saturating_add(clamped_label_w);
     let in_label = |x: u16| x >= label_start && x < label_end;
 
-    let accent = app.theme.color(crate::theme::ThemeRole::Accent);
+    let accent = crate::theme::color(crate::theme::ThemeRole::Accent);
     let marker_style = ratatui::style::Style::default()
         .fg(accent)
         .add_modifier(ratatui::style::Modifier::BOLD);
@@ -474,8 +474,8 @@ pub(super) fn render_chapter_ticks(
     }
     let duration = app.playback.duration.expect("checked above");
     let tick_style = ratatui::style::Style::default()
-        .fg(app.theme.color(crate::theme::ThemeRole::GaugeEmpty))
-        .bg(app.theme.color(crate::theme::ThemeRole::GaugeFilled))
+        .fg(crate::theme::color(crate::theme::ThemeRole::GaugeEmpty))
+        .bg(crate::theme::color(crate::theme::ThemeRole::GaugeFilled))
         .add_modifier(ratatui::style::Modifier::BOLD);
     for chapter in app.loaded_chapters() {
         let chapter_ratio = (chapter.start_secs / duration).clamp(0.0, 1.0);

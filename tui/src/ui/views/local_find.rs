@@ -17,7 +17,7 @@ use crate::app::{
 use crate::local::find::{
     LocalFindHit, LocalFindHitId, LocalFindMatchReason, LocalFindScope, LocalFindSort,
 };
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,8 +42,8 @@ fn width_tier(width: u16) -> FindWidthTier {
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderFocused))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderFocused))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -139,12 +139,12 @@ fn render_status(frame: &mut Frame, app: &App, area: Rect) {
     let line = Line::from(vec![
         Span::styled(
             format!(" {title} "),
-            app.theme.style(R::Accent).add_modifier(Modifier::BOLD),
+            theme::style(R::Accent).add_modifier(Modifier::BOLD),
         ),
-        Span::styled("  -  ", app.theme.style(R::TextMuted)),
-        Span::styled(activity, app.theme.style(R::TextMuted)),
-        Span::styled("  -  ", app.theme.style(R::TextMuted)),
-        Span::styled(count, app.theme.style(R::TextMuted)),
+        Span::styled("  -  ", theme::style(R::TextMuted)),
+        Span::styled(activity, theme::style(R::TextMuted)),
+        Span::styled("  -  ", theme::style(R::TextMuted)),
+        Span::styled(count, theme::style(R::TextMuted)),
     ]);
     frame.render_widget(Paragraph::new(line), area);
 }
@@ -203,31 +203,31 @@ fn render_input(frame: &mut Frame, app: &App, area: Rect, tier: FindWidthTier) {
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
-        .border_style(app.theme.style(border))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(border))
+        .style(theme::style(R::TextPrimary));
     let input = &app.local_mode.find.query;
     let content_width = block.inner(input_area).width as usize;
     let paragraph = if focused && app.local_mode.find.select_all && !input.is_empty() {
         let selected = Style::default()
-            .fg(app.theme.color(R::SelectionFg))
-            .bg(app.theme.color(R::SelectionBg));
+            .fg(theme::color(R::SelectionFg))
+            .bg(theme::color(R::SelectionBg));
         let visible = crate::ui::text::tail_to_width(input, content_width);
         Paragraph::new(Line::from(Span::styled(visible, selected)))
     } else if focused {
         let cursor = app.local_mode.find.input_cursor.byte_index(input);
         let window = crate::ui::text::editable_window(input, cursor, content_width);
         Paragraph::new(Line::from(vec![
-            Span::styled(window.before, app.theme.style(R::TextPrimary)),
+            Span::styled(window.before, theme::style(R::TextPrimary)),
             crate::ui::anim::caret_span(
                 app,
-                app.theme.style(R::TextPrimary),
-                app.theme.color(R::Background),
+                theme::style(R::TextPrimary),
+                theme::color(R::Background),
             ),
-            Span::styled(window.after, app.theme.style(R::TextPrimary)),
+            Span::styled(window.after, theme::style(R::TextPrimary)),
         ]))
     } else {
         Paragraph::new(crate::ui::text::tail_to_width(input, content_width))
-            .style(app.theme.style(R::TextPrimary))
+            .style(theme::style(R::TextPrimary))
     };
     frame.render_widget(paragraph.block(block), input_area);
     app.register_mouse_button(input_area, MouseTarget::LocalFindInput);
@@ -267,8 +267,8 @@ fn render_input(frame: &mut Frame, app: &App, area: Rect, tier: FindWidthTier) {
 fn render_scope_chip(frame: &mut Frame, app: &App, area: Rect, tier: FindWidthTier) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderMuted))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderMuted))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let label = if matches!(tier, FindWidthTier::Compact | FindWidthTier::Narrow) {
@@ -280,7 +280,7 @@ fn render_scope_chip(frame: &mut Frame, app: &App, area: Rect, tier: FindWidthTi
     frame.render_widget(
         Paragraph::new(
             Line::from(label)
-                .style(app.theme.style(R::Accent).add_modifier(Modifier::BOLD))
+                .style(theme::style(R::Accent).add_modifier(Modifier::BOLD))
                 .alignment(Alignment::Center),
         ),
         inner,
@@ -301,12 +301,12 @@ fn render_bar_button(
     }
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderMuted))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderMuted))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     frame.render_widget(
-        Paragraph::new(Line::from(label).style(app.theme.style(role).add_modifier(Modifier::BOLD)))
+        Paragraph::new(Line::from(label).style(theme::style(role).add_modifier(Modifier::BOLD)))
             .alignment(Alignment::Center),
         inner,
     );
@@ -349,7 +349,7 @@ fn render_scope_strip(frame: &mut Frame, app: &App, area: Rect, tier: FindWidthT
     };
     let shown = crate::ui::text::truncate_owned_to_width(text, area.width as usize);
     frame.render_widget(
-        Paragraph::new(Line::from(shown).style(app.theme.style(role))).alignment(Alignment::Center),
+        Paragraph::new(Line::from(shown).style(theme::style(role))).alignment(Alignment::Center),
         area,
     );
     app.register_mouse_button(area, MouseTarget::LocalFindRefineOpen);
@@ -371,7 +371,6 @@ fn render_body(frame: &mut Frame, app: &App, area: Rect, tier: FindWidthTier) {
     if app.local_mode.index.index.is_empty() && app.local_mode.index.loading {
         render_centered_message(
             frame,
-            app,
             area,
             "Loading the Local Deck index...",
             R::Accent,
@@ -379,7 +378,7 @@ fn render_body(frame: &mut Frame, app: &App, area: Rect, tier: FindWidthTier) {
         return;
     }
     if app.local_mode.index.index.is_empty() && app.local_mode.index.scanning {
-        render_centered_message(frame, app, area, "Scanning local audio...", R::Accent);
+        render_centered_message(frame, area, "Scanning local audio...", R::Accent);
         return;
     }
     match app.local_mode.find.snapshot.as_ref() {
@@ -387,7 +386,7 @@ fn render_body(frame: &mut Frame, app: &App, area: Rect, tier: FindWidthTier) {
             render_results_and_details(frame, app, area, tier, false)
         }
         _ if app.local_mode.find.searching => {
-            render_centered_message(frame, app, area, "Searching the local index...", R::Accent)
+            render_centered_message(frame, area, "Searching the local index...", R::Accent)
         }
         _ if unknown_command(app) => render_unknown_command(frame, app, area),
         _ if app.local_mode.index.index.is_empty()
@@ -552,7 +551,7 @@ fn render_result_row(
     let style = if selected {
         crate::ui::selection_highlight(app)
     } else {
-        app.theme.style(R::TextPrimary)
+        theme::style(R::TextPrimary)
     };
     frame.render_widget(Paragraph::new(Line::from(text).style(style)), area);
     app.register_mouse_button(
@@ -675,34 +674,34 @@ fn render_selection_details(frame: &mut Frame, app: &App, area: Rect) {
     let block = Block::default()
         .title(format!(" {} ", "Selection"))
         .borders(Borders::LEFT)
-        .border_style(app.theme.style(R::BorderMuted))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderMuted))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let mut lines = Vec::new();
     if let Some(track) = app.local_find_drill_track_at(app.local_mode.find.selected) {
         lines.push(Line::from(Span::styled(
             track.display_title(),
-            app.theme.style(R::Accent).add_modifier(Modifier::BOLD),
+            theme::style(R::Accent).add_modifier(Modifier::BOLD),
         )));
-        lines.push(Line::from(track.display_artist()).style(app.theme.style(R::TextMuted)));
+        lines.push(Line::from(track.display_artist()).style(theme::style(R::TextMuted)));
         if let Some(album) = &track.album {
-            lines.push(Line::from(album.clone()).style(app.theme.style(R::TextMuted)));
+            lines.push(Line::from(album.clone()).style(theme::style(R::TextMuted)));
         }
         lines.push(
-            Line::from(track.path.display().to_string()).style(app.theme.style(R::TextMuted)),
+            Line::from(track.path.display().to_string()).style(theme::style(R::TextMuted)),
         );
     } else if let Some(hit) = app.local_find_hit_at(app.local_mode.find.selected) {
         lines.push(Line::from(Span::styled(
             hit.label.clone(),
-            app.theme.style(R::Accent).add_modifier(Modifier::BOLD),
+            theme::style(R::Accent).add_modifier(Modifier::BOLD),
         )));
         if !hit.secondary.is_empty() {
-            lines.push(Line::from(hit.secondary.clone()).style(app.theme.style(R::TextMuted)));
+            lines.push(Line::from(hit.secondary.clone()).style(theme::style(R::TextMuted)));
         }
         if let Some(year) = hit.year {
             lines.push(
-                Line::from(format!("{}: {year}", "Year")).style(app.theme.style(R::TextMuted)),
+                Line::from(format!("{}: {year}", "Year")).style(theme::style(R::TextMuted)),
             );
         }
         lines.push(
@@ -710,7 +709,7 @@ fn render_selection_details(frame: &mut Frame, app: &App, area: Rect) {
                 "{}: {}/{}",
                 "Playable", hit.locally_playable_count, hit.total_track_count
             ))
-            .style(app.theme.style(R::TextMuted)),
+            .style(theme::style(R::TextMuted)),
         );
         if let Some(reason) = hit.match_reason {
             let reason = match reason {
@@ -719,13 +718,13 @@ fn render_selection_details(frame: &mut Frame, app: &App, area: Rect) {
             };
             lines.push(
                 Line::from(format!("{}: {reason}", "Matched by"))
-                    .style(app.theme.style(R::TextMuted)),
+                    .style(theme::style(R::TextMuted)),
             );
         }
     }
     lines.push(Line::from(""));
-    lines.push(Line::from("Enter open/play  a add").style(app.theme.style(R::TextMuted)));
-    lines.push(Line::from("P play  A add all").style(app.theme.style(R::TextMuted)));
+    lines.push(Line::from("Enter open/play  a add").style(theme::style(R::TextMuted)));
+    lines.push(Line::from("P play  A add all").style(theme::style(R::TextMuted)));
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), inner);
 }
 
@@ -751,7 +750,7 @@ fn render_launchpad(frame: &mut Frame, app: &App, area: Rect, tier: FindWidthTie
     frame.render_widget(
         Paragraph::new("Start with a smart view, type a query, or use >commands")
             .alignment(Alignment::Center)
-            .style(app.theme.style(R::TextMuted)),
+            .style(theme::style(R::TextMuted)),
         title,
     );
     let options = Rect {
@@ -844,7 +843,7 @@ fn render_recovery(frame: &mut Frame, app: &App, area: Rect) {
             Paragraph::new(message)
                 .alignment(Alignment::Center)
                 .wrap(Wrap { trim: true })
-                .style(app.theme.style(role)),
+                .style(theme::style(role)),
             message_area,
         );
     }
@@ -901,7 +900,7 @@ fn render_message_with_rows(
         ..area
     };
     if !message_area.is_empty() {
-        render_centered_message(frame, app, message_area, text, role);
+        render_centered_message(frame, message_area, text, role);
     }
     render_recovery_rows(frame, app, options, actions);
 }
@@ -956,7 +955,7 @@ fn render_recovery_rows(frame: &mut Frame, app: &App, area: Rect, actions: &[(us
             height: 1,
         };
         let style = if !selected && *target == 6 {
-            app.theme.style(R::Accent).add_modifier(Modifier::BOLD)
+            theme::style(R::Accent).add_modifier(Modifier::BOLD)
         } else {
             local_find_row_style(app, selected)
         };
@@ -998,12 +997,12 @@ fn centered_column(area: Rect, max_width: u16) -> Rect {
     }
 }
 
-fn render_centered_message(frame: &mut Frame, app: &App, area: Rect, text: &str, role: R) {
+fn render_centered_message(frame: &mut Frame, area: Rect, text: &str, role: R) {
     frame.render_widget(
         Paragraph::new(text)
             .alignment(Alignment::Center)
             .wrap(Wrap { trim: true })
-            .style(app.theme.style(role)),
+            .style(theme::style(role)),
         area,
     );
 }
@@ -1019,7 +1018,7 @@ fn render_actions(frame: &mut Frame, app: &App, area: Rect) {
     };
     let shown = crate::ui::text::truncate_owned_to_width(text.to_owned(), area.width as usize);
     frame.render_widget(
-        Paragraph::new(Line::from(shown).style(app.theme.style(R::TextMuted)))
+        Paragraph::new(Line::from(shown).style(theme::style(R::TextMuted)))
             .alignment(Alignment::Center),
         area,
     );
@@ -1031,12 +1030,12 @@ fn render_refine_popup(frame: &mut Frame, app: &App, area: Rect) {
         return;
     }
     app.local_mode.find.refine_popup.rect.set(Some(popup));
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
     let block = Block::default()
         .title(" Refine Local Find ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     let rows = Layout::vertical([
         Constraint::Length(1),
@@ -1056,7 +1055,7 @@ fn render_refine_popup(frame: &mut Frame, app: &App, area: Rect) {
         block.title_bottom(
             Line::from(" PgUp/PgDn scroll ")
                 .right_aligned()
-                .style(crate::ui::popup_style(app, R::TextMuted)),
+                .style(crate::ui::popup_style(R::TextMuted)),
         )
     } else {
         block
@@ -1083,7 +1082,7 @@ fn render_refine_popup(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(help)
             .scroll((offset.min(u16::MAX as usize) as u16, 0))
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         rows[2],
     );
 
@@ -1125,7 +1124,7 @@ fn render_refine_value(
     value: &str,
 ) {
     let selected = app.local_mode.find.refine_popup.row == row;
-    let style = popup_row_style(app, selected);
+    let style = popup_row_style(selected);
     let marker = if selected { ">" } else { " " };
     let text = format!("{marker} {label}:  < {value} >");
     frame.render_widget(Paragraph::new(Line::from(text).style(style)), area);
@@ -1137,20 +1136,20 @@ fn render_refine_action(frame: &mut Frame, app: &App, area: Rect, row: usize, la
     frame.render_widget(
         Paragraph::new(label)
             .alignment(Alignment::Center)
-            .style(popup_row_style(app, selected)),
+            .style(popup_row_style(selected)),
         area,
     );
     app.register_mouse_button(area, MouseTarget::LocalFindRefineRow(row));
 }
 
-fn popup_row_style(app: &App, selected: bool) -> Style {
+fn popup_row_style(selected: bool) -> Style {
     if selected {
         Style::default()
-            .fg(app.theme.color(R::SelectionFg))
-            .bg(app.theme.color(R::SelectionBg))
+            .fg(theme::color(R::SelectionFg))
+            .bg(theme::color(R::SelectionBg))
             .add_modifier(Modifier::BOLD)
     } else {
-        crate::ui::popup_style(app, R::TextPrimary)
+        crate::ui::popup_style(R::TextPrimary)
     }
 }
 
@@ -1158,7 +1157,7 @@ fn local_find_row_style(app: &App, selected: bool) -> Style {
     if selected {
         crate::ui::selection_highlight(app)
     } else {
-        app.theme.style(R::TextPrimary)
+        theme::style(R::TextPrimary)
     }
 }
 
@@ -1168,12 +1167,12 @@ fn render_rebuild_confirm(frame: &mut Frame, app: &App, area: Rect) {
         return;
     }
     frame.render_widget(Clear, popup);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
     let block = Block::default()
         .title(" Full Local index rebuild ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::confirm_border_style(app))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::confirm_border_style())
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let rows = Layout::vertical([
@@ -1186,7 +1185,7 @@ fn render_rebuild_confirm(frame: &mut Frame, app: &App, area: Rect) {
         Paragraph::new("Rebuild the complete Local Deck index? The last committed index stays searchable until the new scan finishes.")
         .alignment(Alignment::Center)
         .wrap(Wrap { trim: true })
-        .style(crate::ui::popup_style(app, R::TextPrimary)),
+        .style(crate::ui::popup_style(R::TextPrimary)),
         rows[1],
     );
     let segs = [
@@ -1199,8 +1198,8 @@ fn render_rebuild_confirm(frame: &mut Frame, app: &App, area: Rect) {
         app,
         rows[2],
         &segs,
-        crate::ui::confirm_button_style(app),
-        crate::ui::confirm_gap_style(app),
+        crate::ui::confirm_button_style(),
+        crate::ui::confirm_gap_style(),
         Alignment::Center,
     );
     crate::ui::seal_popup_background(frame, app, popup);
@@ -1213,12 +1212,12 @@ fn render_bulk_confirm(frame: &mut Frame, app: &App, area: Rect, confirm: &Local
         return;
     }
     frame.render_widget(Clear, popup);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
     let block = Block::default()
         .title(" Queue capacity ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::confirm_border_style(app))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::confirm_border_style())
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let rows = Layout::vertical([
@@ -1253,7 +1252,7 @@ fn render_bulk_confirm(frame: &mut Frame, app: &App, area: Rect, confirm: &Local
         Paragraph::new(prompt)
             .alignment(Alignment::Center)
             .wrap(Wrap { trim: true })
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
+            .style(crate::ui::popup_style(R::TextPrimary)),
         rows[1],
     );
     let segs = [
@@ -1266,8 +1265,8 @@ fn render_bulk_confirm(frame: &mut Frame, app: &App, area: Rect, confirm: &Local
         app,
         rows[2],
         &segs,
-        crate::ui::confirm_button_style(app),
-        crate::ui::confirm_gap_style(app),
+        crate::ui::confirm_button_style(),
+        crate::ui::confirm_gap_style(),
         Alignment::Center,
     );
     crate::ui::seal_popup_background(frame, app, popup);

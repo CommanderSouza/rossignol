@@ -28,15 +28,15 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         return;
     };
     let popup = centered_fixed(area, 46, 9);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(" ⏾ Sleep timer ")
         .borders(Borders::ALL)
         .border_style(
-            crate::ui::popup_style(app, R::Accent).add_modifier(ratatui::style::Modifier::BOLD),
+            crate::ui::popup_style(R::Accent).add_modifier(ratatui::style::Modifier::BOLD),
         )
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -57,14 +57,14 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         (rows[1].width as usize).saturating_sub(UnicodeWidthStr::width(label)),
     );
     let input = Line::from(vec![
-        Span::styled(label, crate::ui::popup_style(app, R::TextMuted)),
-        Span::styled(shown.before, crate::ui::popup_style(app, R::TextPrimary)),
+        Span::styled(label, crate::ui::popup_style(R::TextMuted)),
+        Span::styled(shown.before, crate::ui::popup_style(R::TextPrimary)),
         crate::ui::anim::caret_span(
             app,
-            crate::ui::popup_style(app, R::Accent),
-            crate::ui::popup_bg(app),
+            crate::ui::popup_style(R::Accent),
+            crate::ui::popup_bg(),
         ),
-        Span::styled(shown.after, crate::ui::popup_style(app, R::TextPrimary)),
+        Span::styled(shown.after, crate::ui::popup_style(R::TextPrimary)),
     ]);
     frame.render_widget(Paragraph::new(input), rows[1]);
 
@@ -74,9 +74,9 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         "A fade-out precedes the pause; \"off\" cancels"
     };
     let hint_style = if state.error {
-        crate::ui::popup_style(app, R::Error)
+        crate::ui::popup_style(R::Error)
     } else {
-        crate::ui::popup_style(app, R::TextMuted)
+        crate::ui::popup_style(R::TextMuted)
     };
     // Indented to the input's text column and wrapped over two rows, so the whole note (and
     // the "off" instruction at its end) fits a narrow popup instead of running into the border.
@@ -106,8 +106,8 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         app,
         rows[4],
         &segs,
-        crate::ui::popup_style(app, R::Accent),
-        crate::ui::popup_style(app, R::TextPrimary),
+        crate::ui::popup_style(R::Accent),
+        crate::ui::popup_style(R::TextPrimary),
         Alignment::Center,
     );
 }

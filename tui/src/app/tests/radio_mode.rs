@@ -21,7 +21,6 @@ fn track_load_carries_owner_known_live_context_without_duration_inference() {
 #[test]
 fn alt_shift_r_opens_radio_without_changing_playback() {
     let mut app = app_playing(1, 0);
-    let theme_before = app.theme.clone();
     assert!(
         app.search_config_for_mode()
             .selectable_sources()
@@ -33,7 +32,6 @@ fn alt_shift_r_opens_radio_without_changing_playback() {
     assert_eq!(app.active_music_source(), Some(MusicSource::Search));
     assert_eq!(app.search.source, SearchSource::RadioBrowser);
     assert_eq!(app.queue.current().unwrap().video_id, "id0");
-    assert_eq!(app.theme, theme_before);
 }
 
 #[test]

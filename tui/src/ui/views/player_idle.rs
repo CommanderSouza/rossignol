@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, MouseTarget};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 
 /// The empty Player: a heading and one row per way in (search, library, DJAI), each naming
 /// its current key and clickable. Drawn only when it fits whole.
@@ -53,7 +53,7 @@ pub(super) fn render_idle_card(frame: &mut Frame, app: &App, area: Rect) {
         height: 1,
     };
     frame.render_widget(
-        Paragraph::new(heading).style(app.theme.style(R::TextPrimary).add_modifier(Modifier::BOLD)),
+        Paragraph::new(heading).style(theme::style(R::TextPrimary).add_modifier(Modifier::BOLD)),
         row(0),
     );
     for (index, (action, key, label)) in rows.into_iter().enumerate() {
@@ -62,9 +62,9 @@ pub(super) fn render_idle_card(frame: &mut Frame, app: &App, area: Rect) {
             Paragraph::new(Line::from(vec![
                 ratatui::text::Span::styled(
                     crate::ui::text::pad_to_width(&key, key_width + 2),
-                    app.theme.style(R::Accent),
+                    theme::style(R::Accent),
                 ),
-                ratatui::text::Span::styled(label.to_owned(), app.theme.style(R::TextMuted)),
+                ratatui::text::Span::styled(label.to_owned(), theme::style(R::TextMuted)),
             ])),
             rect,
         );

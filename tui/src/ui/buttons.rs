@@ -15,7 +15,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, Mode, MouseTarget, MusicSource, ScrollSurface};
 use crate::keymap::Action;
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 
 /// One piece of a control strip: either a clickable control (`target` set) or static
 /// label/spacing. Clickable segments get the button style and a published hit rect;
@@ -279,10 +279,10 @@ pub fn render_nav(frame: &mut Frame, app: &App, area: Rect) -> u16 {
     const END_PAD: &str = " ";
 
     let active = Style::default()
-        .fg(app.theme.color(R::SelectionFg))
-        .bg(app.theme.color(R::SelectionBg))
+        .fg(theme::color(R::SelectionFg))
+        .bg(theme::color(R::SelectionBg))
         .add_modifier(Modifier::BOLD);
-    let muted = app.theme.style(R::TextMuted);
+    let muted = theme::style(R::TextMuted);
     let active_target = if app.mode == Mode::Player && app.lyrics.visible {
         MouseTarget::LyricsTab
     } else {
@@ -371,7 +371,7 @@ fn render_nav_paged(
     muted: Style,
 ) -> u16 {
     const MARGIN: &str = " ";
-    let arrow_on = app.theme.style(R::Accent).add_modifier(Modifier::BOLD);
+    let arrow_on = theme::style(R::Accent).add_modifier(Modifier::BOLD);
     let active_idx = items
         .iter()
         .position(|(_, _, target)| target == active_target)
@@ -545,8 +545,8 @@ pub fn render_list_scrollbar(
 
     let thumb_start = thumb.start;
     let thumb_end = thumb.start.saturating_add(thumb.len);
-    let thumb_style = app.theme.style(R::Accent);
-    let track_style = app.theme.style(R::BorderPrimary);
+    let thumb_style = theme::style(R::Accent);
+    let track_style = theme::style(R::BorderPrimary);
     let buf = frame.buffer_mut();
     for row in 0..bar.height {
         let is_thumb = row >= thumb_start && row < thumb_end;
@@ -619,7 +619,7 @@ pub fn render_help_button(frame: &mut Frame, app: &App, area: Rect) {
             palette_label.as_str(),
         ));
     }
-    let hint = app.theme.style(R::TextMuted);
+    let hint = theme::style(R::TextMuted);
     render_segments(frame, app, area, &segs, hint, hint, Alignment::Center);
 }
 

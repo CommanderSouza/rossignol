@@ -77,13 +77,13 @@ fn render_sheet(
     } else {
         centered(area, pct_w, pct_h)
     };
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(title.to_owned())
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::BorderFocused))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::BorderFocused))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
 
     // Column rects first: wrapping needs the real column width before lines are built.
@@ -108,7 +108,7 @@ fn render_sheet(
     // existing scroll math keeps working), then place whole groups into columns.
     let blocks: Vec<Vec<Line<'static>>> = groups
         .into_iter()
-        .map(|(gtitle, rows)| build_group(app, style, &gtitle, &rows, text_w))
+        .map(|(gtitle, rows)| build_group(style, &gtitle, &rows, text_w))
         .collect();
     let columns: Vec<Vec<Line<'static>>> = if two_col {
         let (left, right) = split_blocks(blocks);
@@ -126,7 +126,7 @@ fn render_sheet(
         block.title_bottom(
             Line::from(" ↓ scroll ")
                 .right_aligned()
-                .style(crate::ui::popup_style(app, R::TextMuted)),
+                .style(crate::ui::popup_style(R::TextMuted)),
         )
     } else {
         block
@@ -136,7 +136,7 @@ fn render_sheet(
     for (lines, rect) in columns.into_iter().zip(rects) {
         frame.render_widget(
             Paragraph::new(lines)
-                .style(crate::ui::popup_style(app, R::TextPrimary))
+                .style(crate::ui::popup_style(R::TextPrimary))
                 .scroll((offset, 0)),
             rect,
         );
@@ -148,7 +148,6 @@ fn render_sheet(
 /// Build the lines for one cheat-sheet group, wrapped to `text_w` display cells. The header
 /// is always a bold group title; the row layout follows `style`.
 fn build_group(
-    app: &App,
     style: SheetStyle,
     title: &str,
     rows: &[(String, String)],
@@ -157,7 +156,7 @@ fn build_group(
     let mut lines: Vec<Line> = Vec::new();
     lines.push(Line::from(Span::styled(
         title.to_owned(),
-        crate::ui::popup_style(app, R::HelpGroup).add_modifier(Modifier::BOLD),
+        crate::ui::popup_style(R::HelpGroup).add_modifier(Modifier::BOLD),
     )));
 
     match style {
@@ -166,17 +165,17 @@ fn build_group(
                 lines.push(Line::from(vec![
                     Span::styled(
                         format!("{key:>8}  "),
-                        crate::ui::popup_style(app, R::HelpKey),
+                        crate::ui::popup_style(R::HelpKey),
                     ),
-                    Span::styled(label.to_owned(), crate::ui::popup_style(app, R::HelpAction)),
+                    Span::styled(label.to_owned(), crate::ui::popup_style(R::HelpAction)),
                 ]));
             }
             // A little padding after each group so the sections breathe.
             lines.push(Line::from(""));
         }
         SheetStyle::Roomy => {
-            let key_style = crate::ui::popup_style(app, R::HelpKey).add_modifier(Modifier::BOLD);
-            let desc_style = crate::ui::popup_style(app, R::HelpAction);
+            let key_style = crate::ui::popup_style(R::HelpKey).add_modifier(Modifier::BOLD);
+            let desc_style = crate::ui::popup_style(R::HelpAction);
             // A blank line under the header, then each item stacked and spaced.
             lines.push(Line::from(""));
             for (label, desc) in rows {
@@ -565,7 +564,6 @@ mod tests {
     #[test]
     fn roomy_group_wraps_long_description_and_spaces_items() {
         use unicode_width::UnicodeWidthStr;
-        let app = App::new(100);
         let rows = vec![
             (
                 "Ctrl + wheel".to_owned(),
@@ -578,7 +576,7 @@ mod tests {
             ),
         ];
         let text_w = 28;
-        let lines = build_group(&app, SheetStyle::Roomy, "Player", &rows, text_w);
+        let lines = build_group(SheetStyle::Roomy, "Player", &rows, text_w);
 
         // Nothing overflows the wrap width (display cells, not scalar count).
         for line in &lines {
@@ -607,9 +605,8 @@ mod tests {
 
     #[test]
     fn compact_group_keeps_one_line_rows() {
-        let app = App::new(100);
         let rows = vec![("Space".to_owned(), "Play / pause".to_owned())];
-        let lines = build_group(&app, SheetStyle::Compact, "Player", &rows, 40);
+        let lines = build_group(SheetStyle::Compact, "Player", &rows, 40);
         // Header, one packed key+label row, one trailing blank — the pre-existing shape.
         assert_eq!(lines.len(), 3);
         assert_eq!(line_text(&lines[0]), "Player");

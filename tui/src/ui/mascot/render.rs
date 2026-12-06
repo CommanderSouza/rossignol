@@ -3,7 +3,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 
 use crate::app::App;
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 
 use super::asset::{MascotAsset, MascotStyle};
 
@@ -29,7 +29,7 @@ pub fn render(
         return None;
     }
     let frame_data = &asset.frames[current_frame_index(app, asset)];
-    let base = resolve_style(app, frame_data.style);
+    let base = resolve_style(frame_data.style);
     // Paint only each row's inked span: the margin cells stay untouched so a mascot placed
     // beside text never erases it. Interior blanks still paint, clearing whatever sits
     // under the art's body. Only ASCII spaces count as margin so byte and cell offsets agree;
@@ -48,13 +48,13 @@ pub fn render(
     Some(rect)
 }
 
-fn resolve_style(app: &App, style: MascotStyle) -> Style {
+fn resolve_style(style: MascotStyle) -> Style {
     match style {
-        MascotStyle::Theme(role) => app.theme.style(role),
-        MascotStyle::Accent => app.theme.style(R::Accent),
-        MascotStyle::Muted => app.theme.style(R::TextMuted),
-        MascotStyle::Thinking => app.theme.style(R::AiThinking),
-        MascotStyle::Error => app.theme.style(R::AiError),
+        MascotStyle::Theme(role) => theme::style(role),
+        MascotStyle::Accent => theme::style(R::Accent),
+        MascotStyle::Muted => theme::style(R::TextMuted),
+        MascotStyle::Thinking => theme::style(R::AiThinking),
+        MascotStyle::Error => theme::style(R::AiError),
         MascotStyle::Clawd => Style::default().fg(Color::Rgb(0xD9, 0x77, 0x57)),
     }
 }

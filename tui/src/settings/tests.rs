@@ -36,7 +36,6 @@ fn base_draft() -> SettingsDraft {
 
         ai_enabled: true,
 
-        theme: ThemeConfig::default(),
 
         animations: AnimationsConfig::default(),
     }
@@ -52,7 +51,6 @@ fn state_on(tab: SettingsTab) -> SettingsState {
         draft,
         editing_text: false,
         text_cursor: TextCursor::default(),
-        color_picker: None,
         keymap: KeyMap::default(),
         mousemap: MouseMap::default(),
         capturing: None,
@@ -91,13 +89,10 @@ fn tabs_step_and_wrap() {
 }
 
 #[test]
-fn graphics_tab_groups_theme_colors_and_animations() {
+fn graphics_tab_groups_animations() {
     let f = SettingsTab::Graphics.fields();
-    assert_eq!(f.len(), 2 + ThemeRole::ALL.len() + 28);
-    assert_eq!(f[0], Field::ThemePreset);
-    assert_eq!(f[1], Field::BackgroundNone);
-    assert!(matches!(f[2], Field::ThemeColor(_)));
-    let anim_start = 2 + ThemeRole::ALL.len();
+    assert_eq!(f.len(), 28);
+    let anim_start = 0;
     assert_eq!(f[anim_start], Field::AnimMaster);
     assert_eq!(f[anim_start + 1], Field::AnimPauseUnfocused);
     assert_eq!(f[anim_start + 2], Field::AnimFps);
@@ -114,7 +109,7 @@ fn graphics_tab_groups_theme_colors_and_animations() {
     assert_eq!(total, f.len());
     assert_eq!(
         sections.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
-        vec![2, ThemeRole::ALL.len(), 3, 7, 7, 11]
+        vec![3, 7, 7, 11]
     );
     assert_eq!(
         sections
@@ -122,7 +117,7 @@ fn graphics_tab_groups_theme_colors_and_animations() {
             .map(|(title, _)| *title)
             .collect::<Vec<_>>()
             .join(","),
-        "Theme,Colors,Animation controls,Event feedback,Interface motion,Now playing"
+        "Animation controls,Event feedback,Interface motion,Now playing"
     );
     let order = f[anim_start..]
         .iter()
@@ -152,30 +147,6 @@ fn graphics_tab_groups_theme_colors_and_animations() {
         Field::Mouse
             .anim_flag(&mut AnimationsConfig::default())
             .is_none()
-    );
-}
-
-#[test]
-fn background_none_toggle_tracks_transparency() {
-    assert_eq!(Field::BackgroundNone.kind(), FieldKind::Toggle);
-    let mut draft = base_draft();
-    // A preset with a concrete background reads as "not none".
-    draft.theme.set_preset(crate::theme::ThemePreset::Midnight);
-    assert!(!draft.theme.is_role_transparent(ThemeRole::Background));
-    assert_eq!(draft.value_display(Field::BackgroundNone), "[ ]");
-    // Forcing the override transparent flips the toggle on and persists.
-    draft
-        .theme
-        .set_override(ThemeRole::Background, crate::theme::TRANSPARENT)
-        .unwrap();
-    assert!(draft.theme.is_role_transparent(ThemeRole::Background));
-    assert_eq!(draft.value_display(Field::BackgroundNone), "[x]");
-    let mut cfg = Config::default();
-    draft.apply_to(&mut cfg);
-    assert!(
-        cfg.theme
-            .normalized()
-            .is_role_transparent(ThemeRole::Background)
     );
 }
 
@@ -271,38 +242,6 @@ fn ai_tab_sections_cover_every_field() {
 
     assert_eq!(Field::StreamingMode.kind(), FieldKind::Select);
     assert_eq!(base_draft().value_display(Field::StreamingMode), "Balanced");
-}
-
-#[test]
-fn theme_and_colors_are_editable_and_persistent() {
-    // The theme preset and transparent-bg toggle lead the Graphics tab; colors follow.
-    let f = SettingsTab::Graphics.fields();
-
-    assert_eq!(f[0], Field::ThemePreset);
-    assert_eq!(f[1], Field::BackgroundNone);
-    let color_fields: Vec<Field> = f
-        .into_iter()
-        .filter(|fld| matches!(fld, Field::ThemeColor(_)))
-        .collect();
-    assert_eq!(color_fields.len(), ThemeRole::ALL.len());
-    assert!(matches!(
-        color_fields[0],
-        Field::ThemeColor(ThemeRole::Background)
-    ));
-
-    let mut draft = base_draft();
-    draft.theme.set_preset(crate::theme::ThemePreset::Midnight);
-    draft
-        .theme
-        .set_override(ThemeRole::Accent, "#123456")
-        .unwrap();
-    let mut cfg = Config::default();
-    draft.apply_to(&mut cfg);
-    assert_eq!(cfg.theme.preset, "midnight");
-    assert_eq!(
-        cfg.theme.overrides.get("accent").map(String::as_str),
-        Some("#123456")
-    );
 }
 
 #[test]

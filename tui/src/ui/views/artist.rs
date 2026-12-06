@@ -8,14 +8,14 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Borders, HighlightSpacing, List, ListItem, ListState, Paragraph};
 
 use crate::app::{App, ArtistSection, MouseTarget, ScrollSurface};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderPrimary))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderPrimary))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -67,7 +67,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     };
     frame.render_widget(
         Paragraph::new(
-            Line::from(header).style(app.theme.style(R::TextPrimary).add_modifier(Modifier::BOLD)),
+            Line::from(header).style(theme::style(R::TextPrimary).add_modifier(Modifier::BOLD)),
         ),
         rows[1],
     );
@@ -111,8 +111,8 @@ fn render_section(frame: &mut Frame, app: &App, area: Rect, section: ArtistSecti
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
-        .border_style(app.theme.style(border))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(border))
+        .style(theme::style(R::TextPrimary));
     let list_area = block.inner(area);
     frame.render_widget(block, area);
     if list_area.height == 0 || list_area.width == 0 {
@@ -120,7 +120,7 @@ fn render_section(frame: &mut Frame, app: &App, area: Rect, section: ArtistSecti
     }
     if rows.is_empty() {
         frame.render_widget(
-            Paragraph::new("(none)").style(app.theme.style(R::TextMuted)),
+            Paragraph::new("(none)").style(theme::style(R::TextMuted)),
             list_area,
         );
         return;
@@ -153,7 +153,7 @@ fn render_section(frame: &mut Frame, app: &App, area: Rect, section: ArtistSecti
             let muted = if visible_sel && index == selected {
                 Style::default()
             } else {
-                app.theme.style(R::TextMuted)
+                theme::style(R::TextMuted)
             };
             let mut spans = Vec::with_capacity(8);
             spans.push(ratatui::text::Span::raw(heart));
@@ -171,22 +171,22 @@ fn render_section(frame: &mut Frame, app: &App, area: Rect, section: ArtistSecti
                 .into_iter()
                 .map(|s| ratatui::text::Span::styled(s.content.into_owned(), s.style))
                 .collect();
-            ListItem::new(Line::from(owned)).style(app.theme.style(R::TextPrimary))
+            ListItem::new(Line::from(owned)).style(theme::style(R::TextPrimary))
         })
         .collect();
     let highlight = if focused {
         Style::default()
-            .fg(app.theme.color(R::SelectionFg))
-            .bg(app.theme.color(R::SelectionBg))
+            .fg(theme::color(R::SelectionFg))
+            .bg(theme::color(R::SelectionBg))
             .add_modifier(Modifier::BOLD)
     } else {
         Style::default()
-            .fg(app.theme.color(R::SelectionInactiveFg))
-            .bg(app.theme.color(R::SelectionInactiveBg))
+            .fg(theme::color(R::SelectionInactiveFg))
+            .bg(theme::color(R::SelectionInactiveBg))
     };
     let list = List::new(items)
         .highlight_style(highlight)
-        .style(app.theme.style(R::TextPrimary))
+        .style(theme::style(R::TextPrimary))
         .highlight_symbol("▶ ")
         .highlight_spacing(HighlightSpacing::Always);
     let mut state = ListState::default();

@@ -48,9 +48,6 @@ impl App {
         }
         match k.code {
             KeyCode::Enter | KeyCode::Esc => {
-                if let Field::ThemeColor(role) = field {
-                    return self.settings_commit_color(role);
-                }
                 if let Some(st) = self.settings.as_mut() {
                     st.editing_text = false;
                 }
@@ -70,33 +67,6 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn settings_commit_color(&mut self, role: ThemeRole) -> Vec<Cmd> {
-        let value = self
-            .settings
-            .as_ref()
-            .and_then(|s| s.draft.text_value(Field::ThemeColor(role)))
-            .unwrap_or_default()
-            .to_owned();
-        let Some(st) = self.settings.as_mut() else {
-            return Vec::new();
-        };
-        match st.draft.theme.set_override(role, &value) {
-            Ok(()) => {
-                st.editing_text = false;
-                self.theme = st.draft.theme.normalized();
-                let label = role.label();
-                let hex = st.draft.theme.effective_hex(role);
-                self.status.text = format!("Set {label} to {hex}");
-            }
-            Err(msg) => {
-                st.editing_text = true;
-                self.status.text = msg;
-            }
-        }
-        self.dirty = true;
-        Vec::new()
-    }
-
     /// The draft string backing the focused text field, if it is a text field.
     pub(in crate::app) fn settings_text_buf(st: &mut SettingsState) -> Option<&mut String> {
         match st.current_field()? {
@@ -107,7 +77,6 @@ impl App {
             Field::AudioMpvDevice => Some(&mut st.draft.audio_mpv_device),
             Field::AudioMpvCacheForward => Some(&mut st.draft.audio_mpv_cache_forward),
             Field::AudioMpvCacheBack => Some(&mut st.draft.audio_mpv_cache_back),
-            Field::ThemeColor(role) => st.draft.theme.override_value_mut(role),
             _ => None,
         }
     }
@@ -168,8 +137,6 @@ impl App {
         self.config.keybindings = self.keymap.to_overrides();
         self.mousemap = st.mousemap.clone();
         self.config.mouse_bindings = self.mousemap.to_overrides();
-        self.theme = st.draft.theme.normalized();
-        self.config.theme = self.theme.clone();
         self.ensure_search_source_allowed();
         let ai_enabled_changed = self.config.effective_ai_enabled() != old_ai_enabled;
         // Volume controls change the live value in place; fold it in so a save

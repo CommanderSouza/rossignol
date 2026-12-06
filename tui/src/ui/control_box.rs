@@ -15,7 +15,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, Mode, MouseTarget};
 use crate::keymap::{Action, KeyContext};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons::{self, Seg};
 use crate::util::format;
 
@@ -94,7 +94,7 @@ pub fn render_docked(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(
             Line::from(rule.repeat(usize::from(area.width)))
-                .style(app.theme.style(R::BorderPrimary)),
+                .style(theme::style(R::BorderPrimary)),
         ),
         rows[0],
     );
@@ -180,7 +180,7 @@ pub(in crate::ui) fn render_title_row(
         frame.render_widget(
             Paragraph::new(
                 Line::from(text.bold())
-                    .style(app.theme.style(R::TextPrimary))
+                    .style(theme::style(R::TextPrimary))
                     .alignment(Alignment::Center),
             ),
             area,
@@ -219,8 +219,8 @@ pub(in crate::ui) fn render_seekbar(frame: &mut Frame, app: &App, area: Rect, an
     // With the time-glow animation on, the gauge and its label pulse toward the accent for
     // a beat as each playback second lands (identity style/plain label otherwise).
     let gauge_style = Style::default()
-        .fg(app.theme.color(R::GaugeFilled))
-        .bg(app.theme.color(R::GaugeEmpty));
+        .fg(theme::color(R::GaugeFilled))
+        .bg(theme::color(R::GaugeEmpty));
     let gauge_style = if animated {
         crate::ui::anim::time_glow_gauge_style(app, gauge_style)
     } else {
@@ -279,7 +279,7 @@ pub(in crate::ui) fn render_status_line(frame: &mut Frame, app: &App, area: Rect
             None => Seg::label(text.as_ref()),
         })
         .collect();
-    let label_style = app.theme.style(R::PlayerLabel);
+    let label_style = theme::style(R::PlayerLabel);
     let button_style = label_style;
     buttons::render_segments(
         frame,
@@ -429,9 +429,7 @@ pub(in crate::ui) fn render_controls(frame: &mut Frame, app: &App, area: Rect, a
         height: area.height.min(1),
     };
     app.register_mouse_button(vol_rect, MouseTarget::VolumeArea);
-    let controls_base = app
-        .theme
-        .style(R::PlayerControl)
+    let controls_base = theme::style(R::PlayerControl)
         .add_modifier(Modifier::BOLD);
     // The pulse lerps by the animation clock, which only ticks on the Player screen — the
     // static forms keep the plain control colour instead of a frozen mid-pulse tint.
@@ -440,7 +438,7 @@ pub(in crate::ui) fn render_controls(frame: &mut Frame, app: &App, area: Rect, a
     } else {
         controls_base
     };
-    let labels = app.theme.style(R::PlayerLabel);
+    let labels = theme::style(R::PlayerLabel);
     buttons::render_segments(
         frame,
         app,
@@ -552,12 +550,12 @@ fn render_dropdown(
         return;
     }
 
-    crate::ui::render_popup_background(frame, app, popup);
+    crate::ui::render_popup_background(frame, popup);
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::BorderPrimary))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::BorderPrimary))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let list = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -580,7 +578,7 @@ fn render_dropdown(
         let style = if *active {
             crate::ui::selection_highlight(app)
         } else {
-            app.theme.style(R::TextPrimary)
+            theme::style(R::TextPrimary)
         };
         frame.render_widget(Paragraph::new(Line::from(text).style(style)), row);
         app.register_mouse_button(row, target.clone());

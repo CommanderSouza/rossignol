@@ -826,10 +826,6 @@ pub struct Interaction {
     /// paired `MouseDoubleClick` can be swallowed instead of leaking into a modal opened by the
     /// first press; the next ordinary single click resets it.
     pub(in crate::app) context_menu_click: Option<(u16, u16)>,
-    /// Coordinates of a picker-opening or picker-owned press, retained until a paired
-    /// double-click arrives so the second press cannot be reinterpreted by a newly opened popup
-    /// or click through after the first press closes it.
-    pub(in crate::app) color_picker_click: Option<(u16, u16)>,
     /// Coordinates of a WhyDjAi-opening or WhyDjAi-owned press. Retained across button-up so the
     /// translator's paired double-click cannot close a newly opened card or activate the surface
     /// exposed by an outside-dismiss press.

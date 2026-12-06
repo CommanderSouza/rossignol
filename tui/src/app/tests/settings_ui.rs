@@ -597,53 +597,6 @@ fn reset_all_button_cancel_leaves_settings_untouched() {
 }
 
 #[test]
-fn settings_theme_persists_when_closed_with_back() {
-    let mut app = app_playing(1, 0);
-    app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings
-    for _ in 0..3 {
-        app.update(Msg::Key(key(KeyCode::Tab))); // → Graphics tab (index 3); row 0 = ThemePreset
-    }
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Graphics);
-
-    app.update(Msg::Key(key(KeyCode::Right))); // row 0 = ThemePreset: Default -> Midnight
-    assert_eq!(app.theme.preset, "midnight");
-
-    let cmds = update_and_admit(&mut app, Msg::Key(key(KeyCode::Char('q'))));
-    let saved = save_config(&cmds).expect("a SaveConfig cmd");
-    assert_eq!(saved.theme.preset, "midnight");
-
-    let mut restored = App::new(100);
-    restored.apply_config(saved);
-    assert_eq!(restored.theme.preset, "midnight");
-}
-
-#[test]
-fn settings_color_overrides_persist_when_quitting() {
-    let mut app = app_playing(1, 0);
-    app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings
-    let role = crate::theme::ThemeRole::Accent;
-    {
-        let st = app.settings.as_mut().unwrap();
-        st.tab = SettingsTab::Graphics;
-        // ThemeColor rows start at field index 2 (after ThemePreset, BackgroundNone).
-        st.row = 2 + crate::theme::ThemeRole::ALL
-            .iter()
-            .position(|&r| r == role)
-            .unwrap();
-        st.draft.theme.set_override(role, "#123456").unwrap();
-        app.theme = st.draft.theme.normalized();
-    }
-
-    let cmds = update_and_admit(&mut app, Msg::Key(ctrl(KeyCode::Char('q'))));
-    assert!(app.should_quit);
-    let saved = save_config(&cmds).expect("a SaveConfig cmd");
-    assert_eq!(
-        saved.theme.overrides.get("accent").map(String::as_str),
-        Some("#123456")
-    );
-}
-
-#[test]
 fn settings_close_applies_and_persists() {
     let mut app = app_playing(1, 0);
     app.update(Msg::Key(key(KeyCode::Char('o')))); // open (General)

@@ -127,7 +127,6 @@ impl App {
             eq_bands: self.audio.bands,
             normalize: self.audio.normalize,
             ai_enabled: self.config.effective_ai_enabled(),
-            theme: self.theme.clone(),
             animations: self.config.animations,
         };
         self.settings = Some(Box::new(SettingsState {
@@ -136,7 +135,6 @@ impl App {
             draft,
             editing_text: false,
             text_cursor: TextCursor::default(),
-            color_picker: None,
             keymap: self.keymap.clone(),
             mousemap: self.mousemap.clone(),
             capturing: None,
@@ -159,16 +157,6 @@ impl App {
             .as_ref()
             .is_some_and(|s| s.tab == SettingsTab::Keys);
         let on_mouse_binding = self.settings_current_mouse_binding().is_some();
-        // A color row can now live anywhere (the Graphics tab), so the "reset color" key gates
-        // on the focused field's type rather than a dedicated Colors tab.
-        let on_color_field = self
-            .settings
-            .as_ref()
-            .is_some_and(|s| matches!(s.current_field(), Some(Field::ThemeColor(_))));
-        if on_color_field && k.code == KeyCode::Char(' ') && k.modifiers == KeyModifiers::NONE {
-            self.settings_open_color_picker();
-            return Vec::new();
-        }
         // The editor must stay operable no matter how keys are remapped, so the literal
         // arrows / Enter / Esc / Backspace are always honored here, on top of the configured
         // ones. Tab switching deliberately comes only from the keymap's FocusNext/FocusPrev
@@ -234,11 +222,6 @@ impl App {
             // Reset the highlighted binding to its default (Keys tab only).
             Some(Action::DeleteChar) if on_keys_tab => {
                 self.settings_reset_binding();
-                Vec::new()
-            }
-            // Reset the highlighted color override to the selected theme preset default.
-            Some(Action::DeleteChar) if on_color_field => {
-                self.settings_reset_color();
                 Vec::new()
             }
             _ => Vec::new(),
@@ -317,20 +300,6 @@ impl App {
                     self.overlays.key_conflict = Some(conflict);
                 }
             }
-            self.dirty = true;
-        }
-    }
-
-    pub(in crate::app) fn settings_reset_color(&mut self) {
-        let Some(Field::ThemeColor(role)) = self.settings.as_ref().and_then(|s| s.current_field())
-        else {
-            return;
-        };
-        if let Some(st) = self.settings.as_mut() {
-            st.draft.theme.reset_role(role);
-            self.theme = st.draft.theme.normalized();
-            let label = role.label();
-            self.status.text = format!("Reset {label} color");
             self.dirty = true;
         }
     }
@@ -464,29 +433,6 @@ impl App {
             }
             Field::EqPreset => self.settings_preview_eq_preset(dir),
             Field::Band(i) => self.settings_preview_band(i, dir),
-            Field::ThemePreset => {
-                let s = self.settings_mut();
-                let next = s.draft.theme.preset_enum().stepped(dir);
-                s.draft.theme.set_preset(next);
-                self.theme = s.draft.theme.normalized();
-                self.status.text = format!("{}: {}", "Theme", next.label());
-                Vec::new()
-            }
-            // Toggle the background between the preset's color and "no color" (transparent).
-            // Mirrors the color editor's live-preview path so the change shows immediately.
-            Field::BackgroundNone => {
-                let s = self.settings_mut();
-                if s.draft.theme.is_role_transparent(ThemeRole::Background) {
-                    s.draft.theme.reset_role(ThemeRole::Background);
-                } else {
-                    let _ = s
-                        .draft
-                        .theme
-                        .set_override(ThemeRole::Background, crate::theme::TRANSPARENT);
-                }
-                self.theme = s.draft.theme.normalized();
-                Vec::new()
-            }
             // Animation toggles: flip the mapped flag in the draft. The single `anim_flag`
             // mapping keeps these 41 flags (master + 40 effects) in lock-step across
             // display/toggle/persist; the UI
@@ -531,7 +477,6 @@ impl App {
             | Field::AudioMpvDevice
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
-            | Field::ThemeColor(_)
             | Field::ResetKeybindings
             | Field::ResetAll
             | Field::About
@@ -548,9 +493,6 @@ impl App {
         match field.kind() {
             FieldKind::Text => {
                 let st = self.settings_mut();
-                if let Field::ThemeColor(role) = field {
-                    st.draft.theme.ensure_override_for_edit(role);
-                }
                 st.text_cursor = Self::settings_text_buf(st)
                     .map_or_else(TextCursor::default, |buf| TextCursor::at_end(buf));
                 st.editing_text = true;

@@ -10,7 +10,7 @@ use ratatui_image::{Resize, StatefulImage};
 use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, MouseTarget, ScrollSurface};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 
 use super::player_idle::render_idle_card;
@@ -22,9 +22,9 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         .borders(Borders::ALL)
         .border_style(crate::ui::anim::border_style(
             app,
-            app.theme.style(R::BorderPrimary),
+            theme::style(R::BorderPrimary),
         ))
-        .style(app.theme.style(R::TextPrimary));
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     // A bright comet chasing the outer border (no-op unless its flag is on). Drawn before
@@ -89,12 +89,12 @@ pub(in crate::ui) fn render_queue_popup(frame: &mut Frame, app: &App, area: Rect
     }
     app.queue_popup.rect.set(Some(popup));
 
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
     let block = Block::default()
         .title(format!(" {} {pos}/{total} ", "Queue"))
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::BorderFocused))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::BorderFocused))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let list = block.inner(popup);
     frame.render_widget(block, popup);
     if list.height == 0 || list.width < 4 {
@@ -152,13 +152,13 @@ pub(in crate::ui) fn render_queue_popup(frame: &mut Frame, app: &App, area: Rect
             crate::ui::anim::selection_style(
                 app,
                 Style::default()
-                    .fg(app.theme.color(R::SelectionFg))
-                    .bg(app.theme.color(R::SelectionBg)),
+                    .fg(theme::color(R::SelectionFg))
+                    .bg(theme::color(R::SelectionBg)),
             )
         } else if is_current {
-            app.theme.style(R::Accent)
+            theme::style(R::Accent)
         } else {
-            app.theme.style(R::TextPrimary)
+            theme::style(R::TextPrimary)
         };
         if is_current {
             base = base.add_modifier(Modifier::BOLD);
@@ -168,7 +168,7 @@ pub(in crate::ui) fn render_queue_popup(frame: &mut Frame, app: &App, area: Rect
         let muted = if selected || is_current {
             Style::default()
         } else {
-            app.theme.style(R::TextMuted)
+            theme::style(R::TextMuted)
         };
         let row = Rect {
             x: list.x,

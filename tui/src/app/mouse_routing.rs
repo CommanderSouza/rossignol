@@ -39,7 +39,6 @@ impl App {
         self.cancel_seekbar_scrub();
         self.interaction.context_menu_press = false;
         self.interaction.context_menu_click = None;
-        self.interaction.color_picker_click = None;
         self.interaction.why_djai_click = None;
         self.interaction.pending_double_click_selection = None;
         if let Some(cmds) = self.audio_output_picker_mouse_click(col, row) {
@@ -302,9 +301,6 @@ impl App {
         if let Some(region) = self.mouse_region_at(col, row) {
             if let Some(commands) = self.on_any_scrollbar_press(&region.target, region.rect, row) {
                 return commands;
-            }
-            if matches!(region.target, MouseTarget::SettingsColorSwatch(_)) {
-                self.interaction.color_picker_click = Some((col, row));
             }
             if matches!(&region.target, MouseTarget::Global(Action::WhyAi)) {
                 self.interaction.why_djai_click = Some((col, row));
@@ -575,10 +571,6 @@ impl App {
                 self.settings_activate()
             }
             MouseTarget::SettingsActivate(_) => Vec::new(),
-            MouseTarget::SettingsColorSwatch(row) => self.settings_color_swatch_click(row),
-            MouseTarget::SettingsColorPickerSurface
-            | MouseTarget::SettingsColorPickerCurrent
-            | MouseTarget::SettingsColorPickerChoice(_) => Vec::new(),
             // Single-click a list row: select it (double-click plays — see double-click path).
             MouseTarget::ListRow(i) => self.on_list_row_click(i),
             // Artist-screen rows: single-click lands the cursor (and section focus) there.

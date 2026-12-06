@@ -44,12 +44,12 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         .max(7);
     let popup = centered_fixed(area, popup_width, popup_height);
 
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
     let block = Block::default()
         .title(" Station ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::BorderFocused))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::BorderFocused))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -64,10 +64,10 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     draw_input(frame, app, rows[0], card, content_width);
     frame.render_widget(
         Paragraph::new(hint_lines.into_iter().map(Line::from).collect::<Vec<_>>())
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         rows[1],
     );
-    draw_entries(frame, app, rows[2], &entries, selected, content_width);
+    draw_entries(frame, rows[2], &entries, selected, content_width);
     draw_close_hint(frame, app, rows[3]);
 
     crate::ui::seal_popup_background(frame, app, popup);
@@ -87,14 +87,14 @@ fn draw_input(
     let cursor = card.cursor.byte_index(&card.input);
     let window = crate::ui::text::editable_window(&card.input, cursor, input_width);
     let line = Line::from(vec![
-        Span::styled(label, crate::ui::popup_style(app, R::TextMuted)),
-        Span::styled(window.before, crate::ui::popup_style(app, R::TextPrimary)),
+        Span::styled(label, crate::ui::popup_style(R::TextMuted)),
+        Span::styled(window.before, crate::ui::popup_style(R::TextPrimary)),
         crate::ui::anim::caret_span(
             app,
-            crate::ui::popup_style(app, R::Accent),
-            crate::ui::popup_bg(app),
+            crate::ui::popup_style(R::Accent),
+            crate::ui::popup_bg(),
         ),
-        Span::styled(window.after, crate::ui::popup_style(app, R::TextPrimary)),
+        Span::styled(window.after, crate::ui::popup_style(R::TextPrimary)),
     ]);
     frame.render_widget(Paragraph::new(line), area);
 }
@@ -118,7 +118,6 @@ fn parse_hint(raw: &str) -> String {
 
 fn draw_entries(
     frame: &mut Frame,
-    app: &App,
     area: Rect,
     entries: &[TasteEntry<'_>],
     selected: usize,
@@ -127,15 +126,15 @@ fn draw_entries(
     if entries.is_empty() {
         frame.render_widget(
             Paragraph::new("No bans or seeds this session")
-                .style(crate::ui::popup_style(app, R::TextMuted))
+                .style(crate::ui::popup_style(R::TextMuted))
                 .wrap(Wrap { trim: true }),
             area,
         );
         return;
     }
     let start = selected.saturating_sub(VISIBLE_ROWS.saturating_sub(1));
-    let heading = crate::ui::popup_style(app, R::HelpAction).add_modifier(Modifier::BOLD);
-    let body = crate::ui::popup_style(app, R::TextPrimary);
+    let heading = crate::ui::popup_style(R::HelpAction).add_modifier(Modifier::BOLD);
+    let body = crate::ui::popup_style(R::TextPrimary);
     let lines: Vec<Line> = entries
         .iter()
         .enumerate()
@@ -176,7 +175,7 @@ fn draw_close_hint(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(text)
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         area,
     );
 }

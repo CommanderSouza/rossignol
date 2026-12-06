@@ -49,12 +49,6 @@ impl App {
         if self.overlays.command_palette.is_some() {
             return self.on_key_command_palette(k);
         }
-        // The Settings color picker is a mode-owned modal (also rendered in Mini). Capture every
-        // key before global shortcuts or the hidden Settings form can act on it.
-        if self.settings_color_picker_is_open() {
-            return self.settings_color_picker_key(k);
-        }
-
         // A keybinding-conflict warning is modal: the next keypress just dismisses it (the
         // rejected rebind already left the binding untouched), so it never leaks through to
         // the screen underneath.
@@ -505,10 +499,6 @@ impl App {
     /// to the screen's own handler (see the mini guard in [`Self::on_key`]).
     fn mini_mode_owns_modal(&self) -> bool {
         match self.mode {
-            Mode::Settings => self
-                .settings
-                .as_ref()
-                .is_some_and(|s| s.color_picker.is_some()),
             Mode::Library => !self.local_dedicated_mode && self.library_ui.create_input.is_some(),
             _ => false,
         }

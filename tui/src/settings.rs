@@ -18,20 +18,14 @@ use crate::keymap::{Action, KeyContext, KeyMap};
 use crate::mousemap::MouseMap;
 use crate::search_source::SearchConfig;
 use crate::streaming::StreamingMode;
-use crate::theme::{ThemeConfig, ThemeRole};
 use crate::util::text_edit::TextCursor;
 
 mod actions;
-mod color_picker;
 mod display;
 mod field_help;
 mod field_meta;
 mod sections;
 pub use actions::FieldKind;
-pub use color_picker::{
-    COLOR_PICKER_CHOICE_COUNT, ColorPickerChoice, ColorPickerSelection, ColorPickerState,
-    color_picker_choice,
-};
 pub use field_help::anim_cost;
 use sections::{ai_sections, general_sections, graphics_sections, playback_sections};
 
@@ -135,10 +129,9 @@ impl SettingsTab {
                 f.push(Field::Normalize);
                 f
             }
-            // Theme/colors, then animation groups from low to high average render cost.
+            // Animation groups from low to high average render cost.
             SettingsTab::Graphics => {
-                let mut f = vec![Field::ThemePreset, Field::BackgroundNone];
-                f.extend(ThemeRole::ALL.iter().copied().map(Field::ThemeColor));
+                let mut f = Vec::new();
                 f.extend([
                     Field::AnimMaster,
                     Field::AnimPauseUnfocused,
@@ -254,11 +247,6 @@ pub enum Field {
     /// Who curates the autoplay stream: YouTube-native local engine, or DJAI's AI rerank.
     /// The streaming station's adventurousness (Focused / Balanced / Discovery).
     StreamingMode,
-    // Theme
-    ThemePreset,
-    /// Toggle the background to "no color" (transparent), letting the terminal show through.
-    BackgroundNone,
-    ThemeColor(ThemeRole),
     // Animations — `AnimMaster` is the global enable and `AnimFps` is the frame-rate slider; the
     // rest are per-effect on/off toggles, each mapping to a flag in [`AnimationsConfig`] via
     // `anim_flag`. `AnimFps` is the one non-toggle here (a `Slider`), so it is excluded from
@@ -326,7 +314,7 @@ impl SettingsConfirm {
             SettingsConfirm::ResetKeybindings => {
                 "The edited keymap will be replaced in this settings draft."
             }
-            SettingsConfirm::ResetAll => "Includes keybindings and theme.",
+            SettingsConfirm::ResetAll => "Includes keybindings.",
         }
     }
 }
@@ -383,8 +371,6 @@ pub struct SettingsDraft {
     pub normalize: bool,
     /// Whether the DJAI assistant is enabled. Lets the user keep the key saved but turn DJAI off.
     pub ai_enabled: bool,
-    /// Color theme preset plus role overrides.
-    pub theme: ThemeConfig,
     /// Player-view animation toggles (the Animations tab). Edited in place; the whole struct
     /// is copied into `Config` on save. See [`AnimationsConfig`].
     pub animations: AnimationsConfig,
@@ -402,11 +388,6 @@ impl SettingsDraft {
             Field::AudioMpvDevice => Some(&self.audio_mpv_device),
             Field::AudioMpvCacheForward => Some(&self.audio_mpv_cache_forward),
             Field::AudioMpvCacheBack => Some(&self.audio_mpv_cache_back),
-            Field::ThemeColor(role) => self
-                .theme
-                .active_overrides()
-                .get(role.id())
-                .map(String::as_str),
             _ => None,
         }
     }
@@ -453,7 +434,6 @@ impl SettingsDraft {
         };
         cfg.normalize = Some(self.normalize);
         cfg.ai_enabled = Some(self.ai_enabled);
-        cfg.theme = self.theme.normalized();
         cfg.animations = self.animations;
     }
 }
@@ -479,9 +459,6 @@ pub struct SettingsState {
     pub editing_text: bool,
     /// Caret within whichever draft string backs the focused text field.
     pub text_cursor: TextCursor,
-    /// Open color picker for the focused theme role. Owned here (rather than the global overlay
-    /// mask) so closing Settings always drops it and does not consume an album-art mask bit.
-    pub color_picker: Option<ColorPickerState>,
     /// A working copy of the keymap edited on the Keys tab; committed to `App.keymap` and
     /// persisted when settings closes.
     pub keymap: KeyMap,

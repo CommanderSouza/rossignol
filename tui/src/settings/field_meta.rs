@@ -13,8 +13,7 @@ impl Field {
             | Field::AudioMpvOutput
             | Field::AudioMpvDevice
             | Field::AudioMpvCacheForward
-            | Field::AudioMpvCacheBack
-            | Field::ThemeColor(_) => FieldKind::Text,
+            | Field::AudioMpvCacheBack => FieldKind::Text,
             Field::Mouse
             | Field::AlbumArt
             | Field::LocalIncludeDownloadDir
@@ -30,7 +29,6 @@ impl Field {
             | Field::AutoplayStreaming
             | Field::Normalize
             | Field::AiEnabled
-            | Field::BackgroundNone
             | Field::AnimPauseUnfocused
             | Field::AnimMaster
             | Field::AnimTitle
@@ -60,7 +58,6 @@ impl Field {
             | Field::AnimBorderChase => FieldKind::Toggle,
             Field::StreamingSource
             | Field::EqPreset
-            | Field::ThemePreset
             | Field::AudioBackend
             | Field::LongFormSeekOptimization
             | Field::AlbumArtQuality
@@ -154,9 +151,6 @@ impl Field {
             Field::Normalize => "Normalize (loudness)".to_owned(),
             Field::AiEnabled => "DJAI chat".to_owned(),
             Field::DjAiSignIn => "Sign in".to_owned(),
-            Field::ThemePreset => "Preset".to_owned(),
-            Field::BackgroundNone => "Background: None".to_owned(),
-            Field::ThemeColor(role) => role.label().to_owned(),
             Field::AnimMaster => "Enable animations".to_owned(),
             Field::AnimFps => "Frame rate".to_owned(),
             Field::AnimPauseUnfocused => "Pause when unfocused".to_owned(),

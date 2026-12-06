@@ -98,11 +98,6 @@ impl Field {
             }
             Field::AutoplayStreaming => "Keep playing similar tracks when the queue runs out.",
             Field::StreamingMode => "Focused stays close to the seed. Discovery explores further.",
-            Field::ThemePreset => "A complete color theme. Color edits below apply on top of it.",
-            Field::BackgroundNone => "Let the terminal's own background show through.",
-            Field::ThemeColor(_) => {
-                "Click the swatch for the palette, or press Enter to type #RRGGBB. none is transparent."
-            }
             Field::AnimMaster => "Turns interface animations on or off.",
             Field::AnimFps => "Animation frame rate. Above 30 fps uses noticeably more CPU.",
             Field::AnimPauseUnfocused => {

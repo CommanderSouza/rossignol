@@ -10,7 +10,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use crate::app::{App, MouseTarget};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 
 const ACTION_WIDTH: u16 = 2;
 
@@ -36,7 +36,7 @@ pub(super) fn render(
     selected: bool,
 ) -> u16 {
     let reserved = reserved_width(app, video_id).min(row.width);
-    let selected_bg = selected.then(|| app.theme.color(R::SelectionBg));
+    let selected_bg = selected.then(|| theme::color(R::SelectionBg));
     let action_rect = |offset: u16| Rect {
         x: row.right().saturating_sub(offset.min(row.width)),
         y: row.y,
@@ -49,8 +49,8 @@ pub(super) fn render(
     // On a highlighted row the actions take the selection's own text color: the error and
     // accent colors can sit almost on the selection background (about 1.1:1 in Default).
     let del_style = selected_bg.map_or_else(
-        || app.theme.style(R::Error),
-        |bg| Style::default().fg(app.theme.color(R::SelectionFg)).bg(bg),
+        || theme::style(R::Error),
+        |bg| Style::default().fg(theme::color(R::SelectionFg)).bg(bg),
     );
     frame.render_widget(Paragraph::new(Line::from("✗").style(del_style)), del_rect);
     if !del_rect.is_empty() {
@@ -62,8 +62,8 @@ pub(super) fn render(
     if app.why_djai_for(video_id).is_some() && row.width >= ACTION_WIDTH.saturating_mul(2) {
         let why_rect = action_rect(ACTION_WIDTH.saturating_mul(2));
         let why_style = selected_bg.map_or_else(
-            || app.theme.style(R::Accent),
-            |bg| Style::default().fg(app.theme.color(R::SelectionFg)).bg(bg),
+            || theme::style(R::Accent),
+            |bg| Style::default().fg(theme::color(R::SelectionFg)).bg(bg),
         );
         frame.render_widget(Paragraph::new(Line::from("?").style(why_style)), why_rect);
         app.register_mouse_button(why_rect, MouseTarget::QueueWhyDjAi(index));

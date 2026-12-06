@@ -12,8 +12,7 @@ use super::HL_SYMBOL;
 use crate::app::App;
 use crate::keymap::{self, Action, KeyContext};
 use crate::settings::SettingsState;
-use crate::theme::ThemeConfig;
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 use crate::ui::text::pad_to_width;
 
@@ -57,7 +56,6 @@ impl BindingGroup {
 /// chord shown is from the *draft* keymap so edits appear immediately; the row being rebound
 /// shows a capture prompt. Eight safe right-button gesture presets follow the keyboard rows.
 pub(super) fn render_keys(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
-    let theme = &st.draft.theme;
     let entries = keymap::editable_entries();
 
     // Group consecutive keyboard bindings by context, then append one two-row mouse group per
@@ -138,13 +136,12 @@ pub(super) fn render_keys(frame: &mut Frame, app: &App, st: &SettingsState, area
             col
         };
         let (items, display_to_binding, selected) =
-            build_keys_column(st, theme, slice, label_width, col.width);
+            build_keys_column(st, slice, label_width, col.width);
         let len = items.len();
         let list = List::new(items)
-            .style(theme.style(R::TextPrimary))
+            .style(theme::style(R::TextPrimary))
             .highlight_style(
-                theme
-                    .style(R::SettingsValueFocused)
+                theme::style(R::SettingsValueFocused)
                     .add_modifier(Modifier::BOLD),
             )
             .highlight_symbol("▶ ")
@@ -170,7 +167,6 @@ pub(super) fn render_keys(frame: &mut Frame, app: &App, st: &SettingsState, area
 /// highlighted display row when this column owns the cursor.
 fn build_keys_column(
     st: &SettingsState,
-    theme: &ThemeConfig,
     groups: &[BindingGroup],
     label_width: usize,
     width: u16,
@@ -191,11 +187,11 @@ fn build_keys_column(
         items.push(ListItem::new(Line::from(vec![
             Span::styled(
                 title,
-                theme.style(R::SettingsGroup).add_modifier(Modifier::BOLD),
+                theme::style(R::SettingsGroup).add_modifier(Modifier::BOLD),
             ),
             Span::styled(
                 format!(" {}", "─".repeat(rule_width)),
-                theme.style(R::BorderMuted),
+                theme::style(R::BorderMuted),
             ),
         ])));
         display_to_binding.push(None);
@@ -240,9 +236,9 @@ fn build_keys_column(
             items.push(ListItem::new(Line::from(vec![
                 Span::styled(
                     format!("  {}", pad_to_width(label, label_width)),
-                    theme.style(R::SettingsLabel),
+                    theme::style(R::SettingsLabel),
                 ),
-                Span::styled(value, theme.style(value_role)),
+                Span::styled(value, theme::style(value_role)),
             ])));
             display_to_binding.push(Some(logical));
         }

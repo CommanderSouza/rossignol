@@ -10,7 +10,7 @@ use ratatui::text::Span;
 
 use super::{ease_out_cubic, fx_t, fx_window, hash32, lerp_color};
 use crate::app::App;
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 
 /// The current sub-second glow amount (1 right after a second rolls over, decaying to 0), or
 /// `None` when the effect shouldn't run (flag off, paused, parked clock, radio stream — whose
@@ -42,7 +42,7 @@ pub fn time_glow_gauge_style(app: &App, base: Style) -> Style {
         return base;
     };
     let Some(fg) = base.fg else { return base };
-    base.fg(lerp_color(fg, app.theme.color(R::Accent), glow * 0.6))
+    base.fg(lerp_color(fg, theme::color(R::Accent), glow * 0.6))
 }
 
 /// The seekbar's time label as a span: glows toward the accent for a beat as each second
@@ -54,8 +54,8 @@ pub fn time_glow_label(app: &App, label: String) -> Span<'static> {
     Span::styled(
         label,
         Style::default().fg(lerp_color(
-            app.theme.color(R::TextPrimary),
-            app.theme.color(R::Accent),
+            theme::color(R::TextPrimary),
+            theme::color(R::Accent),
             glow,
         )),
     )
@@ -80,7 +80,7 @@ pub fn progress_sparkle_overlay(frame: &mut Frame, app: &App, area: Rect, ratio:
     let glyphs = &SPARKLE_GLYPHS;
     let head = ((f64::from(area.width) * ratio) as u16).min(area.width.saturating_sub(1));
     let bright = Color::Rgb(255, 255, 255);
-    let base = app.theme.color(R::Accent);
+    let base = theme::color(R::Accent);
     let buf = frame.buffer_mut();
     for i in 0..3u64 {
         // Each spark re-picks its offset every ~10 frames and twinkles independently;
@@ -121,8 +121,8 @@ pub fn border_chase_overlay(frame: &mut Frame, app: &App, area: Rect) {
     let h = u64::from(area.height);
     let perimeter = 2 * (w + h) - 4;
     let head = (app.anim_frame() * 2) % perimeter; // two cells per frame reads as a glide
-    let base = app.theme.color(R::BorderPrimary);
-    let bright = app.theme.color(R::AccentAlt);
+    let base = theme::color(R::BorderPrimary);
+    let bright = theme::color(R::AccentAlt);
     let buf = frame.buffer_mut();
     for k in 0..3u64 {
         let pos = (head + perimeter - k) % perimeter;

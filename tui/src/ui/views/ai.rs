@@ -16,7 +16,7 @@ use ratatui::widgets::{
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::app::{AiFocus, AiRole, App, MouseTarget, ScrollSurface};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 
 /// Max rows the suggestions list takes when present.
@@ -25,8 +25,8 @@ const SUGGESTIONS_HEIGHT: u16 = 7;
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderPrimary))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderPrimary))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -117,7 +117,7 @@ fn render_transcript(frame: &mut Frame, app: &App, area: Rect) {
             }),
             Line::from(""),
             Line::from("Try “play some lo-fi beats” or “queue three upbeat songs”.")
-                .style(app.theme.style(R::TextMuted)),
+                .style(theme::style(R::TextMuted)),
         ];
         *app.bridges.ai_transcript_copy_lines.borrow_mut() = Arc::default();
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), padded);
@@ -147,8 +147,8 @@ fn render_transcript(frame: &mut Frame, app: &App, area: Rect) {
         }
     });
     let selection_style = Style::default()
-        .fg(app.theme.color(R::SelectionFg))
-        .bg(app.theme.color(R::SelectionBg));
+        .fg(theme::color(R::SelectionFg))
+        .bg(theme::color(R::SelectionBg));
     let buf = frame.buffer_mut();
     let max_width = usize::from(text_area.width);
     for (vis, line) in lines[offset..end].iter().enumerate() {
@@ -299,7 +299,7 @@ fn build_transcript_lines_with_thinking(
 ) -> Vec<TranscriptLine> {
     let mut lines = Vec::new();
     let width = width.max(1);
-    let accent = app.theme.style(R::Accent);
+    let accent = theme::style(R::Accent);
     for m in &app.ai.messages {
         // A blank line between messages so exchanges breathe instead of stacking.
         if !lines.is_empty() {
@@ -310,7 +310,7 @@ fn build_transcript_lines_with_thinking(
             AiRole::Ai => ("DJAI ", R::AiAssistant),
             AiRole::Error => ("err ", R::AiError),
         };
-        let base = app.theme.style(role);
+        let base = theme::style(role);
         // Only assistant replies speak markdown; user prompts and errors stay verbatim.
         let chars = if m.role == AiRole::Ai {
             markdown_styled_chars(&m.text, base, accent)
@@ -323,14 +323,14 @@ fn build_transcript_lines_with_thinking(
         if !lines.is_empty() {
             lines.push(TranscriptLine::blank());
         }
-        let style = app.theme.style(R::AiThinking);
+        let style = theme::style(R::AiThinking);
         let chars: Vec<(char, Style)> = text.chars().map(|c| (c, style)).collect();
         push_wrapped_styled(&mut lines, "DJAI ", style, &chars, width);
     }
     if lines.is_empty() {
         lines.push(TranscriptLine::plain(
             "Ask me to play, queue, or find music.".to_owned(),
-            app.theme.style(R::TextMuted),
+            theme::style(R::TextMuted),
         ));
     }
     lines
@@ -356,7 +356,7 @@ fn cached_transcript_lines(app: &App, width: usize) -> (Arc<[TranscriptLine]>, A
         R::AiThinking,
         R::TextMuted,
     ]
-    .map(|role| app.theme.style(role));
+    .map(theme::style);
     #[cfg(test)]
     let fixture_messages = app
         .ai
@@ -630,8 +630,8 @@ fn render_suggestions(frame: &mut Frame, app: &App, area: Rect) {
     let block = Block::default()
         .title(" Suggestions ")
         .borders(Borders::TOP)
-        .border_style(app.theme.style(border))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(border))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -678,7 +678,7 @@ fn render_suggestions(frame: &mut Frame, app: &App, area: Rect) {
             } else {
                 text
             };
-            ListItem::new(format!("{heart}{text}")).style(app.theme.style(R::TextPrimary))
+            ListItem::new(format!("{heart}{text}")).style(theme::style(R::TextPrimary))
         })
         .collect();
 
@@ -686,11 +686,11 @@ fn render_suggestions(frame: &mut Frame, app: &App, area: Rect) {
         crate::ui::selection_highlight(app)
     } else {
         Style::default()
-            .fg(app.theme.color(R::SelectionInactiveFg))
-            .bg(app.theme.color(R::SelectionInactiveBg))
+            .fg(theme::color(R::SelectionInactiveFg))
+            .bg(theme::color(R::SelectionInactiveBg))
     };
     let list = List::new(items)
-        .style(app.theme.style(R::TextPrimary))
+        .style(theme::style(R::TextPrimary))
         .highlight_style(highlight)
         .highlight_symbol("▶ ")
         // Reserve the ▶ gutter even while the selection is scrolled off-view
@@ -757,14 +757,14 @@ fn render_input(frame: &mut Frame, app: &App, area: Rect) {
     let block = Block::default()
         .title(" Ask ")
         .borders(Borders::ALL)
-        .border_style(app.theme.style(border))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(border))
+        .style(theme::style(R::TextPrimary));
     // Ctrl+A selects the whole prompt. Otherwise keep the visible text centered on the caret.
     let content_width = block.inner(input_area).width as usize;
     let para = if focused && app.ai.select_all && !app.ai.input.is_empty() {
         let hl = Style::default()
-            .fg(app.theme.color(R::SelectionFg))
-            .bg(app.theme.color(R::SelectionBg));
+            .fg(theme::color(R::SelectionFg))
+            .bg(theme::color(R::SelectionBg));
         Paragraph::new(Line::from(Span::styled(app.ai.input.clone(), hl)))
     } else {
         if focused {
@@ -772,16 +772,16 @@ fn render_input(frame: &mut Frame, app: &App, area: Rect) {
             let window = crate::ui::text::editable_window(&app.ai.input, cursor, content_width);
             let caret = crate::ui::anim::caret_span(
                 app,
-                app.theme.style(R::TextPrimary),
-                app.theme.color(R::Background),
+                theme::style(R::TextPrimary),
+                theme::color(R::Background),
             );
             Paragraph::new(Line::from(vec![
-                Span::styled(window.before, app.theme.style(R::TextPrimary)),
+                Span::styled(window.before, theme::style(R::TextPrimary)),
                 caret,
-                Span::styled(window.after, app.theme.style(R::TextPrimary)),
+                Span::styled(window.after, theme::style(R::TextPrimary)),
             ]))
         } else {
-            Paragraph::new(app.ai.input.clone()).style(app.theme.style(R::TextPrimary))
+            Paragraph::new(app.ai.input.clone()).style(theme::style(R::TextPrimary))
         }
     };
     frame.render_widget(para.block(block), input_area);
@@ -794,12 +794,12 @@ const AI_SEND_BTN_W: u16 = 8;
 fn render_send_button(frame: &mut Frame, app: &App, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderMuted))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderMuted))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let label = Line::from("Send")
-        .style(app.theme.style(R::Accent).add_modifier(Modifier::BOLD))
+        .style(theme::style(R::Accent).add_modifier(Modifier::BOLD))
         .alignment(Alignment::Center);
     frame.render_widget(Paragraph::new(label), inner);
     app.register_mouse_button(area, MouseTarget::AiSubmit);

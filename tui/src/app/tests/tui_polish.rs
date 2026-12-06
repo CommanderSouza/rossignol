@@ -212,32 +212,18 @@ fn row_index(buffer: &ratatui::buffer::Buffer, needle: &str) -> u16 {
 
 #[test]
 fn highlighted_row_actions_use_the_selection_text_color() {
-    for preset in [
-        crate::theme::ThemePreset::Default,
-        crate::theme::ThemePreset::Light,
-    ] {
-        let mut app = app_playing(4, 1);
-        app.theme.set_preset(preset);
-        app.update(Msg::Key(key(KeyCode::Char('c'))));
-        let buffer = render_app_buffer(&app, 100, 30);
-        let selected = app.theme.color(crate::theme::ThemeRole::SelectionFg);
-        let y = row_index(&buffer, "t1 — a");
-        assert_eq!(
-            cell_fg(&buffer, y, "✗", 0),
-            Some(selected),
-            "{preset:?} queue"
-        );
+    let selected = crate::theme::color(crate::theme::ThemeRole::SelectionFg);
 
-        let mut app = app_with_three_favorites();
-        app.theme.set_preset(preset);
-        let buffer = render_app_buffer(&app, 100, 30);
-        let y = row_index(&buffer, "F0 — A");
-        assert_eq!(
-            cell_fg(&buffer, y, "✗", 0),
-            Some(selected),
-            "{preset:?} library"
-        );
-    }
+    let mut app = app_playing(4, 1);
+    app.update(Msg::Key(key(KeyCode::Char('c'))));
+    let buffer = render_app_buffer(&app, 100, 30);
+    let y = row_index(&buffer, "t1 — a");
+    assert_eq!(cell_fg(&buffer, y, "✗", 0), Some(selected), "queue");
+
+    let app = app_with_three_favorites();
+    let buffer = render_app_buffer(&app, 100, 30);
+    let y = row_index(&buffer, "F0 — A");
+    assert_eq!(cell_fg(&buffer, y, "✗", 0), Some(selected), "library");
 }
 
 #[test]
@@ -249,96 +235,8 @@ fn search_box_title_is_drawn_as_text_not_border() {
     let x = buffer_row(&buffer, y)[..x].chars().count() as u16;
     assert_eq!(
         cell_fg(&buffer, y, "S", x),
-        Some(app.theme.color(crate::theme::ThemeRole::TextMuted))
+        Some(crate::theme::color(crate::theme::ThemeRole::TextMuted))
     );
-}
-
-/// sRGB triple for a rendered cell color; `Reset` stands for the theme's reference
-/// background (Default is transparent over the terminal, measured against Mocha's base).
-fn cell_rgb(color: ratatui::style::Color, reset: (u8, u8, u8)) -> (u8, u8, u8) {
-    match color {
-        ratatui::style::Color::Rgb(r, g, b) => (r, g, b),
-        _ => reset,
-    }
-}
-
-fn contrast_ratio(a: (u8, u8, u8), b: (u8, u8, u8)) -> f64 {
-    let lum = |(r, g, b): (u8, u8, u8)| {
-        let ch = |v: u8| {
-            let c = f64::from(v) / 255.0;
-            if c <= 0.039_28 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
-    };
-    let (la, lb) = (lum(a), lum(b));
-    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-}
-
-#[test]
-fn default_and_light_text_meets_four_and_a_half_to_one_on_its_rendered_background() {
-    for (preset, base) in [
-        (crate::theme::ThemePreset::Default, (0x1E, 0x1E, 0x2E)),
-        (crate::theme::ThemePreset::Light, (0xF7, 0xF7, 0xF2)),
-    ] {
-        let styled = |mut app: App| {
-            app.theme.set_preset(preset);
-            if let Some(settings) = app.settings.as_mut() {
-                settings.draft.theme.set_preset(preset);
-            }
-            app
-        };
-        let mut queue = app_playing(8, 2);
-        queue.update(Msg::Key(key(KeyCode::Char('c'))));
-        let mut help = app_playing(3, 0);
-        help.update(Msg::Key(key(KeyCode::Char('?'))));
-        let mut sleep = app_playing(2, 0);
-        sleep.update(Msg::Key(key(KeyCode::Char('S'))));
-        let mut settings = App::new(100);
-        focus_settings_field(&mut settings, SettingsTab::General, Field::DownloadDir);
-        for (name, app) in [
-            ("player", styled(app_playing(5, 1))),
-            ("player idle", styled(App::new(100))),
-            ("search", styled(app_with_search_results())),
-            ("library", styled(app_with_three_favorites())),
-            ("queue popup", styled(queue)),
-            ("help", styled(help)),
-            ("settings", styled(settings)),
-            ("sleep popup", styled(sleep)),
-        ] {
-            let buffer = render_app_buffer(&app, 100, 30);
-            let fg_reset = cell_rgb(app.theme.color(crate::theme::ThemeRole::TextPrimary), base);
-            for y in 0..buffer.area.height {
-                for x in 0..buffer.area.width {
-                    let cell = buffer.cell((x, y)).unwrap();
-                    let symbol = cell.symbol();
-                    let Some(first) = symbol.chars().next() else {
-                        continue;
-                    };
-                    // Text only: skip blanks, frame and gauge glyphs, and emoji (own colors).
-                    if first.is_whitespace()
-                        || ('\u{2500}'..='\u{259F}').contains(&first)
-                        || u32::from(first) >= 0x1F000
-                    {
-                        continue;
-                    }
-                    let (mut fg, mut bg) = (cell_rgb(cell.fg, fg_reset), cell_rgb(cell.bg, base));
-                    if cell.modifier.contains(ratatui::style::Modifier::REVERSED) {
-                        std::mem::swap(&mut fg, &mut bg);
-                    }
-                    let ratio = contrast_ratio(fg, bg);
-                    assert!(
-                        ratio >= 4.5,
-                        "{preset:?} {name}: {symbol:?} at ({x},{y}) is {ratio:.2}:1 in row {:?}",
-                        buffer_row(&buffer, y).trim()
-                    );
-                }
-            }
-        }
-    }
 }
 
 #[test]
@@ -373,7 +271,7 @@ fn listening_view_renders_selection_highlight_scrollbar_and_handles_mouse_wheel(
     });
 
     let buffer = render_app_buffer(&app, 80, 20);
-    let sel_bg = app.theme.color(crate::theme::ThemeRole::SelectionBg);
+    let sel_bg = crate::theme::color(crate::theme::ThemeRole::SelectionBg);
     let has_selected_row = (0..buffer.area.height).any(|y| {
         buffer_row(&buffer, y).contains("Moment 0")
             && (0..buffer.area.width).any(|x| buffer.cell((x, y)).unwrap().bg == sel_bg)
@@ -424,7 +322,7 @@ fn seekbar_scrub_preview_shows_delta_chapter_and_sponsorblock_spans() {
 
     let buffer = render_app_buffer(&app, 100, 26);
     let sb_rect = app.hits.seekbar_rect().expect("seekbar rect registered");
-    let warning = app.theme.color(crate::theme::ThemeRole::Warning);
+    let warning = crate::theme::color(crate::theme::ThemeRole::Warning);
     let has_sb_marker = (sb_rect.left()..sb_rect.right()).any(|x| {
         let cell = buffer.cell((x, sb_rect.y)).unwrap();
         cell.symbol() == "▒" && cell.fg == warning

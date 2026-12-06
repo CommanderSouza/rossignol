@@ -1,11 +1,10 @@
 //! Fuzzy Command & Jump Palette (`Ctrl+K`).
 //!
 //! Pure TUI-layer modal that indexes current-track chapters, bookmarks, local playlists,
-//! DJ presets, context-aware actions, Settings fields, Theme presets, EQ presets, and
-//! animation toggles.
+//! DJ presets, context-aware actions, Settings fields, EQ presets, and animation toggles.
 //!
 //! Preview policy:
-//! - Theme presets and animation toggles preview strictly in memory while the palette is
+//! - Animation toggles preview strictly in memory while the palette is
 //!   open (zero disk writes, zero sync writes); `Esc` restores the exact pre-open snapshot.
 //! - EQ presets are Enter-apply only (never previewed on arrow movement, avoiding IPC
 //!   chatter and mid-listening sound jumps).
@@ -14,7 +13,6 @@ use super::*;
 use crate::config::AnimationsConfig;
 use crate::listening::{BookmarkRecord, DjPreset, ListeningProjection};
 use crate::settings::{Field, SettingsTab};
-use crate::theme::ThemePreset;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteCategory {
@@ -24,7 +22,6 @@ pub enum PaletteCategory {
     Playlist,
     Preset,
     Setting,
-    Theme,
     Eq,
     Animation,
 }
@@ -38,7 +35,6 @@ impl PaletteCategory {
             Self::Playlist => "Playlist",
             Self::Preset => "DJ Preset",
             Self::Setting => "Setting",
-            Self::Theme => "Theme",
             Self::Eq => "EQ",
             Self::Animation => "Anim",
         }
@@ -52,7 +48,6 @@ impl PaletteCategory {
             Self::Playlist => "playlist 플레이리스트 プレイリスト",
             Self::Preset => "preset dj 프리셋 プリセット",
             Self::Setting => "setting config 설정 設定",
-            Self::Theme => "theme color 테마 テーマ",
             Self::Eq => "eq equalizer 이퀄라이저 イコライザー",
             Self::Animation => "animation anim fx 애니메이션 アニメ",
         }
@@ -69,7 +64,6 @@ pub(crate) enum PaletteTarget {
     GlobalAction(Action),
     PlayerAction(Action),
     ContextAction { ctx: KeyContext, action: Action },
-    Theme(ThemePreset),
     Eq(EqPreset),
     Animation(Field),
 }
@@ -89,7 +83,6 @@ pub struct PaletteEntry {
 
 #[derive(Clone)]
 struct PalettePreviewSnapshot {
-    theme: ThemeConfig,
     animations: AnimationsConfig,
     active: bool,
 }
@@ -206,7 +199,6 @@ impl App {
         self.overlays.context_menu = None;
         let entries = self.build_palette_entries();
         let preview = PalettePreviewSnapshot {
-            theme: self.theme.clone(),
             animations: self.config.animations,
             active: false,
         };
@@ -226,21 +218,20 @@ impl App {
         self.dirty = true;
     }
 
-    /// Close the palette and restore any in-memory theme/animation preview.
+    /// Close the palette and restore any in-memory animation preview.
     pub(in crate::app) fn close_command_palette_revert(&mut self) {
         if let Some(state) = self.overlays.command_palette.take()
             && state.preview.active
         {
-            self.theme = state.preview.theme;
             self.config.animations = state.preview.animations;
         }
         self.dirty = true;
     }
 
-    /// Strictly in-memory preview for Theme presets and Animation toggles.
+    /// Strictly in-memory preview for Animation toggles.
     /// Returns `()` so it can never emit `PersistCmd` or player commands.
     fn sync_command_palette_preview(&mut self) {
-        let (orig_theme, orig_anim, target) = {
+        let (orig_anim, target) = {
             let Some(state) = self.overlays.command_palette.as_ref() else {
                 return;
             };
@@ -248,24 +239,12 @@ impl App {
                 .selected_entry()
                 .filter(|entry| entry.enabled)
                 .map(|entry| entry.target.clone());
-            (
-                state.preview.theme.clone(),
-                state.preview.animations,
-                target,
-            )
+            (state.preview.animations, target)
         };
 
         let mut active = false;
         match target {
-            Some(PaletteTarget::Theme(preset)) => {
-                let mut next = orig_theme;
-                next.set_preset(preset);
-                self.theme = next.normalized();
-                self.config.animations = orig_anim;
-                active = true;
-            }
             Some(PaletteTarget::Animation(field)) => {
-                self.theme = orig_theme;
                 let mut next_anim = orig_anim;
                 toggle_palette_animation_field(&mut next_anim, field);
                 self.config.animations = next_anim;
@@ -273,7 +252,6 @@ impl App {
             }
             // EQ presets and all other entries deliberately do NOT live-preview.
             _ => {
-                self.theme = orig_theme;
                 self.config.animations = orig_anim;
             }
         }
@@ -450,7 +428,6 @@ impl App {
             .expect("checked above")
             .preview;
         if snapshot.active {
-            self.theme = snapshot.theme;
             self.config.animations = snapshot.animations;
         }
         self.dirty = true;
@@ -483,7 +460,6 @@ impl App {
             PaletteTarget::ContextAction { ctx, action } => {
                 self.execute_context_palette_action(ctx, action)
             }
-            PaletteTarget::Theme(preset) => self.commit_palette_theme(preset),
             PaletteTarget::Eq(preset) => self.eq_preset_intent(preset, true),
             PaletteTarget::Animation(field) => self.commit_palette_animation(field),
         }
@@ -513,23 +489,6 @@ impl App {
         }
         self.bridges.reset_settings_scroll();
         self.dirty = true;
-    }
-
-    fn commit_palette_theme(&mut self, preset: ThemePreset) -> Vec<Cmd> {
-        let mut next = self.theme.clone();
-        next.set_preset(preset);
-        self.theme = next.normalized();
-        self.config.theme = self.theme.clone();
-        // An open Settings draft is what Save writes back. Mirror the committed theme or
-        // closing Settings restores the pre-palette preset.
-        let committed = self.theme.clone();
-        if let Some(settings) = self.settings.as_mut() {
-            settings.draft.theme = committed;
-        }
-        self.set_status_info(format!("{}: {}", "Theme", preset.label()));
-        vec![Cmd::Persist(PersistCmd::Config(Box::new(
-            self.config.clone(),
-        )))]
     }
 
     fn commit_palette_animation(&mut self, field: Field) -> Vec<Cmd> {
@@ -841,7 +800,7 @@ impl App {
         for tab in SettingsTab::ALL {
             for field in tab.fields() {
                 // Color-role overrides and individual animation flags have dedicated entries/pickers.
-                if matches!(field, Field::ThemeColor(_) | Field::Band(_)) {
+                if matches!(field, Field::Band(_)) {
                     continue;
                 }
                 let label = field.label();
@@ -865,35 +824,6 @@ impl App {
                     target: PaletteTarget::Setting { tab, field },
                 });
             }
-        }
-
-        // 6. Theme presets (in-memory live preview, Esc reverts, Enter persists).
-        let current_preset = self.theme.preset_enum();
-        for preset in ThemePreset::ALL {
-            let label = preset.label().to_owned();
-            let subtitle = if preset == current_preset {
-                Some("active".to_owned())
-            } else {
-                Some("preview on select".to_owned())
-            };
-            let search_text = format!(
-                "{} {} {}",
-                label,
-                preset.id(),
-                PaletteCategory::Theme.search_aliases()
-            )
-            .to_lowercase();
-            entries.push(PaletteEntry {
-                category: PaletteCategory::Theme,
-                title: label,
-                subtitle,
-                shortcut: None,
-                enabled: true,
-                disabled_reason: None,
-                priority: 7,
-                search_text,
-                target: PaletteTarget::Theme(preset),
-            });
         }
 
         // 7. EQ presets (Enter-apply ONLY — never live-previewed on cursor move).

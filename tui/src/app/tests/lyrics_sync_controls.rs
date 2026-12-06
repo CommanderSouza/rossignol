@@ -606,7 +606,7 @@ fn render_targets_stay_visible_osd_wins_and_art_never_overlaps() {
                             for x in region.rect.left()..region.rect.right() {
                                 assert_eq!(
                                     buffer[(x, y)].bg,
-                                    app.theme.color(crate::theme::ThemeRole::Background),
+                                    crate::theme::color(crate::theme::ThemeRole::Background),
                                     "OSD uses the theme background without clearing the panel"
                                 );
                             }

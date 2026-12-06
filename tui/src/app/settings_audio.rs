@@ -347,9 +347,6 @@ impl App {
             }
             SettingsAudioPreviewApply::Reset(next) => {
                 self.settings = Some(next);
-                if let Some(current) = self.settings.as_deref() {
-                    self.theme = current.draft.theme.normalized();
-                }
                 self.status.text = "All settings reset to defaults".to_owned();
             }
         }
@@ -478,7 +475,6 @@ fn reset_settings_state(state: &mut SettingsState) {
     draft.eq_bands = defaults.effective_eq_bands();
     draft.normalize = defaults.effective_normalize();
     draft.ai_enabled = defaults.effective_ai_enabled();
-    draft.theme = defaults.effective_theme();
     draft.animations = defaults.animations;
     state.keymap = KeyMap::default();
     state.mousemap.reset_all();

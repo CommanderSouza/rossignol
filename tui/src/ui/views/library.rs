@@ -12,14 +12,14 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, LibraryTab, MouseTarget, ScrollSurface};
 use crate::library::FavoriteLookup;
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(app.theme.style(R::BorderPrimary))
-        .style(app.theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderPrimary))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -134,12 +134,12 @@ fn render_tabs(frame: &mut Frame, app: &App, area: Rect) {
                 app,
                 crate::ui::anim::TabPop::Inner,
                 Style::default()
-                    .fg(app.theme.color(R::SelectionFg))
-                    .bg(app.theme.color(R::SelectionBg))
+                    .fg(theme::color(R::SelectionFg))
+                    .bg(theme::color(R::SelectionBg))
                     .add_modifier(Modifier::BOLD),
             )
         } else {
-            app.theme.style(R::TextMuted)
+            theme::style(R::TextMuted)
         };
         spans.push(Span::styled(label, style));
     }
@@ -159,25 +159,25 @@ fn render_filter(frame: &mut Frame, app: &App, area: Rect, matches: usize) {
         "  (Esc to clear)".to_owned()
     };
     let label = "filter: ";
-    let mut spans = vec![Span::styled(label, app.theme.style(R::TextMuted))];
+    let mut spans = vec![Span::styled(label, theme::style(R::TextMuted))];
     if editing {
         let width = (area.width as usize)
             .saturating_sub(UnicodeWidthStr::width(label) + UnicodeWidthStr::width(hint.as_str()));
         let cursor = app.library_ui.filter_cursor.byte_index(query);
         let window = crate::ui::text::editable_window(query, cursor, width);
         spans.extend([
-            Span::styled(window.before, app.theme.style(R::TextPrimary)),
+            Span::styled(window.before, theme::style(R::TextPrimary)),
             crate::ui::anim::caret_span(
                 app,
-                app.theme.style(R::Accent),
-                app.theme.color(R::Background),
+                theme::style(R::Accent),
+                theme::color(R::Background),
             ),
-            Span::styled(window.after, app.theme.style(R::TextPrimary)),
+            Span::styled(window.after, theme::style(R::TextPrimary)),
         ]);
     } else {
-        spans.push(Span::styled(query.clone(), app.theme.style(R::TextPrimary)));
+        spans.push(Span::styled(query.clone(), theme::style(R::TextPrimary)));
     }
-    spans.push(Span::styled(hint, app.theme.style(R::TextMuted)));
+    spans.push(Span::styled(hint, theme::style(R::TextMuted)));
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
@@ -233,7 +233,7 @@ fn render_list(
     if len == 0 {
         frame.render_widget(
             Paragraph::new(
-                Line::from(empty_list_message(app)).style(app.theme.style(R::TextMuted)),
+                Line::from(empty_list_message(app)).style(theme::style(R::TextMuted)),
             ),
             area,
         );
@@ -308,13 +308,13 @@ fn render_list(
         let base = if selected {
             crate::ui::selection_highlight(app)
         } else {
-            app.theme.style(R::TextPrimary)
+            theme::style(R::TextPrimary)
         };
         // Artist and duration recede, except on a highlighted row, which reads as one block.
         let muted = if selected {
             Style::default()
         } else {
-            app.theme.style(R::TextMuted)
+            theme::style(R::TextMuted)
         };
         let title = app.display_title(song);
         let artist = app.display_artist(song);
@@ -364,11 +364,11 @@ fn render_list(
             };
             // On a highlighted row the ✗ takes the selection's text color; red on the
             // selection background fell to about 1.1:1.
-            let mut del_style = app.theme.style(R::Error);
+            let mut del_style = theme::style(R::Error);
             if selected {
                 del_style = Style::default()
-                    .fg(app.theme.color(R::SelectionFg))
-                    .bg(app.theme.color(R::SelectionBg));
+                    .fg(theme::color(R::SelectionFg))
+                    .bg(theme::color(R::SelectionBg));
             }
             let buf = frame.buffer_mut();
             if let Some(cell) = buf.cell_mut((del_x, y)) {
@@ -415,7 +415,7 @@ fn render_playlist_list(frame: &mut Frame, app: &App, area: Rect) {
             format!("No playlists yet — press {key} to create one.")
         };
         frame.render_widget(
-            Paragraph::new(Line::from(msg).style(app.theme.style(R::TextMuted))),
+            Paragraph::new(Line::from(msg).style(theme::style(R::TextMuted))),
             area,
         );
         return;
@@ -470,7 +470,7 @@ fn render_playlist_list(frame: &mut Frame, app: &App, area: Rect) {
         let base = if selected {
             crate::ui::selection_highlight(app)
         } else {
-            app.theme.style(R::TextPrimary)
+            theme::style(R::TextPrimary)
         };
         // Playlist rows cascade too (same Library reveal window as the track lists).
         let base = crate::ui::anim::stagger_style(app, crate::app::Mode::Library, vis, base);
@@ -498,9 +498,9 @@ fn render_playlist_list(frame: &mut Frame, app: &App, area: Rect) {
             width: del_w,
             height: 1,
         };
-        let mut del_style = app.theme.style(R::Error);
+        let mut del_style = theme::style(R::Error);
         if selected {
-            del_style = del_style.bg(app.theme.color(R::SelectionBg));
+            del_style = del_style.bg(theme::color(R::SelectionBg));
         }
         frame.render_widget(Paragraph::new(Line::from("✗").style(del_style)), del_rect);
         app.register_mouse_button(del_rect, MouseTarget::LibraryDel(i));
@@ -544,7 +544,7 @@ fn render_playlist_breadcrumb(frame: &mut Frame, app: &App, area: Rect) {
     };
     let w = buttons::text_width(&text).min(area.width);
     frame.render_widget(
-        Paragraph::new(Line::from(text).style(app.theme.style(R::TextMuted))),
+        Paragraph::new(Line::from(text).style(theme::style(R::TextMuted))),
         area,
     );
     app.register_mouse_button(
@@ -566,13 +566,13 @@ pub fn render_playlist_create(frame: &mut Frame, app: &App, area: Rect) {
         return;
     };
     let popup = centered_fixed(area, 56, 8);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(" ♪ New playlist ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -593,14 +593,14 @@ pub fn render_playlist_create(frame: &mut Frame, app: &App, area: Rect) {
         (rows[1].width as usize).saturating_sub(UnicodeWidthStr::width(label)),
     );
     let input = Line::from(vec![
-        Span::styled(label, crate::ui::popup_style(app, R::TextMuted)),
-        Span::styled(shown.before, crate::ui::popup_style(app, R::TextPrimary)),
+        Span::styled(label, crate::ui::popup_style(R::TextMuted)),
+        Span::styled(shown.before, crate::ui::popup_style(R::TextPrimary)),
         crate::ui::anim::caret_span(
             app,
-            crate::ui::popup_style(app, R::Accent),
-            crate::ui::popup_bg(app),
+            crate::ui::popup_style(R::Accent),
+            crate::ui::popup_bg(),
         ),
-        Span::styled(shown.after, crate::ui::popup_style(app, R::TextPrimary)),
+        Span::styled(shown.after, crate::ui::popup_style(R::TextPrimary)),
     ]);
     frame.render_widget(Paragraph::new(input), rows[1]);
 
@@ -614,8 +614,8 @@ pub fn render_playlist_create(frame: &mut Frame, app: &App, area: Rect) {
         app,
         rows[3],
         &segs,
-        crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
-        crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
+        crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD),
+        crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD),
         Alignment::Center,
     );
     crate::ui::seal_popup_background(frame, app, popup);
@@ -635,13 +635,13 @@ pub fn render_playlist_picker(frame: &mut Frame, app: &App, area: Rect) {
     let visible = rows_total.min(8);
     let h = (visible as u16 + 6).min(area.height);
     let popup = centered_fixed(area, 56, h);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(" ♪ Add to playlist ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -663,7 +663,7 @@ pub fn render_playlist_picker(frame: &mut Frame, app: &App, area: Rect) {
         inner.width as usize,
     );
     frame.render_widget(
-        Paragraph::new(Line::from(subject).style(crate::ui::popup_style(app, R::TextMuted))),
+        Paragraph::new(Line::from(subject).style(crate::ui::popup_style(R::TextMuted))),
         rows[0],
     );
 
@@ -677,14 +677,14 @@ pub fn render_playlist_picker(frame: &mut Frame, app: &App, area: Rect) {
             (rows[1].width as usize).saturating_sub(UnicodeWidthStr::width(label)),
         );
         let input = Line::from(vec![
-            Span::styled(label, crate::ui::popup_style(app, R::TextMuted)),
-            Span::styled(shown.before, crate::ui::popup_style(app, R::TextPrimary)),
+            Span::styled(label, crate::ui::popup_style(R::TextMuted)),
+            Span::styled(shown.before, crate::ui::popup_style(R::TextPrimary)),
             crate::ui::anim::caret_span(
                 app,
-                crate::ui::popup_style(app, R::Accent),
-                crate::ui::popup_bg(app),
+                crate::ui::popup_style(R::Accent),
+                crate::ui::popup_bg(),
             ),
-            Span::styled(shown.after, crate::ui::popup_style(app, R::TextPrimary)),
+            Span::styled(shown.after, crate::ui::popup_style(R::TextPrimary)),
         ]);
         frame.render_widget(Paragraph::new(input), rows[1]);
 
@@ -698,8 +698,8 @@ pub fn render_playlist_picker(frame: &mut Frame, app: &App, area: Rect) {
             app,
             rows[2],
             &segs,
-            crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
-            crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
+            crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD),
+            crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD),
             Alignment::Center,
         );
     } else {
@@ -724,7 +724,7 @@ pub fn render_playlist_picker(frame: &mut Frame, app: &App, area: Rect) {
             let style = if selected {
                 crate::ui::selection_highlight(app)
             } else {
-                crate::ui::popup_style(app, R::TextPrimary)
+                crate::ui::popup_style(R::TextPrimary)
             };
             let row = Rect {
                 x: rows[1].x,
@@ -738,7 +738,7 @@ pub fn render_playlist_picker(frame: &mut Frame, app: &App, area: Rect) {
         frame.render_widget(
             Paragraph::new("↑↓ move · Enter add · n new · Esc close")
                 .alignment(Alignment::Center)
-                .style(crate::ui::popup_style(app, R::TextMuted)),
+                .style(crate::ui::popup_style(R::TextMuted)),
             rows[2],
         );
     }
@@ -760,13 +760,13 @@ pub fn render_confirm_playlist_delete(frame: &mut Frame, app: &App, area: Rect) 
         .map(|p| (p.name.clone(), p.songs.len()))
         .unwrap_or_else(|| (key.clone(), 0));
     let popup = centered_fixed(area, 56, 9);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(" ⚠ Delete playlist ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::Error).add_modifier(Modifier::BOLD))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::Error).add_modifier(Modifier::BOLD))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -787,13 +787,13 @@ pub fn render_confirm_playlist_delete(frame: &mut Frame, app: &App, area: Rect) 
     frame.render_widget(
         Paragraph::new(prompt)
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
+            .style(crate::ui::popup_style(R::TextPrimary)),
         rows[1],
     );
     frame.render_widget(
         Paragraph::new("The tracks themselves are not deleted.")
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         rows[2],
     );
 
@@ -807,8 +807,8 @@ pub fn render_confirm_playlist_delete(frame: &mut Frame, app: &App, area: Rect) 
         app,
         rows[4],
         &segs,
-        crate::ui::popup_style(app, R::Error).add_modifier(Modifier::BOLD),
-        crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
+        crate::ui::popup_style(R::Error).add_modifier(Modifier::BOLD),
+        crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD),
         Alignment::Center,
     );
     crate::ui::seal_popup_background(frame, app, popup);
@@ -822,13 +822,13 @@ pub fn render_confirm_playlist_delete(frame: &mut Frame, app: &App, area: Rect) 
 pub fn render_confirm_delete(frame: &mut Frame, app: &App, area: Rect) {
     let count = app.library_ui.confirm_delete.as_ref().map_or(0, Vec::len);
     let popup = centered_fixed(area, 56, 9);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(" ⚠ Delete downloaded files ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::Error).add_modifier(Modifier::BOLD))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::Error).add_modifier(Modifier::BOLD))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -848,13 +848,13 @@ pub fn render_confirm_delete(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(prompt)
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
+            .style(crate::ui::popup_style(R::TextPrimary)),
         rows[1],
     );
     frame.render_widget(
         Paragraph::new("This permanently removes the actual files.")
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         rows[2],
     );
 
@@ -868,8 +868,8 @@ pub fn render_confirm_delete(frame: &mut Frame, app: &App, area: Rect) {
         app,
         rows[4],
         &segs,
-        crate::ui::popup_style(app, R::Error).add_modifier(Modifier::BOLD),
-        crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
+        crate::ui::popup_style(R::Error).add_modifier(Modifier::BOLD),
+        crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD),
         Alignment::Center,
     );
     crate::ui::seal_popup_background(frame, app, popup);
@@ -883,13 +883,13 @@ pub fn render_confirm_delete(frame: &mut Frame, app: &App, area: Rect) {
 pub fn render_confirm_download(frame: &mut Frame, app: &App, area: Rect) {
     let count = app.library_ui.confirm_download.as_ref().map_or(0, Vec::len);
     let popup = centered_fixed(area, 56, 9);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(" ⬇ Download songs ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -909,13 +909,13 @@ pub fn render_confirm_download(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(prompt)
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
+            .style(crate::ui::popup_style(R::TextPrimary)),
         rows[1],
     );
     frame.render_widget(
         Paragraph::new("Already-downloaded tracks are skipped.")
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         rows[2],
     );
 
@@ -929,8 +929,8 @@ pub fn render_confirm_download(frame: &mut Frame, app: &App, area: Rect) {
         app,
         rows[4],
         &segs,
-        crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
-        crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
+        crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD),
+        crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD),
         Alignment::Center,
     );
     crate::ui::seal_popup_background(frame, app, popup);

@@ -30,7 +30,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::app::{App, Mode};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::marquee::col_window;
 
 pub use crate::ui::marquee::selected_marquee;
@@ -243,20 +243,20 @@ pub fn title_line(
             let t = wave(f, 28);
             Style::default()
                 .fg(lerp_color(
-                    app.theme.color(R::Error),
-                    app.theme.color(R::AccentAlt),
+                    theme::color(R::Error),
+                    theme::color(R::AccentAlt),
                     t,
                 ))
                 .add_modifier(Modifier::BOLD)
         } else {
-            app.theme.style(R::TextPrimary).add_modifier(Modifier::BOLD)
+            theme::style(R::TextPrimary).add_modifier(Modifier::BOLD)
         };
         spans.push(Span::styled("♥ ", style));
     }
 
     if a.title {
-        let base = app.theme.color(R::TextPrimary);
-        let bright = app.theme.color(R::Accent);
+        let base = theme::color(R::TextPrimary);
+        let bright = theme::color(R::Accent);
         let used = if liked { 2 } else { 0 };
         let avail = (width as usize).saturating_sub(used);
         let total = UnicodeWidthStr::width(title)
@@ -300,7 +300,7 @@ pub fn title_line(
         // Heart-only: the body stays exactly as the plain path would render it.
         spans.push(Span::styled(
             title_body(title, artist),
-            app.theme.style(R::TextPrimary).add_modifier(Modifier::BOLD),
+            theme::style(R::TextPrimary).add_modifier(Modifier::BOLD),
         ));
     }
 
@@ -316,8 +316,8 @@ pub fn border_style(app: &App, base: Style) -> Style {
     }
     let t = wave(app.anim_frame(), 90);
     base.fg(lerp_color(
-        app.theme.color(R::BorderPrimary),
-        app.theme.color(R::Accent),
+        theme::color(R::BorderPrimary),
+        theme::color(R::Accent),
         t,
     ))
 }
@@ -331,8 +331,8 @@ pub fn controls_style(app: &App, base: Style) -> Style {
     }
     let t = wave(app.anim_frame(), 36);
     base.fg(lerp_color(
-        app.theme.color(R::PlayerControl),
-        app.theme.color(R::AccentAlt),
+        theme::color(R::PlayerControl),
+        theme::color(R::AccentAlt),
         t,
     ))
 }
@@ -389,7 +389,7 @@ pub fn seekbar_overlay(frame: &mut Frame, app: &App, area: Rect, ratio: f64) {
     }
     let f = app.anim_frame();
     let head = (f % u64::from(filled)) as u16;
-    let gauge = app.theme.color(R::GaugeFilled);
+    let gauge = theme::color(R::GaugeFilled);
     let buf = frame.buffer_mut();
     // A 3-cell comet, brightest at the head, fading behind it.
     for k in 0..3u16 {
@@ -488,8 +488,8 @@ pub fn seek_flash_overlay(frame: &mut Frame, app: &App, area: Rect, ratio: f64) 
     let spread = ease_out_cubic(t);
     let head = ((f64::from(area.width) * ratio) as u16).min(area.width.saturating_sub(1));
     let radius = 1.0 + spread * 5.0;
-    let gauge = app.theme.color(R::GaugeFilled);
-    let empty = app.theme.color(R::GaugeEmpty);
+    let gauge = theme::color(R::GaugeFilled);
+    let empty = theme::color(R::GaugeEmpty);
     let buf = frame.buffer_mut();
     for dx in -6i32..=6 {
         let d = dx.unsigned_abs() as f64;
@@ -539,9 +539,9 @@ pub fn volume_flash_overlay(frame: &mut Frame, app: &App, area: Rect) {
     let alpha = ((1.0 - t) * 3.0).clamp(0.0, 1.0) * edge_blink;
     let vol = volume as f64 / 100.0;
     let filled = (vol * f64::from(area.width)).round() as u16;
-    let bg = app.theme.color(R::Background);
-    let on = lerp_color(bg, app.theme.color(R::GaugeFilled), alpha);
-    let off = lerp_color(bg, app.theme.color(R::GaugeEmpty), alpha * 0.6);
+    let bg = theme::color(R::Background);
+    let on = lerp_color(bg, theme::color(R::GaugeFilled), alpha);
+    let off = lerp_color(bg, theme::color(R::GaugeEmpty), alpha * 0.6);
     let buf = frame.buffer_mut();
     for i in 0..area.width {
         let (ch, color) = if i < filled {
@@ -574,8 +574,8 @@ pub fn title_intro_line(
     let total = UnicodeWidthStr::width(body.as_str());
     let reveal = ease_out_cubic(t) * (total as f64 + 5.0);
     let pad = (width as usize).saturating_sub(total) / 2;
-    let base = app.theme.color(R::TextPrimary);
-    let bright = app.theme.color(R::Accent);
+    let base = theme::color(R::TextPrimary);
+    let bright = theme::color(R::Accent);
     let mut b = RunBuilder::new(vec![Span::raw(" ".repeat(pad))]);
     let mut col = 0f64;
     for ch in body.chars() {
@@ -631,7 +631,7 @@ pub fn status_toast_line(app: &App, width: u16) -> Option<Line<'static>> {
         crate::app::StatusKind::Error => R::Error,
         crate::app::StatusKind::Info => R::Success,
     };
-    let style = app.theme.style(role);
+    let style = theme::style(role);
     let mut pad = (width as usize).saturating_sub(shown_cols) / 2;
     if shake_on {
         // ~6 swings over the window, ±2 columns, dying out toward the end.
@@ -650,7 +650,7 @@ pub fn status_toast_line(app: &App, width: u16) -> Option<Line<'static>> {
     let mut spans = b.finish();
     if progress < 1.0 && (col as usize) < width as usize {
         // The typing head: a block caret in the accent colour.
-        spans.push(Span::styled("\u{2588}", app.theme.style(R::Accent)));
+        spans.push(Span::styled("\u{2588}", theme::style(R::Accent)));
     }
     Some(Line::from(spans).alignment(Alignment::Left))
 }
@@ -673,7 +673,7 @@ pub fn like_burst_overlay(frame: &mut Frame, app: &App, area: Rect, occupied_col
     };
     let spread = ease_out_cubic(t);
     const GLYPHS: [char; 5] = ['♥', '✦', '·', '*', '♥'];
-    let color = lerp_color(app.theme.color(R::Error), app.theme.color(R::AccentAlt), t);
+    let color = lerp_color(theme::color(R::Error), theme::color(R::AccentAlt), t);
     let cx = i32::from(area.x) + i32::from(area.width) / 2;
     let cy = i32::from(area.y);
     let keep_lo = cx - i32::from(occupied_cols) / 2 - 1;
@@ -710,7 +710,7 @@ pub fn selection_style(app: &App, base: Style) -> Style {
     }
     let Some(bg) = base.bg else { return base };
     let t = wave(app.anim_frame(), app.anim_ms_frames(2800)) * 0.35;
-    base.bg(lerp_color(bg, app.theme.color(R::Accent), t))
+    base.bg(lerp_color(bg, theme::color(R::Accent), t))
 }
 
 /// Cascade restyle for the `vis`-th visible row of `mode`'s list while a list-reveal one-shot
@@ -719,7 +719,7 @@ pub fn stagger_style(app: &App, mode: Mode, vis: usize, base: Style) -> Style {
     let Some(alpha) = stagger_alpha(app, mode, vis) else {
         return base;
     };
-    let bg_theme = app.theme.color(R::Background);
+    let bg_theme = theme::color(R::Background);
     let mut out = base;
     if let Some(fg) = base.fg {
         out = out.fg(lerp_color(bg_theme, fg, alpha));
@@ -757,7 +757,7 @@ pub fn caret_span(app: &App, base: Style, bg: Color) -> Span<'static> {
     if !(a.master && a.caret) {
         return Span::styled("\u{2588}", base);
     }
-    let on = base.fg.unwrap_or_else(|| app.theme.color(R::Accent));
+    let on = base.fg.unwrap_or_else(|| theme::color(R::Accent));
     let alpha = (wave(app.anim_frame(), app.anim_ms_frames(1100)) * 1.6).clamp(0.0, 1.0);
     Span::styled("\u{2588}", base.fg(lerp_color(bg, on, alpha)))
 }
@@ -802,7 +802,7 @@ pub fn active_tab_style(app: &App, pop: TabPop, base: Style) -> Style {
     let glow = 1.0 - ease_out_cubic(t);
     let mut out = base;
     if let Some(bg) = base.bg {
-        out = out.bg(lerp_color(bg, app.theme.color(R::Accent), glow * 0.8));
+        out = out.bg(lerp_color(bg, theme::color(R::Accent), glow * 0.8));
     }
     out
 }
@@ -820,7 +820,7 @@ pub fn popup_fade_overlay(frame: &mut Frame, app: &App, area: Rect) {
         return;
     };
     let alpha = ease_out_cubic(t);
-    let from = crate::ui::popup_bg(app);
+    let from = crate::ui::popup_bg();
     let buf = frame.buffer_mut();
     for y in area.top()..area.bottom() {
         for x in area.left()..area.right() {
@@ -867,12 +867,12 @@ pub fn lyrics_current_style(app: &App, base: Style) -> Style {
     }
     let breathe = wave(app.anim_frame(), app.anim_ms_frames(2400)) * 0.35;
     let mut fg = lerp_color(
-        app.theme.color(R::LyricsCurrent),
-        app.theme.color(R::Accent),
+        theme::color(R::LyricsCurrent),
+        theme::color(R::Accent),
         breathe,
     );
     if let Some(t) = fx_t(app, app.fx.lyric, fx_window::LYRIC_MS) {
-        fg = lerp_color(app.theme.color(R::AccentAlt), fg, ease_out_cubic(t));
+        fg = lerp_color(theme::color(R::AccentAlt), fg, ease_out_cubic(t));
     }
     base.fg(fg)
 }
@@ -885,13 +885,13 @@ pub fn lyrics_dim_style(app: &App, base: Style, distance: usize) -> Style {
     if !(a.master && a.lyrics) || distance <= 2 {
         return base;
     }
-    let Color::Rgb(..) = app.theme.color(R::Background) else {
+    let Color::Rgb(..) = theme::color(R::Background) else {
         return base;
     };
     let fade = ((distance as f64 - 2.0) * 0.14).min(0.55);
     base.fg(lerp_color(
-        app.theme.color(R::LyricsDim),
-        app.theme.color(R::Background),
+        theme::color(R::LyricsDim),
+        theme::color(R::Background),
         fade,
     ))
 }
@@ -927,8 +927,8 @@ pub fn about_sparkles(frame: &mut Frame, app: &App, zone: Rect, keep_clear: Rect
         return;
     }
     let f = app.anim_frame();
-    let dim = app.theme.color(R::TextSubtle);
-    let bright = app.theme.color(R::AccentAlt);
+    let dim = theme::color(R::TextSubtle);
+    let bright = theme::color(R::AccentAlt);
     let count = (u32::from(zone.width) / 4).clamp(6, 16);
     let buf = frame.buffer_mut();
     for i in 0..u64::from(count) {
@@ -960,9 +960,9 @@ pub fn about_brand_line(app: &App, name: &str, version: &str) -> Option<Line<'st
         return None;
     }
     let f = app.anim_frame();
-    let base = app.theme.color(R::TextPrimary);
-    let bright = app.theme.color(R::TextSubtle);
-    let bg = crate::ui::popup_bg(app);
+    let base = theme::color(R::TextPrimary);
+    let bright = theme::color(R::TextSubtle);
+    let bg = crate::ui::popup_bg();
     let span_len = name.chars().count() as f64 + 6.0;
     let head = (f as f64 / 3.0) % span_len;
     let mut b = RunBuilder::new(Vec::new());
@@ -980,7 +980,7 @@ pub fn about_brand_line(app: &App, name: &str, version: &str) -> Option<Line<'st
     let mut spans = b.finish();
     spans.push(Span::styled(
         format!("  v{version}"),
-        app.theme.style(R::TextMuted).bg(bg),
+        theme::style(R::TextMuted).bg(bg),
     ));
     Some(Line::from(spans))
 }
@@ -1035,20 +1035,20 @@ mod tests {
                 let t = wave(f, 28);
                 Style::default()
                     .fg(lerp_color(
-                        app.theme.color(R::Error),
-                        app.theme.color(R::AccentAlt),
+                        theme::color(R::Error),
+                        theme::color(R::AccentAlt),
                         t,
                     ))
                     .add_modifier(Modifier::BOLD)
             } else {
-                app.theme.style(R::TextPrimary).add_modifier(Modifier::BOLD)
+                theme::style(R::TextPrimary).add_modifier(Modifier::BOLD)
             };
             cells.extend([('♥', style), (' ', style)]);
         }
 
         let body = format!("{title}{TITLE_SEPARATOR}{artist}");
         if !a.title {
-            let style = app.theme.style(R::TextPrimary).add_modifier(Modifier::BOLD);
+            let style = theme::style(R::TextPrimary).add_modifier(Modifier::BOLD);
             cells.extend(body.chars().map(|ch| (ch, style)));
             return cells;
         }
@@ -1063,8 +1063,8 @@ mod tests {
         } else {
             body
         };
-        let base = app.theme.color(R::TextPrimary);
-        let bright = app.theme.color(R::Accent);
+        let base = theme::color(R::TextPrimary);
+        let bright = theme::color(R::Accent);
         let span_len = window.chars().count() as f64 + 8.0;
         let head = (f as f64 / 2.0) % span_len;
         let mut col = 0.0f64;

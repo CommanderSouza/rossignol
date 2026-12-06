@@ -27,12 +27,12 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         return;
     }
 
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
     let block = Block::default()
         .title(" Audio output ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     if inner.width < 8 || inner.height < 3 {
@@ -80,7 +80,7 @@ fn render_status(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(truncate_owned_to_width(status, area.width as usize))
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         area,
     );
 }
@@ -147,9 +147,9 @@ fn render_rows(frame: &mut Frame, app: &App, rows: &[crate::app::AudioOutputRow]
         let style = if focused {
             crate::ui::selection_highlight(app)
         } else if row.selectable {
-            crate::ui::popup_style(app, R::TextPrimary)
+            crate::ui::popup_style(R::TextPrimary)
         } else {
-            crate::ui::popup_style(app, R::TextMuted)
+            crate::ui::popup_style(R::TextMuted)
         };
         let rect = Rect {
             x: area.x,
@@ -177,7 +177,7 @@ fn render_error(frame: &mut Frame, app: &App, area: Rect) {
             area.width as usize,
         ))
         .alignment(Alignment::Center)
-        .style(crate::ui::popup_style(app, R::Error)),
+        .style(crate::ui::popup_style(R::Error)),
         area,
     );
 }
@@ -201,7 +201,7 @@ fn render_hint(frame: &mut Frame, app: &App, area: Rect) {
             area.width as usize,
         ))
         .alignment(Alignment::Center)
-        .style(crate::ui::popup_style(app, R::TextMuted)),
+        .style(crate::ui::popup_style(R::TextMuted)),
         area,
     );
 }

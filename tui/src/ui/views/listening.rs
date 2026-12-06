@@ -11,7 +11,7 @@ use ratatui::{
 use crate::app::{App, ListeningAction, ListeningDialog, ListeningRow, ListeningTab, MouseTarget};
 use crate::app::{ListeningControl, ListeningEdit};
 use crate::personal_state::PortableTrackKey;
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::text::truncate_to_width;
 
 #[derive(Hash, PartialEq, Eq)]
@@ -44,12 +44,12 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         width,
         height,
     );
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
     let block = Block::default()
         .borders(Borders::ALL)
         .title(format!(" {} ", dialog.tab.label()))
-        .style(crate::ui::popup_style(app, R::TextPrimary))
-        .border_style(crate::ui::popup_style(app, R::BorderFocused));
+        .style(crate::ui::popup_style(R::TextPrimary))
+        .border_style(crate::ui::popup_style(R::BorderFocused));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     register(app, dialog, popup, ListeningControl::Noop);
@@ -110,11 +110,11 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     };
     frame.render_widget(
         Paragraph::new(truncate_to_width(&hint, rows[1].width.into()))
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         rows[1],
     );
     if let Some(error) = &dialog.error {
-        render_scrolled_text(frame, app, dialog, error, rows[2], R::Accent);
+        render_scrolled_text(frame, dialog, error, rows[2], R::Accent);
     } else if dialog.editing.is_some() {
         render_editor(frame, app, dialog, rows[2]);
     } else {
@@ -130,7 +130,6 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     });
     frame.render_widget(
         Paragraph::new(wrapped(&detail, rows[3].width)).style(crate::ui::popup_style(
-            app,
             if dialog.error.is_some() {
                 R::Accent
             } else {
@@ -150,11 +149,11 @@ fn render_tabs(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: Rec
         let active = tab == dialog.tab;
         let style = if active {
             ratatui::style::Style::default()
-                .fg(app.theme.color(R::SelectionFg))
-                .bg(app.theme.color(R::SelectionBg))
+                .fg(theme::color(R::SelectionFg))
+                .bg(theme::color(R::SelectionBg))
                 .add_modifier(Modifier::BOLD)
         } else {
-            crate::ui::popup_style(app, R::TextMuted)
+            crate::ui::popup_style(R::TextMuted)
         };
         let pill = if active && rect.width >= 4 {
             format!(" {} ", tab.label())
@@ -187,7 +186,7 @@ fn render_rows(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: Rec
         };
         frame.render_widget(
             Paragraph::new(wrapped(empty, area.width))
-                .style(crate::ui::popup_style(app, R::TextMuted)),
+                .style(crate::ui::popup_style(R::TextMuted)),
             area,
         );
         return;
@@ -207,7 +206,7 @@ fn render_rows(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: Rec
         area.width
     };
     let sel_style = crate::ui::selection_highlight(app);
-    let row_style = crate::ui::popup_style(app, R::TextPrimary);
+    let row_style = crate::ui::popup_style(R::TextPrimary);
     // Count record keys in one O(N) pass so large lists stay linear while preserving
     // detection of duplicates involving off-screen rows.
     let mut conflict_counts: HashMap<ConflictKey<'_>, u8> = HashMap::with_capacity(len);
@@ -246,8 +245,8 @@ fn render_rows(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: Rec
     {
         let bar_x = area.x + row_width;
         let thumb_end = thumb.start.saturating_add(thumb.len);
-        let thumb_style = crate::ui::popup_style(app, R::Accent);
-        let track_style = crate::ui::popup_style(app, R::BorderPrimary);
+        let thumb_style = crate::ui::popup_style(R::Accent);
+        let track_style = crate::ui::popup_style(R::BorderPrimary);
         let buf = frame.buffer_mut();
         for offset in 0..area.height {
             let y = area.y + offset;
@@ -264,7 +263,6 @@ fn render_editor(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: R
     if let Some(ListeningEdit::Inspect(row)) = &dialog.editing {
         render_scrolled_text(
             frame,
-            app,
             dialog,
             &row.full_detail(app),
             area,
@@ -285,7 +283,7 @@ fn render_editor(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: R
     let rows = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).split(area);
     frame.render_widget(
         Paragraph::new(wrapped(title, rows[0].width))
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
+            .style(crate::ui::popup_style(R::TextPrimary)),
         rows[0],
     );
     if dialog.text_entry() {
@@ -299,13 +297,13 @@ fn render_editor(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: R
             Span::raw(window.before),
             crate::ui::anim::caret_span(
                 app,
-                crate::ui::popup_style(app, R::Accent),
-                crate::ui::popup_bg(app),
+                crate::ui::popup_style(R::Accent),
+                crate::ui::popup_bg(),
             ),
             Span::raw(window.after),
         ]);
         frame.render_widget(
-            Paragraph::new(line).style(crate::ui::popup_style(app, R::TextPrimary)),
+            Paragraph::new(line).style(crate::ui::popup_style(R::TextPrimary)),
             rows[1],
         );
     }
@@ -315,7 +313,7 @@ fn render_controls(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area:
     if dialog.error.is_some() || matches!(dialog.editing, Some(ListeningEdit::Inspect(_))) {
         let label = "Esc Back · ↑/↓ Scroll";
         frame.render_widget(
-            Paragraph::new(label).style(crate::ui::popup_style(app, R::HelpAction)),
+            Paragraph::new(label).style(crate::ui::popup_style(R::HelpAction)),
             area,
         );
         register(
@@ -374,7 +372,7 @@ fn render_controls(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area:
         let rect = Rect::new(x, y, width, 1);
         frame.render_widget(
             Paragraph::new(truncate_to_width(&label, width.into()))
-                .style(crate::ui::popup_style(app, R::HelpAction)),
+                .style(crate::ui::popup_style(R::HelpAction)),
             rect,
         );
         register(app, dialog, rect, control);
@@ -408,7 +406,6 @@ fn wrapped(text: &str, width: u16) -> Vec<Line<'static>> {
 
 fn render_scrolled_text(
     frame: &mut Frame,
-    app: &App,
     dialog: &ListeningDialog,
     text: &str,
     area: Rect,
@@ -423,7 +420,7 @@ fn render_scrolled_text(
     frame.render_widget(
         Paragraph::new(lines)
             .scroll((dialog.detail_scroll.min(max_scroll), 0))
-            .style(crate::ui::popup_style(app, role)),
+            .style(crate::ui::popup_style(role)),
         area,
     );
 }

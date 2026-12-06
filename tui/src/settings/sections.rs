@@ -3,7 +3,6 @@
 //! fields hidden by mode.
 
 use crate::eq;
-use crate::theme::ThemeRole;
 
 pub(super) fn general_sections() -> Vec<(&'static str, usize)> {
     vec![
@@ -27,8 +26,6 @@ pub(super) fn graphics_sections() -> Vec<(&'static str, usize)> {
     // Animation sections and the fields within each are ordered by average resource
     // usage under typical use, lightest first (the user-facing sorting contract).
     vec![
-        ("Theme", 2),
-        ("Colors", ThemeRole::ALL.len()),
         ("Animation controls", 3),
         ("Event feedback", 7),
         ("Interface motion", 7),

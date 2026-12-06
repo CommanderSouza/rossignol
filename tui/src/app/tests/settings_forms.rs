@@ -330,7 +330,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         draft.ai_enabled = true;
         draft.autoplay_streaming = false;
         draft.streaming_mode = crate::streaming::StreamingMode::Balanced;
-        draft.theme.set_preset(crate::theme::ThemePreset::Default);
         draft.animations.fps = crate::config::FPS_DEFAULT;
         draft.animations.pause_unfocused = true;
         draft.animations.master = false;
@@ -370,21 +369,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         crate::streaming::StreamingMode::Discovery
     );
 
-    change_stored!(SettingsTab::Graphics, Field::ThemePreset);
-    assert_eq!(
-        app.settings.as_ref().unwrap().draft.theme.preset_enum(),
-        crate::theme::ThemePreset::Midnight
-    );
-    assert_eq!(app.theme.preset_enum(), crate::theme::ThemePreset::Midnight);
-    change_stored!(SettingsTab::Graphics, Field::BackgroundNone);
-    assert!(
-        app.settings
-            .as_ref()
-            .unwrap()
-            .draft
-            .theme
-            .is_role_transparent(crate::theme::ThemeRole::Background)
-    );
     change_stored!(SettingsTab::Graphics, Field::AnimFps);
     assert_eq!(
         app.settings.as_ref().unwrap().draft.animations.fps,

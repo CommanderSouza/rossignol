@@ -58,13 +58,7 @@ pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> 
     };
     let fixed = |text: &str| hint(text.to_owned(), true);
 
-    if st.editing_text && matches!(st.current_field(), Some(Field::ThemeColor(_))) {
-        vec![
-            fixed("type #RRGGBB or none"),
-            fixed("Enter save"),
-            fixed("Backspace delete"),
-        ]
-    } else if st.editing_text {
+    if st.editing_text {
         // While typing a path/key, Enter or Esc both commit *and* persist it immediately,
         // so the value can't be lost by leaving the screen later.
         vec![
@@ -103,19 +97,6 @@ pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> 
             switch_tab(),
             save_quit(),
         ]
-    } else if matches!(st.current_field(), Some(Field::ThemeColor(_))) {
-        let mut hints = vec![hint(
-            format!("{}/{} {}", k(Action::MoveUp), k(Action::MoveDown), "color"),
-            false,
-        )];
-        hints.extend(scroll_hint());
-        hints.extend([
-            hint(format!("{} {}", k(Action::Confirm), "edit"), true),
-            reset(),
-            switch_tab(),
-            save_quit(),
-        ]);
-        hints
     } else {
         let mut hints = vec![hint(
             format!("{}/{} {}", k(Action::MoveUp), k(Action::MoveDown), "field"),

@@ -331,36 +331,6 @@ fn popup_surfaces_render_opaque_backgrounds_with_transparent_theme() {
 }
 
 #[test]
-fn about_icon_composites_transparent_pixels_against_popup_background() {
-    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
-    let icon = about_icon_rect(area);
-    let mut app = app_playing(1, 0);
-    app.overlays.about_visible = true;
-    app.theme
-        .set_override(crate::theme::ThemeRole::Background, "#123456")
-        .unwrap();
-
-    let buf = render_app_buffer(&app, area.width, area.height);
-    assert_rgb_at_least(
-        buf.cell((icon.left(), icon.top()))
-            .expect("icon top-left is inside the buffer")
-            .bg,
-        (0x12, 0x34, 0x56),
-    );
-
-    app.theme
-        .set_override(crate::theme::ThemeRole::Background, "#654321")
-        .unwrap();
-    let buf = render_app_buffer(&app, area.width, area.height);
-    assert_rgb_at_least(
-        buf.cell((icon.left(), icon.top()))
-            .expect("icon top-left is inside the buffer")
-            .bg,
-        (0x65, 0x43, 0x21),
-    );
-}
-
-#[test]
 fn about_icon_uses_foreground_kitty_when_available() {
     use ratatui_image::picker::{Picker, ProtocolType};
 

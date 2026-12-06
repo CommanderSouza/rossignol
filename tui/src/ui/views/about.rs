@@ -2,7 +2,7 @@
 //! the license, and a link to the source repo. Opened by clicking the Rossignol
 //! brand in the nav bar or pressing F2 ([`crate::keymap::Action::ToggleAbout`]); dismissed by
 //! Esc / F2 / any click that isn't the link. Laid out like the `?` cheat-sheet and styled with
-//! the same theme roles so it matches whatever preset/overrides are active.
+//! the same theme roles so it matches the terminal palette.
 
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
@@ -16,7 +16,7 @@ use image::imageops::FilterType;
 use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, MouseTarget};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons::{self, Seg};
 
 /// The project's public home. Shown as a link in the card and opened in the browser on click.
@@ -41,13 +41,13 @@ const ABOUT_ICON_KITTY_Z_INDEX: i32 = 0;
 /// Render the About card as a centered popup over `area`.
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let popup = centered_fixed(area, CARD_WIDTH, 27);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(" About ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::BorderFocused))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::BorderFocused))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -96,7 +96,7 @@ fn draw_icon(frame: &mut Frame, app: &App, band: Rect) -> Rect {
 /// detail inside the popup. Half-block fallback is still composited against the popup background
 /// so transparent corners repaint cleanly on text-only terminals.
 fn ensure_icon(app: &App) {
-    let bg = crate::ui::popup_bg(app);
+    let bg = crate::ui::popup_bg();
     let target_protocol = about_icon_protocol(app);
     let needs_build =
         app.overlays
@@ -255,11 +255,11 @@ fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
             Line::from(vec![
                 Span::styled(
                     "Rossignol",
-                    crate::ui::popup_style(app, R::TextPrimary).add_modifier(Modifier::BOLD),
+                    crate::ui::popup_style(R::TextPrimary).add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(
                     format!("  v{}", env!("CARGO_PKG_VERSION")),
-                    crate::ui::popup_style(app, R::TextMuted),
+                    crate::ui::popup_style(R::TextMuted),
                 ),
             ])
         });
@@ -276,7 +276,7 @@ fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(desc)
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         rows[desc_row],
     );
 
@@ -289,8 +289,8 @@ fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
         ("Based on", "Yututui by Ochichan"),
         ("Built", "Rust · ratatui"),
     ];
-    let key_style = crate::ui::popup_style(app, R::HelpKey);
-    let val_style = crate::ui::popup_style(app, R::HelpAction);
+    let key_style = crate::ui::popup_style(R::HelpKey);
+    let val_style = crate::ui::popup_style(R::HelpAction);
     let lines: Vec<Line> = info
         .iter()
         .map(|(k, v)| {
@@ -306,10 +306,8 @@ fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
 
     // GitHub row: the URL is a real click target that opens the repo in the system browser. The
     // leading label is padded to line its value up with the info rows above.
-    let link_style = app
-        .theme
-        .style(R::TextPrimary)
-        .bg(crate::ui::popup_bg(app))
+    let link_style = theme::style(R::TextPrimary)
+        .bg(crate::ui::popup_bg())
         .add_modifier(Modifier::UNDERLINED);
     let github_label = format!("{block_pad}{:<width$}", "Source", width = KEY_COL);
     let segs = [
@@ -331,7 +329,7 @@ fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
         Span::styled("F2 / Esc", key_style),
         Span::styled(
             " to close · click the link to open ↗",
-            crate::ui::popup_style(app, R::TextMuted),
+            crate::ui::popup_style(R::TextMuted),
         ),
     ]);
     frame.render_widget(

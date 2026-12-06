@@ -66,12 +66,12 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let popup_height = body_rows.saturating_add(3).min(area.height); // borders + close hint
     let popup = centered_fixed(area, popup_width, popup_height);
 
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
     let block = Block::default()
         .title(format!(" {} ", why_djai::title()))
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::BorderFocused))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::BorderFocused))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -91,7 +91,6 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     if !body.is_empty() {
         draw_details(
             frame,
-            app,
             body,
             &safe_title,
             &safe_artist,
@@ -115,7 +114,6 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
 #[allow(clippy::too_many_arguments)]
 fn draw_details(
     frame: &mut Frame,
-    app: &App,
     area: Rect,
     title: &str,
     artist: &str,
@@ -124,10 +122,10 @@ fn draw_details(
     reasons: &[&str],
     confidence: Option<f64>,
 ) {
-    let heading = crate::ui::popup_style(app, R::HelpAction).add_modifier(Modifier::BOLD);
-    let label = crate::ui::popup_style(app, R::TextMuted);
-    let value = crate::ui::popup_style(app, R::TextPrimary);
-    let reason_style = crate::ui::popup_style(app, R::HelpAction);
+    let heading = crate::ui::popup_style(R::HelpAction).add_modifier(Modifier::BOLD);
+    let label = crate::ui::popup_style(R::TextMuted);
+    let value = crate::ui::popup_style(R::TextPrimary);
+    let reason_style = crate::ui::popup_style(R::HelpAction);
     let mut lines = Vec::with_capacity(5 + reasons.len());
     lines.push(Line::from(Span::styled(title.to_owned(), heading)));
     lines.push(Line::from(Span::styled(artist.to_owned(), label)));
@@ -203,7 +201,7 @@ fn draw_close_hint(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(text)
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         area,
     );
 }

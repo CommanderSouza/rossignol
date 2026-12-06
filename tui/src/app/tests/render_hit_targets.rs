@@ -129,30 +129,7 @@ fn rendering_settings_registers_clickable_controls() {
     };
     let render_targets = |tab: SettingsTab| render_targets_at(tab, 0);
 
-    // Graphics: a Select (ThemePreset, field 0), a Toggle (BackgroundNone, field 1), and a
-    // Text color row (first ThemeColor, field 2).
-    let g = render_targets(SettingsTab::Graphics);
     let has = |ts: &[MouseTarget], t: MouseTarget| ts.contains(&t);
-    assert!(
-        has(&g, MouseTarget::SettingsChange { row: 0, delta: -1 }),
-        "preset ‹ arrow"
-    );
-    assert!(
-        has(&g, MouseTarget::SettingsChange { row: 0, delta: 1 }),
-        "preset › arrow"
-    );
-    assert!(
-        has(&g, MouseTarget::SettingsChange { row: 1, delta: 1 }),
-        "background toggle"
-    );
-    assert!(
-        has(&g, MouseTarget::SettingsColorSwatch(2)),
-        "color swatch opens picker"
-    );
-    assert!(
-        has(&g, MouseTarget::SettingsActivate(2)),
-        "color row enters hex editor"
-    );
     // Headers are render-only — a click on one falls through to nothing, never a field.
 
     // Playback leads with the Speed slider (field 0): its ‹ › step arrows are click targets.
@@ -218,27 +195,6 @@ fn settings_control_hit_rects_land_on_their_glyphs() {
         cell_at(SettingsTab::Playback, inc),
         "›",
         "speed increase lands on ›"
-    );
-    // ThemePreset (Graphics field 0): a Select, so the arrows are < >.
-    let theme_dec = MouseTarget::SettingsChange { row: 0, delta: -1 };
-    let theme_inc = MouseTarget::SettingsChange { row: 0, delta: 1 };
-    assert_eq!(
-        cell_at(SettingsTab::Graphics, theme_dec),
-        "<",
-        "preset decrease lands on <"
-    );
-    assert_eq!(
-        cell_at(SettingsTab::Graphics, theme_inc),
-        ">",
-        "preset increase lands on >"
-    );
-    // BackgroundNone (Graphics field 1): a Toggle, rect over the 3-cell switch, whose first
-    // cell is the hollow knob when off or the heavy track when on.
-    let toggle = MouseTarget::SettingsChange { row: 1, delta: 1 };
-    let first = cell_at(SettingsTab::Graphics, toggle);
-    assert!(
-        first == "○" || first == "━",
-        "background toggle lands on the switch, got {first:?}"
     );
 }
 

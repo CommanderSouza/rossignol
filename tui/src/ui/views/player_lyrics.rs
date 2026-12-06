@@ -11,10 +11,10 @@ use ratatui::widgets::Paragraph;
 use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, MouseTarget};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 
 pub(super) fn render(frame: &mut Frame, app: &App, area: Rect) {
-    let dim = app.theme.style(R::LyricsDim);
+    let dim = theme::style(R::LyricsDim);
     let Some(track) = app.current_loaded_lyrics() else {
         render_empty(frame, app, area, dim);
         return;
@@ -32,8 +32,7 @@ pub(super) fn render(frame: &mut Frame, app: &App, area: Rect) {
         .saturating_sub(usize::from(area.height) / 2);
     let current_style = crate::ui::anim::lyrics_current_style(
         app,
-        app.theme
-            .style(R::LyricsCurrent)
+        theme::style(R::LyricsCurrent)
             .add_modifier(Modifier::BOLD),
     );
 
@@ -110,11 +109,11 @@ fn render_delay_osd(frame: &mut Frame, app: &App, area: Rect, video_id: &Arc<str
     let width = expanded_label.width() as u16;
     let rect = Rect::new(area.right() - width, area.bottom() - 1, width, 1);
     let base = Style::default()
-        .fg(app.theme.color(R::TextMuted))
-        .bg(app.theme.color(R::Background));
+        .fg(theme::color(R::TextMuted))
+        .bg(theme::color(R::Background));
     let accent = Style::default()
-        .fg(app.theme.color(R::Accent))
-        .bg(app.theme.color(R::Background))
+        .fg(theme::color(R::Accent))
+        .bg(theme::color(R::Background))
         .add_modifier(Modifier::BOLD);
     frame.render_widget(
         Paragraph::new(Line::from(vec![
@@ -147,8 +146,8 @@ fn render_delay_osd(frame: &mut Frame, app: &App, area: Rect, video_id: &Arc<str
 fn render_handle(frame: &mut Frame, app: &App, area: Rect, video_id: &Arc<str>) {
     let rect = Rect::new(area.right() - 3, area.bottom() - 1, 3, 1);
     let style = Style::default()
-        .fg(app.theme.color(R::Accent))
-        .bg(app.theme.color(R::Background))
+        .fg(theme::color(R::Accent))
+        .bg(theme::color(R::Background))
         .add_modifier(Modifier::BOLD);
     frame.render_widget(Paragraph::new(Line::styled("[±]", style)), rect);
     app.register_mouse_button(

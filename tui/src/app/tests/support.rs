@@ -630,16 +630,6 @@ pub(super) fn assert_opaque_rect(buffer: &ratatui::buffer::Buffer, rect: ratatui
     }
 }
 
-pub(super) fn assert_rgb_at_least(color: ratatui::style::Color, min: (u8, u8, u8)) {
-    let ratatui::style::Color::Rgb(r, g, b) = color else {
-        panic!("expected RGB color, got {color:?}");
-    };
-    assert!(
-        r >= min.0 && g >= min.1 && b >= min.2,
-        "expected color channels at least {min:?}, got ({r},{g},{b})"
-    );
-}
-
 pub(super) fn dropdown_popup_rect(
     app: &App,
     mut is_row: impl FnMut(MouseTarget) -> bool,

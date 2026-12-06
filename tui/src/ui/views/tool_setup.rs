@@ -5,7 +5,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 
 use crate::app::{App, MouseTarget, ToolSetupContext};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons::{self, Seg};
 
 pub fn render_tool_setup(frame: &mut Frame, app: &App, area: Rect) {
@@ -18,7 +18,7 @@ pub fn render_tool_setup(frame: &mut Frame, app: &App, area: Rect) {
     if area.width < 32 || area.height < 7 {
         frame.render_widget(
             Paragraph::new("Playback tools required · R check · G guide · Esc later")
-                .style(app.theme.style(R::Accent).add_modifier(Modifier::BOLD))
+                .style(theme::style(R::Accent).add_modifier(Modifier::BOLD))
                 .wrap(Wrap { trim: true }),
             area,
         );
@@ -33,7 +33,7 @@ pub fn render_tool_setup(frame: &mut Frame, app: &App, area: Rect) {
         width,
         height,
     };
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
     let title = match prompt.context {
         ToolSetupContext::Startup => " Playback tools required ",
         ToolSetupContext::Downloads => " Download tool required ",
@@ -41,8 +41,8 @@ pub fn render_tool_setup(frame: &mut Frame, app: &App, area: Rect) {
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
-        .border_style(crate::ui::confirm_border_style(app))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::confirm_border_style())
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     if inner.is_empty() {
@@ -61,11 +61,11 @@ pub fn render_tool_setup(frame: &mut Frame, app: &App, area: Rect) {
     let body = vec![
         Line::from(reason),
         Line::from(vec![
-            Span::styled(format!("{}: ", "Missing"), app.theme.style(R::TextMuted)),
-            Span::styled(missing, app.theme.style(R::Accent)),
+            Span::styled(format!("{}: ", "Missing"), theme::style(R::TextMuted)),
+            Span::styled(missing, theme::style(R::Accent)),
         ]),
         Line::from(""),
-        Line::styled(command, app.theme.style(R::TextPrimary)),
+        Line::styled(command, theme::style(R::TextPrimary)),
     ];
     frame.render_widget(
         Paragraph::new(body).wrap(Wrap { trim: true }),
@@ -104,8 +104,8 @@ pub fn render_tool_setup(frame: &mut Frame, app: &App, area: Rect) {
         button_row,
         &segments,
         (
-            crate::ui::confirm_button_style(app),
-            crate::ui::confirm_gap_style(app),
+            crate::ui::confirm_button_style(),
+            crate::ui::confirm_gap_style(),
         ),
         Alignment::Center,
         2,

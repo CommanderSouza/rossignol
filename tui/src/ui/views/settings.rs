@@ -23,7 +23,7 @@ use crate::config::{
 use crate::keymap::Action;
 use crate::settings::{BAND_GAIN_MAX, BAND_GAIN_MIN};
 use crate::settings::{Field, FieldKind, SettingsState, SettingsTab};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 use crate::ui::text::pad_to_width;
 
@@ -35,11 +35,10 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let Some(st) = app.settings.as_deref() else {
         return;
     };
-    let theme = &st.draft.theme;
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(theme.style(R::BorderPrimary))
-        .style(theme.style(R::TextPrimary));
+        .border_style(theme::style(R::BorderPrimary))
+        .style(theme::style(R::TextPrimary));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -108,7 +107,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         crate::ui::render_status_band(frame, app, rows[4]);
     } else {
         frame.render_widget(
-            Paragraph::new(footer).style(theme.style(R::TextMuted)),
+            Paragraph::new(footer).style(theme::style(R::TextMuted)),
             rows[4],
         );
     }
@@ -128,7 +127,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
             height: 1,
         };
         frame.render_widget(
-            Paragraph::new(Line::from(glyph).style(theme.style(R::TextMuted))),
+            Paragraph::new(Line::from(glyph).style(theme::style(R::TextMuted))),
             rect,
         );
         app.register_mouse_button(rect, MouseTarget::Global(Action::ToggleControlBox));
@@ -143,28 +142,16 @@ fn render_tabs(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
 /// (selected or not), so control hit-rects can assume a fixed content x-offset.
 const HL_SYMBOL: &str = "▶ ";
 
-/// Width of the label column for ordinary (non-color) rows: the widest label in the tab,
-/// floored at 20, plus a 2-cell gutter. Defined once so `field_row` and the click-target math
+/// Width of the label column: the widest label in the tab, floored at 20, plus a 2-cell gutter. Defined once so `field_row` and the click-target math
 /// agree on where each value column begins.
 fn other_label_width(tab: SettingsTab) -> usize {
     tab.fields()
         .iter()
-        .filter(|f| !matches!(f, Field::ThemeColor(_)))
         .map(|f| UnicodeWidthStr::width(f.label().as_str()))
         .max()
         .unwrap_or(20)
         .max(20)
         + 2
-}
-
-/// Width of the label column for color-role rows (the widest role label by display width, so
-/// two-cell Korean labels still line the swatch/hex/description columns up).
-fn color_label_width() -> usize {
-    R::ALL
-        .iter()
-        .map(|r| UnicodeWidthStr::width(r.label()))
-        .max()
-        .unwrap_or(22)
 }
 
 /// A slider value as it appears in a row: `‹ {bar}  {num} ›`. The `‹`/`›` are the clickable
@@ -240,7 +227,6 @@ fn field_value_text(
 }
 
 fn render_fields(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
-    let theme = &st.draft.theme;
     let fields = st.fields();
     // Must use `st.sections()` (not `st.tab.sections()`): it applies the same visibility
     // filter as `st.fields()`, so the per-section counts stay a valid partition and the
@@ -289,11 +275,11 @@ fn render_fields(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
             items.push(ListItem::new(Line::from(vec![
                 Span::styled(
                     (*title).to_owned(),
-                    fade(theme.style(R::SettingsGroup).add_modifier(Modifier::BOLD)),
+                    fade(theme::style(R::SettingsGroup).add_modifier(Modifier::BOLD)),
                 ),
                 Span::styled(
                     format!(" {}", "─".repeat(rule_width)),
-                    fade(theme.style(R::BorderMuted)),
+                    fade(theme::style(R::BorderMuted)),
                 ),
             ])));
             display_to_field.push(None);
@@ -340,10 +326,9 @@ fn render_fields(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
         .settings_focus
         .set(Some((first, selected, selected + detail_len)));
     let list = List::new(items)
-        .style(theme.style(R::TextPrimary))
+        .style(theme::style(R::TextPrimary))
         .highlight_style(
-            theme
-                .style(R::SettingsValueFocused)
+            theme::style(R::SettingsValueFocused)
                 .add_modifier(Modifier::BOLD),
         )
         .highlight_symbol(HL_SYMBOL)
@@ -438,7 +423,6 @@ fn register_field_controls(
     let focused_field = st.row.min(fields.len().saturating_sub(1));
     let gutter = buttons::text_width(HL_SYMBOL);
     let other_lw = other_label_width(st.tab) as u16;
-    let color_lw = color_label_width() as u16;
     let right = area.right();
 
     // Register a clamped 1-row rect, skipping anything that starts past the visible width.
@@ -468,14 +452,6 @@ fn register_field_controls(
         let field = fields[i];
         let y = area.y + vis;
         let focused = i == focused_field;
-
-        if let Field::ThemeColor(_) = field {
-            // The swatch opens the palette; the hex value retains the inline editor.
-            let vx = area.x + gutter + color_lw + 1; // gutter + label + leading space
-            put(vx, 2, y, MouseTarget::SettingsColorSwatch(i));
-            put(vx + 4, 9, y, MouseTarget::SettingsActivate(i));
-            continue;
-        }
 
         let vx = area.x + gutter + other_lw;
         // Text/Button rows use one whole-value target; slider arrow positions remain stable.
@@ -509,42 +485,8 @@ fn field_row<'a>(
     display_row: usize,
     value_width: usize,
 ) -> ListItem<'a> {
-    let theme = &st.draft.theme;
     let fade =
         |s: Style| crate::ui::anim::stagger_style(app, crate::app::Mode::Settings, display_row, s);
-    if let Field::ThemeColor(role) = field {
-        let label = pad_to_width(role.label(), color_label_width());
-        let value = if focused && st.editing_text {
-            let raw = st.draft.text_value(field).unwrap_or_default();
-            let cursor = st.text_cursor.byte_index(raw);
-            crate::ui::text::editable_value(raw, cursor, 9, crate::ui::anim::caret_char(app), false)
-        } else {
-            st.draft.value_display(field)
-        };
-        let value_role = if focused {
-            R::SettingsValueFocused
-        } else {
-            R::SettingsValue
-        };
-        // Transparent roles have no fill — show a hatched marker so it reads as "terminal
-        // background shows through" rather than a missing/black swatch.
-        let swatch = if theme.is_role_transparent(role) {
-            Span::styled("▒▒", fade(theme.style(R::TextMuted)))
-        } else {
-            Span::styled("  ", fade(Style::default().bg(theme.color(role))))
-        };
-        return ListItem::new(Line::from(vec![
-            Span::styled(label, fade(theme.style(R::SettingsLabel))),
-            Span::raw(" "),
-            swatch,
-            Span::raw("  "),
-            Span::styled(pad_to_width(&value, 9), fade(theme.style(value_role))),
-            Span::styled(
-                role.description().to_owned(),
-                fade(theme.style(R::TextMuted)),
-            ),
-        ]));
-    }
     // Pad every label in this tab to the widest one (+ a 2-space gutter, min 20) so the value
     // column lines up regardless of label length. The value text itself is produced by the
     // shared `field_value_text`, so the click-target math stays in lockstep with the glyphs.
@@ -587,9 +529,9 @@ fn field_row<'a>(
             .round() as usize;
         let normal: String = track.chars().take(mark + 1).collect();
         let hot: String = track.chars().skip(mark + 1).collect();
-        let val_style = fade(theme.style(value_role));
+        let val_style = fade(theme::style(value_role));
         // Keep a literal red foreground while preserving the value role's background.
-        let hot_style = fade(theme.style(value_role).fg(Color::Red));
+        let hot_style = fade(theme::style(value_role).fg(Color::Red));
         let num = format!("{fps} fps");
         let num_style = if fps > FPS_DEFAULT {
             hot_style
@@ -597,7 +539,7 @@ fn field_row<'a>(
             val_style
         };
         return ListItem::new(Line::from(vec![
-            Span::styled(label, fade(theme.style(R::SettingsLabel))),
+            Span::styled(label, fade(theme::style(R::SettingsLabel))),
             Span::styled("\u{2039} ".to_owned(), val_style),
             Span::styled(normal, val_style),
             Span::styled(hot, hot_style),
@@ -608,8 +550,8 @@ fn field_row<'a>(
     }
     let value = field_value_text(app, st, field, focused, value_width);
     ListItem::new(Line::from(vec![
-        Span::styled(label, fade(theme.style(R::SettingsLabel))),
-        Span::styled(value, fade(theme.style(value_role))),
+        Span::styled(label, fade(theme::style(R::SettingsLabel))),
+        Span::styled(value, fade(theme::style(value_role))),
     ]))
 }
 
@@ -625,40 +567,37 @@ fn detail_rows(
     value_width: usize,
 ) -> Vec<Line<'static>> {
     const INDENT: &str = "  ";
-    let theme = &st.draft.theme;
     let inner = usize::from(width)
         .saturating_sub(UnicodeWidthStr::width(HL_SYMBOL) + INDENT.len())
         .max(1);
     let mut lines = Vec::new();
-    if !matches!(field, Field::ThemeColor(_)) {
-        // `usize::MAX` asks the editor window for the whole buffer.
-        let value = field_value_text(app, st, field, true, usize::MAX);
-        if UnicodeWidthStr::width(value.as_str()) > value_width {
-            for (i, part) in crate::ui::text::wrap_to_width(&value, inner.saturating_sub(2))
-                .into_iter()
-                .enumerate()
-            {
-                lines.push(Line::from(vec![
-                    Span::styled(
-                        format!("{INDENT}{}", if i == 0 { "› " } else { "  " }),
-                        theme.style(R::TextMuted),
-                    ),
-                    Span::styled(part, theme.style(R::SettingsValue)),
-                ]));
-            }
+    // `usize::MAX` asks the editor window for the whole buffer.
+    let value = field_value_text(app, st, field, true, usize::MAX);
+    if UnicodeWidthStr::width(value.as_str()) > value_width {
+        for (i, part) in crate::ui::text::wrap_to_width(&value, inner.saturating_sub(2))
+            .into_iter()
+            .enumerate()
+        {
+            lines.push(Line::from(vec![
+                Span::styled(
+                    format!("{INDENT}{}", if i == 0 { "› " } else { "  " }),
+                    theme::style(R::TextMuted),
+                ),
+                Span::styled(part, theme::style(R::SettingsValue)),
+            ]));
         }
     }
     if let Some(cost) = crate::settings::anim_cost(field) {
         let meter: String = (1..=5).map(|i| if i <= cost { '■' } else { '□' }).collect();
         lines.push(Line::from(vec![
-            Span::styled(format!("{INDENT}{} ", "cost"), theme.style(R::TextMuted)),
-            Span::styled(meter, theme.style(R::Warning)),
+            Span::styled(format!("{INDENT}{} ", "cost"), theme::style(R::TextMuted)),
+            Span::styled(meter, theme::style(R::Warning)),
         ]));
     }
     for part in crate::ui::text::wrap_to_width(field.description(), inner) {
         lines.push(Line::from(Span::styled(
             format!("{INDENT}{part}"),
-            theme.style(R::TextMuted),
+            theme::style(R::TextMuted),
         )));
     }
     lines

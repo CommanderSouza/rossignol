@@ -23,7 +23,6 @@ impl App {
             // Replaced by the negotiated mode once the terminal is set up.
             terminal_keyboard_mode: crate::terminal_keyboard::KeyboardInputMode::Kitty,
             mousemap: MouseMap::default(),
-            theme: ThemeConfig::default(),
             local_dedicated_mode: false,
             local_mode: LocalMode::default(),
             overlays: Overlays::default(),
@@ -137,7 +136,6 @@ impl App {
         self.ai.available = cfg.effective_ai_enabled();
         self.keymap = KeyMap::from_config(cfg);
         self.mousemap = MouseMap::from_config(cfg);
-        self.theme = cfg.effective_theme();
         let search = Self::search_config_with_primary_sources(cfg.effective_search());
         self.search.source = search.normalized_source(search.source);
         // Keep the full config so the settings screen can persist the whole file.

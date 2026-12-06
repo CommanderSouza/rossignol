@@ -24,13 +24,13 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     };
 
     let popup = centered_fixed(area, 58, 11);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(" Now playing ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::BorderFocused))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::BorderFocused))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -48,7 +48,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(truncate_to_width(&overlay.station_label, width))
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         rows[0],
     );
 
@@ -88,8 +88,8 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         app,
         rows[4],
         &segs,
-        crate::ui::confirm_button_style(app),
-        crate::ui::confirm_gap_style(app),
+        crate::ui::confirm_button_style(),
+        crate::ui::confirm_gap_style(),
         Alignment::Center,
     );
 
@@ -100,7 +100,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(Line::from(hint))
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         rows[5],
     );
 
@@ -117,8 +117,8 @@ fn draw_body(
     raw_title: &str,
 ) {
     let width = area.width.saturating_sub(2) as usize;
-    let primary = crate::ui::popup_style(app, R::HelpAction).add_modifier(Modifier::BOLD);
-    let muted = crate::ui::popup_style(app, R::TextMuted);
+    let primary = crate::ui::popup_style(R::HelpAction).add_modifier(Modifier::BOLD);
+    let muted = crate::ui::popup_style(R::TextMuted);
 
     let lines: Vec<Line> = match state {
         NowPlayingOverlayState::Playing { artist, title } => {

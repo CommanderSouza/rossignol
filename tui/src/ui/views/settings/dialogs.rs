@@ -18,13 +18,13 @@ use crate::ui::buttons;
 /// failure is loud and actionable rather than a silently-dropped remap.
 pub fn render_conflict(frame: &mut Frame, app: &App, area: Rect, conflict: &Conflict) {
     let popup = centered_fixed(area, 54, 9);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(" ⚠ Keybinding conflict ")
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::Warning).add_modifier(Modifier::BOLD))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::Warning).add_modifier(Modifier::BOLD))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -35,7 +35,7 @@ pub fn render_conflict(frame: &mut Frame, app: &App, area: Rect, conflict: &Conf
         Line::from(vec![
             Span::styled(
                 chord,
-                crate::ui::popup_style(app, R::Warning).add_modifier(Modifier::BOLD),
+                crate::ui::popup_style(R::Warning).add_modifier(Modifier::BOLD),
             ),
             Span::raw(" is already bound to"),
         ]),
@@ -44,22 +44,22 @@ pub fn render_conflict(frame: &mut Frame, app: &App, area: Rect, conflict: &Conf
                 "\u{201c}{}\u{201d}",
                 conflict.existing.human_label_for(conflict.ctx)
             ),
-            crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
+            crate::ui::popup_style(R::Accent).add_modifier(Modifier::BOLD),
         )),
         Line::from(Span::styled(
             where_line,
-            crate::ui::popup_style(app, R::TextMuted),
+            crate::ui::popup_style(R::TextMuted),
         )),
         Line::from(""),
         Line::from(Span::styled(
             "Binding unchanged · press any key",
-            crate::ui::popup_style(app, R::TextMuted),
+            crate::ui::popup_style(R::TextMuted),
         )),
     ];
     frame.render_widget(
         Paragraph::new(lines)
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
+            .style(crate::ui::popup_style(R::TextPrimary)),
         inner,
     );
     crate::ui::seal_popup_background(frame, app, popup);
@@ -69,13 +69,13 @@ pub fn render_conflict(frame: &mut Frame, app: &App, area: Rect, conflict: &Conf
 /// A modal confirmation for settings actions that have broad side effects.
 pub fn render_confirm(frame: &mut Frame, app: &App, area: Rect, confirm: SettingsConfirm) {
     let popup = centered_fixed(area, 56, 9);
-    crate::ui::render_modal_background(frame, app, popup);
+    crate::ui::render_modal_background(frame, popup);
 
     let block = Block::default()
         .title(confirm.title())
         .borders(Borders::ALL)
-        .border_style(crate::ui::confirm_border_style(app))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::confirm_border_style())
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -90,13 +90,13 @@ pub fn render_confirm(frame: &mut Frame, app: &App, area: Rect, confirm: Setting
     frame.render_widget(
         Paragraph::new(confirm.prompt())
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
+            .style(crate::ui::popup_style(R::TextPrimary)),
         rows[1],
     );
     frame.render_widget(
         Paragraph::new(confirm.detail())
             .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
+            .style(crate::ui::popup_style(R::TextMuted)),
         rows[2],
     );
 
@@ -110,8 +110,8 @@ pub fn render_confirm(frame: &mut Frame, app: &App, area: Rect, confirm: Setting
         app,
         rows[4],
         &segs,
-        crate::ui::confirm_button_style(app),
-        crate::ui::confirm_gap_style(app),
+        crate::ui::confirm_button_style(),
+        crate::ui::confirm_gap_style(),
         Alignment::Center,
     );
     crate::ui::seal_popup_background(frame, app, popup);

@@ -41,7 +41,6 @@ use crate::settings::{
 use crate::signals::{self, Signals};
 use crate::station::StationStore;
 use crate::streaming::{self, CandidateSource, Cooc, StationState, StreamingMode};
-use crate::theme::{ThemeConfig, ThemeRole};
 use crate::util::text_edit::TextCursor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,7 +155,6 @@ mod playlists_reducer;
 mod queue;
 mod search;
 mod settings_audio;
-mod settings_color_picker;
 mod settings_mouse;
 mod settings_reducer;
 mod station_taste;
@@ -266,8 +264,6 @@ pub struct App {
     pub terminal_keyboard_mode: crate::terminal_keyboard::KeyboardInputMode,
     /// The resolved safe mouse gesture bindings (defaults plus persisted overrides).
     pub mousemap: MouseMap,
-    /// Resolved color theme (preset plus user overrides).
-    pub theme: ThemeConfig,
     pub local_dedicated_mode: bool,
     /// Local Deck UI state.
     pub local_mode: LocalMode,

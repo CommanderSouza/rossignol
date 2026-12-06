@@ -18,7 +18,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Clear, Paragraph};
 
 use crate::app::{ActiveSearchSurface, App, Mode, StatusKind};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 
 pub fn render(frame: &mut Frame, app: &App) {
     app.clear_mouse_regions();
@@ -26,8 +26,8 @@ pub fn render(frame: &mut Frame, app: &App) {
     frame.render_widget(
         Block::default().style(
             Style::default()
-                .fg(app.theme.color(R::TextPrimary))
-                .bg(app.theme.color(R::Background)),
+                .fg(theme::color(R::TextPrimary))
+                .bg(theme::color(R::Background)),
         ),
         area,
     );
@@ -118,15 +118,6 @@ pub fn render(frame: &mut Frame, app: &App) {
     if let Some(confirm) = app.overlays.pending_settings_confirm {
         views::settings::render_confirm(frame, app, area, confirm);
     }
-    // The Settings-owned color picker is rendered at the top level so it stays visible and
-    // operable when the responsive layout has replaced Settings with the miniplayer.
-    if app
-        .settings
-        .as_ref()
-        .is_some_and(|state| state.color_picker.is_some())
-    {
-        views::color_picker::render(frame, app, area);
-    }
     if app.overlays.audio_output_picker.is_some() {
         views::audio_output_picker::render(frame, app, area);
     }
@@ -209,7 +200,7 @@ pub(in crate::ui) fn render_status_band(frame: &mut Frame, app: &App, area: Rect
         frame.render_widget(
             Paragraph::new(
                 Line::from(app.status.text.as_str())
-                    .style(app.theme.style(role))
+                    .style(theme::style(role))
                     .alignment(Alignment::Center),
             ),
             area,
@@ -223,46 +214,46 @@ pub(in crate::ui) fn selection_highlight(app: &App) -> Style {
     anim::selection_style(
         app,
         Style::default()
-            .fg(app.theme.color(R::SelectionFg))
-            .bg(app.theme.color(R::SelectionBg))
+            .fg(theme::color(R::SelectionFg))
+            .bg(theme::color(R::SelectionBg))
             .add_modifier(Modifier::BOLD),
     )
 }
 
-pub fn popup_bg(app: &App) -> Color {
-    match app.theme.color(R::Background) {
-        Color::Reset => app.theme.color(R::TextInverse),
+pub fn popup_bg() -> Color {
+    match theme::color(R::Background) {
+        Color::Reset => theme::color(R::TextInverse),
         bg => bg,
     }
 }
 
-pub fn popup_style(app: &App, role: R) -> Style {
-    app.theme.style(role).bg(popup_bg(app))
+pub fn popup_style(role: R) -> Style {
+    theme::style(role).bg(popup_bg())
 }
 
-pub fn confirm_border_style(app: &App) -> Style {
-    popup_style(app, R::BorderFocused).add_modifier(ratatui::style::Modifier::BOLD)
+pub fn confirm_border_style() -> Style {
+    popup_style(R::BorderFocused).add_modifier(ratatui::style::Modifier::BOLD)
 }
 
-pub fn confirm_button_style(app: &App) -> Style {
-    popup_style(app, R::Accent).add_modifier(ratatui::style::Modifier::BOLD)
+pub fn confirm_button_style() -> Style {
+    popup_style(R::Accent).add_modifier(ratatui::style::Modifier::BOLD)
 }
 
-pub fn confirm_gap_style(app: &App) -> Style {
-    popup_style(app, R::TextMuted)
+pub fn confirm_gap_style() -> Style {
+    popup_style(R::TextMuted)
 }
 
-pub fn render_popup_background(frame: &mut Frame, app: &App, area: Rect) {
+pub fn render_popup_background(frame: &mut Frame, area: Rect) {
     frame.render_widget(Clear, area);
     frame.render_widget(
-        Block::default().style(Style::default().bg(popup_bg(app))),
+        Block::default().style(Style::default().bg(popup_bg())),
         area,
     );
 }
 
 /// Dim the underlying terminal surface outside `area` to visually separate a centered modal
 /// from background views, then paint the modal's opaque background.
-pub fn render_modal_background(frame: &mut Frame, app: &App, area: Rect) {
+pub fn render_modal_background(frame: &mut Frame, area: Rect) {
     {
         let full = frame.area();
         let buf = frame.buffer_mut();
@@ -278,11 +269,11 @@ pub fn render_modal_background(frame: &mut Frame, app: &App, area: Rect) {
             }
         }
     }
-    render_popup_background(frame, app, area);
+    render_popup_background(frame, area);
 }
 
 pub fn seal_popup_background(frame: &mut Frame, app: &App, area: Rect) {
-    let bg = popup_bg(app);
+    let bg = popup_bg();
     for y in area.top()..area.bottom() {
         for x in area.left()..area.right() {
             if let Some(cell) = frame.buffer_mut().cell_mut((x, y))

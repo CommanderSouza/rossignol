@@ -8,7 +8,7 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, MouseTarget};
-use crate::theme::ThemeRole as R;
+use crate::theme::{self, ThemeRole as R};
 use crate::ui::text::truncate_to_width;
 
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
@@ -45,11 +45,11 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     };
     menu.rect.set(Some(popup));
 
-    crate::ui::render_popup_background(frame, app, popup);
+    crate::ui::render_popup_background(frame, popup);
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::BorderFocused))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
+        .border_style(crate::ui::popup_style(R::BorderFocused))
+        .style(crate::ui::popup_style(R::TextPrimary));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
@@ -69,11 +69,11 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         let selected = index == menu.selected;
         let style = if selected {
             Style::default()
-                .fg(app.theme.color(R::SelectionFg))
-                .bg(app.theme.color(R::SelectionBg))
+                .fg(theme::color(R::SelectionFg))
+                .bg(theme::color(R::SelectionBg))
                 .add_modifier(Modifier::BOLD)
         } else {
-            crate::ui::popup_style(app, R::TextPrimary)
+            crate::ui::popup_style(R::TextPrimary)
         };
         let prefix = if selected { "› " } else { "  " };
         let label = truncate_to_width(

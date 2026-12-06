@@ -17,7 +17,6 @@ use crate::eq::{self, EqPreset};
 use crate::queue::Repeat;
 use crate::search_source::SearchConfig;
 use crate::streaming::StreamingConfig;
-use crate::theme::ThemeConfig;
 
 mod animation;
 mod audio;
@@ -176,8 +175,6 @@ pub struct Config {
 
     pub ai_enabled: Option<bool>,
 
-    /// Color theme preset plus per-role `#RRGGBB` overrides.
-    pub theme: ThemeConfig,
     /// User keybinding overrides, keyed `"<context>.<action>"` → chord string (e.g.
     /// `"player.toggle_pause" -> "space"`). Only entries that differ from the built-in
     /// defaults are stored; everything else falls back to [`crate::keymap`]'s defaults.
@@ -302,7 +299,6 @@ impl Default for Config {
             streaming: StreamingConfig::default(),
             animations: AnimationsConfig::default(),
             ai_enabled: None,
-            theme: ThemeConfig::noctalia(),
             keybindings: std::collections::BTreeMap::new(),
             mouse_bindings: std::collections::BTreeMap::new(),
             media_controls: None,
@@ -553,11 +549,6 @@ impl Config {
 
     pub fn effective_ai_enabled(&self) -> bool {
         self.ai_enabled.unwrap_or(true)
-    }
-
-    /// The normalized theme config to apply at runtime.
-    pub fn effective_theme(&self) -> ThemeConfig {
-        self.theme.normalized()
     }
 }
 

@@ -71,7 +71,6 @@ impl App {
                 mpv.set_cache_back(settings::blank_to_none(&value));
                 self.status.text = "Settings saved".to_owned();
             }
-            Field::ThemeColor(_) => return Vec::new(),
             // Non-text fields never reach here (only Field::kind()==Text enters edit mode).
             _ => return Vec::new(),
         }

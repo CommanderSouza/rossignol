@@ -109,15 +109,12 @@ fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
     // Under the old strict load this reset the entire file (and
     // overwrote it) — the "settings reset after every install" bug. Now only the drifted
     // field falls back to default and every sibling survives.
-    let mut original = Config {
+    let original = Config {
         volume: 42,
         cookie: Some("SID=keepme".to_owned()),
 
         ..Config::default()
     };
-    original
-        .theme
-        .set_preset(crate::theme::ThemePreset::Midnight);
 
     let mut value = serde_json::to_value(&original).unwrap();
     value["album_art_quality"] = serde_json::Value::String("future_ultra".into());
@@ -137,7 +134,6 @@ fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
         "login preserved",
     );
 
-    assert_eq!(recovered.theme.preset, "midnight", "theme preserved");
     assert_eq!(
         recovered.album_art_quality,
         AlbumArtQuality::High,
@@ -220,11 +216,6 @@ fn missing_long_form_seek_leaf_defaults_off() {
 
 #[test]
 fn json_round_trips() {
-    let mut theme = ThemeConfig::default();
-    theme.set_preset(crate::theme::ThemePreset::Midnight);
-    theme
-        .set_override(crate::theme::ThemeRole::BorderPrimary, "#123456")
-        .unwrap();
     let c = Config {
         cookie: Some("SID=abc".to_owned()),
         cookies_file: Some(PathBuf::from("/tmp/cookies.txt")),
@@ -273,7 +264,6 @@ fn json_round_trips() {
 
         ai_enabled: Some(false),
 
-        theme,
 
         keybindings: std::collections::BTreeMap::new(),
         mouse_bindings: std::collections::BTreeMap::new(),
@@ -335,14 +325,6 @@ fn json_round_trips() {
         LongFormSeekOptimization::On
     );
     assert_eq!(back.audio.mpv.extra_args, ["--audio-exclusive=no"]);
-    assert_eq!(back.theme.preset, "midnight");
-    assert_eq!(
-        back.theme
-            .overrides
-            .get("border_primary")
-            .map(String::as_str),
-        Some("#123456")
-    );
 }
 
 #[test]

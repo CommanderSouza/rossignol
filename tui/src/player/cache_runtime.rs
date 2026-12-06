@@ -739,6 +739,21 @@ impl CacheRuntime {
         }
     }
 
+    fn rate_evidence(&self) -> RateEvidence {
+        let rate = RateEvidence {
+            measured_file_delta_bytes_per_sec: proven_rate(&self.file_rate),
+            cache_speed_bytes_per_sec: proven_rate(&self.cache_speed),
+            raw_input_rate_bytes_per_sec: proven_rate(&self.raw_input_rate),
+            ..RateEvidence::default()
+        };
+        #[cfg(test)]
+        let rate = RateEvidence {
+            fixture_max_bytes_per_sec: self.fixture_max_bytes_per_sec,
+            ..rate
+        };
+        rate
+    }
+
     fn storage_budget(&self) -> Option<StorageBudget> {
         let space = self.volume_space()?;
         Some(StorageBudget {
@@ -747,14 +762,7 @@ impl CacheRuntime {
             session_written_bytes: self.session.written(),
             rolling_written_bytes: self.rolling_written_bytes,
             control_latency_ms: self.session.control_latency_ms(),
-            rate: RateEvidence {
-                #[cfg(test)]
-                fixture_max_bytes_per_sec: self.fixture_max_bytes_per_sec,
-                measured_file_delta_bytes_per_sec: proven_rate(&self.file_rate),
-                cache_speed_bytes_per_sec: proven_rate(&self.cache_speed),
-                raw_input_rate_bytes_per_sec: proven_rate(&self.raw_input_rate),
-                ..RateEvidence::default()
-            },
+            rate: self.rate_evidence(),
         })
     }
 

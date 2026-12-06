@@ -225,12 +225,6 @@ fn json_round_trips() {
     theme
         .set_override(crate::theme::ThemeRole::BorderPrimary, "#123456")
         .unwrap();
-    let mut radio_theme = ThemeConfig::default();
-    radio_theme.set_preset(crate::theme::ThemePreset::RosePine);
-    let mut local_theme = ThemeConfig::local_launch();
-    local_theme
-        .set_override(crate::theme::ThemeRole::Accent, "#ABCDEF")
-        .unwrap();
     let c = Config {
         cookie: Some("SID=abc".to_owned()),
         cookies_file: Some(PathBuf::from("/tmp/cookies.txt")),
@@ -274,15 +268,12 @@ fn json_round_trips() {
         },
         animations: AnimationsConfig {
             master: true,
-            radio_master: Some(false),
             ..Default::default()
         },
 
         ai_enabled: Some(false),
 
         theme,
-        radio_theme: Some(radio_theme),
-        local_theme: Some(local_theme),
 
         keybindings: std::collections::BTreeMap::new(),
         mouse_bindings: std::collections::BTreeMap::new(),
@@ -338,7 +329,6 @@ fn json_round_trips() {
     assert_eq!(back.ai_enabled, Some(false));
 
     assert!(back.animations.master);
-    assert_eq!(back.animations.radio_master, Some(false));
 
     assert_eq!(back.media_controls, Some(false));
     assert_eq!(back.tools.ytdlp_managed, Some(false));
@@ -365,79 +355,6 @@ fn json_round_trips() {
             .get("border_primary")
             .map(String::as_str),
         Some("#123456")
-    );
-    assert_eq!(
-        back.radio_theme.as_ref().map(|t| t.preset.as_str()),
-        Some("rose_pine")
-    );
-    assert_eq!(
-        back.effective_radio_theme().map(|t| t.preset),
-        Some("rose_pine".to_owned())
-    );
-    assert!(Config::default().radio_theme.is_none());
-    assert!(Config::default().effective_radio_theme().is_none());
-    assert_eq!(
-        back.effective_local_theme().preset_enum(),
-        crate::theme::ThemePreset::LocalLaunch
-    );
-    assert_eq!(
-        back.effective_local_theme()
-            .effective_hex(crate::theme::ThemeRole::Accent),
-        "#ABCDEF"
-    );
-}
-
-#[test]
-fn missing_local_theme_inherits_main_theme_without_rewriting_the_slot() {
-    let legacy: Config = serde_json::from_str(r#"{"theme":{"preset":"midnight"}}"#).unwrap();
-
-    assert!(legacy.local_theme.is_none());
-    assert_eq!(legacy.effective_local_theme(), legacy.effective_theme());
-    let fresh = Config::default();
-    assert!(fresh.local_theme.is_none());
-    assert_eq!(
-        fresh.effective_local_theme().preset_enum(),
-        crate::theme::ThemePreset::Noctalia
-    );
-}
-
-#[test]
-fn custom_theme_palettes_round_trip_independently() {
-    let mut config = Config::default();
-    config.theme.set_preset(crate::theme::ThemePreset::Custom);
-    config
-        .theme
-        .set_override(crate::theme::ThemeRole::Accent, "#123456")
-        .unwrap();
-
-    let mut radio_theme = ThemeConfig::radio();
-    radio_theme.set_preset(crate::theme::ThemePreset::Custom);
-    radio_theme
-        .set_override(crate::theme::ThemeRole::Accent, "#654321")
-        .unwrap();
-    config.radio_theme = Some(radio_theme);
-    let mut local_theme = ThemeConfig::local_launch();
-    local_theme.set_preset(crate::theme::ThemePreset::Custom);
-    local_theme
-        .set_override(crate::theme::ThemeRole::Accent, "#ABCDEF")
-        .unwrap();
-    config.local_theme = Some(local_theme);
-
-    let back: Config = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
-    assert_eq!(
-        back.theme.effective_hex(crate::theme::ThemeRole::Accent),
-        "#123456"
-    );
-    assert_eq!(
-        back.effective_radio_theme()
-            .unwrap()
-            .effective_hex(crate::theme::ThemeRole::Accent),
-        "#654321"
-    );
-    assert_eq!(
-        back.effective_local_theme()
-            .effective_hex(crate::theme::ThemeRole::Accent),
-        "#ABCDEF"
     );
 }
 
@@ -468,36 +385,6 @@ fn missing_local_config_includes_downloads_by_default() {
     let legacy: Config =
         serde_json::from_str(r#"{"local":{"import_path_template":"{artist}/{title}"}}"#).unwrap();
     assert!(legacy.local.include_download_dir());
-}
-
-#[test]
-fn animations_effective_resolves_radio_master() {
-    let inherit = AnimationsConfig {
-        master: true,
-        ..Default::default()
-    };
-    // `None` inherits the music master in radio mode (legacy behavior, one switch).
-    assert!(inherit.effective(true).master);
-    assert!(inherit.effective(false).master);
-
-    let split = AnimationsConfig {
-        master: true,
-        radio_master: Some(false),
-        ..Default::default()
-    };
-    assert!(
-        !split.effective(true).master,
-        "radio resolves to its own switch once pinned"
-    );
-    assert!(
-        split.effective(false).master,
-        "music mode ignores the radio override"
-    );
-
-    // Configs written before the split (no `radio_master` key) keep the inherit link.
-    let legacy: AnimationsConfig = serde_json::from_str(r#"{"master":true}"#).unwrap();
-    assert_eq!(legacy.radio_master, None);
-    assert!(legacy.effective(true).master);
 }
 
 #[test]

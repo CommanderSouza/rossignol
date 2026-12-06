@@ -29,66 +29,17 @@ pub(super) fn local_deck_track(
     track
 }
 
-#[derive(Debug, PartialEq)]
-struct ModeSwitchProjection {
-    local: bool,
-    radio: bool,
-    mode: Mode,
-    queue: Vec<u8>,
-    cursor: usize,
-    loaded: Option<String>,
-    paused: bool,
-    position_epoch: u64,
-    streaming_pending: bool,
-    rerank_pending: bool,
-    theme: Vec<u8>,
-}
-
-fn mode_switch_projection(app: &App) -> ModeSwitchProjection {
-    ModeSwitchProjection {
-        local: app.local_dedicated_mode,
-        radio: app.radio_dedicated_mode,
-        mode: app.mode,
-        queue: serde_json::to_vec(&app.queue.snapshot()).expect("queue snapshot serializes"),
-        cursor: app.queue.cursor_pos(),
-        loaded: app.prefetch.loaded_video_id.clone(),
-        paused: app.playback.paused,
-        position_epoch: app.playback.position_epoch,
-        streaming_pending: app.streaming.pending,
-        rerank_pending: app.streaming.pending_rerank.is_some(),
-        theme: serde_json::to_vec(&app.theme).expect("theme serializes"),
-    }
-}
-
-pub(super) fn admit_local_mode_confirm(app: &mut App, confirm: LocalModeConfirm) -> Vec<Cmd> {
-    let before = mode_switch_projection(app);
-    let mut cmds = app.apply_local_mode_confirm(confirm);
-    assert_eq!(
-        mode_switch_projection(app),
-        before,
-        "local mode switch state must wait for player admission"
-    );
-    admit_player_transition(app, &mut cmds);
-    cmds
-}
-
-fn assert_stop_before_load(cmds: &[Cmd]) {
-    let commands: Vec<_> = cmds.iter().flat_map(Cmd::player_commands).collect();
-    let stop = commands
-        .iter()
-        .position(|command| matches!(command, PlayerCmd::Stop))
-        .expect("mode switch Stop command");
-    let load = commands
-        .iter()
-        .position(|command| matches!(command, PlayerCmd::Load(_)))
-        .expect("mode switch Load command");
-    assert!(stop < load, "mode switch must Stop before restoring a Load");
+pub(super) fn enter_local_deck(app: &mut App) -> Vec<Cmd> {
+    app.local_dedicated_mode = true;
+    app.mode = Mode::Library;
+    app.local_mode.ui.section = LocalSection::Tracks;
+    Vec::new()
 }
 
 pub(super) fn app_with_local_deck_index(tracks: Vec<crate::local::LocalTrack>) -> App {
     let mut app = App::new(100);
     app.mode = Mode::Library;
-    admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
+    enter_local_deck(&mut app);
     let mut index = crate::local::LocalIndex::default();
     index.set_tracks(tracks);
     app.update(Msg::Local(LocalMsg::ScanFinished {
@@ -145,7 +96,6 @@ fn alt_shift_l_opens_the_local_library_from_the_keyboard() {
 
     assert!(app.local_dedicated_mode);
     assert_eq!(app.mode, Mode::Library);
-    assert!(app.local_mode.pending_confirm.is_none());
 }
 
 #[test]
@@ -163,7 +113,6 @@ fn local_deck_keyboard_toggle_uses_user_rebound_key() {
     app.update(Msg::Key(key(KeyCode::F(8))));
 
     assert!(app.local_dedicated_mode);
-    assert!(app.local_mode.pending_confirm.is_none());
 }
 
 #[test]
@@ -171,7 +120,7 @@ fn local_deck_renders_download_seed_rows_and_activates_them() {
     let mut app = App::new(100);
     app.mode = Mode::Library;
     app.library_ui.downloaded = vec![Song::local_file(PathBuf::from("/tmp/Alpha.m4a"))];
-    admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
+    enter_local_deck(&mut app);
 
     let buf = render_app_buffer(&app, 80, 24);
     assert!(buffer_contains(&buf, "Tracks"));
@@ -194,13 +143,8 @@ fn local_deck_enter_loads_index_then_scans_download_root_when_empty() {
     let root = PathBuf::from("/tmp/yututui-local-deck-test-root");
     app.config.download_dir = Some(root.clone());
 
-    let before = mode_switch_projection(&app);
-    let mut enter = app.apply_local_mode_confirm(LocalModeConfirm::Enter);
+    let enter = app.open_music_source(MusicSource::Local);
 
-    assert_eq!(mode_switch_projection(&app), before);
-    assert!(!app.local_dedicated_mode);
-    assert!(!app.local_mode.index.loading);
-    admit_player_transition(&mut app, &mut enter);
     assert!(app.local_dedicated_mode);
     assert!(app.local_mode.index.loading);
     assert!(
@@ -288,7 +232,7 @@ fn local_deck_scan_result_replaces_seed_rows_and_activates_index_track() {
     let mut app = App::new(100);
     app.mode = Mode::Library;
     app.library_ui.downloaded = vec![Song::local_file(PathBuf::from("/tmp/Seed.m4a"))];
-    admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
+    enter_local_deck(&mut app);
 
     let mut track = crate::local::LocalTrack::untagged(PathBuf::from("/tmp/Indexed.flac"), 7, 8);
     track.title = "Indexed Title".to_owned();
@@ -329,7 +273,7 @@ fn local_deck_scan_result_replaces_seed_rows_and_activates_index_track() {
 #[test]
 fn local_deck_r_key_requests_incremental_rescan() {
     let mut app = App::new(100);
-    admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
+    enter_local_deck(&mut app);
     app.local_mode.index.loading = false;
     app.local_mode.index.loaded = true;
     let track = crate::local::LocalTrack::untagged(PathBuf::from("/tmp/Indexed.flac"), 7, 8);
@@ -397,7 +341,7 @@ fn local_deck_scan_progress_updates_status_line_until_finished() {
 #[test]
 fn local_deck_slash_filters_index_tracks_and_activation_uses_visible_row() {
     let mut app = App::new(100);
-    admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
+    enter_local_deck(&mut app);
     let mut alpha = crate::local::LocalTrack::untagged(PathBuf::from("/tmp/Alpha.flac"), 7, 8);
     alpha.title = "Alpha".to_owned();
     let mut beta = crate::local::LocalTrack::untagged(PathBuf::from("/tmp/Beta.flac"), 9, 10);
@@ -435,7 +379,7 @@ fn local_deck_slash_filters_index_tracks_and_activation_uses_visible_row() {
 #[test]
 fn local_deck_escape_clears_committed_filter_before_exit() {
     let mut app = App::new(100);
-    admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
+    enter_local_deck(&mut app);
     let mut track = crate::local::LocalTrack::untagged(PathBuf::from("/tmp/Alpha.flac"), 7, 8);
     track.title = "Alpha".to_owned();
     let mut index = crate::local::LocalIndex::default();
@@ -452,7 +396,6 @@ fn local_deck_escape_clears_committed_filter_before_exit() {
     app.update(Msg::Key(key(KeyCode::Esc)));
 
     assert!(app.local_dedicated_mode);
-    assert!(app.local_mode.pending_confirm.is_none());
     assert!(app.local_mode.ui.filter_query.is_empty());
 }
 
@@ -497,7 +440,6 @@ fn local_filter_text_action_remap_beats_the_mode_toggle() {
     app.update(Msg::Key(alt_shift(KeyCode::Char('l'))));
 
     assert!(app.local_mode.ui.filter_editing);
-    assert!(app.local_mode.pending_confirm.is_none());
     assert_eq!(app.local_mode.ui.filter_cursor.byte_index("one"), 2);
 }
 
@@ -1081,7 +1023,7 @@ fn local_deck_collection_context_menu_can_enqueue_it() {
 fn local_download_seed_context_menu_rejects_an_index_shift() {
     let mut app = App::new(100);
     app.mode = Mode::Library;
-    admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
+    enter_local_deck(&mut app);
     app.local_mode.ui.section = LocalSection::Tracks;
     app.library_ui.downloaded = vec![local_song("old-track")];
     render_app(&app);
@@ -1104,142 +1046,9 @@ fn local_download_seed_context_menu_rejects_an_index_shift() {
 }
 
 #[test]
-fn local_deck_switch_stops_playback_and_restores_cached_queues() {
-    let mut app = app_playing(3, 1);
-    app.playback.paused = false;
-    app.streaming.pending = true;
-    app.streaming.pending_rerank = Some(PendingRerank {
-        request_id: 1,
-        seed_video_id: "id1".to_owned(),
-        shortlist: Vec::new(),
-        local_pick: Vec::new(),
-        cid_map: Vec::new(),
-        mode: crate::streaming::config::StreamingMode::Balanced,
-        cache_key: 42,
-    });
-
-    let before_enter = mode_switch_projection(&app);
-    let mut enter = app.apply_local_mode_confirm(LocalModeConfirm::Enter);
-
-    assert_eq!(mode_switch_projection(&app), before_enter);
-    assert!(!app.local_dedicated_mode);
-    assert!(has_stop(&enter), "entering Local Deck should stop mpv");
-    assert_eq!(app.queue.len(), 3);
-    assert!(app.streaming.pending);
-    assert!(app.streaming.pending_rerank.is_some());
-    admit_player_transition(&mut app, &mut enter);
-
-    assert!(app.local_dedicated_mode);
-    assert_eq!(app.mode, Mode::Library);
-    assert!(app.queue.is_empty());
-    assert!(load_url(&enter).is_none());
-    assert!(!app.streaming.pending);
-    assert!(app.streaming.pending_rerank.is_none());
-
-    app.queue
-        .set(vec![local_song("local_alpha"), local_song("local_beta")], 1);
-    let mut local_load = app.load_song(app.queue.current().cloned());
-    admit_player_transition(&mut app, &mut local_load);
-    app.playback.paused = false;
-    let before_exit = mode_switch_projection(&app);
-    let mut exit = app.apply_local_mode_confirm(LocalModeConfirm::Exit);
-
-    assert_eq!(mode_switch_projection(&app), before_exit);
-    assert!(app.local_dedicated_mode);
-    assert!(has_stop(&exit), "leaving Local Deck should stop mpv");
-    assert_stop_before_load(&exit);
-    admit_player_transition(&mut app, &mut exit);
-
-    assert!(!app.local_dedicated_mode);
-    assert_eq!(app.queue.len(), 3);
-    assert_eq!(current(&app), "id1");
-    assert!(
-        load_url(&exit)
-            .expect("restored normal load")
-            .contains("id1")
-    );
-    assert!(!app.playback.paused);
-
-    app.queue.set(songs(1), 0);
-    let mut normal_load = app.load_song(app.queue.current().cloned());
-    admit_player_transition(&mut app, &mut normal_load);
-    let before_reenter = mode_switch_projection(&app);
-    let mut reenter = app.apply_local_mode_confirm(LocalModeConfirm::Enter);
-
-    assert_eq!(mode_switch_projection(&app), before_reenter);
-    assert!(!app.local_dedicated_mode);
-    assert!(has_stop(&reenter));
-    assert_stop_before_load(&reenter);
-    admit_player_transition(&mut app, &mut reenter);
-
-    assert!(app.local_dedicated_mode);
-    assert_eq!(app.queue.len(), 2);
-    assert_eq!(
-        app.queue.current().map(|s| s.title.as_str()),
-        Some("local_beta")
-    );
-    assert!(
-        load_url(&reenter)
-            .expect("restored local load")
-            .contains("/tmp/local_beta.m4a")
-    );
-}
-
-#[test]
-fn local_deck_switch_busy_and_closed_preserve_state_until_retry() {
-    use crate::util::delivery::DeliveryError;
-
-    for error in [DeliveryError::Busy, DeliveryError::Closed] {
-        let mut app = app_playing(3, 1);
-        app.mode = Mode::Player;
-        app.local_mode.pending_confirm = Some(LocalModeConfirm::Enter);
-        app.streaming.pending = true;
-        app.queue_popup.open = true;
-        app.art.force_clear_next_frame = false;
-        let before = mode_switch_projection(&app);
-        let before_rev = app.queue.rev();
-
-        let cmds = app.apply_local_mode_confirm(LocalModeConfirm::Enter);
-
-        assert!(has_stop(&cmds));
-        assert_eq!(mode_switch_projection(&app), before);
-        assert_eq!(
-            app.local_mode.pending_confirm,
-            Some(LocalModeConfirm::Enter)
-        );
-        assert!(app.queue_popup.open);
-        assert!(!app.art.force_clear_next_frame);
-
-        assert!(reject_player_transition(&mut app, cmds, error).is_empty());
-        assert_eq!(mode_switch_projection(&app), before);
-        assert_eq!(app.queue.rev(), before_rev);
-        assert_eq!(
-            app.local_mode.pending_confirm,
-            Some(LocalModeConfirm::Enter)
-        );
-        assert!(app.queue_popup.open);
-        assert!(!app.art.force_clear_next_frame);
-        assert_eq!(app.status.kind, StatusKind::Error);
-        assert!(!app.status.text.is_empty());
-
-        let mut retry = app.apply_local_mode_confirm(LocalModeConfirm::Enter);
-        admit_player_transition(&mut app, &mut retry);
-        assert!(app.local_dedicated_mode);
-        assert!(app.local_mode.pending_confirm.is_none());
-        assert_eq!(app.mode, Mode::Library);
-        assert!(app.queue.is_empty());
-        assert_ne!(app.queue.rev(), before_rev);
-        assert!(!app.streaming.pending);
-        assert!(!app.queue_popup.open);
-        assert!(app.art.force_clear_next_frame);
-        assert_eq!(app.status.kind, StatusKind::Info);
-    }
-}
-
-#[test]
 fn local_deck_session_snapshot_and_restore_use_local_queue() {
     let mut app = app_playing(2, 1);
-    admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
+    enter_local_deck(&mut app);
     app.queue
         .set(vec![local_song("local_alpha"), local_song("local_beta")], 1);
 

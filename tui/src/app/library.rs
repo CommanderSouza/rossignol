@@ -213,7 +213,7 @@ impl App {
             self.dirty = true;
             return Vec::new();
         }
-        let playlists_tab = self.effective_library_tab() == LibraryTab::Playlists;
+        let playlists_tab = self.library_ui.tab == LibraryTab::Playlists;
         // With no filter to clear, Esc backs out of an opened playlist — the second stage
         // of the same "get me out" gesture.
         if k.code == KeyCode::Esc && playlists_tab && self.library_ui.open_playlist.is_some() {

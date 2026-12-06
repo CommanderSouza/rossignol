@@ -19,7 +19,6 @@ impl App {
             self.finish_settings_text_edit();
             return self.close_settings_for_source(source);
         }
-        self.radio_dedicated_mode = false;
         self.local_dedicated_mode = false;
         match source {
             MusicSource::Search => self.navigate_to(Mode::Search),
@@ -73,8 +72,6 @@ impl App {
     pub fn active_search_surface(&self) -> ActiveSearchSurface {
         if self.local_dedicated_mode {
             ActiveSearchSurface::Local
-        } else if self.radio_dedicated_mode {
-            ActiveSearchSurface::Radio
         } else {
             ActiveSearchSurface::Normal
         }
@@ -240,14 +237,11 @@ impl App {
             }
             Mode::Library => {
                 self.mode = Mode::Library;
-                if !self.library_tab_available(self.library_ui.tab) {
-                    self.library_ui.tab = self.library_tabs()[0];
-                }
                 // Start each library visit clean (cursor, anchor, scroll, filter, and any
                 // playlist drill-down or popup left from the previous visit).
                 self.reset_playlist_ui_state();
                 self.clear_library_filter();
-                if self.effective_library_tab() == LibraryTab::Playlists {
+                if self.library_ui.tab == LibraryTab::Playlists {
                     self.hint_playlist_create();
                 }
             }

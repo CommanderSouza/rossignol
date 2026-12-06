@@ -24,8 +24,6 @@ impl App {
             terminal_keyboard_mode: crate::terminal_keyboard::KeyboardInputMode::Kitty,
             mousemap: MouseMap::default(),
             theme: ThemeConfig::default(),
-            radio_dedicated_mode: false,
-            radio_mode: RadioMode::default(),
             local_dedicated_mode: false,
             local_mode: LocalMode::default(),
             overlays: Overlays::default(),
@@ -141,66 +139,24 @@ impl App {
         self.ai.available = cfg.effective_ai_enabled();
         self.keymap = KeyMap::from_config(cfg);
         self.mousemap = MouseMap::from_config(cfg);
-        let normal_theme = cfg.effective_theme();
-        // Seed the radio-mode theme stash from its persisted slot. Guarded so a config
-        // without one never clobbers a theme picked live earlier in this session.
-        if let Some(radio_theme) = cfg.effective_radio_theme() {
-            self.radio_mode.radio_mode_theme = Some(radio_theme);
-        }
-        // Seed the Local-Deck stash from its persisted slot. A missing slot is a real default
-        // (Local Launch), but do not overwrite a live in-process pick when a legacy config is
-        // reapplied while the stash already exists.
-        if cfg.local_theme.is_some() || self.local_mode.local_mode_theme.is_none() {
-            self.local_mode.local_mode_theme = Some(cfg.effective_local_theme());
-        }
-        if self.radio_dedicated_mode {
-            self.radio_mode.normal_mode_theme = Some(normal_theme);
-            self.theme = self
-                .radio_mode
-                .radio_mode_theme
-                .clone()
-                .unwrap_or_else(|| cfg.effective_theme());
-        } else if self.local_dedicated_mode {
-            self.local_mode.normal_mode_theme = Some(normal_theme);
-            self.theme = self
-                .local_mode
-                .local_mode_theme
-                .clone()
-                .unwrap_or_else(ThemeConfig::local_launch);
-        } else {
-            self.theme = normal_theme;
-        }
-        let search =
-            Self::search_config_for_radio_mode(cfg.effective_search(), self.radio_dedicated_mode);
+        self.theme = cfg.effective_theme();
+        let search = Self::search_config_with_primary_sources(cfg.effective_search());
         self.search.source = search.normalized_source(search.source);
         // Keep the full config so the settings screen can persist the whole file.
         self.config = cfg.clone();
-        self.ensure_radio_mode_constraints();
+        self.ensure_search_source_allowed();
         if animations_were_on && !self.animations().master {
             self.fx.cancel();
         }
     }
 
     pub fn search_config_for_mode(&self) -> SearchConfig {
-        Self::search_config_for_radio_mode(
-            self.config.effective_search(),
-            self.radio_dedicated_mode,
-        )
+        Self::search_config_with_primary_sources(self.config.effective_search())
     }
 
-    fn search_config_for_radio_mode(
-        mut search: SearchConfig,
-        streaming_mode: bool,
-    ) -> SearchConfig {
-        if streaming_mode {
-            search.youtube = false;
-            search.open_subsonic = false;
-            search.radio_browser = true;
-            search.source = SearchSource::RadioBrowser;
-        } else {
-            search.youtube = true;
-            search.radio_browser = true;
-        }
+    fn search_config_with_primary_sources(mut search: SearchConfig) -> SearchConfig {
+        search.youtube = true;
+        search.radio_browser = true;
         search.normalized()
     }
 

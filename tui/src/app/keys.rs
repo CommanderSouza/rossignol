@@ -79,31 +79,6 @@ impl App {
             return Vec::new();
         }
 
-        // Radio mode switching is modal: Enter or `y` confirms, anything else cancels.
-        // It sits outside Settings so the shortcut works from the Player/Search/Library tabs too.
-        if let Some(confirm) = self.radio_mode.pending_radio_mode_confirm {
-            self.dirty = true;
-            let confirmed = k.code == KeyCode::Enter
-                || chord == Chord::new(KeyCode::Char('y'), KeyModifiers::empty());
-            if confirmed {
-                return self.apply_radio_mode_confirm(confirm);
-            }
-            self.radio_mode.pending_radio_mode_confirm = None;
-            return Vec::new();
-        }
-
-        // Local Player mode switching is modal and follows the Radio confirmation rules.
-        if let Some(confirm) = self.local_mode.pending_confirm {
-            self.dirty = true;
-            let confirmed = k.code == KeyCode::Enter
-                || chord == Chord::new(KeyCode::Char('y'), KeyModifiers::empty());
-            if confirmed {
-                return self.apply_local_mode_confirm(confirm);
-            }
-            self.cancel_local_mode_switch();
-            return Vec::new();
-        }
-
         // A Local Find bulk action that would exceed the bounded queue is explicit: Enter/`y`
         // accepts the displayed prefix, every other key cancels without a partial mutation.
         if self.local_mode.find.pending_bulk_confirm.is_some() {
@@ -496,13 +471,6 @@ impl App {
                         self.dirty = true;
                         return Some(Vec::new());
                     }
-                    // Radio mode: autoplay is meaningless — keep whatever the stored preference
-                    // is (so it survives the round-trip) and just say why nothing changed.
-                    if self.radio_dedicated_mode {
-                        self.status.text = "Autoplay stays off in Radio mode".to_owned();
-                        self.dirty = true;
-                        return Some(Vec::new());
-                    }
                     let transition =
                         PlaybackModeState::new(self.queue.repeat, self.autoplay_streaming)
                             .transition(PlaybackModeAction::SetStreaming(!self.autoplay_streaming));
@@ -567,7 +535,6 @@ impl App {
         self.mode == Mode::Player
             && self.bridges.ui_tier.get() != crate::ui::layout::UiTier::Mini
             && self.art_overlay_mask() == 0
-            && self.local_mode.pending_confirm.is_none()
             && self.overlays.now_playing_overlay.is_none()
             && matches!(
                 self.keymap

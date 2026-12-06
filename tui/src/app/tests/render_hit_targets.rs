@@ -495,9 +495,6 @@ fn art_overlay_mask_tracks_each_popup_independently() {
     });
     assert_eq!(app.art_overlay_mask(), ART_OVERLAY_KEY_CONFLICT_BIT);
     app.overlays.key_conflict = None;
-    app.radio_mode.pending_radio_mode_confirm = Some(RadioModeConfirm::Enter);
-    assert_eq!(app.art_overlay_mask(), ART_OVERLAY_RADIO_CONFIRM_BIT);
-    app.radio_mode.pending_radio_mode_confirm = None;
     app.overlays.pending_settings_confirm = Some(SettingsConfirm::ResetAll);
     assert_eq!(app.art_overlay_mask(), ART_OVERLAY_SETTINGS_CONFIRM_BIT);
     app.overlays.pending_settings_confirm = None;

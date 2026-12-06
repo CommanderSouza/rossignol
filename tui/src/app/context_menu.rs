@@ -662,7 +662,7 @@ impl App {
                 Some(ContextTarget::LibrarySongs {
                     rows,
                     video_ids,
-                    tab: self.effective_library_tab(),
+                    tab: self.library_ui.tab,
                     open_playlist: self.library_ui.open_playlist.clone(),
                 })
             }
@@ -1084,7 +1084,7 @@ impl App {
         open_playlist: Option<String>,
         command: ContextCommand,
     ) -> Vec<Cmd> {
-        if self.effective_library_tab() != tab || self.library_ui.open_playlist != open_playlist {
+        if self.library_ui.tab != tab || self.library_ui.open_playlist != open_playlist {
             return self.context_target_stale();
         }
         let Some((&first, &last)) = rows.first().zip(rows.last()) else {

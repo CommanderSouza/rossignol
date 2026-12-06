@@ -220,14 +220,6 @@ pub enum MouseTarget {
     ConfirmServerPlaylistRecovery,
     /// Back out of a linked-playlist recovery confirmation.
     CancelServerPlaylistRecovery,
-    /// Confirm button on the radio-mode confirmation modal.
-    ConfirmRadioMode,
-    /// Cancel button on the radio-mode confirmation modal.
-    CancelRadioMode,
-    /// Confirm button on the local-player confirmation modal.
-    ConfirmLocalMode,
-    /// Cancel button on the local-player confirmation modal.
-    CancelLocalMode,
     /// "Save to favorites" on the "what's playing" overlay (resolves a real YT track first).
     NowPlayingFavorite,
     /// "Tell me more" on the "what's playing" overlay — hands off to the DJAI view.

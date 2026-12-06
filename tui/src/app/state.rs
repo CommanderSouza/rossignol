@@ -877,25 +877,6 @@ pub(in crate::app) struct SeekbarScrub {
     pub(in crate::app) awaiting_admission: bool,
 }
 
-/// Dedicated-Radio-mode stash: the normal- and radio-mode themes and queues that swap in and
-/// out as the user enters/leaves Radio mode, plus the pending enter/leave confirmation. The
-/// active `radio_dedicated_mode` flag itself stays flat on [`App`] — it gates behavior in many
-/// places and reads as a mode, not stashed state.
-#[derive(Default)]
-pub struct RadioMode {
-    /// The normal-mode theme to restore after leaving dedicated Radio mode.
-    pub(in crate::app) normal_mode_theme: Option<ThemeConfig>,
-    /// The Radio-mode theme to restore on the next dedicated Radio entry. Defaults to Radio
-    /// until the user edits the theme while Radio mode is active.
-    pub(in crate::app) radio_mode_theme: Option<ThemeConfig>,
-    /// The normal-mode queue to restore when leaving dedicated Radio mode.
-    pub(in crate::app) normal_mode_queue: Option<QueueSnapshot>,
-    /// The Radio-mode queue to restore when entering dedicated Radio mode again.
-    pub(in crate::app) radio_mode_queue: Option<QueueSnapshot>,
-    /// A pending confirmation before entering or leaving dedicated Radio mode.
-    pub pending_radio_mode_confirm: Option<RadioModeConfirm>,
-}
-
 /// View state for the Library-owned Local Deck shell.
 #[derive(Default)]
 pub struct LocalUi {
@@ -1049,21 +1030,6 @@ impl Default for LocalFindState {
     }
 }
 
-impl LocalFindState {
-    /// Clear only the Local Find interaction session after an admitted Local exit. The immutable
-    /// corpus remains a reusable cache for the unchanged index/playlists, while advancing both
-    /// worker tokens makes any corpus build or query result already in flight stale.
-    pub(in crate::app) fn clear_transient_for_exit(&mut self) {
-        let corpus = self.corpus.take();
-        let request_id = self.request_id.wrapping_add(1).max(1);
-        let corpus_generation = self.corpus_generation.wrapping_add(1).max(1);
-        *self = Self::default();
-        self.request_id = request_id;
-        self.corpus_generation = corpus_generation;
-        self.corpus = corpus;
-    }
-}
-
 /// One immutable view of the Local Deck rows used by a render pass. The backing row slice and
 /// its compact derived metadata are shared with the single-entry cache, so the header, body, and
 /// details panes never rebuild (or independently clone) the same row set within a frame.
@@ -1083,38 +1049,18 @@ impl LocalRowsSnapshot {
     }
 }
 
-/// Dedicated Local Deck state. The active `local_dedicated_mode` flag stays flat on
-/// [`App`], mirroring Radio mode, while this struct owns shell-local UI state and the
-/// pending enter/leave confirmation.
+/// Local Deck state. The active `local_dedicated_mode` flag stays flat on [`App`]; this struct
+/// owns the shell-local UI state.
 #[derive(Default)]
 pub struct LocalMode {
     pub ui: LocalUi,
     pub index: LocalIndexRuntime,
     pub find: LocalFindState,
-    /// The normal-mode theme to restore after leaving Local Deck.
-    pub(in crate::app) normal_mode_theme: Option<ThemeConfig>,
-    /// The Local-Deck theme to restore on the next entry. Falls back to Local Launch until the
-    /// user saves a Local theme.
-    pub(in crate::app) local_mode_theme: Option<ThemeConfig>,
     /// Explicit production mutation generation for the Local Deck derived-row cache.
     pub(in crate::app) rows_revision: Cell<u64>,
     /// A single entry is enough: only the active section/query/drill path is rendered, and
     /// replacing it promptly releases potentially large row/id and derived-metadata arrays.
     pub(in crate::app) rows_cache: RefCell<Option<super::local::LocalRowsCache>>,
-    pub(in crate::app) normal_mode_queue: Option<QueueSnapshot>,
-    pub(in crate::app) local_mode_queue: Option<QueueSnapshot>,
-    pub pending_confirm: Option<LocalModeConfirm>,
-    /// Monotonic namespace shared by Local confirmation and player-intent tokens. Tokens make a
-    /// cancelled confirmation distinct from a later confirmation with the same `Enter`/`Exit`
-    /// enum value, closing the deferred-admission ABA window.
-    pub(in crate::app) next_transition_token: u64,
-    /// Identity of the confirmation currently painted to the user, so an older deferred exit can
-    /// never consume a newer confirmation.
-    pub(in crate::app) pending_confirm_token: Option<u64>,
-    /// Identity of the one player intent currently claiming the confirmation. A second Enter is
-    /// ignored until this intent commits or rejects, so its rejection cannot steal the first
-    /// intent's single-use continuation.
-    pub(in crate::app) pending_intent_token: Option<u64>,
 }
 
 /// Animation clock and redraw-coalescing counters: the monotonic frame counter that drives every

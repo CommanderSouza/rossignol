@@ -11,12 +11,6 @@ use serde::{Deserialize, Serialize};
 pub struct AnimationsConfig {
     /// Global enable. Off → the player renders identically to today, zero overhead.
     pub master: bool,
-    /// Dedicated-Radio-mode override for `master`. `None` inherits `master` (existing
-    /// configs keep behaving as one global switch); the first ✨/`A` toggle taken while in
-    /// Radio mode pins it, after which the two modes animate independently. A scope
-    /// selector, not an effect — deliberately excluded from [`Self::any_effect`]. Resolved
-    /// through [`Self::effective`]; there is no Settings row for it.
-    pub radio_master: Option<bool>,
     /// Shimmer + marquee scroll on the now-playing title line.
     pub title: bool,
     /// Pulse the `♥` like-marker when the track is in the library.
@@ -97,7 +91,6 @@ impl Default for AnimationsConfig {
     fn default() -> Self {
         Self {
             master: false,
-            radio_master: None,
             title: false,
             heart: false,
             seekbar: false,
@@ -169,20 +162,5 @@ impl AnimationsConfig {
     /// effect is enabled. When this is `false`, the per-frame animation clock stays asleep.
     pub fn active(&self) -> bool {
         self.master && self.any_effect()
-    }
-
-    /// The config as the render/gating layer should see it in the given mode: `master`
-    /// resolves to the Radio override while dedicated Radio mode is active (`None` =
-    /// inherit). Callers must keep persisting the *stored* config — saving this resolved
-    /// copy would bake the inherit link into the file.
-    pub fn effective(self, radio: bool) -> Self {
-        Self {
-            master: if radio {
-                self.radio_master.unwrap_or(self.master)
-            } else {
-                self.master
-            },
-            ..self
-        }
     }
 }

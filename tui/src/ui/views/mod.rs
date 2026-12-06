@@ -15,7 +15,6 @@ pub mod local_find;
 pub mod mini;
 pub mod now_playing;
 pub mod player;
-mod player_decor;
 mod player_idle;
 mod player_layout;
 mod player_lyrics;

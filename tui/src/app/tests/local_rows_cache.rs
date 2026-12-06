@@ -13,7 +13,7 @@ fn local_rows_cache_guards_direct_download_and_error_fixture_mutations() {
         local_song("download-b"),
         local_song("download-c"),
     ];
-    downloads.apply_local_mode_confirm(LocalModeConfirm::Enter);
+    super::local::enter_local_deck(&mut downloads);
     let before_download_edit = downloads.local_visible_rows();
     downloads.library_ui.downloaded[1].title = "Changed fixture title".to_owned();
     let after_download_edit = downloads.local_visible_rows();

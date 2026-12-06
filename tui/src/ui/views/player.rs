@@ -3,18 +3,16 @@
 
 use image::imageops::FilterType;
 use ratatui::Frame;
-use ratatui::layout::{Alignment, Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
-use ratatui::text::Line;
-use ratatui::widgets::{Block, Borders, Paragraph};
+use ratatui::widgets::{Block, Borders};
 use ratatui_image::{Resize, StatefulImage};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthStr;
 
-use crate::app::{App, MouseTarget, RadioModeConfirm, ScrollSurface};
+use crate::app::{App, MouseTarget, ScrollSurface};
 use crate::theme::ThemeRole as R;
 use crate::ui::buttons;
 
-use super::player_decor::{radio_art_animation_on, render_art_animation_separator};
 use super::player_idle::render_idle_card;
 use super::player_layout::calculate_player_filler_layout;
 use super::queue_actions;
@@ -243,17 +241,6 @@ pub(in crate::ui) fn render_queue_popup(frame: &mut Frame, app: &App, area: Rect
     crate::ui::mark_art_rows_for_popup(frame, app, popup);
 }
 
-/// Blank rows framing the album art: one between the transport status line and the art,
-/// one between the art's bottom edge and the lyrics block.
-const ART_TOP_GAP: u16 = 1;
-const ART_LYRICS_GAP: u16 = 1;
-/// Breathing room between the radio set piece's bottom edge and the one-line art. A
-/// luxury, not a reservation: it collapses row-by-row on short terminals before the
-/// separator or the lyrics window would lose space (see [`render_radio_filler`]).
-const RADIO_ART_SEP_GAP: u16 = 2;
-/// Smallest lyrics window (rows) we keep below the art when both are shown.
-const MIN_LYRICS_ROWS: u16 = 3;
-
 /// Compose the central Player stage once, then draw its artwork and lyrics foreground. The
 /// responsive geometry helper preserves the classic Top stack and prefers a side-by-side Bottom
 /// layout; when artwork is unavailable, lyrics receive the whole filler.
@@ -263,232 +250,12 @@ fn render_filler(frame: &mut Frame, app: &App, area: Rect) {
         super::player_lyrics::render(frame, app, area);
         return;
     }
-    if app.radio_dedicated_mode && app.config.effective_album_art() {
-        render_radio_filler(frame, app, area);
-        return;
-    }
     let layout = calculate_player_filler_layout(app, area, app.art_active(), false);
     if let Some(art) = layout.art {
         draw_art(frame, app, art);
     }
     if app.queue.current().is_none() && layout.art.is_none() {
         render_idle_card(frame, app, area);
-    }
-}
-
-fn render_radio_filler(frame: &mut Frame, app: &App, area: Rect) {
-    let after_gap = area.height.saturating_sub(ART_TOP_GAP);
-    let cap = if app.lyrics.visible {
-        after_gap.saturating_sub(MIN_LYRICS_ROWS).min(12)
-    } else {
-        after_gap.saturating_sub(ART_LYRICS_GAP).min(15)
-    };
-    let band = art_band(area, ART_TOP_GAP, cap);
-    match draw_radio_ascii(frame, app, band) {
-        Some(radio) => {
-            // Give the one-line art breathing room below the set piece, shrinking the
-            // gap first when the terminal is short: the separator row itself and (with
-            // lyrics on) a readable lyrics window always win over the luxury rows.
-            let reserved_below = 1 + if app.lyrics.visible {
-                ART_LYRICS_GAP + MIN_LYRICS_ROWS
-            } else {
-                0
-            };
-            let slack = area
-                .bottom()
-                .saturating_sub(radio.bottom())
-                .saturating_sub(reserved_below);
-            let separator_y = radio.bottom() + RADIO_ART_SEP_GAP.min(slack);
-            if separator_y < area.bottom() {
-                render_art_animation_separator(
-                    frame,
-                    app,
-                    Rect {
-                        x: area.x,
-                        y: separator_y,
-                        width: area.width,
-                        height: 1,
-                    },
-                );
-            }
-            if !app.lyrics.visible {
-                return;
-            }
-            let lyrics_y = separator_y.saturating_add(ART_LYRICS_GAP);
-            let lyrics_area = Rect {
-                x: area.x,
-                y: lyrics_y,
-                width: area.width,
-                height: area.bottom().saturating_sub(lyrics_y),
-            };
-            super::player_lyrics::render(frame, app, lyrics_area);
-        }
-        None if app.lyrics.visible => super::player_lyrics::render(frame, app, area),
-        None => {}
-    }
-}
-
-fn draw_radio_ascii(frame: &mut Frame, app: &App, area: Rect) -> Option<Rect> {
-    if area.width < 12 || area.height < 3 {
-        return None;
-    }
-    const LARGE: &[&str] = &[
-        "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⠀⠀⠀⠀⠀⠀⠀⠀",
-        "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢰⡟⠷⣶⣤⠀⠀⠀⠀⠀",
-        "⠀⠀⠀⢸⠟⠛⠃⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⣼⡇⢀⣸⡇⠀⠀⠀⠀⠀",
-        "⠀⠀⠀⠘⣧⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠸⠿⠿⠻⣿⣿⡿⠀⠀⠀⠀⠀",
-        "⠀⠀⠀⣾⣿⡿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀",
-        "⠀⠀⠀⠈⠉⠀⠀⠀⠀⣿⠛⠛⠛⠛⠛⠛⠛⠛⠛⠛⣿⠀⠀⠀⠀⠀⠀⠀⠀⠀",
-        "⠀⢀⣀⣀⣀⣀⣀⣀⣀⣉⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣉⣀⣀⣀⣀⣀⣀⣀⡀⠀",
-        "⠀⢸⣿⣿⣉⣉⣉⣹⣿⣿⣏⣉⣉⣉⣉⣉⣉⣉⣉⣹⣿⣿⣏⣉⣉⣉⣿⣿⡇⠀",
-        "⠀⢸⣿⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣿⡇⠀",
-        "⠀⢸⣿⡿⠋⣉⣭⣍⡙⢿⣿⡏⢉⣭⣭⣭⣭⡉⢹⣿⡿⢋⣩⣭⣉⠙⢿⣿⡇⠀",
-        "⠀⢸⡟⢠⣾⠟⠛⠻⣿⣆⠹⡇⢸⣿⣿⣿⣿⡇⢸⠏⣰⣿⠟⠛⠻⣷⡄⢻⡇⠀",
-        "⠀⢸⡇⢸⣿⡀⠛⢀⣿⡿⢀⣧⣤⣤⣤⣤⣤⣤⣼⡀⢿⣿⡀⠛⢀⣿⡇⢸⡇⠀",
-        "⠀⢸⣿⣄⠙⠿⣿⡿⠟⣡⣾⣿⡏⢹⡏⢹⡏⢹⣿⣷⣌⠻⢿⣿⠿⠋⣠⣿⡇⠀",
-        "⠀⠸⠿⠿⠷⠶⠶⠶⠾⠿⠿⠿⠿⠾⠿⠿⠷⠿⠿⠿⠿⠷⠶⠶⠶⠾⠿⠿⠇⠀",
-        "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀",
-    ];
-    const SMALL: &[&str] = &[
-        "⠀⢀⣀⣀⣀⣀⣀⣀⣀⣉⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣉⣀⣀⣀⣀⣀⣀⣀⡀⠀",
-        "⠀⢸⣿⣿⣉⣉⣉⣹⣿⣿⣏⣉⣉⣉⣉⣉⣉⣉⣉⣹⣿⣿⣏⣉⣉⣉⣿⣿⡇⠀",
-        "⠀⢸⣿⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣿⡇⠀",
-        "⠀⢸⣿⡿⠋⣉⣭⣍⡙⢿⣿⡏⢉⣭⣭⣭⣭⡉⢹⣿⡿⢋⣩⣭⣉⠙⢿⣿⡇⠀",
-        "⠀⢸⡟⢠⣾⠟⠛⠻⣿⣆⠹⡇⢸⣿⣿⣿⣿⡇⢸⠏⣰⣿⠟⠛⠻⣷⡄⢻⡇⠀",
-        "⠀⢸⡇⢸⣿⡀⠛⢀⣿⡿⢀⣧⣤⣤⣤⣤⣤⣤⣼⡀⢿⣿⡀⠛⢀⣿⡇⢸⡇⠀",
-        "⠀⢸⣿⣄⠙⠿⣿⡿⠟⣡⣾⣿⡏⢹⡏⢹⡏⢹⣿⣷⣌⠻⢿⣿⠿⠋⣠⣿⡇⠀",
-        "⠀⠸⠿⠿⠷⠶⠶⠶⠾⠿⠿⠿⠿⠾⠿⠿⠷⠿⠿⠿⠿⠷⠶⠶⠶⠾⠿⠿⠇⠀",
-    ];
-    let art = if area.width >= 34 && area.height >= LARGE.len() as u16 {
-        LARGE
-    } else {
-        SMALL
-    };
-    let height = (art.len() as u16).min(area.height);
-    if height == 0 {
-        return None;
-    }
-    let y = area.y + area.height.saturating_sub(height) / 2;
-    let rect = Rect {
-        x: area.x,
-        y,
-        width: area.width,
-        height,
-    };
-    let style = app.theme.style(R::Accent).add_modifier(Modifier::BOLD);
-    let rendered = radio_art_lines(art, height as usize, radio_art_animation_on(app), app);
-    let lines: Vec<Line> = rendered
-        .into_iter()
-        .map(|line| Line::from(line).style(style).alignment(Alignment::Center))
-        .collect();
-    frame.render_widget(Paragraph::new(lines), rect);
-    Some(rect)
-}
-
-fn radio_art_lines(art: &[&str], height: usize, animated: bool, app: &App) -> Vec<String> {
-    let mut lines: Vec<String> = art
-        .iter()
-        .take(height)
-        .map(|line| (*line).to_owned())
-        .collect();
-    if !animated || lines.is_empty() {
-        return lines;
-    }
-
-    let slow = app.anim_frame() / 2;
-    let width = art
-        .iter()
-        .map(|line| UnicodeWidthStr::width(*line))
-        .max()
-        .unwrap_or(0);
-    let note_sway = [-1, 0, 1, 1, 0, -1, -1, 0][((slow / 8) as usize) % 8];
-    let body_sway = [0, 1, 0, -1][((slow / 12) as usize) % 4];
-
-    for (i, line) in lines.iter_mut().enumerate() {
-        if art.len() > 8 && i == 5 {
-            *line = compose_radio_handle_line(line, note_sway, body_sway, width);
-            continue;
-        }
-        let delta = if art.len() > 8 && i < 6 {
-            note_sway
-        } else if i >= 3 {
-            body_sway
-        } else {
-            0
-        };
-        if delta != 0 {
-            *line = shift_display_line(line, delta, width);
-        }
-    }
-
-    if ((slow / 10) % 2) == 1 {
-        for line in &mut lines {
-            *line = line.replace("⣿⣿⣿⣿", "⣿⣿⣶⣿");
-        }
-    }
-    lines
-}
-
-fn compose_radio_handle_line(line: &str, note_sway: i32, body_sway: i32, width: usize) -> String {
-    let Some(handle_start_byte) = line.find('⣿') else {
-        return shift_display_line(line, body_sway, width);
-    };
-    let (note, handle) = line.split_at(handle_start_byte);
-    let handle_start = UnicodeWidthStr::width(note);
-    let mut cells = vec!['⠀'; width];
-    overlay_radio_segment(&mut cells, 0, note, note_sway);
-    overlay_radio_segment(&mut cells, handle_start, handle, body_sway);
-    cells.into_iter().collect()
-}
-
-fn overlay_radio_segment(cells: &mut [char], start: usize, segment: &str, delta: i32) {
-    let mut col = 0i32;
-    let start = start as i32 + delta;
-    for ch in segment.chars() {
-        let ch_width = UnicodeWidthChar::width(ch).unwrap_or(0).max(1);
-        let target = start + col;
-        if ch != '⠀'
-            && ch != ' '
-            && target >= 0
-            && let Some(cell) = cells.get_mut(target as usize)
-        {
-            *cell = ch;
-        }
-        col += ch_width as i32;
-    }
-}
-
-fn shift_display_line(line: &str, delta: i32, width: usize) -> String {
-    if delta > 0 {
-        let shifted = format!("{}{}", "⠀".repeat(delta as usize), line);
-        return crate::ui::text::pad_to_width(
-            &crate::ui::text::truncate_owned_to_width(shifted, width),
-            width,
-        );
-    }
-
-    let mut skipped = 0usize;
-    let mut out = String::new();
-    for ch in line.chars() {
-        let ch_width = UnicodeWidthChar::width(ch).unwrap_or(0);
-        if skipped < delta.unsigned_abs() as usize {
-            skipped = skipped.saturating_add(ch_width);
-            continue;
-        }
-        out.push(ch);
-    }
-    crate::ui::text::pad_to_width(&crate::ui::text::truncate_owned_to_width(out, width), width)
-}
-
-/// The top slice of `area` the art may occupy: skip `gap` rows under the status line, then
-/// cap the height to `max_h` (clamped to whatever space is left).
-fn art_band(area: Rect, gap: u16, max_h: u16) -> Rect {
-    let avail = area.height.saturating_sub(gap);
-    Rect {
-        x: area.x,
-        y: area.y + gap,
-        width: area.width,
-        height: max_h.min(avail),
     }
 }
 
@@ -506,76 +273,3 @@ fn draw_art(frame: &mut Frame, app: &App, rect: Rect) {
     }
 }
 
-/// A modal confirmation for entering/leaving dedicated Radio mode. It intentionally mirrors the
-/// Settings reset confirmation shape so broad UI-mode switches use the same interaction pattern.
-pub fn render_radio_mode_confirm(
-    frame: &mut Frame,
-    app: &App,
-    area: Rect,
-    confirm: RadioModeConfirm,
-) {
-    let popup = centered_fixed(area, 60, 11);
-    crate::ui::render_modal_background(frame, app, popup);
-
-    let block = Block::default()
-        .title(confirm.title())
-        .borders(Borders::ALL)
-        .border_style(crate::ui::confirm_border_style(app))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
-
-    let rows = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(3),
-        Constraint::Min(0),
-    ])
-    .split(inner);
-    frame.render_widget(
-        Paragraph::new(confirm.prompt())
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
-        rows[1],
-    );
-    frame.render_widget(
-        Paragraph::new(confirm.detail())
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
-        rows[2],
-    );
-
-    let segs = [
-        buttons::Seg::button(MouseTarget::ConfirmRadioMode, " Confirm (Enter) "),
-        buttons::Seg::label("    "),
-        buttons::Seg::button(MouseTarget::CancelRadioMode, " Cancel (Esc) "),
-    ];
-    buttons::render_segments_with_hit_height(
-        frame,
-        app,
-        rows[4],
-        &segs,
-        (
-            crate::ui::confirm_button_style(app),
-            crate::ui::confirm_gap_style(app),
-        ),
-        Alignment::Center,
-        3,
-    );
-    crate::ui::seal_popup_background(frame, app, popup);
-    crate::ui::mark_art_rows_for_popup(frame, app, popup);
-}
-
-/// A `w`×`h` rect centered in `area`, clamped so it never exceeds the available space.
-fn centered_fixed(area: Rect, w: u16, h: u16) -> Rect {
-    let w = w.min(area.width);
-    let h = h.min(area.height);
-    Rect {
-        x: area.x + area.width.saturating_sub(w) / 2,
-        y: area.y + area.height.saturating_sub(h) / 2,
-        width: w,
-        height: h,
-    }
-}

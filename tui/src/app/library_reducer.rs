@@ -55,7 +55,7 @@ impl App {
     /// nav key and wheel-scroll, so this must stay O(1) on a cache hit rather than rebuilding
     /// and throwing away a full row vector just to read its length.
     pub(crate) fn library_rows_len(&self) -> usize {
-        let tab = self.effective_library_tab();
+        let tab = self.library_ui.tab;
         if matches!(tab, LibraryTab::Playlists) {
             let Some(playlist) = self
                 .library_ui
@@ -102,7 +102,7 @@ impl App {
         if visible == 0 {
             return Vec::new();
         }
-        let tab = self.effective_library_tab();
+        let tab = self.library_ui.tab;
         if matches!(tab, LibraryTab::Playlists) {
             let Some(playlist) = self
                 .library_ui
@@ -177,7 +177,7 @@ impl App {
     }
 
     pub fn library_rows(&self) -> Vec<&Song> {
-        let tab = self.effective_library_tab();
+        let tab = self.library_ui.tab;
         // Row operations need borrowed songs rather than render indices, so playlist
         // drill-down keeps this exact projection while len/window rendering use the index cache.
         if matches!(tab, LibraryTab::Playlists) {
@@ -201,7 +201,7 @@ impl App {
     /// mismatched caller would silently render (and cache) the wrong row's text. The
     /// only caller derives both from the same `library_render_window` window.
     pub(crate) fn library_row_text_at(&self, index: usize, song: &Song) -> Arc<str> {
-        let playlist = matches!(self.effective_library_tab(), LibraryTab::Playlists);
+        let playlist = matches!(self.library_ui.tab, LibraryTab::Playlists);
         let cached = if playlist {
             self.playlist_rows_cache
                 .borrow()
@@ -596,7 +596,7 @@ impl App {
             return Vec::new();
         }
         let targets = &targets[..];
-        match self.effective_library_tab() {
+        match self.library_ui.tab {
             // Aggregate view — a row may live in several tabs, so deleting from here is
             // ambiguous. Manage tracks from their own tab instead.
             LibraryTab::All => Vec::new(),

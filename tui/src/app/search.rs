@@ -856,13 +856,9 @@ impl App {
         self.status.kind = StatusKind::Info;
         self.status.text = format!("Search source: {}", source.label());
         self.dirty = true;
-        if self.radio_dedicated_mode {
-            Vec::new()
-        } else {
-            self.config.search = search;
-            vec![Cmd::Persist(PersistCmd::Config(Box::new(
-                self.config.clone(),
-            )))]
-        }
+        self.config.search = search;
+        vec![Cmd::Persist(PersistCmd::Config(Box::new(
+            self.config.clone(),
+        )))]
     }
 }

@@ -33,7 +33,7 @@ use crate::lyrics::LyricLine;
 use crate::mousemap::MouseMap;
 use crate::player::PlayerCmd;
 use crate::playlists::Playlists;
-use crate::queue::{Queue, QueueSnapshot};
+use crate::queue::Queue;
 use crate::search_source::{SearchConfig, SearchSource};
 use crate::settings::{
     self, Field, FieldKind, PersonalDataExportStatus, SettingsConfirm, SettingsDraft,
@@ -153,7 +153,6 @@ mod lyrics_control;
 pub(in crate::app) use lyrics_control::LyricsDelayDirection;
 mod lyrics_mouse;
 mod media_reducer;
-mod mode_transition;
 mod mouse;
 mod mouse_routing;
 pub use mouse::HitMap;
@@ -295,14 +294,8 @@ pub struct App {
     pub mousemap: MouseMap,
     /// Resolved color theme (preset plus user overrides).
     pub theme: ThemeConfig,
-    /// Dedicated Radio UI mode: swaps to a cached Radio theme, Radio Browser-only search,
-    /// and radio-only Library tabs until normal mode is restored.
-    pub radio_dedicated_mode: bool,
-    /// Dedicated-Radio-mode theme+queue stash and the pending enter/leave confirmation — see
-    /// [`RadioMode`]. The `radio_dedicated_mode` flag above stays flat (read pervasively).
-    pub radio_mode: RadioMode,
     pub local_dedicated_mode: bool,
-    /// Local Deck UI state and pending enter/leave confirmation.
+    /// Local Deck UI state.
     pub local_mode: LocalMode,
     /// All transient modal/overlay state — help/mouse-help/about/Why DJAI toggles, the
     /// key-conflict + settings confirmations, and the identify overlay with its cache/epoch.

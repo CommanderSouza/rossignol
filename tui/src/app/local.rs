@@ -24,47 +24,6 @@ impl App {
         )
     }
 
-    pub(in crate::app) fn allocate_local_transition_token(&mut self) -> u64 {
-        self.local_mode.next_transition_token =
-            self.local_mode.next_transition_token.wrapping_add(1).max(1);
-        self.local_mode.next_transition_token
-    }
-
-    pub(in crate::app) fn cancel_local_mode_switch(&mut self) {
-        self.local_mode.pending_confirm = None;
-        self.local_mode.pending_confirm_token = None;
-        self.local_mode.pending_intent_token = None;
-        self.dirty = true;
-    }
-
-    pub(in crate::app) fn apply_local_mode_confirm(
-        &mut self,
-        confirm: LocalModeConfirm,
-    ) -> Vec<Cmd> {
-        self.prepare_local_mode_transition(confirm)
-    }
-
-    pub(in crate::app) fn activate_local_dedicated_mode_ui(&mut self) {
-        self.local_dedicated_mode = true;
-        self.theme = self
-            .local_mode
-            .local_mode_theme
-            .clone()
-            .unwrap_or_else(|| self.config.effective_local_theme());
-        self.mode = Mode::Library;
-        self.local_mode.ui.section = LocalSection::Tracks;
-        self.local_mode.ui.selected = self
-            .local_mode
-            .ui
-            .selected
-            .min(self.local_rows_len().saturating_sub(1));
-        self.local_mode.ui.anchor = self.local_mode.ui.selected;
-        self.bridges.library_scroll.reset();
-        self.clear_library_filter();
-        self.reset_playlist_ui_state();
-        self.dirty = true;
-    }
-
     pub fn local_rows_len(&self) -> usize {
         self.local_rows_snapshot().rows().len()
     }

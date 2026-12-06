@@ -50,7 +50,6 @@ pub(in crate::app) struct TrackPostCommit {
     pub(in crate::app) player_mode: bool,
     pub(in crate::app) persist_playback_modes: bool,
     pub(in crate::app) clear_heal_video_id: Option<String>,
-    pub(in crate::app) mode_switch: Option<super::mode_transition::ModeSwitchPlan>,
     pub(in crate::app) why_djai: Option<super::why_djai::WhyDjAiCommit>,
     pub(in crate::app) recommendation_queued: Option<why_djai::RecommendationQueuedCommit>,
     pub(in crate::app) taste: Option<crate::streaming::TasteEdit>,
@@ -153,14 +152,9 @@ impl App {
                 .clear_heal_video_id
                 .as_deref()
                 .is_none_or(|video_id| self.heal.pending_video_id.as_deref() == Some(video_id))
-            && plan
-                .post_commit
-                .mode_switch
-                .as_ref()
-                .is_none_or(|mode| self.mode_switch_is_current(mode))
     }
 
-    /// Release only the token-scoped Local intent/continuation owned by this rejected batch.
+    /// Cancel the pending streaming refill owned by this rejected batch.
     pub(crate) fn reject_track_transition(&mut self, plan: &TrackTransitionPlan) {
         if plan
             .post_commit
@@ -169,14 +163,6 @@ impl App {
             .is_some_and(|commit| commit.streaming_refill)
         {
             self.cancel_pending_streaming_recommendation();
-        }
-        let Some(mode_switch) = plan.post_commit.mode_switch.as_ref() else {
-            return;
-        };
-        if let Some(token) = mode_switch.local_intent_token()
-            && self.local_mode.pending_intent_token == Some(token)
-        {
-            self.local_mode.pending_intent_token = None;
         }
     }
 
@@ -369,39 +355,6 @@ impl App {
         )
     }
 
-    /// Swap a cached dedicated-mode queue and its active track under one player admission.
-    /// A non-empty restore preserves the historical Stop-before-Load barrier; empty/all-invalid
-    /// restores already carry their single Stop from the ordinary track transition.
-    pub(in crate::app) fn load_mode_switch_queue(
-        &mut self,
-        mutation: QueueMutationPlan,
-        mode_switch: super::mode_transition::ModeSwitchPlan,
-    ) -> Vec<Cmd> {
-        let mut cmds = self.prepare_queue_mutation_track_transition(
-            mutation,
-            TrackPostCommit {
-                mode_switch: Some(mode_switch),
-                why_djai: Some(super::why_djai::WhyDjAiCommit::Clear),
-                ..TrackPostCommit::default()
-            },
-            None,
-        );
-        let intent = cmds.iter_mut().find_map(|cmd| match cmd {
-            Cmd::PlayerControl(PlayerControl::Intent(intent)) => Some(intent),
-            _ => None,
-        });
-        let intent = intent.expect("mode switch must produce one track intent");
-        intent.label = "mode_switch";
-        if let Some(load_at) = intent
-            .commands
-            .iter()
-            .position(|command| matches!(command, PlayerCmd::Load(_)))
-        {
-            intent.commands.insert(load_at, PlayerCmd::Stop);
-        }
-        cmds
-    }
-
     fn track_transition_intent(&self, plan: TrackTransitionPlan) -> Vec<Cmd> {
         let mut commands = Vec::with_capacity(4);
         self.push_ab_loop_clear_if_set(&mut commands);
@@ -495,9 +448,6 @@ impl App {
                 "self-heal marker changed before track-load commit"
             );
         }
-        if let Some(plan) = post_commit.mode_switch.as_ref() {
-            self.validate_mode_switch(plan);
-        }
         let mut effects = if matches!(&kind, TrackTransitionKind::Load { .. }) {
             self.snapshot_listening_progress()
         } else {
@@ -505,9 +455,6 @@ impl App {
         };
         if let Some(full) = outgoing {
             effects.extend(self.record_outgoing(full));
-        }
-        if let Some(plan) = post_commit.mode_switch.as_ref() {
-            self.commit_mode_switch_before_track(plan);
         }
 
         match kind {
@@ -588,9 +535,6 @@ impl App {
                 Some(video_id.as_str())
             );
             self.heal.pending_video_id = None;
-        }
-        if let Some(plan) = post_commit.mode_switch.take() {
-            effects.extend(self.commit_mode_switch_after_track(plan));
         }
 
         if let Some((kind, text)) = status_after_commit {

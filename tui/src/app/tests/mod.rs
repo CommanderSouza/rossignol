@@ -32,7 +32,6 @@ mod local_find;
 mod local_find_stale_targets;
 #[cfg(test)]
 mod local_rows_cache;
-mod local_theme;
 mod lyrics_art_download;
 mod lyrics_sync_controls;
 mod mini_tier;

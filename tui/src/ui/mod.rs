@@ -113,14 +113,6 @@ pub fn render(frame: &mut Frame, app: &App) {
     if app.overlays.now_playing_overlay.is_some() {
         views::now_playing::render(frame, app, area);
     }
-    // Radio mode switching is a global UI-mode confirmation.
-    if let Some(confirm) = app.radio_mode.pending_radio_mode_confirm {
-        views::player::render_radio_mode_confirm(frame, app, area, confirm);
-    }
-    // Local Player mode switching is a global Library-owned UI-mode confirmation.
-    if let Some(confirm) = app.local_mode.pending_confirm {
-        views::local::render_local_mode_confirm(frame, app, area, confirm);
-    }
     // A keybinding-conflict warning (Keys tab) is modal — it sits above everything else.
     if let Some(conflict) = &app.overlays.key_conflict {
         views::settings::render_conflict(frame, app, area, conflict);

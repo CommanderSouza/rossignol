@@ -267,8 +267,7 @@ impl App {
             Some(PaletteTarget::Animation(field)) => {
                 self.theme = orig_theme;
                 let mut next_anim = orig_anim;
-                // Radio renders `radio_master`, not the music-mode `master` flag.
-                toggle_palette_animation_field(&mut next_anim, field, self.radio_dedicated_mode);
+                toggle_palette_animation_field(&mut next_anim, field);
                 self.config.animations = next_anim;
                 active = true;
             }
@@ -520,15 +519,7 @@ impl App {
         let mut next = self.theme.clone();
         next.set_preset(preset);
         self.theme = next.normalized();
-        if self.radio_dedicated_mode {
-            self.radio_mode.radio_mode_theme = Some(self.theme.clone());
-            self.config.radio_theme = Some(self.theme.clone());
-        } else if self.local_dedicated_mode {
-            self.local_mode.local_mode_theme = Some(self.theme.clone());
-            self.config.local_theme = Some(self.theme.clone());
-        } else {
-            self.config.theme = self.theme.clone();
-        }
+        self.config.theme = self.theme.clone();
         // An open Settings draft is what Save writes back. Mirror the committed theme or
         // closing Settings restores the pre-palette preset.
         let committed = self.theme.clone();
@@ -542,10 +533,8 @@ impl App {
     }
 
     fn commit_palette_animation(&mut self, field: Field) -> Vec<Cmd> {
-        let radio = self.radio_dedicated_mode;
         let before = self.config.animations;
-        let enabled_after =
-            toggle_palette_animation_field(&mut self.config.animations, field, radio);
+        let enabled_after = toggle_palette_animation_field(&mut self.config.animations, field);
         self.mirror_palette_animation_into_settings_draft(field, before, enabled_after);
         self.set_status_info(format!(
             "{}: {}",
@@ -573,9 +562,6 @@ impl App {
         let draft = &mut settings.draft.animations;
         if before.master != after.master {
             draft.master = after.master;
-        }
-        if before.radio_master != after.radio_master {
-            draft.radio_master = after.radio_master;
         }
         if field != Field::AnimMaster
             && let Some(flag) = field.anim_flag(draft)
@@ -946,8 +932,6 @@ impl App {
         // 8. Popular animation toggles (in-memory live preview, Esc reverts, Enter persists).
         let anim_fields = [Field::AnimMaster, Field::AnimSeekbar];
         for field in anim_fields {
-            // `animations()` resolves Radio's `radio_master`, so the on/off subtitle matches
-            // the switch the preview and the renderer actually use.
             let mut shown = self.animations();
             let on = field.anim_flag(&mut shown).is_some_and(|flag| *flag);
             let label = field.label();
@@ -982,7 +966,7 @@ impl App {
             Mode::Player => Some(KeyContext::Player),
             Mode::Search => Some(KeyContext::SearchResults),
             Mode::Library if self.local_dedicated_mode => Some(KeyContext::LocalDeck),
-            Mode::Library if self.effective_library_tab() == LibraryTab::Playlists => {
+            Mode::Library if self.library_ui.tab == LibraryTab::Playlists => {
                 Some(KeyContext::Playlists)
             }
             Mode::Library => Some(KeyContext::Library),
@@ -1014,12 +998,10 @@ impl App {
             (_, Action::AbLoopCycle) if !has_track || self.prefetch.loaded_video_id.is_none() => {
                 Err("No track loaded")
             }
-            (_, Action::ToggleStreaming)
-                if self.radio_dedicated_mode || self.local_dedicated_mode =>
-            {
+            (_, Action::ToggleStreaming) if self.local_dedicated_mode => {
                 Err("Available in Music mode")
             }
-            (_, Action::CycleRepeat) if self.autoplay_streaming && !self.radio_dedicated_mode => {
+            (_, Action::CycleRepeat) if self.autoplay_streaming => {
                 Err("Turn off Autoplay first")
             }
             (
@@ -1050,17 +1032,8 @@ impl App {
     }
 }
 
-/// Flip one palette animation field.
-///
-/// Dedicated Radio mode keeps its own master (`radio_master`, inheriting `master` until
-/// pinned). Effect toggles that need a master force that Radio switch on, and the
-/// Anim Master row flips it, leaving the music-mode `master` flag alone.
-fn toggle_palette_animation_field(anim: &mut AnimationsConfig, field: Field, radio: bool) -> bool {
-    if radio && field == Field::AnimMaster {
-        let on = !anim.effective(true).master;
-        anim.radio_master = Some(on);
-        return on;
-    }
+/// Flip one palette animation field. Turning on an effect also turns the master switch on.
+fn toggle_palette_animation_field(anim: &mut AnimationsConfig, field: Field) -> bool {
     let on = {
         let Some(flag) = field.anim_flag(anim) else {
             return false;
@@ -1069,13 +1042,7 @@ fn toggle_palette_animation_field(anim: &mut AnimationsConfig, field: Field, rad
         *flag
     };
     if field != Field::AnimMaster && on {
-        if radio {
-            if !anim.effective(true).master {
-                anim.radio_master = Some(true);
-            }
-        } else {
-            anim.master = true;
-        }
+        anim.master = true;
     }
     on
 }

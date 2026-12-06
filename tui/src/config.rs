@@ -240,14 +240,6 @@ pub struct Config {
 
     /// Color theme preset plus per-role `#RRGGBB` overrides.
     pub theme: ThemeConfig,
-    /// Dedicated-radio-mode theme. `theme` always holds the *normal* theme (a radio-mode
-    /// settings save deliberately keeps it that way), so the radio theme needs its own
-    /// persisted slot or it dies with the process. `None` → Radio default on radio entry.
-    pub radio_theme: Option<ThemeConfig>,
-    /// Dedicated-Local-Deck theme. Like `radio_theme`, this is separate so editing Local's
-    /// appearance cannot overwrite the normal theme. `None` → Local Launch on Local entry,
-    /// including for configs written before this field existed.
-    pub local_theme: Option<ThemeConfig>,
     /// User keybinding overrides, keyed `"<context>.<action>"` → chord string (e.g.
     /// `"player.toggle_pause" -> "space"`). Only entries that differ from the built-in
     /// defaults are stored; everything else falls back to [`crate::keymap`]'s defaults.
@@ -376,8 +368,6 @@ impl Default for Config {
             animations: AnimationsConfig::default(),
             ai_enabled: None,
             theme: ThemeConfig::noctalia(),
-            radio_theme: None,
-            local_theme: None,
             keybindings: std::collections::BTreeMap::new(),
             mouse_bindings: std::collections::BTreeMap::new(),
             media_controls: None,
@@ -634,21 +624,6 @@ impl Config {
     /// The normalized theme config to apply at runtime.
     pub fn effective_theme(&self) -> ThemeConfig {
         self.theme.normalized()
-    }
-
-    /// The persisted dedicated-radio-mode theme, normalized. `None` when the user has
-    /// never saved a theme inside radio mode.
-    pub fn effective_radio_theme(&self) -> Option<ThemeConfig> {
-        self.radio_theme.as_ref().map(ThemeConfig::normalized)
-    }
-
-    /// The normalized dedicated-Local-Deck theme. Unlike the persisted optional slot, the
-    /// runtime value always exists: use the main theme when Local Deck has no override.
-    pub fn effective_local_theme(&self) -> ThemeConfig {
-        self.local_theme
-            .as_ref()
-            .map(ThemeConfig::normalized)
-            .unwrap_or_else(|| self.effective_theme())
     }
 }
 

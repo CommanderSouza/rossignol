@@ -152,23 +152,6 @@ impl App {
         let old_album_art_quality = self.config.album_art_quality;
         let old_download_dir = self.config.effective_download_dir();
         let old_local_roots = self.local_scan_roots();
-        let normal_theme = if self.radio_dedicated_mode {
-            Some(
-                self.radio_mode
-                    .normal_mode_theme
-                    .clone()
-                    .unwrap_or_else(|| self.config.effective_theme()),
-            )
-        } else if self.local_dedicated_mode {
-            Some(
-                self.local_mode
-                    .normal_mode_theme
-                    .clone()
-                    .unwrap_or_else(|| self.config.effective_theme()),
-            )
-        } else {
-            None
-        };
         d.apply_to(&mut self.config);
         let streaming_generation_changed = (old_autoplay_streaming && !self.autoplay_streaming)
             || old_streaming_mode != self.config.streaming.mode
@@ -189,28 +172,8 @@ impl App {
         self.mousemap = st.mousemap.clone();
         self.config.mouse_bindings = self.mousemap.to_overrides();
         self.theme = st.draft.theme.normalized();
-        if self.radio_dedicated_mode {
-            self.radio_mode.radio_mode_theme = Some(self.theme.clone());
-            // Persist the radio theme in its own slot; `config.theme` stays the normal
-            // theme (below) so a radio-mode save can't clobber it.
-            self.config.radio_theme = Some(self.theme.clone());
-            if let Some(normal_theme) = normal_theme {
-                self.radio_mode.normal_mode_theme = Some(normal_theme.clone());
-                self.config.theme = normal_theme;
-            }
-        } else if self.local_dedicated_mode {
-            self.local_mode.local_mode_theme = Some(self.theme.clone());
-            // Persist the Local theme in its own slot. `SettingsDraft::apply_to` writes the
-            // visible draft into `config.theme`, so restore the stashed normal slot afterward.
-            self.config.local_theme = Some(self.theme.clone());
-            if let Some(normal_theme) = normal_theme {
-                self.local_mode.normal_mode_theme = Some(normal_theme.clone());
-                self.config.theme = normal_theme;
-            }
-        } else {
-            self.config.theme = self.theme.clone();
-        }
-        self.ensure_radio_mode_constraints();
+        self.config.theme = self.theme.clone();
+        self.ensure_search_source_allowed();
         let ai_enabled_changed = self.config.effective_ai_enabled() != old_ai_enabled;
         // Volume controls change the live value in place; fold it in so a save
         // doesn't persist the stale startup value.

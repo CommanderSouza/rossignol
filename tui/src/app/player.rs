@@ -903,7 +903,6 @@ impl App {
     /// dedicated-mode round-trip.
     pub fn streaming_active(&self) -> bool {
         self.autoplay_streaming
-            && !self.radio_dedicated_mode
             && !self.local_dedicated_mode
             && !self.current_is_radio_stream()
     }

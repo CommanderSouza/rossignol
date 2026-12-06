@@ -51,12 +51,6 @@ fn secret_config() -> Config {
     config.audio.mpv.device = Some(PRIVATE_PATH.to_owned());
     config.audio.mpv.extra_args = vec![format!("--cookies={PRIVATE_PATH}")];
     config.audio.mpv.long_form_seek_optimization = crate::config::LongFormSeekOptimization::Auto;
-    let mut local_theme = crate::theme::ThemeConfig::local_launch();
-    local_theme.set_preset(crate::theme::ThemePreset::Custom);
-    local_theme
-        .set_override(crate::theme::ThemeRole::Accent, "#ABCDEF")
-        .unwrap();
-    config.local_theme = Some(local_theme);
     config
 }
 
@@ -246,14 +240,6 @@ fn projection_is_fail_closed_for_secrets_paths_and_urls() {
     assert_eq!(snapshot.summary.omitted_signal_tracks, 1);
     assert_eq!(snapshot.summary.omitted_signal_events, 1);
     assert_eq!(snapshot.settings.playback["album_art_quality"], "high");
-    assert_eq!(
-        snapshot.settings.appearance["local_theme"]["preset"],
-        "custom"
-    );
-    assert_eq!(
-        snapshot.settings.appearance["local_theme"]["custom_overrides"]["accent"],
-        "#ABCDEF"
-    );
 }
 
 #[test]

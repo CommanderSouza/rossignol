@@ -163,13 +163,13 @@ fn normal_and_local_search_navigation_keep_independent_state() {
     assert_eq!(app.search.input, "online sentinel");
     assert_eq!(app.search.results[0].video_id, "remote");
 
-    super::local::admit_local_mode_confirm(&mut app, LocalModeConfirm::Exit);
+    app.open_music_source(MusicSource::Search);
     assert_eq!(app.mode, Mode::Search);
     assert_eq!(app.active_search_surface(), ActiveSearchSurface::Normal);
     assert_eq!(app.search.input, "online sentinel");
     assert_eq!(app.search.results[0].video_id, "remote");
 
-    super::local::admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
+    super::local::enter_local_deck(&mut app);
     assert_eq!(app.mode, Mode::Library);
     let commands = app.update(Msg::Key(ctrl(KeyCode::Char('f'))));
     assert_no_remote_search(&commands);
@@ -177,8 +177,6 @@ fn normal_and_local_search_navigation_keep_independent_state() {
         commands.is_empty(),
         "unchanged corpus must be reused on re-entry"
     );
-    assert!(app.local_mode.find.query.is_empty());
-    assert!(app.local_mode.find.snapshot.is_none());
     assert!(app.local_mode.find.corpus.is_some());
 }
 

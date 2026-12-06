@@ -86,31 +86,9 @@ fn cannot_enable_repeat_while_streaming_on() {
 }
 
 #[test]
-fn streaming_toggle_in_radio_mode_keeps_preference() {
-    let mut app = app_playing(3, 0);
-    app.autoplay_streaming = true; // a real preference carried from music mode
-    app.radio_dedicated_mode = true;
-    let cmds = app.update(Msg::Key(ctrl(KeyCode::Char('r'))));
-    assert!(app.autoplay_streaming, "stored preference is preserved");
-    assert!(
-        !app.streaming_active(),
-        "but streaming is effectively off in radio mode"
-    );
-    assert!(!app.status.text.is_empty(), "a message explains why");
-    assert!(
-        save_config(&cmds).is_none(),
-        "no persist — the preference is untouched"
-    );
-}
-
-#[test]
-fn streaming_active_false_in_radio_and_on_a_station() {
+fn streaming_active_false_on_a_station() {
     let mut app = app_playing(3, 0);
     app.autoplay_streaming = true;
-    assert!(app.streaming_active());
-    app.radio_dedicated_mode = true;
-    assert!(!app.streaming_active(), "off in dedicated Radio mode");
-    app.radio_dedicated_mode = false;
     assert!(app.streaming_active());
     // A live station playing in normal mode also suppresses it.
     let mut radio = radio_playing("groove");

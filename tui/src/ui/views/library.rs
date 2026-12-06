@@ -67,7 +67,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         // spacer row so Library actions are visible without leaving the screen. It
         // auto-clears after STATUS_TTL via the global StatusTick, like the Search band.
         crate::ui::render_status_band(frame, app, rows[1]);
-    } else if app.effective_library_tab() == LibraryTab::Playlists
+    } else if app.library_ui.tab == LibraryTab::Playlists
         && app.library_ui.open_playlist.is_some()
     {
         // Inside an opened playlist the spacer row carries a clickable breadcrumb back
@@ -93,12 +93,8 @@ fn render_tabs(frame: &mut Frame, app: &App, area: Rect) {
     // cell-width math ratatui lays the spans out with, so the hit rects line up exactly.
     let mut spans = Vec::new();
     let mut x = area.x;
-    let tabs = app.library_tabs();
-    let active_tab = if app.library_tab_available(app.library_ui.tab) {
-        app.library_ui.tab
-    } else {
-        tabs[0]
-    };
+    let tabs = &LibraryTab::NORMAL;
+    let active_tab = app.library_ui.tab;
     let counts: Vec<usize> = tabs
         .iter()
         .copied()

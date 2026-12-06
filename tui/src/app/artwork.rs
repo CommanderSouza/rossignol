@@ -11,7 +11,6 @@ pub(in crate::app) const ART_OVERLAY_HELP_BIT: u32 = 1 << 3;
 pub(in crate::app) const ART_OVERLAY_ABOUT_BIT: u32 = 1 << 4;
 pub(in crate::app) const ART_OVERLAY_WHY_AI_BIT: u32 = 1 << 5;
 pub(in crate::app) const ART_OVERLAY_KEY_CONFLICT_BIT: u32 = 1 << 6;
-pub(in crate::app) const ART_OVERLAY_RADIO_CONFIRM_BIT: u32 = 1 << 7;
 pub(in crate::app) const ART_OVERLAY_SETTINGS_CONFIRM_BIT: u32 = 1 << 8;
 pub(in crate::app) const ART_OVERLAY_LIBRARY_CONFIRM_BIT: u32 = 1 << 9;
 pub(in crate::app) const ART_OVERLAY_NOT_PLAYER_BIT: u32 = 1 << 10;
@@ -40,7 +39,6 @@ pub(in crate::app) const ART_OVERLAY_BITS: &[(&str, u32)] = &[
     ("about", ART_OVERLAY_ABOUT_BIT),
     ("why_ai", ART_OVERLAY_WHY_AI_BIT),
     ("key_conflict", ART_OVERLAY_KEY_CONFLICT_BIT),
-    ("radio_confirm", ART_OVERLAY_RADIO_CONFIRM_BIT),
     ("settings_confirm", ART_OVERLAY_SETTINGS_CONFIRM_BIT),
     ("library_confirm", ART_OVERLAY_LIBRARY_CONFIRM_BIT),
     ("not_player", ART_OVERLAY_NOT_PLAYER_BIT),
@@ -69,8 +67,7 @@ impl App {
     /// Whether album art should drive the layout: the feature is on, a protocol was
     /// detected, and a decoded image is ready for the current track.
     pub fn art_active(&self) -> bool {
-        !self.radio_dedicated_mode
-            && self.config.effective_album_art()
+        self.config.effective_album_art()
             && self.art.picker.is_some()
             && self.art.protocol.borrow().is_some()
             && !self.zoom_suppresses_native_art()
@@ -179,15 +176,8 @@ impl App {
         let player_running = matches!(self.mode, Mode::Player)
             && !self.playback.paused
             && self.queue.current().is_some();
-        // The radio set piece sways on `master` alone (no per-effect flag), but only while
-        // it is actually on screen — the album-art toggle hides it (`render_radio_filler`).
-        let radio_art_running = player_running
-            && self.radio_dedicated_mode
-            && self.config.effective_album_art()
-            && a.master;
         let player_effect_running = player_running && self.player_animation_config_active(a);
         let running = player_effect_running
-            || radio_art_running
             || self.ai_mascot_active()
             || self.fx_active()
             || self.ambient_animation_running()
@@ -320,10 +310,7 @@ impl App {
         let player_running = matches!(self.mode, Mode::Player)
             && !self.playback.paused
             && self.queue.current().is_some();
-        if player_running
-            && (self.player_animation_config_active(a)
-                || (self.radio_dedicated_mode && self.config.effective_album_art() && a.master))
-        {
+        if player_running && self.player_animation_config_active(a) {
             return fps;
         }
         if self.ambient_animation_running() {
@@ -587,7 +574,7 @@ impl App {
     /// the nav bar's ✨ toggle. Returned by value — persist `self.config`, never this copy,
     /// or the Radio/music inherit link gets baked into the file.
     pub fn animations(&self) -> crate::config::AnimationsConfig {
-        self.config.animations.effective(self.radio_dedicated_mode)
+        self.config.animations
     }
 
     /// Current animation frame counter — advances ~30×/s while [`Self::animation_active`].
@@ -595,43 +582,23 @@ impl App {
         self.anim.anim_frame
     }
 
-    /// Flip the animation master switch *for the current mode* and persist it. Music and
-    /// dedicated Radio mode each keep their own switch (`master` / `radio_master`, where the
-    /// radio one inherits `master` until first toggled), so muting the eye-candy in one mode
-    /// doesn't dim the other. Shared by the `A` shortcut ([`Action::ToggleAnimations`]) and
+    /// Flip the animation master switch and persist it. Shared by the `A` shortcut ([`Action::ToggleAnimations`]) and
     /// the ✨ nav-bar button, so both paths behave identically (DRY). Shows a transient ✓/✗
     /// toast (auto-expired centrally by [`App::update`]).
     pub(in crate::app) fn toggle_animations(&mut self) -> Vec<Cmd> {
         let on = !self.animations().master;
-        if self.radio_dedicated_mode {
-            self.config.animations.radio_master = Some(on);
-        } else {
-            self.config.animations.master = on;
-        }
+        self.config.animations.master = on;
         if !on {
             self.fx.cancel();
         }
         // If the Settings screen is open, its draft is the source of truth on close
         // (`SettingsDraft::apply_to` copies `draft.animations` wholesale), so mirror the flip there
         // too — otherwise closing Settings would silently revert what the user just toggled.
-        let radio = self.radio_dedicated_mode;
         if let Some(s) = self.settings.as_mut() {
-            if radio {
-                s.draft.animations.radio_master = Some(on);
-            } else {
-                s.draft.animations.master = on;
-            }
+            s.draft.animations.master = on;
         }
         self.status.kind = StatusKind::Info;
-        self.status.text = format!(
-            "{}: {}",
-            if radio {
-                "Animations (Radio)"
-            } else {
-                "Animations"
-            },
-            if on { "✓" } else { "✗" }
-        );
+        self.status.text = format!("Animations: {}", if on { "✓" } else { "✗" });
         self.dirty = true;
         vec![Cmd::Persist(PersistCmd::Config(Box::new(
             self.config.clone(),
@@ -654,10 +621,6 @@ impl App {
             | flag(
                 self.overlays.key_conflict.is_some(),
                 ART_OVERLAY_KEY_CONFLICT_BIT,
-            )
-            | flag(
-                self.radio_mode.pending_radio_mode_confirm.is_some(),
-                ART_OVERLAY_RADIO_CONFIRM_BIT,
             )
             | flag(
                 self.overlays.pending_settings_confirm.is_some(),
@@ -842,10 +805,7 @@ impl App {
     /// The art's source, if album art is on and a protocol was detected. `None` keeps the
     /// reducer from emitting a fetch (and the view from reserving space) when off.
     pub(in crate::app) fn artwork_source(&self, song: &Song) -> Option<ArtSource> {
-        if self.radio_dedicated_mode
-            || !self.config.effective_album_art()
-            || self.art.picker.is_none()
-        {
+        if !self.config.effective_album_art() || self.art.picker.is_none() {
             return None;
         }
         if let Some(path) = &song.local_path {

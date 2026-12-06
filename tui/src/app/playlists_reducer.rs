@@ -10,18 +10,9 @@ use super::*;
 use crate::playlists::Playlist;
 
 impl App {
-    /// The tab actually shown, honoring the radio-mode fallback (mirrors `library_rows`).
-    pub fn effective_library_tab(&self) -> LibraryTab {
-        if self.library_tab_available(self.library_ui.tab) {
-            self.library_ui.tab
-        } else {
-            self.library_tabs()[0]
-        }
-    }
-
     /// Whether the Playlists tab's *root* level (the list of playlists) is showing.
     pub fn playlists_root(&self) -> bool {
-        self.effective_library_tab() == LibraryTab::Playlists
+        self.library_ui.tab == LibraryTab::Playlists
             && self.library_ui.open_playlist.is_none()
     }
 

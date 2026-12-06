@@ -15,8 +15,6 @@ impl App {
             || self.overlays.listening.is_some()
             || self.overlays.key_conflict.is_some()
             || self.overlays.pending_settings_confirm.is_some()
-            || self.radio_mode.pending_radio_mode_confirm.is_some()
-            || self.local_mode.pending_confirm.is_some()
             || self.local_mode.find.pending_bulk_confirm.is_some()
             || self.local_mode.find.pending_rebuild_confirm
             || self.local_mode.find.refine_popup.open
@@ -134,32 +132,6 @@ impl App {
         if self.overlays.key_conflict.take().is_some() {
             self.dirty = true;
             return Vec::new();
-        }
-        // Radio mode confirmations are modal: only their Confirm/Cancel buttons act; a click
-        // anywhere else backs out without switching modes.
-        if self.radio_mode.pending_radio_mode_confirm.is_some() {
-            match self.mouse_target_at(col, row) {
-                Some(t @ (MouseTarget::ConfirmRadioMode | MouseTarget::CancelRadioMode)) => {
-                    return self.on_mouse_target(t);
-                }
-                _ => {
-                    self.radio_mode.pending_radio_mode_confirm = None;
-                    self.dirty = true;
-                    return Vec::new();
-                }
-            }
-        }
-        // Local Player confirmations are modal and mirror the Radio confirm behavior.
-        if self.local_mode.pending_confirm.is_some() {
-            match self.mouse_target_at(col, row) {
-                Some(t @ (MouseTarget::ConfirmLocalMode | MouseTarget::CancelLocalMode)) => {
-                    return self.on_mouse_target(t);
-                }
-                _ => {
-                    self.cancel_local_mode_switch();
-                    return Vec::new();
-                }
-            }
         }
         // The "what's playing" identify overlay is modal: only its own buttons act; a
         // click anywhere else closes it (no click-through to the player/seekbar).
@@ -590,9 +562,6 @@ impl App {
             MouseTarget::AiTranscriptRow(_) => Vec::new(),
             // Library tab header.
             MouseTarget::LibraryTab(tab) if self.mode == Mode::Library => {
-                if !self.library_tab_available(tab) {
-                    return Vec::new();
-                }
                 self.library_ui.tab = tab;
                 // A tab switch resets the whole list surface — the filter and any playlist
                 // drill-down included, matching the keyboard Tab/BackTab path.
@@ -880,27 +849,6 @@ impl App {
             }
             MouseTarget::ConfirmServerPlaylistRecovery
             | MouseTarget::CancelServerPlaylistRecovery => Vec::new(),
-            MouseTarget::ConfirmRadioMode => {
-                let Some(confirm) = self.radio_mode.pending_radio_mode_confirm else {
-                    return Vec::new();
-                };
-                self.apply_radio_mode_confirm(confirm)
-            }
-            MouseTarget::CancelRadioMode => {
-                self.radio_mode.pending_radio_mode_confirm = None;
-                self.dirty = true;
-                Vec::new()
-            }
-            MouseTarget::ConfirmLocalMode => {
-                let Some(confirm) = self.local_mode.pending_confirm else {
-                    return Vec::new();
-                };
-                self.apply_local_mode_confirm(confirm)
-            }
-            MouseTarget::CancelLocalMode => {
-                self.cancel_local_mode_switch();
-                Vec::new()
-            }
             MouseTarget::NowPlayingFavorite => self.now_playing_favorite(),
             MouseTarget::NowPlayingAskAi => self.now_playing_ask_ai(),
             MouseTarget::CloseNowPlaying => {

@@ -440,17 +440,10 @@ impl App {
                 }
                 (RemoteResponse::status(self.status_snapshot()), cmds)
             }
-            RemoteSettingChange::RadioMode { state } => {
-                let next = state.resolve(self.radio_dedicated_mode);
-                let cmds = if next == self.radio_dedicated_mode {
-                    Vec::new()
-                } else if next {
-                    self.apply_radio_mode_confirm(RadioModeConfirm::Enter)
-                } else {
-                    self.apply_radio_mode_confirm(RadioModeConfirm::Exit)
-                };
-                (RemoteResponse::status(self.status_snapshot()), cmds)
-            }
+            RemoteSettingChange::RadioMode { .. } => (
+                RemoteResponse::err("radio_mode_unavailable"),
+                Vec::new(),
+            ),
         }
     }
 
@@ -492,7 +485,7 @@ impl App {
     fn status_snapshot(&self) -> StatusSnapshot {
         let cur = self.queue.current();
         let (position, total) = self.queue.position();
-        let mut settings = SettingsSnapshot::from_config(&self.config, self.radio_dedicated_mode);
+        let mut settings = SettingsSnapshot::from_config(&self.config, false);
         settings.autoplay_streaming = self.autoplay_streaming;
         settings.speed_tenths = (self.playback.speed * 10.0).round() as u16;
         settings.seek_seconds = self.audio.seek_seconds.round() as u16;
@@ -592,7 +585,7 @@ impl App {
                 .map(|duration| (duration.max(0.0) * 1000.0) as u64),
             position_epoch: self.playback.position_epoch,
             streaming: self.streaming_active(),
-            radio_mode: self.radio_dedicated_mode,
+            radio_mode: false,
             stream_now_playing: self
                 .playback
                 .stream_now_playing
@@ -998,7 +991,7 @@ mod tests {
     }
 
     #[test]
-    fn setting_command_can_toggle_radio_mode_for_tui_owner() {
+    fn radio_mode_setting_is_unavailable() {
         let mut app = App::new(50);
 
         let (resp, cmds) = app.apply_remote(RemoteCommand::SetSetting {
@@ -1006,19 +999,8 @@ mod tests {
                 state: ToggleState::On,
             },
         });
-        assert!(resp.ok);
-        assert!(!app.radio_dedicated_mode);
-        app.admit_player_intents_with_followups_for_test(&cmds);
-        assert!(app.radio_dedicated_mode);
-
-        let (_, cmds) = app.apply_remote(RemoteCommand::SetSetting {
-            change: RemoteSettingChange::RadioMode {
-                state: ToggleState::Off,
-            },
-        });
-        assert!(app.radio_dedicated_mode);
-        app.admit_player_intents_with_followups_for_test(&cmds);
-        assert!(!app.radio_dedicated_mode);
+        assert!(!resp.ok);
+        assert!(cmds.is_empty());
     }
 
     #[test]

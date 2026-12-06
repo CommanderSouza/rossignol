@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 
 use crate::app::{
-    App, LocalModeConfirm, LocalRowsSnapshot, LocalSection, MouseTarget, ScrollSurface,
+    App, LocalRowsSnapshot, LocalSection, MouseTarget, ScrollSurface,
 };
 use crate::theme::ThemeRole as R;
 use crate::ui::buttons;
@@ -455,78 +455,3 @@ fn render_no_filter_matches(frame: &mut Frame, app: &App, area: Rect) {
     );
 }
 
-pub fn render_local_mode_confirm(
-    frame: &mut Frame,
-    app: &App,
-    area: Rect,
-    confirm: LocalModeConfirm,
-) {
-    let popup = centered_fixed(area, 64, 11);
-    crate::ui::render_modal_background(frame, app, popup);
-
-    let title = confirm.title();
-    let prompt = confirm.prompt();
-    let detail = confirm.detail();
-
-    let block = Block::default()
-        .title(title)
-        .borders(Borders::ALL)
-        .border_style(crate::ui::confirm_border_style(app))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
-
-    let rows = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(3),
-        Constraint::Min(0),
-    ])
-    .split(inner);
-    frame.render_widget(
-        Paragraph::new(prompt)
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
-        rows[1],
-    );
-    frame.render_widget(
-        Paragraph::new(detail)
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
-        rows[2],
-    );
-
-    let segs = [
-        buttons::Seg::button(MouseTarget::ConfirmLocalMode, " Confirm (Enter) "),
-        buttons::Seg::label("    "),
-        buttons::Seg::button(MouseTarget::CancelLocalMode, " Cancel (Esc) "),
-    ];
-    buttons::render_segments_with_hit_height(
-        frame,
-        app,
-        rows[4],
-        &segs,
-        (
-            crate::ui::confirm_button_style(app),
-            crate::ui::confirm_gap_style(app),
-        ),
-        Alignment::Center,
-        3,
-    );
-    crate::ui::seal_popup_background(frame, app, popup);
-    crate::ui::mark_art_rows_for_popup(frame, app, popup);
-}
-
-fn centered_fixed(area: Rect, w: u16, h: u16) -> Rect {
-    let width = w.min(area.width.saturating_sub(2).max(20));
-    let height = h.min(area.height.saturating_sub(2).max(5));
-    Rect {
-        x: area.x + area.width.saturating_sub(width) / 2,
-        y: area.y + area.height.saturating_sub(height) / 2,
-        width,
-        height,
-    }
-    .intersection(area)
-}

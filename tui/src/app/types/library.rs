@@ -24,8 +24,6 @@ impl LibraryTab {
         Self::Radio,
     ];
 
-    pub const RADIO_MODE: [Self; 2] = [Self::RadioFavorites, Self::Radio];
-
     pub fn label(self) -> &'static str {
         match self {
             Self::All => "All",

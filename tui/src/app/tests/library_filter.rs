@@ -135,7 +135,6 @@ fn filter_text_action_remap_beats_the_library_mode_toggle() {
     app.update(Msg::Key(alt_shift(KeyCode::Char('l'))));
 
     assert!(app.library_ui.filter_editing);
-    assert!(app.local_mode.pending_confirm.is_none());
     assert_eq!(app.library_ui.filter_cursor.byte_index("one"), 2);
 }
 

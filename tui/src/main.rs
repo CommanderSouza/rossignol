@@ -71,8 +71,6 @@ fn initialize_interactive_persistence(
     }
 }
 
-mod data_cli;
-
 fn main() -> Result<()> {
     run()
 }
@@ -101,7 +99,6 @@ fn run() -> Result<()> {
                 println!("{bin} {version}");
                 println!();
                 println!("Usage: {bin} [OPTIONS] [--] [AUDIO_FILE|FOLDER ...]");
-                println!("       {bin} data <cmd>       Export portable personal data");
                 println!("       {bin} doctor [-v]      Check your environment and exit");
                 println!("       {bin} doctor audio [-v]");
                 println!("       {bin} doctor privacy [--cleanup]");
@@ -120,12 +117,6 @@ fn run() -> Result<()> {
                 println!("  -V, --version            Print version and exit");
                 println!("  -h, --help               Print this help and exit");
                 return Ok(());
-            }
-            // Portable settings/library export and import. This one-shot path never initializes
-            // the TUI.
-            "data" => {
-                let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
-                std::process::exit(data_cli::run(&rest));
             }
             "--new-instance" => {
                 new_instance = true;

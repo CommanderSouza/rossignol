@@ -70,8 +70,7 @@ impl Field {
             | Field::LocalCrossfade
             | Field::Band(_)
             | Field::AnimFps => FieldKind::Slider,
-            Field::ExportPersonalData
-            | Field::DjAiSignIn
+            Field::DjAiSignIn
             | Field::About
             | Field::ResetKeybindings
             | Field::ResetAll
@@ -131,7 +130,6 @@ impl Field {
             Field::AlbumArtQuality => "Album art quality".to_owned(),
             Field::AutoplayOnStart => "Autoplay on launch".to_owned(),
             Field::EnqueueNext => "Enqueue as next".to_owned(),
-            Field::ExportPersonalData => "Export personal data".to_owned(),
             Field::ResetKeybindings => "Reset keybindings".to_owned(),
             Field::ResetAll => "Reset all settings".to_owned(),
             Field::About => "About Rossignol".to_owned(),

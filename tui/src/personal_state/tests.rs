@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{Mutex, OnceLock};
 
@@ -577,166 +576,6 @@ fn engagement_projection_keeps_only_the_recent_twenty_thousand_events() {
 }
 
 #[test]
-fn foreign_import_is_deletion_free_and_repeated_import_is_a_noop() {
-    let mut local_library = crate::library::Library::default();
-    local_library.toggle_favorite(&crate::api::Song::remote(
-        "local".to_owned(),
-        "Local".to_owned(),
-        "Artist".to_owned(),
-        "3:00".to_owned(),
-    ));
-    let local = legacy_state(
-        &local_library,
-        &crate::playlists::Playlists::default(),
-        &crate::signals::Signals::default(),
-        &crate::station::StationStore::default(),
-    )
-    .unwrap();
-
-    let mut imported_library = crate::library::Library::default();
-    imported_library.toggle_favorite(&crate::api::Song::remote(
-        "remote".to_owned(),
-        "Remote".to_owned(),
-        "Artist".to_owned(),
-        "3:00".to_owned(),
-    ));
-    let mut imported = legacy_state(
-        &imported_library,
-        &crate::playlists::Playlists::default(),
-        &crate::signals::Signals::default(),
-        &crate::station::StationStore::default(),
-    )
-    .unwrap();
-    imported.dataset_id = "foreign-dataset".to_owned();
-
-    let first = plan_import(&local, &imported, None).unwrap();
-    assert!(first.summary.changed);
-    let ids = project(&first.candidate)
-        .unwrap()
-        .legacy
-        .favorites
-        .into_iter()
-        .filter_map(|track| match track.key {
-            PortableTrackKey::Catalog {
-                exact_catalog_id, ..
-            } => Some(exact_catalog_id),
-            _ => None,
-        })
-        .collect::<HashSet<_>>();
-    assert_eq!(
-        ids,
-        HashSet::from(["local".to_owned(), "remote".to_owned()])
-    );
-
-    let second = plan_import(&first.candidate, &imported, None).unwrap();
-    assert!(!second.summary.changed);
-    assert_eq!(second.candidate.operations, first.candidate.operations);
-}
-
-#[test]
-fn foreign_baseline_does_not_override_an_explicit_local_rating() {
-    let song = crate::api::Song::remote(
-        "same".to_owned(),
-        "Same".to_owned(),
-        "Artist".to_owned(),
-        "3:00".to_owned(),
-    );
-    let mut liked = crate::library::Library::default();
-    liked.toggle_favorite(&song);
-    let baseline = legacy_state(
-        &liked,
-        &crate::playlists::Playlists::default(),
-        &crate::signals::Signals::default(),
-        &crate::station::StationStore::default(),
-    )
-    .unwrap();
-    let explicit_neutral = reconcile_runtime(
-        &baseline,
-        &crate::library::Library::default(),
-        &crate::playlists::Playlists::default(),
-        &crate::signals::Signals::default(),
-        &crate::station::StationStore::default(),
-    )
-    .unwrap();
-
-    let mut imported = baseline.clone();
-    imported.dataset_id = "foreign".to_owned();
-    let plan = plan_import(&explicit_neutral, &imported, None).unwrap();
-    assert!(
-        project(&plan.candidate)
-            .unwrap()
-            .legacy
-            .favorites
-            .is_empty(),
-        "an imported baseline must not resurrect an explicitly cleared rating"
-    );
-}
-
-#[test]
-fn same_dataset_import_persists_causal_changes_even_when_projection_is_unchanged() {
-    let root = temp_root("redundant-import");
-    let paths = PersonalStatePaths::for_data_root(root.clone());
-    let local = PersonalStateCommit::prepare(rating_state(
-        "a",
-        1,
-        VersionVector::default(),
-        Rating::Liked,
-        1,
-    ))
-    .unwrap()
-    .commit(&paths)
-    .unwrap();
-
-    let mut remote = local.clone();
-    let dot = Dot {
-        device_id: DeviceId::new("b").unwrap(),
-        sequence: 1,
-    };
-    let device = DeviceRecord {
-        device_id: dot.device_id.clone(),
-        name: "Second device".to_owned(),
-        revoked: false,
-        public_identity: None,
-    };
-    remote
-        .device_registry
-        .insert(device.device_id.clone(), device.clone());
-    remote.operations.push(OperationEnvelope {
-        operation_id: "b:1".to_owned(),
-        stamp: CausalStamp {
-            dot: dot.clone(),
-            observed: remote.version_vector.clone(),
-            recorded_at_unix: 2,
-        },
-        origin: OperationOrigin::Imported,
-        operation: Operation::AddDevice { device },
-    });
-    remote.version_vector.observe(&dot);
-    remote.projection_fingerprint = None;
-    remote.normalize().unwrap();
-
-    let plan = plan_import(&local, &remote, None).unwrap();
-    assert!(plan.summary.changed);
-    assert_eq!(
-        project(&plan.candidate).unwrap().fingerprint,
-        project(&local).unwrap().fingerprint
-    );
-    assert!(plan.candidate.revision > local.revision);
-    let installed = PersonalStateCommit::prepare(plan.candidate)
-        .unwrap()
-        .commit(&paths)
-        .unwrap();
-    assert!(
-        installed
-            .operations
-            .iter()
-            .any(|operation| operation.operation_id == "b:1")
-    );
-    assert_projection_files_match(&paths, &installed);
-    std::fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
 fn duplicate_playlist_entries_survive_and_cycles_are_repaired_deterministically() {
     let device = DeviceId::new("device").unwrap();
     let playlist_id = PlaylistId::new("playlist").unwrap();
@@ -978,7 +817,7 @@ fn divergent_commits_at_the_same_revision_are_rejected() {
 }
 
 #[test]
-fn terminal_revision_rejects_mutation_import_and_commit_preparation() {
+fn terminal_revision_rejects_mutation_and_commit_preparation() {
     let base = state_with_keyed_devices(&["revision-device"]);
     let device = DeviceId::new("revision-device").unwrap();
     let changed = append_operation_as(
@@ -1004,13 +843,6 @@ fn terminal_revision_rejects_mutation_import_and_commit_preparation() {
             },
             2,
         ),
-        Err(PersonalStateError::InvalidOperation(
-            "personal-state revision exhausted"
-        ))
-    ));
-
-    assert!(matches!(
-        plan_import(&exhausted, &changed, None),
         Err(PersonalStateError::InvalidOperation(
             "personal-state revision exhausted"
         ))

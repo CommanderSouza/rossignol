@@ -946,9 +946,6 @@ impl App {
             }
             Msg::Quit => self.should_quit = true,
             Msg::OpenFiles(songs) => return self.open_local_files(songs),
-            Msg::Data(DataMsg::PersonalDataExport(PersonalDataExportMsg::Finished { result })) => {
-                return self.finish_personal_export(result);
-            }
             Msg::Media(cmd) => return self.apply_media(cmd),
             Msg::MediaArtworkReady(ready) => {
                 // No redraw: this only feeds the OS media session, not the TUI.

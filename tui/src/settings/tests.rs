@@ -56,7 +56,6 @@ fn state_on(tab: SettingsTab) -> SettingsState {
         keymap: KeyMap::default(),
         mousemap: MouseMap::default(),
         capturing: None,
-        personal_data_export: PersonalDataExportStatus::default(),
     }
 }
 
@@ -237,7 +236,6 @@ fn general_tab_has_file_options_and_about() {
             Field::AlbumArt,
             Field::AutoplayOnStart,
             Field::EnqueueNext,
-            Field::ExportPersonalData,
             Field::ResetKeybindings,
             Field::ResetAll,
             Field::About,

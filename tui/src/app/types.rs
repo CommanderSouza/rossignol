@@ -213,32 +213,6 @@ pub enum Msg {
 pub enum DataMsg {
     /// Download folder scan completed.
     DownloadsScanned(crate::library::DownloadScan),
-    /// A portable personal-data export worker event.
-    PersonalDataExport(PersonalDataExportMsg),
-}
-
-/// Events produced by the portable personal-data export worker.
-pub enum PersonalDataExportMsg {
-    /// The off-loop writer completed.
-    Finished { result: Result<PathBuf, String> },
-}
-
-/// Small owner-lane guard so only one export runs at a time.
-#[derive(Debug, Default)]
-pub(crate) struct PersonalDataExportState {
-    pub(crate) in_progress: bool,
-}
-
-/// Owned source state for a personal-data export. This deliberately carries the original
-/// secret-bearing types only as far as the blocking worker; projection there produces the
-/// allowlisted [`crate::data_export::ExportSnapshot`] before anything is written.
-pub struct PersonalDataExportSources {
-    pub(crate) personal_state: crate::personal_state::PersonalStateV2,
-    pub(crate) personal_state_device_id: Option<crate::personal_state::DeviceId>,
-    pub(crate) library: Library,
-    pub(crate) playlists: Playlists,
-    pub(crate) signals: Signals,
-    pub(crate) station: StationStore,
 }
 
 /// Per-track metadata fetches.
@@ -253,17 +227,6 @@ pub enum FetchCmd {
 pub enum DataCmd {
     /// Refresh the local downloads list from this folder.
     ScanDownloads(PathBuf),
-    /// Run one portable personal-data export.
-    PersonalDataExport(PersonalDataExportCmd),
-}
-
-/// Effects in the portable personal-data export domain.
-pub enum PersonalDataExportCmd {
-    /// Project owned source state and write its sanitized snapshot off the UI loop.
-    Export {
-        directory: PathBuf,
-        sources: Box<PersonalDataExportSources>,
-    },
 }
 
 /// Side effects the reducer asks the run loop to perform.

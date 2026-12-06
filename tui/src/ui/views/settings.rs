@@ -194,7 +194,6 @@ fn field_value_text(
     width: usize,
 ) -> String {
     match (field, field.kind()) {
-        (Field::ExportPersonalData, _) => st.personal_data_export.value_display(),
         (Field::AudioOutput, _) => app.audio_output_display_label(&st.draft.audio_mpv_device),
         (_, FieldKind::Toggle) => switch_str(toggle_on(st, field)),
         (_, FieldKind::Text) if focused && st.editing_text => {
@@ -491,12 +490,6 @@ fn register_field_controls(
                 let last = vx.saturating_add(w.saturating_sub(1));
                 put(last, 1, y, MouseTarget::SettingsChange { row: i, delta: 1 });
             }
-            FieldKind::Button
-                if field == Field::ExportPersonalData && st.personal_data_export.is_busy() =>
-            {
-                // Keep the row focusable while work is running, but do not publish an action
-                // target that could enqueue a duplicate export from a second click.
-            }
             FieldKind::Button | FieldKind::Text => {
                 put(vx, w, y, MouseTarget::SettingsActivate(i));
             }
@@ -565,9 +558,7 @@ fn field_row<'a>(
             .draft
             .text_value(field)
             .is_none_or(|value| value.trim().is_empty());
-    let value_role = if field == Field::ExportPersonalData && st.personal_data_export.is_busy() {
-        R::TextMuted
-    } else if focused {
+    let value_role = if focused {
         R::SettingsValueFocused
     } else if placeholder {
         R::TextMuted

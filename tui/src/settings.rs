@@ -27,7 +27,7 @@ mod display;
 mod field_help;
 mod field_meta;
 mod sections;
-pub use actions::{FieldKind, PersonalDataExportStatus};
+pub use actions::FieldKind;
 pub use color_picker::{
     COLOR_PICKER_CHOICE_COUNT, ColorPickerChoice, ColorPickerSelection, ColorPickerState,
     color_picker_choice,
@@ -108,7 +108,6 @@ impl SettingsTab {
                 Field::AlbumArt,
                 Field::AutoplayOnStart,
                 Field::EnqueueNext,
-                Field::ExportPersonalData,
                 Field::ResetKeybindings,
                 Field::ResetAll,
                 Field::About,
@@ -211,8 +210,6 @@ pub enum Field {
     AutoplayOnStart,
     /// Manual "add to queue" inserts immediately after the current track instead of at the end.
     EnqueueNext,
-    /// A non-destructive button that exports the portable personal-data snapshot to Downloads.
-    ExportPersonalData,
     /// A button (not a value): restores all keybindings to their built-in defaults.
     ResetKeybindings,
     /// A button (not a value): activates "reset every setting to defaults".
@@ -492,8 +489,6 @@ pub struct SettingsState {
     pub mousemap: MouseMap,
     /// The binding being rebound (Keys tab), while waiting to capture its new key.
     pub capturing: Option<(KeyContext, Action)>,
-    /// Progress/result for the non-destructive personal-data export button.
-    pub personal_data_export: PersonalDataExportStatus,
 }
 
 impl SettingsState {

@@ -13,7 +13,6 @@ impl SettingsDraft {
             | Field::AlbumArt
             | Field::AutoplayOnStart
             | Field::EnqueueNext
-            | Field::ExportPersonalData
             | Field::ResetKeybindings
             | Field::ResetAll
             | Field::About => self.value_display_general(field),
@@ -113,7 +112,6 @@ impl SettingsDraft {
             Field::AutoplayOnStart => toggle_str(self.autoplay_on_start),
             Field::EnqueueNext => toggle_str(self.enqueue_next),
             // Buttons, not values: these rows show how to trigger them.
-            Field::ExportPersonalData => PersonalDataExportStatus::Idle.value_display(),
             Field::ResetKeybindings | Field::ResetAll | Field::About => "↵ press Enter".to_owned(),
             _ => unreachable!("non-General field delegated to General display"),
         }

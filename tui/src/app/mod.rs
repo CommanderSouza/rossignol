@@ -36,7 +36,7 @@ use crate::playlists::Playlists;
 use crate::queue::Queue;
 use crate::search_source::{SearchConfig, SearchSource};
 use crate::settings::{
-    self, Field, FieldKind, PersonalDataExportStatus, SettingsConfirm, SettingsDraft,
+    self, Field, FieldKind, SettingsConfirm, SettingsDraft,
     SettingsState, SettingsTab,
 };
 use crate::signals::{self, Signals};
@@ -83,7 +83,6 @@ pub use types::*;
 
 mod ab_loop;
 mod bootstrap;
-mod data_export;
 mod feedback;
 mod helpers;
 mod personal_state_runtime;
@@ -278,7 +277,6 @@ pub struct App {
     /// See [`Overlays`].
     pub overlays: Overlays,
     /// Portable personal-data export state used by the Settings screen.
-    pub(crate) personal_export: PersonalDataExportState,
     /// Canonical mergeable state plus its enrolled device and manual-sync coordination.
     /// The legacy stores below remain runtime projections of this domain state.
     pub(crate) personal_state: PersonalStateRuntime,

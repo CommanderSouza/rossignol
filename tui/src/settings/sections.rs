@@ -10,7 +10,7 @@ pub(super) fn general_sections() -> Vec<(&'static str, usize)> {
         ("Files & library", 5),
         ("Display & input", 2),
         ("Behavior", 2),
-        ("Data & reset", 3),
+        ("Reset", 2),
         ("Application", 1),
     ]
 }

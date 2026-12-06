@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 
 use super::{PersonalProjection, PersonalStateError, PersonalStateV2, project};
 
-const LEDGER_MAX_BYTES: u64 = crate::data_export::EXPORT_MAX_BYTES;
+const LEDGER_MAX_BYTES: u64 = 192 * 1024 * 1024;
 const TRANSACTION_MANIFEST_MAX_BYTES: u64 = 128 * 1024;
 const TRANSACTION_SCAN_MAX: usize = 64;
 const TRANSACTION_DIR: &str = ".personal-state-v2-transactions";
@@ -332,28 +332,6 @@ pub(crate) fn load_ledger(
     paths: &PersonalStatePaths,
 ) -> Result<Option<PersonalStateV2>, PersonalStateError> {
     recover_pending_transactions(paths)?;
-    read_installed_ledger(paths)
-}
-
-/// Read the installed ledger without repairing or deleting transaction artifacts.
-///
-/// Observational commands can run beside the primary writer, so they must not perform recovery.
-/// Any in-flight or interrupted transaction makes the preview temporarily unavailable instead of
-/// exposing a mixed ledger/projection frontier.
-pub(crate) fn load_ledger_read_only(
-    paths: &PersonalStatePaths,
-) -> Result<Option<PersonalStateV2>, PersonalStateError> {
-    match fs::read_dir(&paths.transactions) {
-        Ok(mut entries) => {
-            if entries.next().transpose()?.is_some() {
-                return Err(PersonalStateError::Io(
-                    "a personal-state transaction is in progress; retry the preview".to_owned(),
-                ));
-            }
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-    }
     read_installed_ledger(paths)
 }
 

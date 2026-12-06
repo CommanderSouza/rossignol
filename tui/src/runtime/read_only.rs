@@ -15,7 +15,7 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
         }
         Cmd::PlayerControl(_)
         | Cmd::Search(_)
-        | Cmd::Data(DataCmd::ScanDownloads(_) | DataCmd::PersonalDataExport(_))
+        | Cmd::Data(DataCmd::ScanDownloads(_))
         | Cmd::Download(DownloadCmd::Scan(_))
         | Cmd::Fetch(_)
         | Cmd::Resolve { .. }

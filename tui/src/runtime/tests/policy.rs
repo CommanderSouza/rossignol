@@ -49,18 +49,6 @@ fn runtime_event_policy_covers_representative_events() {
     );
 
     assert_eq!(
-        RuntimeEvent::App(Msg::Data(crate::app::DataMsg::PersonalDataExport(
-            crate::app::PersonalDataExportMsg::Finished {
-                result: Err("test export failure".to_owned()),
-            },
-        )))
-        .policy(),
-        EventPolicy::MustDeliver {
-            lane: EventLane::WorkResult,
-        }
-    );
-
-    assert_eq!(
         RuntimeEvent::Download(crate::download::DownloadEvent::Progress {
             video_id: "v".to_owned(),
             percent: 50.0,

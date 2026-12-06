@@ -14,13 +14,6 @@ fn isolated_root(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("ytt-cli-smoke-{name}-{}", std::process::id()))
 }
 
-fn create_private_dir_all(path: &Path) {
-    std::fs::create_dir_all(path).expect("isolated private directory should be creatable");
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
-        .expect("isolated private directory should be private");
-}
-
 fn isolated_command(root: &Path, args: &[&str]) -> Command {
     let runtime = root.join("runtime");
     std::fs::create_dir_all(&runtime).expect("isolated runtime dir should be creatable");
@@ -67,48 +60,6 @@ fn stdout(output: &std::process::Output) -> String {
 
 fn stderr(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
-}
-
-fn snapshot_tree(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    fn visit(root: &Path, current: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
-        let Ok(entries) = std::fs::read_dir(current) else {
-            return;
-        };
-        for entry in entries {
-            let entry = entry.expect("snapshot directory entry");
-            let path = entry.path();
-            let file_type = entry.file_type().expect("snapshot file type");
-            if file_type.is_dir() {
-                visit(root, &path, out);
-            } else if file_type.is_file() {
-                // Lock files are coordination artifacts, not data, and they are the one thing in
-                // here that cannot simply be read. A live owner holds a byte-range lock on its
-                // writer lease; Windows enforces those, so this read returns ERROR_LOCK_VIOLATION
-                // instead of bytes, while the same lock on Unix is advisory and reads fine. That
-                // asymmetry is what made `personal_data_import_preview_...` fail only on Windows.
-                // Excluding them is also more correct than including them: detecting contention
-                // means opening and try-locking the lease, so a lock file legitimately changes
-                // even when nothing about the data tree does.
-                let is_lock = path
-                    .file_name()
-                    .is_some_and(|name| name.to_string_lossy().ends_with(".lock"));
-                if is_lock {
-                    continue;
-                }
-                out.push((
-                    path.strip_prefix(root)
-                        .expect("snapshot path below root")
-                        .to_path_buf(),
-                    std::fs::read(&path).expect("snapshot file bytes"),
-                ));
-            }
-        }
-    }
-
-    let mut out = Vec::new();
-    visit(root, root, &mut out);
-    out.sort_by(|left, right| left.0.cmp(&right.0));
-    out
 }
 
 #[test]
@@ -206,8 +157,6 @@ fn one_shot_subcommands_handle_help_and_parse_errors_without_launching_tui() {
         &["doctor", "privacy", "--help"][..],
         &["tools", "--help"][..],
         &["tools", "status", "--help"][..],
-        &["data", "--help"][..],
-        &["data", "export", "--help"][..],
     ] {
         let output = run(args);
         assert!(
@@ -224,9 +173,6 @@ fn one_shot_subcommands_handle_help_and_parse_errors_without_launching_tui() {
     for args in [
         &["tools", "use"][..],
         &["tools", "reset"][..],
-        &["data"][..],
-        &["data", "unknown"][..],
-        &["data", "export", "--to"][..],
     ] {
         let output = run(args);
         assert_eq!(
@@ -237,157 +183,6 @@ fn one_shot_subcommands_handle_help_and_parse_errors_without_launching_tui() {
             stderr(&output)
         );
     }
-}
-
-#[test]
-fn personal_data_export_writes_a_private_sanitized_json_file_offline() {
-    let root = isolated_root("personal-export");
-    let _ = std::fs::remove_dir_all(&root);
-    let config_dir = root.join("config");
-    let data_dir = root.join("data");
-    let export_dir = root.join("exports");
-    for directory in [&config_dir, &data_dir, &export_dir] {
-        create_private_dir_all(directory);
-    }
-    create_private_dir_all(&root);
-
-    const SECRET: &str = "cli-export-secret-sentinel";
-    const PRIVATE_PATH: &str = "/Users/alice/private/music.flac";
-    std::fs::write(
-        config_dir.join("config.json"),
-        format!(
-            r#"{{"cookie":"{SECRET}","gemini_api_key":"{SECRET}","download_dir":"{PRIVATE_PATH}","volume":42}}"#
-        ),
-    )
-    .expect("write isolated config");
-    std::fs::write(
-        data_dir.join("library.json"),
-        r#"{"favorites":[{"video_id":"dQw4w9WgXcQ","title":"Portable song","artist":"Safe artist","duration":"3:32"}]}"#,
-    )
-    .expect("write isolated library");
-
-    let output = isolated_command(
-        &root,
-        &["data", "export", "--to", export_dir.to_str().unwrap()],
-    )
-    .output()
-    .expect("rossignol data export should run");
-    assert!(output.status.success(), "stderr: {}", stderr(&output));
-    let out = stdout(&output);
-    assert!(out.contains("Exported personal data to"), "{out}");
-    assert!(
-        out.contains("Private listening history is included"),
-        "{out}"
-    );
-
-    let files: Vec<PathBuf> = std::fs::read_dir(&export_dir)
-        .expect("list exports")
-        .map(|entry| entry.expect("export entry").path())
-        .collect();
-    assert_eq!(files.len(), 1, "expected one final export: {files:?}");
-    let bytes = std::fs::read(&files[0]).expect("read export");
-    let text = String::from_utf8(bytes.clone()).expect("export is UTF-8");
-    let json: serde_json::Value = serde_json::from_slice(&bytes).expect("parse export");
-    assert_eq!(json["kind"], "yututui_personal_state");
-    assert_eq!(json["schema_version"], 2);
-    assert_eq!(json["metadata"]["credentials_included"], false);
-    assert_eq!(json["metadata"]["filesystem_paths_included"], false);
-    assert_eq!(json["metadata"]["playable_urls_included"], false);
-    let legacy_baseline = json["operations"]
-        .as_array()
-        .expect("v2 operations")
-        .iter()
-        .find(|operation| operation["operation"]["type"] == "legacy_baseline")
-        .expect("v2 legacy baseline");
-    assert_eq!(
-        legacy_baseline["operation"]["baseline"]["favorites"][0]["title"],
-        "Portable song"
-    );
-    for forbidden in [SECRET, PRIVATE_PATH, "gemini_api_key", "cookies_file"] {
-        assert!(!text.contains(forbidden), "export leaked {forbidden:?}");
-    }
-    use std::os::unix::fs::PermissionsExt;
-    assert_eq!(
-        std::fs::metadata(&files[0])
-            .expect("export metadata")
-            .permissions()
-            .mode()
-            & 0o777,
-        0o600
-    );
-    std::fs::remove_dir_all(root).expect("cleanup isolated export");
-}
-
-#[test]
-fn personal_data_import_preview_runs_beside_owner_but_apply_requires_writer_lease() {
-    let root = isolated_root("personal-import-reader");
-    let _ = std::fs::remove_dir_all(&root);
-    let data_dir = root.join("data");
-    create_private_dir_all(&root);
-    create_private_dir_all(&data_dir);
-    let import_file = root.join("personal-state-v2.json");
-    let state =
-        rossignol::personal_state::PersonalStateV2::empty("preview-beside-owner".to_owned())
-            .unwrap();
-    std::fs::write(&import_file, serde_json::to_vec_pretty(&state).unwrap())
-        .expect("write import fixture");
-
-    let owner_lock = rossignol::util::safe_fs::try_lock_private_file(
-        &data_dir.join(".ytt-persistence-writer.lock"),
-    )
-    .expect("open writer lease")
-    .expect("hold simulated owner lease");
-    let before = snapshot_tree(&data_dir);
-    // The lease this test is holding lives inside the tree being snapshotted. Windows enforces
-    // its byte-range lock, so a snapshot that tried to read it would fail here rather than in
-    // the comparison below. Pin the exclusion so restoring it cannot silently reintroduce that.
-    assert!(
-        data_dir.join(".ytt-persistence-writer.lock").exists(),
-        "the simulated owner lease should exist on disk"
-    );
-    assert!(
-        !before
-            .iter()
-            .any(|(path, _)| path.to_string_lossy().ends_with(".lock")),
-        "lock files must stay out of the snapshot"
-    );
-
-    let preview = isolated_command(
-        &root,
-        &["data", "import", import_file.to_str().unwrap(), "--dry-run"],
-    )
-    .output()
-    .expect("read-only import preview should run");
-    assert!(
-        preview.status.success(),
-        "stdout={}, stderr={}",
-        stdout(&preview),
-        stderr(&preview)
-    );
-    assert!(stdout(&preview).contains("Import preview:"));
-    assert!(stdout(&preview).contains("Preview only;"));
-    assert_eq!(
-        snapshot_tree(&data_dir),
-        before,
-        "preview mutated the owner's data tree"
-    );
-
-    let apply = isolated_command(
-        &root,
-        &["data", "import", import_file.to_str().unwrap(), "--apply"],
-    )
-    .output()
-    .expect("contended import apply should return");
-    assert_eq!(apply.status.code(), Some(1));
-    assert!(
-        stderr(&apply).contains("Close it before applying an import"),
-        "stdout={}, stderr={}",
-        stdout(&apply),
-        stderr(&apply)
-    );
-
-    drop(owner_lock);
-    std::fs::remove_dir_all(root).expect("cleanup isolated import");
 }
 
 #[test]

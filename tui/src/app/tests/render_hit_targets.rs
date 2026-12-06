@@ -166,24 +166,12 @@ fn rendering_settings_registers_clickable_controls() {
         "speed › arrow"
     );
 
-    // General's non-destructive export and destructive Reset buttons activate on click.
-    let export = SettingsTab::General
-        .fields()
-        .iter()
-        .position(|f| *f == Field::ExportPersonalData)
-        .unwrap();
+    // General's destructive Reset button activates on click.
     let reset_all = SettingsTab::General
         .fields()
         .iter()
         .position(|f| *f == Field::ResetAll)
         .unwrap();
-    assert!(
-        has(
-            &render_targets_at(SettingsTab::General, export),
-            MouseTarget::SettingsActivate(export)
-        ),
-        "personal-data export button"
-    );
     assert!(
         has(
             &render_targets_at(SettingsTab::General, reset_all),
@@ -193,77 +181,6 @@ fn rendering_settings_registers_clickable_controls() {
     );
 }
 
-#[test]
-fn exporting_personal_data_disables_its_mouse_action_without_breaking_narrow_rendering() {
-    let mut app = app_playing(1, 0);
-    app.update(Msg::Key(key(KeyCode::Char('o'))));
-    let export = SettingsTab::General
-        .fields()
-        .iter()
-        .position(|field| *field == Field::ExportPersonalData)
-        .unwrap();
-    {
-        let st = app.settings.as_mut().unwrap();
-        st.row = export;
-        st.personal_data_export = crate::settings::PersonalDataExportStatus::Exporting;
-    }
-
-    const WIDTH: u16 = 48;
-    // Keep the height above the dedicated mini-player tier; this regression is about horizontal
-    // clipping and the busy button's hit target, not the intentionally player-only mini layout.
-    let backend = TestBackend::new(WIDTH, 20);
-    let mut terminal = Terminal::new(backend).unwrap();
-    terminal.draw(|f| crate::ui::render(f, &app)).unwrap();
-    let buffer = terminal.backend().buffer().clone();
-    assert!(buffer_contains(&buffer, "Exporting…"));
-    assert!(
-        app.hits
-            .regions()
-            .iter()
-            .all(|button| button.target != MouseTarget::SettingsActivate(export)),
-        "busy export must not publish a second activation target"
-    );
-}
-
-#[test]
-fn personal_data_export_row_renders_idle_and_result_states() {
-    let mut app = app_playing(1, 0);
-    app.update(Msg::Key(key(KeyCode::Char('o'))));
-    let export = SettingsTab::General
-        .fields()
-        .iter()
-        .position(|field| *field == Field::ExportPersonalData)
-        .unwrap();
-    app.settings.as_mut().unwrap().row = export;
-
-    let warning = render_app_buffer(&app, 80, 32);
-    assert!(buffer_contains(
-        &warning,
-        "unencrypted JSON · includes private listening history"
-    ));
-
-    for (status, text) in [
-        (
-            crate::settings::PersonalDataExportStatus::Idle,
-            "↵ Export to Downloads",
-        ),
-        (
-            crate::settings::PersonalDataExportStatus::Succeeded,
-            "✓ Exported",
-        ),
-        (
-            crate::settings::PersonalDataExportStatus::Failed,
-            "Failed · ↵ retry",
-        ),
-    ] {
-        app.settings.as_mut().unwrap().personal_data_export = status;
-        let buffer = render_app_buffer(&app, 80, 32);
-        assert!(
-            buffer_contains(&buffer, text),
-            "missing export state: {text}"
-        );
-    }
-}
 
 #[test]
 fn settings_control_hit_rects_land_on_their_glyphs() {

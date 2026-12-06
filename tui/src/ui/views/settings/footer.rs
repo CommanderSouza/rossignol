@@ -72,12 +72,6 @@ pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> 
             fixed("Enter or Esc save"),
             fixed("Backspace delete"),
         ]
-    } else if matches!(st.current_field(), Some(Field::ExportPersonalData)) {
-        vec![
-            hint(format!("{} {}", k(Action::Confirm), "export"), true),
-            // One hint, so the privacy warning never splits or loses half of itself.
-            fixed("unencrypted JSON · includes private listening history"),
-        ]
     } else if matches!(st.current_field(), Some(Field::LocalCrossfade))
         && !crate::crossfade::overlap_support().is_available()
     {

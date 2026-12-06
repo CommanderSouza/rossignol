@@ -5,7 +5,6 @@
 
 mod compaction;
 mod coordinator;
-mod import;
 pub(crate) mod legacy;
 mod model;
 mod reducer;
@@ -15,7 +14,6 @@ pub use coordinator::{
     append_listening, append_operation_as, listening_device_id, reconcile_runtime_as,
 };
 pub(crate) use coordinator::{append_local_operation, reconcile_runtime};
-pub use import::{ImportPlan, ImportSummary, plan_import};
 pub use legacy::{LegacyProjection, legacy_state};
 #[cfg(test)]
 pub(crate) use model::derive_device_registry;
@@ -31,9 +29,7 @@ pub use model::{
 pub(crate) use reducer::runtime_fingerprint;
 pub use reducer::{MergeSummary, PersonalProjection, merge, project};
 pub use transaction::{PersonalStateCommit, PersonalStatePaths, recover_pending_transactions};
-pub(crate) use transaction::{load_ledger, load_ledger_read_only};
+pub(crate) use transaction::load_ledger;
 
-#[cfg(test)]
-mod import_tests;
 #[cfg(test)]
 mod tests;

@@ -140,7 +140,6 @@ impl App {
             keymap: self.keymap.clone(),
             mousemap: self.mousemap.clone(),
             capturing: None,
-            personal_data_export: self.personal_export_status(),
         }));
         self.mode = Mode::Settings;
         self.overlays.pending_settings_confirm = None;
@@ -533,7 +532,6 @@ impl App {
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
             | Field::ThemeColor(_)
-            | Field::ExportPersonalData
             | Field::ResetKeybindings
             | Field::ResetAll
             | Field::About
@@ -565,7 +563,6 @@ impl App {
             }
             FieldKind::Button => match field {
                 Field::AudioOutput => self.open_audio_output_picker(),
-                Field::ExportPersonalData => self.start_personal_export_to_downloads(),
                 Field::ResetKeybindings => {
                     self.settings_request_confirm(SettingsConfirm::ResetKeybindings);
                     Vec::new()

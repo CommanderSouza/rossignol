@@ -260,11 +260,6 @@ fn narrow_footer_keeps_every_essential_hint() {
         .filter(|c| !matches!(c, '│' | '▼' | '▲'))
         .collect::<String>()
     };
-    // The export privacy warning is never cut short, even though it must wrap.
-    focus_settings_field(&mut app, SettingsTab::General, Field::ExportPersonalData);
-    let export = footer_of(&app);
-    let warning = compact("unencrypted JSON · includes private listening history");
-    assert!(export.contains(&warning), "{warning} in {export}");
     focus_settings_field(&mut app, SettingsTab::General, Field::Mouse);
     let general = footer_of(&app);
     for (name, needles) in cases.drain(..) {

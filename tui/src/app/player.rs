@@ -902,9 +902,7 @@ impl App {
     /// line hides the `streaming:` indicator, yet the user's saved preference survives the
     /// dedicated-mode round-trip.
     pub fn streaming_active(&self) -> bool {
-        self.autoplay_streaming
-            && !self.local_dedicated_mode
-            && !self.current_is_radio_stream()
+        self.autoplay_streaming && !self.local_dedicated_mode && !self.current_is_radio_stream()
     }
 
     /// Seconds the playhead sits behind the live edge (`demuxer-cache-time − time-pos`),

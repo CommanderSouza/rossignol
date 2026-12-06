@@ -272,4 +272,3 @@ fn draw_art(frame: &mut Frame, app: &App, rect: Rect) {
         );
     }
 }
-

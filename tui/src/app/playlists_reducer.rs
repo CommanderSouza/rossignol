@@ -12,8 +12,7 @@ use crate::playlists::Playlist;
 impl App {
     /// Whether the Playlists tab's *root* level (the list of playlists) is showing.
     pub fn playlists_root(&self) -> bool {
-        self.library_ui.tab == LibraryTab::Playlists
-            && self.library_ui.open_playlist.is_none()
+        self.library_ui.tab == LibraryTab::Playlists && self.library_ui.open_playlist.is_none()
     }
 
     /// Root-level rows: playlists narrowed by the in-library filter (name match, mirroring

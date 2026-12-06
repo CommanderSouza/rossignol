@@ -176,11 +176,6 @@ pub enum PortableTrackKey {
         provider: String,
         exact_catalog_id: String,
     },
-    OpenSubsonic {
-        backend_id: String,
-        account_scope_id: String,
-        item_id: String,
-    },
     LocalPlaceholder {
         portable_placeholder_id: String,
     },
@@ -195,29 +190,6 @@ impl PortableTrackKey {
             } => {
                 validate_id("track provider", provider, 64)?;
                 validate_id("catalog track id", exact_catalog_id, MAX_TRACK_ID_CHARS)
-            }
-            Self::OpenSubsonic {
-                backend_id,
-                account_scope_id,
-                item_id,
-            } => {
-                validate_id("backend id", backend_id, MAX_TRACK_ID_CHARS)?;
-                validate_id("account scope id", account_scope_id, MAX_TRACK_ID_CHARS)?;
-                validate_id("server item id", item_id, MAX_TRACK_ID_CHARS)?;
-                crate::open_subsonic::BackendId::new(backend_id.as_str()).map_err(|_| {
-                    PersonalStateError::InvalidOperation("invalid OpenSubsonic backend identity")
-                })?;
-                crate::open_subsonic::AccountScopeId::new(account_scope_id.as_str()).map_err(
-                    |_| {
-                        PersonalStateError::InvalidOperation(
-                            "invalid OpenSubsonic account identity",
-                        )
-                    },
-                )?;
-                crate::open_subsonic::ItemId::new(item_id.as_str()).map_err(|_| {
-                    PersonalStateError::InvalidOperation("invalid OpenSubsonic item identity")
-                })?;
-                Ok(())
             }
             Self::LocalPlaceholder {
                 portable_placeholder_id,
@@ -271,7 +243,6 @@ pub enum EngagementKind {
 pub enum OperationOrigin {
     Local,
     WebDav,
-    OpenSubsonic { backend_id: String },
     Imported,
 }
 
@@ -646,7 +617,6 @@ impl PersonalStateV2 {
             {
                 return Err(PersonalStateError::ConflictingOperationId);
             }
-            validate_origin(&envelope.origin)?;
             if self.schema_version == PERSONAL_STATE_SCHEMA_VERSION
                 && matches!(envelope.operation, Operation::Listening { .. })
             {
@@ -972,13 +942,6 @@ fn validate_device_public_identity(
         return Err(PersonalStateError::InvalidOperation(
             "weak Ed25519 verifying key",
         ));
-    }
-    Ok(())
-}
-
-fn validate_origin(origin: &OperationOrigin) -> Result<(), PersonalStateError> {
-    if let OperationOrigin::OpenSubsonic { backend_id } = origin {
-        validate_id("origin backend id", backend_id, MAX_TRACK_ID_CHARS)?;
     }
     Ok(())
 }

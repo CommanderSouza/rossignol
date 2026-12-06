@@ -440,10 +440,9 @@ impl App {
                 }
                 (RemoteResponse::status(self.status_snapshot()), cmds)
             }
-            RemoteSettingChange::RadioMode { .. } => (
-                RemoteResponse::err("radio_mode_unavailable"),
-                Vec::new(),
-            ),
+            RemoteSettingChange::RadioMode { .. } => {
+                (RemoteResponse::err("radio_mode_unavailable"), Vec::new())
+            }
         }
     }
 

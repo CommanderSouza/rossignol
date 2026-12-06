@@ -86,13 +86,10 @@ pub struct MediaCaps {
 pub struct MediaTrack {
     /// Stable per-track key (the queue `video_id`; also keys the artwork cache).
     pub key: String,
-    /// Exact credential-owning server identity, when this queue entry came from OpenSubsonic.
-    /// It contains no URL or secret and lets the shared playback observer submit exact scrobbles.
-    pub open_subsonic_item: Option<crate::open_subsonic::OpenSubsonicItemRef>,
     pub title: String,
     /// Display artist; empty when unknown (adapters omit the field then).
     pub artist: String,
-    /// Album name when the catalog knows it (`xesam:album`; scrobble metadata).
+    /// Album name when the catalog knows it (`xesam:album`).
     pub album: Option<String>,
     /// Track length in seconds; `None` for live streams (radio).
     pub duration: Option<f64>,
@@ -736,7 +733,6 @@ mod tests {
         MediaSnapshot {
             track: Some(MediaTrack {
                 key: key.to_owned(),
-                open_subsonic_item: None,
                 title: "t".to_owned(),
                 artist: "a".to_owned(),
                 album: None,
@@ -878,7 +874,6 @@ mod tests {
     fn track(key: &str) -> MediaTrack {
         MediaTrack {
             key: key.to_owned(),
-            open_subsonic_item: None,
             title: format!("title-{key}"),
             artist: "artist".to_owned(),
             album: None,

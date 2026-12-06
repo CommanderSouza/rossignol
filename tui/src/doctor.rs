@@ -382,9 +382,7 @@ fn run_inner(verbose: bool) -> i32 {
             version
         );
     } else {
-        println!(
-            "JS runtime: ✗ none — YouTube playback may degrade over time; install `deno`."
-        );
+        println!("JS runtime: ✗ none — YouTube playback may degrade over time; install `deno`.");
     }
     println!();
 
@@ -547,9 +545,7 @@ fn linux_wsl_detected() -> bool {
 /// downloads or runs a provider — it reports the plugin directories the selected yt-dlp
 /// loads and the cookies file the app would actually use.
 fn print_potoken_readiness(cfg: &config::Config) {
-    println!(
-        "YouTube bot protection / sign-in readiness (advisory)"
-    );
+    println!("YouTube bot protection / sign-in readiness (advisory)");
 
     println!(
         "  {}",
@@ -584,9 +580,7 @@ fn print_managed_ytdlp(cfg: &config::Config) {
         return;
     }
     if ytdlp::asset_name().is_none() {
-        println!(
-            "  - no official standalone build for this platform; the system yt-dlp is used"
-        );
+        println!("  - no official standalone build for this platform; the system yt-dlp is used");
         println!();
         return;
     }

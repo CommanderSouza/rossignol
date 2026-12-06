@@ -18,7 +18,6 @@ impl App {
             || self.local_mode.find.pending_bulk_confirm.is_some()
             || self.local_mode.find.pending_rebuild_confirm
             || self.local_mode.find.refine_popup.open
-            || self.server.library.playlist_modal_open()
             || self.library_ui.confirm_delete.is_some()
             || self.library_ui.confirm_playlist_delete.is_some()
             || self.library_ui.create_input.is_some()
@@ -31,46 +30,6 @@ impl App {
         row: u16,
         multi: bool,
     ) -> Vec<Cmd> {
-        if self.server.settings.modal_open() {
-            return match self.mouse_target_at(col, row) {
-                Some(
-                    target @ (MouseTarget::MusicServerWizardField(_)
-                    | MouseTarget::MusicServerWizardPrimary
-                    | MouseTarget::MusicServerWizardSecondary
-                    | MouseTarget::MusicServerWizardReveal),
-                ) => self.on_music_server_wizard_mouse_target(target),
-                _ => Vec::new(),
-            };
-        }
-        if self.server.library.playlist_create.is_some() {
-            return match self.mouse_target_at(col, row) {
-                Some(
-                    target @ (MouseTarget::ConfirmServerPlaylistCreate
-                    | MouseTarget::CancelServerPlaylistCreate),
-                ) => self.on_mouse_target(target),
-                _ => self.cancel_server_playlist_create(),
-            };
-        }
-        if self.server.library.playlist_recovery.is_some() {
-            return match self.mouse_target_at(col, row) {
-                Some(
-                    target @ (MouseTarget::ConfirmServerPlaylistRecovery
-                    | MouseTarget::CancelServerPlaylistRecovery),
-                ) => self.on_mouse_target(target),
-                _ => self.cancel_server_playlist_recovery(),
-            };
-        }
-        // Server-playlist previews are modal. Only the explicit Apply/Back buttons act; an
-        // outside click backs out and stale hit targets fail closed in `route_mouse_target`.
-        if self.server.library.playlist_preview.is_some() {
-            return match self.mouse_target_at(col, row) {
-                Some(
-                    target @ (MouseTarget::ConfirmServerPlaylistPreview
-                    | MouseTarget::CancelServerPlaylistPreview),
-                ) => self.on_mouse_target(target),
-                _ => self.cancel_server_playlist_preview(),
-            };
-        }
         if self.tool_setup.is_some() {
             return self
                 .mouse_target_at(col, row)
@@ -576,51 +535,6 @@ impl App {
                 Vec::new()
             }
             MouseTarget::LibraryTab(_) => Vec::new(),
-            MouseTarget::LibrarySource(source)
-                if self.mode == Mode::Library && !self.local_dedicated_mode =>
-            {
-                self.select_library_source(source)
-            }
-            MouseTarget::LibrarySource(_) => Vec::new(),
-            MouseTarget::ServerLibrarySection(section)
-                if self.mode == Mode::Library
-                    && self.server.library.source == LibrarySource::OpenSubsonic =>
-            {
-                self.select_server_library_section(section)
-            }
-            MouseTarget::ServerLibrarySection(_) => Vec::new(),
-            MouseTarget::ServerLibraryRow { generation, index }
-                if self.mode == Mode::Library
-                    && self.server.library.source == LibrarySource::OpenSubsonic =>
-            {
-                self.select_server_library_row(generation, index);
-                Vec::new()
-            }
-            MouseTarget::ServerLibraryRow { .. } => Vec::new(),
-            MouseTarget::ServerLibraryBack { generation }
-                if self.mode == Mode::Library
-                    && self.server.library.source == LibrarySource::OpenSubsonic
-                    && generation == self.server.library.generation =>
-            {
-                self.back_server_library()
-            }
-            MouseTarget::ServerLibraryBack { .. } => Vec::new(),
-            MouseTarget::ServerLibraryPreviousPage { generation }
-                if self.mode == Mode::Library
-                    && self.server.library.source == LibrarySource::OpenSubsonic
-                    && generation == self.server.library.generation =>
-            {
-                self.previous_server_library_page()
-            }
-            MouseTarget::ServerLibraryPreviousPage { .. } => Vec::new(),
-            MouseTarget::ServerLibraryNextPage { generation }
-                if self.mode == Mode::Library
-                    && self.server.library.source == LibrarySource::OpenSubsonic
-                    && generation == self.server.library.generation =>
-            {
-                self.next_server_library_page()
-            }
-            MouseTarget::ServerLibraryNextPage { .. } => Vec::new(),
             MouseTarget::LocalNav(i) if self.mode == Mode::Library && self.local_dedicated_mode => {
                 let Some(section) = LocalSection::ALL.get(i).copied() else {
                     return Vec::new();
@@ -654,22 +568,6 @@ impl App {
                 self.settings_select_tab(i)
             }
             MouseTarget::SettingsTab(_) => Vec::new(),
-            MouseTarget::SettingsMusicServerRow(index)
-                if self.mode == Mode::Settings
-                    && self
-                        .settings
-                        .as_ref()
-                        .is_some_and(|settings| settings.tab == SettingsTab::MusicServer) =>
-            {
-                self.activate_music_server_row(index)
-            }
-            MouseTarget::SettingsMusicServerRow(_) => Vec::new(),
-            target @ (MouseTarget::MusicServerWizardField(_)
-            | MouseTarget::MusicServerWizardPrimary
-            | MouseTarget::MusicServerWizardSecondary
-            | MouseTarget::MusicServerWizardReveal) => {
-                self.on_music_server_wizard_mouse_target(target)
-            }
             MouseTarget::SettingsChange { row, delta } if self.mode == Mode::Settings => {
                 self.settings_focus_row(row);
                 self.settings_change(delta)
@@ -812,43 +710,6 @@ impl App {
                 self.dirty = true;
                 Vec::new()
             }
-            MouseTarget::ConfirmServerPlaylistPreview
-                if self.server.library.playlist_preview.is_some() =>
-            {
-                self.apply_server_playlist_preview()
-            }
-            MouseTarget::CancelServerPlaylistPreview
-                if self.server.library.playlist_preview.is_some() =>
-            {
-                self.cancel_server_playlist_preview()
-            }
-            MouseTarget::ConfirmServerPlaylistPreview
-            | MouseTarget::CancelServerPlaylistPreview => Vec::new(),
-            MouseTarget::ConfirmServerPlaylistCreate
-                if self.server.library.playlist_create.is_some() =>
-            {
-                self.apply_server_playlist_create()
-            }
-            MouseTarget::CancelServerPlaylistCreate
-                if self.server.library.playlist_create.is_some() =>
-            {
-                self.cancel_server_playlist_create()
-            }
-            MouseTarget::ConfirmServerPlaylistCreate | MouseTarget::CancelServerPlaylistCreate => {
-                Vec::new()
-            }
-            MouseTarget::ConfirmServerPlaylistRecovery
-                if self.server.library.playlist_recovery.is_some() =>
-            {
-                self.apply_server_playlist_recovery()
-            }
-            MouseTarget::CancelServerPlaylistRecovery
-                if self.server.library.playlist_recovery.is_some() =>
-            {
-                self.cancel_server_playlist_recovery()
-            }
-            MouseTarget::ConfirmServerPlaylistRecovery
-            | MouseTarget::CancelServerPlaylistRecovery => Vec::new(),
             MouseTarget::NowPlayingFavorite => self.now_playing_favorite(),
             MouseTarget::NowPlayingAskAi => self.now_playing_ask_ai(),
             MouseTarget::CloseNowPlaying => {

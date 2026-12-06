@@ -242,18 +242,13 @@ fn render_segments_inner(
     );
 }
 
-const NAV_ITEMS: [(&str, &str, MouseTarget); 8] = [
+const NAV_ITEMS: [(&str, &str, MouseTarget); 7] = [
     ("Now Playing", "Now", MouseTarget::Nav(Mode::Player)),
     ("Lyrics", "Lyrics", MouseTarget::LyricsTab),
     (
         "Search",
         "Search",
         MouseTarget::MusicSource(MusicSource::Search),
-    ),
-    (
-        "Music Server",
-        "Server",
-        MouseTarget::MusicSource(MusicSource::Server),
     ),
     (
         "Local Library",
@@ -294,13 +289,7 @@ pub fn render_nav(frame: &mut Frame, app: &App, area: Rect) -> u16 {
         app.active_music_source()
             .map_or(MouseTarget::Nav(app.mode), MouseTarget::MusicSource)
     };
-    let items: Vec<_> = NAV_ITEMS
-        .into_iter()
-        .filter(|(_, _, target)| {
-            app.server.settings.summary.configured
-                || *target != MouseTarget::MusicSource(MusicSource::Server)
-        })
-        .collect();
+    let items = NAV_ITEMS;
 
     // Measure the full strip; when it can't fit, hand over to the paged variant instead
     // of letting the rightmost tabs clip into unreachability.
@@ -616,10 +605,7 @@ pub fn render_help_button(frame: &mut Frame, app: &App, area: Rect) {
             crate::keymap::KeyContext::Global,
             Action::OpenCommandPalette,
         )
-        .map_or_else(
-            || "Ctrl+K".to_owned(),
-            crate::keymap::format_chord,
-        );
+        .map_or_else(|| "Ctrl+K".to_owned(), crate::keymap::format_chord);
     let palette_label = format!("{palette_key} {}", "commands");
     let used: u16 = segs.iter().map(|segment| text_width(segment.text)).sum();
     if used

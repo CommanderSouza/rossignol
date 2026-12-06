@@ -54,9 +54,6 @@ pub(super) fn accept_actor_command(
     backlog: &mut VecDeque<PlayerCmd>,
     seek_flight: &mut Option<SeekFlight>,
 ) {
-    if cmd.invalidates_file_generation() {
-        revoke_all_playback_routes(state);
-    }
     if merge_issued_pending_resume_command(state, &cmd) {
         return;
     }
@@ -176,10 +173,6 @@ fn rebase_cancelled_recovery(
     state
         .media_source_contexts
         .insert(generation, source_context);
-    if let Some(lease) = state.playback_route_leases.remove(&previous) {
-        state.playback_route_leases.insert(generation, lease);
-    }
-    state.route_revocations.rebase(previous, generation);
     if let Some(cache) = state.cache.as_mut() {
         cache.rebase_file_generation(previous, generation);
     }

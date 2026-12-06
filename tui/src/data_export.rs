@@ -63,7 +63,7 @@ const OMITTED_CATEGORIES: &[&str] = &[
     "filesystem paths and machine-specific audio device settings",
     "playable, origin, artwork, and radio stream URLs",
     "actual downloads, download manifests, and media sidecars",
-    "pending scrobbles and session queues",
+    "pending session queues",
     "AI usage logs, generated caches, artwork caches, and application logs",
     "managed tool binaries and paths, desktop geometry, and recovery backups",
 ];
@@ -827,9 +827,7 @@ fn catalog_for_song(song: &Song) -> Option<PortableCatalogId> {
             id: song.video_id.clone(),
         });
     }
-    // Schema v1 has no server/account-scoped identity. Omitting the catalog key keeps the
-    // sanitized metadata without pretending an opaque row id is a portable server identity.
-    if matches!(song.source, SearchSource::OpenSubsonic | SearchSource::All) {
+    if song.source == SearchSource::All {
         return None;
     }
     let prefix = format!("{}:", song.source.id_prefix());
@@ -1005,7 +1003,6 @@ fn catalog_for_signal(
 fn source_sort_key(source: SearchSource) -> &'static str {
     match source {
         SearchSource::Youtube => "youtube",
-        SearchSource::OpenSubsonic => "open_subsonic",
         SearchSource::RadioBrowser => "radio_browser",
         SearchSource::All => "all",
     }

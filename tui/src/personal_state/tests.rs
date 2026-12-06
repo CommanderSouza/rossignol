@@ -7,7 +7,6 @@ use base64::Engine;
 use super::transaction::{CommitPoint, TargetFile};
 use super::*;
 
-mod external_observations;
 mod playlists;
 
 fn track(id: &str) -> PortableTrack {
@@ -17,21 +16,6 @@ fn track(id: &str) -> PortableTrack {
             exact_catalog_id: id.to_owned(),
         },
         title: format!("title-{id}"),
-        artist: "artist".to_owned(),
-        album: None,
-        duration_secs: Some(180),
-        isrc: None,
-    }
-}
-
-fn open_subsonic_track(id: &str) -> PortableTrack {
-    PortableTrack {
-        key: PortableTrackKey::OpenSubsonic {
-            backend_id: "backend-a".to_owned(),
-            account_scope_id: "account-a".to_owned(),
-            item_id: id.to_owned(),
-        },
-        title: format!("server-{id}"),
         artist: "artist".to_owned(),
         album: None,
         duration_secs: Some(180),
@@ -226,77 +210,6 @@ fn contradictory_legacy_rating_repairs_to_disliked() {
             .values()
             .any(|signal| signal.disliked)
     );
-}
-
-#[test]
-fn open_subsonic_legacy_projection_preserves_exact_server_identity() {
-    use crate::open_subsonic::{AccountScopeId, BackendId, ItemId, OpenSubsonicItemRef};
-
-    let item = OpenSubsonicItemRef::new(
-        BackendId::new("backend-a").unwrap(),
-        AccountScopeId::new("account-a").unwrap(),
-        ItemId::new("song-1").unwrap(),
-    );
-    let mut song = crate::api::Song::from_source(
-        crate::search_source::SearchSource::OpenSubsonic,
-        "song-1",
-        "Server title",
-        "Server artist",
-        "3:01",
-        crate::api::PlayableRef::OpenSubsonic {
-            item: item.clone(),
-            cover_art_id: None,
-        },
-    );
-    song.album = Some("Server album".to_owned());
-    song.duration_secs = Some(181);
-    song.isrc = Some("ISRC00000001".to_owned());
-
-    let portable = super::legacy::portable_track(&song);
-    assert_eq!(
-        portable.key,
-        PortableTrackKey::OpenSubsonic {
-            backend_id: "backend-a".to_owned(),
-            account_scope_id: "account-a".to_owned(),
-            item_id: "song-1".to_owned(),
-        }
-    );
-
-    let restored = super::legacy::portable_track_to_song(portable.clone());
-    assert_eq!(
-        restored.source,
-        crate::search_source::SearchSource::OpenSubsonic
-    );
-    assert_eq!(restored.video_id, item.stable_track_id());
-    assert_eq!(
-        restored.playable,
-        Some(crate::api::PlayableRef::OpenSubsonic {
-            item,
-            cover_art_id: None,
-        })
-    );
-    assert_eq!(restored.album.as_deref(), Some("Server album"));
-    assert_eq!(restored.duration_secs, Some(181));
-    assert_eq!(restored.isrc.as_deref(), Some("ISRC00000001"));
-    assert!(restored.local_path.is_none());
-    assert!(restored.origin_url.is_none());
-    assert_eq!(super::legacy::portable_track(&restored), portable);
-}
-
-#[test]
-fn portable_open_subsonic_identity_rejects_oversized_multibyte_ids() {
-    let key = PortableTrackKey::OpenSubsonic {
-        backend_id: "界".repeat(200),
-        account_scope_id: "account".to_owned(),
-        item_id: "song".to_owned(),
-    };
-
-    assert!(matches!(
-        key.validate(),
-        Err(PersonalStateError::InvalidOperation(
-            "invalid OpenSubsonic backend identity"
-        ))
-    ));
 }
 
 #[test]
@@ -545,253 +458,6 @@ fn explicit_device_bindings_produce_distinct_dots() {
     assert_eq!(new_dot(&from_a).device_id.as_str(), "device-a");
     assert_eq!(new_dot(&from_b).device_id.as_str(), "device-b");
     assert_ne!(new_dot(&from_a), new_dot(&from_b));
-}
-
-#[test]
-fn external_operation_identifier_conflicts_fail_closed() {
-    let device = DeviceId::new("device-a").unwrap();
-    let state = state_with_keyed_devices(&[device.as_str()]);
-    let first = append_external_operation_as(
-        &state,
-        &device,
-        "open-subsonic-observation-1".to_owned(),
-        OperationOrigin::OpenSubsonic {
-            backend_id: "backend-a".to_owned(),
-        },
-        Operation::SetRating {
-            track: open_subsonic_track("server-track"),
-            rating: Rating::Liked,
-        },
-        100,
-    )
-    .unwrap();
-
-    assert_eq!(
-        append_external_operation_as(
-            &first,
-            &device,
-            "open-subsonic-observation-1".to_owned(),
-            OperationOrigin::OpenSubsonic {
-                backend_id: "backend-a".to_owned(),
-            },
-            Operation::SetRating {
-                track: open_subsonic_track("server-track"),
-                rating: Rating::Disliked,
-            },
-            100,
-        ),
-        Err(PersonalStateError::ConflictingOperationId)
-    );
-    assert!(
-        append_external_operation_as(
-            &first,
-            &device,
-            "local-is-not-external".to_owned(),
-            OperationOrigin::Local,
-            Operation::SetRating {
-                track: open_subsonic_track("server-track"),
-                rating: Rating::Neutral,
-            },
-            100,
-        )
-        .is_err()
-    );
-}
-
-#[test]
-fn open_subsonic_winners_preserve_exact_source_operation_and_origin() {
-    let device = DeviceId::new("device-a").unwrap();
-    let state = state_with_keyed_devices(&[device.as_str()]);
-    let server_track = PortableTrack {
-        key: PortableTrackKey::OpenSubsonic {
-            backend_id: "backend-a".to_owned(),
-            account_scope_id: "account-a".to_owned(),
-            item_id: "item-a".to_owned(),
-        },
-        title: "Server track".to_owned(),
-        artist: "Artist".to_owned(),
-        album: None,
-        duration_secs: Some(180),
-        isrc: None,
-    };
-    let liked = append_operation_as(
-        &state,
-        &device,
-        Operation::SetRating {
-            track: server_track.clone(),
-            rating: Rating::Liked,
-        },
-        10,
-    )
-    .unwrap();
-    let winner = open_subsonic_rating_winners(&liked).unwrap().pop().unwrap();
-    assert_eq!(winner.rating, Rating::Liked);
-    assert_eq!(winner.origin, OperationOrigin::Local);
-    assert_eq!(winner.operation_id, "device-a:1");
-    assert_eq!(winner.track, server_track);
-
-    let neutral = append_external_operation_as(
-        &liked,
-        &device,
-        "server-rating-observation-1".to_owned(),
-        OperationOrigin::OpenSubsonic {
-            backend_id: "backend-a".to_owned(),
-        },
-        Operation::SetRating {
-            track: winner.track,
-            rating: Rating::Neutral,
-        },
-        11,
-    )
-    .unwrap();
-    let winner = open_subsonic_rating_winners(&neutral)
-        .unwrap()
-        .pop()
-        .unwrap();
-    assert_eq!(winner.rating, Rating::Neutral);
-    assert_eq!(
-        winner.origin,
-        OperationOrigin::OpenSubsonic {
-            backend_id: "backend-a".to_owned()
-        }
-    );
-    assert_eq!(
-        winner.operation_id,
-        external_operation_envelope_id(&device, "server-rating-observation-1").unwrap()
-    );
-}
-
-#[test]
-fn local_device_binding_rejects_missing_revoked_unkeyed_and_ambiguous_states() {
-    let empty_library = crate::library::Library::default();
-    let empty_playlists = crate::playlists::Playlists::default();
-    let empty_signals = crate::signals::Signals::default();
-    let empty_station = crate::station::StationStore::default();
-    let keyed = state_with_keyed_devices(&["device-a"]);
-    assert!(
-        reconcile_runtime_as(
-            &keyed,
-            &DeviceId::new("missing").unwrap(),
-            &empty_library,
-            &empty_playlists,
-            &empty_signals,
-            &empty_station,
-        )
-        .is_err()
-    );
-
-    let revoked = append_operation_as(
-        &keyed,
-        &DeviceId::new("device-a").unwrap(),
-        Operation::RevokeDevice {
-            device_id: DeviceId::new("device-a").unwrap(),
-        },
-        1,
-    )
-    .unwrap();
-    assert!(
-        reconcile_runtime_as(
-            &revoked,
-            &DeviceId::new("device-a").unwrap(),
-            &empty_library,
-            &empty_playlists,
-            &empty_signals,
-            &empty_station,
-        )
-        .is_err()
-    );
-
-    let unkeyed = legacy_state(
-        &empty_library,
-        &empty_playlists,
-        &empty_signals,
-        &empty_station,
-    )
-    .unwrap();
-    let unkeyed_id = unkeyed.device_registry.keys().next().unwrap();
-    assert!(
-        reconcile_runtime_as(
-            &unkeyed,
-            unkeyed_id,
-            &empty_library,
-            &empty_playlists,
-            &empty_signals,
-            &empty_station,
-        )
-        .is_err()
-    );
-
-    let ambiguous = state_with_keyed_devices(&["device-a", "device-b"]);
-    assert!(
-        reconcile_runtime(
-            &ambiguous,
-            &empty_library,
-            &empty_playlists,
-            &empty_signals,
-            &empty_station,
-        )
-        .is_err()
-    );
-}
-
-#[test]
-fn legacy_single_device_wrapper_keeps_existing_behavior() {
-    let library = crate::library::Library::default();
-    let playlists = crate::playlists::Playlists::default();
-    let signals = crate::signals::Signals::default();
-    let station = crate::station::StationStore::default();
-    let state = legacy_state(&library, &playlists, &signals, &station).unwrap();
-    let reconciled = reconcile_runtime(&state, &library, &playlists, &signals, &station).unwrap();
-    assert_eq!(reconciled, state);
-}
-
-#[test]
-fn membership_only_commit_advances_revision() {
-    let state = legacy_state(
-        &crate::library::Library::default(),
-        &crate::playlists::Playlists::default(),
-        &crate::signals::Signals::default(),
-        &crate::station::StationStore::default(),
-    )
-    .unwrap();
-    let prepared = PersonalStateCommit::prepare(state).unwrap();
-    let before = prepared.state().clone();
-    let local_device = before.device_registry.values().next().unwrap().clone();
-    let local_device_id = local_device.device_id.clone();
-    let candidate = append_operation_as(
-        &before,
-        &local_device_id,
-        Operation::AddDevice {
-            device: DeviceRecord {
-                public_identity: Some(public_identity(3)),
-                ..local_device
-            },
-        },
-        1,
-    )
-    .unwrap();
-    let after = PersonalStateCommit::prepare(candidate).unwrap();
-    assert!(after.state().revision > before.revision);
-}
-
-#[test]
-fn legacy_artist_affinity_is_preserved_once_without_migration_reweighting() {
-    let mut baseline = LegacyProjection::default();
-    baseline
-        .signals
-        .artist_affinity
-        .insert("artist".to_owned(), 0.7);
-    let state = super::legacy::legacy_state_from_projection(baseline).unwrap();
-    let first = project(&state).unwrap();
-    assert_eq!(first.legacy.signals.artist_affinity["artist"], 0.7);
-
-    let (library, playlists, signals, station) = first.into_runtime();
-    let reconciled = reconcile_runtime(&state, &library, &playlists, &signals, &station).unwrap();
-    assert_eq!(reconciled.operations, state.operations);
-    assert_eq!(
-        project(&reconciled).unwrap().legacy.signals.artist_affinity["artist"],
-        0.7
-    );
 }
 
 #[test]
@@ -1385,4 +1051,137 @@ fn temp_root(label: &str) -> std::path::PathBuf {
     ));
     let _ = std::fs::remove_dir_all(&root);
     root
+}
+
+#[test]
+fn local_device_binding_rejects_missing_revoked_unkeyed_and_ambiguous_states() {
+    let empty_library = crate::library::Library::default();
+    let empty_playlists = crate::playlists::Playlists::default();
+    let empty_signals = crate::signals::Signals::default();
+    let empty_station = crate::station::StationStore::default();
+    let keyed = state_with_keyed_devices(&["device-a"]);
+    assert!(
+        reconcile_runtime_as(
+            &keyed,
+            &DeviceId::new("missing").unwrap(),
+            &empty_library,
+            &empty_playlists,
+            &empty_signals,
+            &empty_station,
+        )
+        .is_err()
+    );
+
+    let revoked = append_operation_as(
+        &keyed,
+        &DeviceId::new("device-a").unwrap(),
+        Operation::RevokeDevice {
+            device_id: DeviceId::new("device-a").unwrap(),
+        },
+        1,
+    )
+    .unwrap();
+    assert!(
+        reconcile_runtime_as(
+            &revoked,
+            &DeviceId::new("device-a").unwrap(),
+            &empty_library,
+            &empty_playlists,
+            &empty_signals,
+            &empty_station,
+        )
+        .is_err()
+    );
+
+    let unkeyed = legacy_state(
+        &empty_library,
+        &empty_playlists,
+        &empty_signals,
+        &empty_station,
+    )
+    .unwrap();
+    let unkeyed_id = unkeyed.device_registry.keys().next().unwrap();
+    assert!(
+        reconcile_runtime_as(
+            &unkeyed,
+            unkeyed_id,
+            &empty_library,
+            &empty_playlists,
+            &empty_signals,
+            &empty_station,
+        )
+        .is_err()
+    );
+
+    let ambiguous = state_with_keyed_devices(&["device-a", "device-b"]);
+    assert!(
+        reconcile_runtime(
+            &ambiguous,
+            &empty_library,
+            &empty_playlists,
+            &empty_signals,
+            &empty_station,
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn legacy_single_device_wrapper_keeps_existing_behavior() {
+    let library = crate::library::Library::default();
+    let playlists = crate::playlists::Playlists::default();
+    let signals = crate::signals::Signals::default();
+    let station = crate::station::StationStore::default();
+    let state = legacy_state(&library, &playlists, &signals, &station).unwrap();
+    let reconciled = reconcile_runtime(&state, &library, &playlists, &signals, &station).unwrap();
+    assert_eq!(reconciled, state);
+}
+
+#[test]
+fn membership_only_commit_advances_revision() {
+    let state = legacy_state(
+        &crate::library::Library::default(),
+        &crate::playlists::Playlists::default(),
+        &crate::signals::Signals::default(),
+        &crate::station::StationStore::default(),
+    )
+    .unwrap();
+    let prepared = PersonalStateCommit::prepare(state).unwrap();
+    let before = prepared.state().clone();
+    let local_device = before.device_registry.values().next().unwrap().clone();
+    let local_device_id = local_device.device_id.clone();
+    let candidate = append_operation_as(
+        &before,
+        &local_device_id,
+        Operation::AddDevice {
+            device: DeviceRecord {
+                public_identity: Some(public_identity(3)),
+                ..local_device
+            },
+        },
+        1,
+    )
+    .unwrap();
+    let after = PersonalStateCommit::prepare(candidate).unwrap();
+    assert!(after.state().revision > before.revision);
+}
+
+#[test]
+fn legacy_artist_affinity_is_preserved_once_without_migration_reweighting() {
+    let mut baseline = LegacyProjection::default();
+    baseline
+        .signals
+        .artist_affinity
+        .insert("artist".to_owned(), 0.7);
+    let state = super::legacy::legacy_state_from_projection(baseline).unwrap();
+    let first = project(&state).unwrap();
+    assert_eq!(first.legacy.signals.artist_affinity["artist"], 0.7);
+
+    let (library, playlists, signals, station) = first.into_runtime();
+    let reconciled = reconcile_runtime(&state, &library, &playlists, &signals, &station).unwrap();
+    assert_eq!(reconciled.operations, state.operations);
+    assert_eq!(
+        project(&reconciled).unwrap().legacy.signals.artist_affinity["artist"],
+        0.7
+    );
 }

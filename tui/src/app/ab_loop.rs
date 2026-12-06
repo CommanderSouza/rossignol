@@ -130,10 +130,7 @@ impl App {
                 let key = self
                     .keymap
                     .chord(KeyContext::Player, Action::AbLoopCycle)
-                    .map_or_else(
-                        || "b".to_owned(),
-                        crate::keymap::format_chord,
-                    );
+                    .map_or_else(|| "b".to_owned(), crate::keymap::format_chord);
                 format!("A–B loop: A set at {a} (press {key} again for B)")
             }
             AbLoopState::Active { a_secs, b_secs } => {

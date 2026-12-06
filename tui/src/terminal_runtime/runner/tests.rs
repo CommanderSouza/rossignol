@@ -459,7 +459,7 @@ fn only_adjacent_time_and_cache_messages_share_an_owner_turn() {
 }
 
 #[test]
-fn progress_turns_skip_media_and_remote_projection_but_keep_scrobble_heartbeat() {
+fn progress_turns_skip_media_and_remote_projection_but_keep_elapsed_observation() {
     for first in [
         Msg::Player(PlayerMsg::TimePos(7.0)),
         Msg::Player(PlayerMsg::CacheTime(Some(9.0))),
@@ -467,8 +467,8 @@ fn progress_turns_skip_media_and_remote_projection_but_keep_scrobble_heartbeat()
         let plan = ObserverPlan::for_messages(&first, None);
         assert!(!plan.project_state, "progress must skip projection");
         assert!(
-            plan.drive_scrobble_heartbeat,
-            "progress must retain the 1 Hz scrobble clock"
+            plan.observe_elapsed,
+            "progress must still observe elapsed time"
         );
     }
 

@@ -11,7 +11,6 @@ use crate::app::{
 };
 use crate::owner_event_policy::{
     api_event_policy, download_event_policy, player_event_policy, remote_event_policy,
-    scrobble_event_policy,
 };
 #[cfg(test)]
 use crate::player::PlayerCmd;
@@ -24,11 +23,8 @@ mod dispatch;
 mod event_policy;
 pub(crate) mod ingress;
 mod local_find;
-mod open_subsonic_bridge;
-mod open_subsonic_runtime;
 mod persist_delivery;
 pub(crate) mod player_delivery;
-mod publish_track_task;
 mod read_only;
 mod task_set;
 
@@ -63,23 +59,9 @@ pub enum RuntimeEvent {
     Persist(crate::persist::PersistEvent),
     Remote(crate::remote::server::RemoteEvent),
     Resolver(crate::resolver::ResolverEvent),
-    Scrobble(crate::scrobble::ScrobbleEvent),
     Signal(crate::player::lifetime::SignalEvent),
     /// Managed yt-dlp maintenance progress (download %, installed, failed).
     Tools(crate::tools::ToolsEvent),
-    /// Owner-only completion carrying a newly constructed credential-owning server runtime.
-    /// The runner intercepts this before reducer conversion so no secret-bearing owner can enter
-    /// retained application state.
-    OpenSubsonicReloaded {
-        generation: u64,
-        result: Result<
-            Option<crate::open_subsonic::OpenSubsonicRuntime>,
-            crate::open_subsonic::ServiceError,
-        >,
-    },
-    /// A path/URL/credential-free server observation retained by the bridge until the owner
-    /// confirms its personal-state transaction.
-    OpenSubsonicBridge(crate::open_subsonic::OpenSubsonicBridgeImport),
     TelemetryWake,
 }
 
@@ -146,7 +128,6 @@ impl RuntimeEvent {
                 lane: Lane::WorkResult,
                 key: Key::ResolverVideo,
             },
-            RuntimeEvent::Scrobble(event) => scrobble_event_policy(event),
             RuntimeEvent::Signal(_) => EventPolicy::MustDeliver {
                 lane: Lane::Control,
             },
@@ -159,12 +140,6 @@ impl RuntimeEvent {
                 | crate::tools::ToolsEvent::Failed { .. } => EventPolicy::MustDeliver {
                     lane: Lane::WorkResult,
                 },
-            },
-            RuntimeEvent::OpenSubsonicReloaded { .. } => EventPolicy::MustDeliver {
-                lane: Lane::WorkResult,
-            },
-            RuntimeEvent::OpenSubsonicBridge(_) => EventPolicy::MustDeliver {
-                lane: Lane::WorkResult,
             },
             RuntimeEvent::TelemetryWake => EventPolicy::MustDeliver {
                 lane: Lane::Control,
@@ -185,11 +160,8 @@ impl RuntimeEvent {
             RuntimeEvent::Persist(_) => "persist",
             RuntimeEvent::Remote(_) => "remote",
             RuntimeEvent::Resolver(_) => "resolver",
-            RuntimeEvent::Scrobble(_) => "scrobble",
             RuntimeEvent::Signal(_) => "signal",
             RuntimeEvent::Tools(_) => "tools",
-            RuntimeEvent::OpenSubsonicReloaded { .. } => "open_subsonic_reloaded",
-            RuntimeEvent::OpenSubsonicBridge(_) => "open_subsonic_bridge",
             RuntimeEvent::TelemetryWake => "telemetry_wake",
         }
     }
@@ -479,19 +451,8 @@ impl From<RuntimeEvent> for Msg {
             RuntimeEvent::Resolver(crate::resolver::ResolverEvent::CookiesRejected) => {
                 Msg::Streaming(StreamingMsg::CookiesRejected)
             }
-            RuntimeEvent::Scrobble(event) => Msg::Scrobble(event),
             RuntimeEvent::Signal(crate::player::lifetime::SignalEvent::Quit) => Msg::Quit,
             RuntimeEvent::Tools(event) => Msg::Tools(event),
-            RuntimeEvent::OpenSubsonicReloaded { .. } => {
-                unreachable!(
-                    "OpenSubsonicReloaded must be installed by the owner loop before Msg conversion"
-                )
-            }
-            RuntimeEvent::OpenSubsonicBridge(_) => {
-                unreachable!(
-                    "OpenSubsonicBridge must be committed by the owner loop before Msg conversion"
-                )
-            }
             RuntimeEvent::TelemetryWake => {
                 unreachable!(
                     "TelemetryWake must be drained by the owner loop before Msg conversion"
@@ -540,14 +501,6 @@ where
     }
 }
 
-fn open_subsonic_bridge_sink(
-    emitter: task_set::RuntimeTaskEmitter,
-) -> crate::open_subsonic::OpenSubsonicBridgeSink {
-    std::sync::Arc::new(move |event| {
-        emitter.emit_terminal_blocking(RuntimeEvent::OpenSubsonicBridge(event));
-    })
-}
-
 pub fn remote_sink(
     tx: RuntimeSender,
 ) -> impl Fn(crate::remote::server::RemoteEvent) -> bool + Send + Sync + 'static {
@@ -567,7 +520,6 @@ pub struct RuntimeHandles {
     download_handle: crate::download::DownloadHandle,
     resolver_handle: crate::resolver::ResolverHandle,
     ai_handle: Option<crate::ai::AiHandle>,
-    scrobble_handle: Option<crate::scrobble::ScrobbleHandle>,
     /// Debounced background store writes (the `Cmd::Persist` family).
     persist: crate::persist::PersistHandle,
     /// Runtime-local blocking jobs and cancellable maintenance work.
@@ -578,30 +530,6 @@ pub struct RuntimeHandles {
     /// A deliberate secondary player may use playback/network actors, but every command capable
     /// of durable mutation is rejected before it reaches an actor or blocking worker.
     persistence_read_only: Option<std::sync::Arc<str>>,
-    /// Stable forwarding provider retained by every player generation.
-    open_subsonic_routes: crate::playback_target::PlaybackRouteProviderSlot,
-    /// Credential-owning actor/proxy guard; never projected into reducer state.
-    open_subsonic_runtime: Option<crate::open_subsonic::OpenSubsonicRuntime>,
-    /// Latest reload generation requested by the owner. Out-of-order candidates are dropped.
-    open_subsonic_reload_generation: u64,
-    /// Bridge acknowledgement IDs mapped to their device-scoped ledger envelopes while persistence
-    /// is outstanding. An empty list is a stale remote playlist observation retired by the current
-    /// local deletion; it still waits for that personal-state snapshot's durability boundary.
-    open_subsonic_pending_imports: std::collections::BTreeMap<String, Vec<String>>,
-    /// Imports known durable and waiting for bridge-store acknowledgement.
-    open_subsonic_committed_imports: std::collections::BTreeSet<String>,
-    /// Ledger identity last admitted to the server rating projection.
-    open_subsonic_rating_identity: Option<String>,
-    /// Ledger identity awaiting proof that its rating projection crossed the bridge-store fsync.
-    open_subsonic_pending_rating: Option<open_subsonic_bridge::PendingOpenSubsonicRatingProjection>,
-    /// Ledger identity last admitted to linked server-playlist projection.
-    open_subsonic_playlist_identity: Option<String>,
-    /// Ledger identity awaiting proof that playlist projection crossed the bridge-store fsync.
-    open_subsonic_pending_playlist:
-        Option<open_subsonic_bridge::PendingOpenSubsonicPlaylistProjection>,
-    /// Exact playback reports retained while a runtime generation is being replaced.
-    open_subsonic_pending_scrobbles:
-        std::collections::VecDeque<open_subsonic_bridge::PendingOpenSubsonicScrobble>,
 }
 
 /// Return the durable-mutation reason which is authoritative *now*.
@@ -624,10 +552,7 @@ fn durable_mutation_rejection_reason(
 fn shutdown_event_is_retired(event: &RuntimeEvent) -> bool {
     matches!(
         event,
-        RuntimeEvent::TelemetryWake
-            | RuntimeEvent::Signal(_)
-            | RuntimeEvent::Player(_)
-            | RuntimeEvent::OpenSubsonicReloaded { .. }
+        RuntimeEvent::TelemetryWake | RuntimeEvent::Signal(_) | RuntimeEvent::Player(_)
     )
 }
 
@@ -642,9 +567,7 @@ impl RuntimeHandles {
         download_handle: crate::download::DownloadHandle,
         resolver_handle: crate::resolver::ResolverHandle,
         ai_handle: Option<crate::ai::AiHandle>,
-        scrobble_handle: crate::scrobble::ScrobbleHandle,
         persist: crate::persist::PersistHandle,
-        open_subsonic_routes: crate::playback_target::PlaybackRouteProviderSlot,
     ) -> Self {
         Self {
             worker_tx,
@@ -657,7 +580,6 @@ impl RuntimeHandles {
             download_handle,
             resolver_handle,
             ai_handle,
-            scrobble_handle: Some(scrobble_handle),
             persist,
             background_tasks: RuntimeTaskSet::new(),
             local_find_query_epoch: std::sync::Arc::new(AtomicU64::new(0)),
@@ -665,53 +587,7 @@ impl RuntimeHandles {
                 crate::persist::PersistenceAccess::Writable => None,
                 crate::persist::PersistenceAccess::ReadOnly { reason } => Some(reason),
             },
-            open_subsonic_routes,
-            open_subsonic_runtime: None,
-            open_subsonic_reload_generation: 0,
-            open_subsonic_pending_imports: std::collections::BTreeMap::new(),
-            open_subsonic_committed_imports: std::collections::BTreeSet::new(),
-            open_subsonic_rating_identity: None,
-            open_subsonic_pending_rating: None,
-            open_subsonic_playlist_identity: None,
-            open_subsonic_pending_playlist: None,
-            open_subsonic_pending_scrobbles: std::collections::VecDeque::new(),
         }
-    }
-
-    /// Feed the scrobbler the same snapshot the loop is about to publish to the OS media
-    /// session. Deliberately independent of that session's enabled state — scrobbling
-    /// must survive `media_controls: false`.
-    pub fn scrobble_observe(
-        &mut self,
-        snapshot: &crate::media::MediaSnapshot,
-    ) -> crate::util::delivery::DeliveryResult {
-        self.scrobble_handle
-            .as_mut()
-            .ok_or(crate::util::delivery::DeliveryError::Closed)?
-            .observe(snapshot)
-    }
-
-    /// Admit one fresh terminal observation while the player snapshot is still available.
-    pub(crate) fn scrobble_observe_shutdown(
-        &mut self,
-        snapshot: &crate::media::MediaSnapshot,
-    ) -> crate::util::delivery::DeliveryResult {
-        self.scrobble_handle
-            .as_mut()
-            .ok_or(crate::util::delivery::DeliveryError::Closed)?
-            .observe_shutdown(snapshot)
-    }
-
-    pub fn scrobble_heartbeat_due(&self) -> bool {
-        self.scrobble_handle
-            .as_ref()
-            .is_some_and(crate::scrobble::ScrobbleHandle::heartbeat_due)
-    }
-
-    pub fn scrobble_retry_needed(&self) -> bool {
-        self.scrobble_handle
-            .as_ref()
-            .is_some_and(crate::scrobble::ScrobbleHandle::retry_needed)
     }
 
     /// Cancel and join every accepted yt-dlp task before the terminal runtime exits.
@@ -782,22 +658,10 @@ impl RuntimeHandles {
             return;
         }
         match event {
-            RuntimeEvent::OpenSubsonicBridge(import) => {
-                self.apply_open_subsonic_bridge_import(app, import);
-            }
-            RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::OpenSubsonic {
-                event_id,
-                kind,
-                track,
-                confirmation,
-            }) => {
-                self.queue_open_subsonic_scrobble(event_id, kind, track, confirmation);
-            }
             RuntimeEvent::Persist(crate::persist::PersistEvent::PersonalStateCommitted {
                 revision,
                 state_identity,
             }) => {
-                self.note_open_subsonic_personal_state_commit(app, &state_identity);
                 self.reduce_owner_msg(
                     app,
                     Msg::PersonalStatePersisted {
@@ -820,13 +684,6 @@ impl RuntimeHandles {
             }
             event => self.reduce_owner_msg(app, event.into()),
         }
-        self.maintain_open_subsonic_bridge(app);
-    }
-
-    /// Move the scrobble owner into terminal teardown so its final threshold events can be pumped
-    /// through this runtime while the actor joins.
-    pub(crate) fn take_scrobble_for_shutdown(&mut self) -> Option<crate::scrobble::ScrobbleHandle> {
-        self.scrobble_handle.take()
     }
 
     /// Settle a synchronous actor rejection on the owner which already holds `App`.

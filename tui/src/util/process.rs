@@ -585,21 +585,18 @@ fn should_inherit(key: &str, profile: ProcessProfile) -> bool {
         return true;
     }
 
-    if matches!(
-        profile,
-        ProcessProfile::Media | ProcessProfile::YtDlp
-    ) && matches!(
-        upper.as_str(),
-        "HTTP_PROXY" | "HTTPS_PROXY" | "ALL_PROXY" | "NO_PROXY"
-    ) {
+    if matches!(profile, ProcessProfile::Media | ProcessProfile::YtDlp)
+        && matches!(
+            upper.as_str(),
+            "HTTP_PROXY" | "HTTPS_PROXY" | "ALL_PROXY" | "NO_PROXY"
+        )
+    {
         return true;
     }
 
     if matches!(
         profile,
-        ProcessProfile::Media
-            | ProcessProfile::DesktopOpen
-            | ProcessProfile::Clipboard
+        ProcessProfile::Media | ProcessProfile::DesktopOpen | ProcessProfile::Clipboard
     ) && matches!(
         upper.as_str(),
         "DISPLAY"

@@ -12,7 +12,6 @@ struct ValidatedLoad {
     request_id: u64,
     file_generation: u64,
     url: String,
-    route_lease: Option<crate::playback_target::PlaybackRouteLease>,
     resume: resume::ResumeLoad,
     source_context: MediaSourceContext,
     wait_for_cache_reset: bool,
@@ -64,10 +63,7 @@ impl PendingLoadBoundary {
 }
 
 enum LoadValidationOutcome {
-    Validated {
-        url: String,
-        route_lease: Option<crate::playback_target::PlaybackRouteLease>,
-    },
+    Validated { url: String },
     Rejected(String),
     Superseded,
 }
@@ -78,16 +74,6 @@ mod staging;
 use staging::accept_actor_command;
 #[cfg(test)]
 use staging::stage_actor_command;
-
-fn revoke_playback_route(state: &mut DispatchState, file_generation: u64) {
-    state.route_revocations.revoke(file_generation);
-    state.playback_route_leases.remove(&file_generation);
-}
-
-fn revoke_all_playback_routes(state: &mut DispatchState) {
-    state.route_revocations.revoke_all();
-    state.playback_route_leases.clear();
-}
 
 fn supersedes_pending_resume(cmd: &PlayerCmd) -> bool {
     matches!(

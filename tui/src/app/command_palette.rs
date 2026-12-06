@@ -703,10 +703,6 @@ impl App {
                                 exact_catalog_id,
                                 ..
                             } => exact_catalog_id == vid,
-                            crate::personal_state::PortableTrackKey::OpenSubsonic {
-                                item_id,
-                                ..
-                            } => item_id == vid,
                             crate::personal_state::PortableTrackKey::LocalPlaceholder {
                                 portable_placeholder_id,
                             } => portable_placeholder_id == vid,
@@ -1001,9 +997,7 @@ impl App {
             (_, Action::ToggleStreaming) if self.local_dedicated_mode => {
                 Err("Available in Music mode")
             }
-            (_, Action::CycleRepeat) if self.autoplay_streaming => {
-                Err("Turn off Autoplay first")
-            }
+            (_, Action::CycleRepeat) if self.autoplay_streaming => Err("Turn off Autoplay first"),
             (
                 KeyContext::Player,
                 Action::AddToPlaylist

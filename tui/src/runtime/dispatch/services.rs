@@ -1,4 +1,4 @@
-//! Runtime dispatch for search, assistant, streaming, and scrobble actors.
+//! Runtime dispatch for search, assistant, and streaming actors.
 
 use super::super::*;
 

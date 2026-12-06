@@ -34,11 +34,10 @@ fn frame(app: &App, width: u16, height: u16) -> Frame {
 
 /// A position the Settings view reports between frames: scroll offset plus every selection
 /// the input could move. Input that changes none of these has reached the end.
-fn view_state(app: &App) -> (usize, usize, usize) {
+fn view_state(app: &App) -> (usize, usize) {
     (
         app.bridges.settings_scroll.offset(),
         app.settings.as_ref().map_or(0, |st| st.row),
-        app.server.settings.selected,
     )
 }
 
@@ -86,13 +85,6 @@ fn frames_by_wheel(app: &mut App, width: u16, height: u16) -> Vec<Frame> {
     frames
 }
 
-/// Draw the pane as the user first sees it, press Home, then page down to the end.
-fn frames_by_paging(app: &mut App, width: u16, height: u16) -> Vec<Frame> {
-    let _ = frame(app, width, height);
-    app.update(Msg::Key(key(KeyCode::Home)));
-    frames_by_input(app, width, height, press(KeyCode::PageDown))
-}
-
 /// Assert every piece of `text` shows in some frame. Pieces are short enough that a wrap
 /// boundary falls between two adjacent rows of one frame.
 fn assert_reachable(frames: &[Frame], text: &str, context: &str) {
@@ -105,13 +97,6 @@ fn assert_reachable(frames: &[Frame], text: &str, context: &str) {
             text.iter().collect::<String>()
         );
     }
-}
-
-fn assert_clickable(frames: &[Frame], target: MouseTarget, context: &str) {
-    assert!(
-        frames.iter().any(|(_, targets)| targets.contains(&target)),
-        "{context}: {target:?} never clickable"
-    );
 }
 
 #[test]
@@ -159,39 +144,6 @@ fn keyboard_focus_scrolls_the_detail_rows_into_view() {
         text.contains(&compact(Field::ResetAll.description())),
         "{text}"
     );
-}
-
-#[test]
-fn short_music_server_pane_reaches_every_message_and_action_by_keyboard_and_wheel() {
-    let mut app = App::new(100);
-    app.open_settings();
-    app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
-
-    // Music server: the failure, its recovery step, the summary, and every action.
-    app.server.settings.summary.configured = true;
-    app.server.settings.summary.custom_ca = true;
-    let failure = crate::app::MusicServerFailure::Certificate;
-    app.server.settings.failure = Some(failure);
-    for (width, height) in [(40, 14), (40, 24)] {
-        for how in ["Home+PageDown", "wheel", "Down"] {
-            app.server.settings.selected = 0;
-            app.bridges.settings_scroll.reset();
-            let frames = match how {
-                "Home+PageDown" => frames_by_paging(&mut app, width, height),
-                "wheel" => frames_by_wheel(&mut app, width, height),
-                _ => frames_by_input(&mut app, width, height, press(KeyCode::Down)),
-            };
-            let context = format!("server {width}x{height} {how}");
-            if how != "Down" {
-                assert_reachable(&frames, failure.label(), &context);
-                assert_reachable(&frames, failure.recovery_label(), &context);
-                assert_reachable(&frames, "Custom CA file", &context);
-            }
-            for row in 0..4 {
-                assert_clickable(&frames, MouseTarget::SettingsMusicServerRow(row), &context);
-            }
-        }
-    }
 }
 
 #[test]
@@ -252,39 +204,6 @@ fn scrolled_off_cursor_is_revealed_before_any_action_and_targets_stay_aligned() 
 }
 
 #[test]
-fn music_server_click_targets_match_their_rows_after_scrolling() {
-    let mut app = App::new(100);
-    app.open_settings();
-    app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
-    app.server.settings.summary.configured = true;
-    app.server.settings.failure = Some(crate::app::MusicServerFailure::Certificate);
-    let labels = [
-        "Test connection",
-        "Edit connection",
-        "detailed history",
-        "Remove server",
-    ];
-    let _ = frame(&app, 40, 14);
-    for _ in 0..6 {
-        app.update(Msg::Key(key(KeyCode::PageDown)));
-        let buffer = render_app_buffer(&app, 40, 14);
-        for region in app.hits.regions().iter() {
-            if let MouseTarget::SettingsMusicServerRow(index) = region.target {
-                let text = buffer_row(&buffer, region.rect.y);
-                assert!(
-                    text.contains(labels[index]),
-                    "row {index} target sits on {text:?}"
-                );
-            }
-        }
-    }
-    assert_eq!(
-        app.server.settings.selected, 0,
-        "paging never moves the selection"
-    );
-}
-
-#[test]
 fn tab_switch_and_resize_after_scrolling_keep_the_view_sane() {
     let mut app = App::new(100);
     focus_settings_field(&mut app, SettingsTab::General, Field::CookiesFile);
@@ -308,91 +227,18 @@ fn tab_switch_and_resize_after_scrolling_keep_the_view_sane() {
 }
 
 #[test]
-fn short_music_server_setup_keeps_every_field_and_save_reachable_and_masks_the_secret() {
+fn help_key_opens_the_full_key_list_from_settings() {
     let mut app = App::new(100);
     app.open_settings();
-    let mut form = crate::app::MusicServerSetupForm::default();
-    form.secret = zeroize::Zeroizing::new("hunter2-hunter2".to_owned());
-    app.server.settings.wizard = Some(crate::app::MusicServerWizard::Setup(form));
-    let fields = crate::app::MusicServerSetupField::ALL.len();
-    for height in [12, 14, 24] {
-        // Keyboard focus walks every field; each one is clickable while focused.
-        for index in 0..fields {
-            let Some(crate::app::MusicServerWizard::Setup(form)) =
-                app.server.settings.wizard.as_mut()
-            else {
-                panic!("setup form");
-            };
-            form.selected = index;
-            let buffer = render_app_buffer(&app, 44, height);
-            assert!(
-                !compact_text(&buffer).contains("hunter2"),
-                "secret shown at height {height}"
-            );
-            assert!(
-                app.hits
-                    .regions()
-                    .iter()
-                    .any(|region| region.target == MouseTarget::MusicServerWizardField(index)),
-                "field {index} not reachable at height {height}"
-            );
-        }
-    }
-}
-
-#[test]
-fn music_server_list_follows_remapped_move_and_confirm_keys() {
-    let mut app = App::new(100);
-    for (action, chord) in [
-        (Action::MoveDown, "f5"),
-        (Action::MoveUp, "f6"),
-        (Action::Confirm, "f7"),
-    ] {
-        app.keymap
-            .rebind(
-                KeyContext::Common,
-                action,
-                crate::keymap::parse_chord(chord).unwrap(),
-            )
-            .unwrap();
-    }
-    app.open_settings();
-    app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
-    let _ = frame(&app, 80, 24);
-
-    app.update(Msg::Key(key(KeyCode::F(5))));
-    assert_eq!(app.server.settings.selected, 1, "remapped MoveDown");
-    app.update(Msg::Key(key(KeyCode::F(6))));
-    assert_eq!(app.server.settings.selected, 0, "remapped MoveUp");
-    // The literal arrows stay as the safety keys.
-    app.update(Msg::Key(key(KeyCode::Down)));
-    assert_eq!(app.server.settings.selected, 1, "safety Down");
-    app.update(Msg::Key(key(KeyCode::Up)));
-    // Remapped Confirm on "Set up music server" opens the setup form.
-    app.update(Msg::Key(key(KeyCode::F(7))));
-    assert!(
-        matches!(
-            app.server.settings.wizard,
-            Some(crate::app::MusicServerWizard::Setup(_))
-        ),
-        "remapped Confirm"
-    );
-    // The form's own editing keys still work: typing lands in the focused Name field.
-    app.update(Msg::Key(key(KeyCode::Char('n'))));
-    let Some(crate::app::MusicServerWizard::Setup(form)) = app.server.settings.wizard.as_ref()
-    else {
-        panic!("setup form");
-    };
-    assert_eq!(form.display_name.as_str(), "n");
+    app.update(Msg::Key(key(KeyCode::Char('?'))));
+    assert!(app.overlays.help_visible);
 }
 
 #[test]
 fn narrow_footer_keeps_every_essential_hint() {
     let mut app = App::new(100);
     let tab = format!("Tab{}", compact("switch tab"));
-    let close = format!("q{}", "close");
     let quit = format!("q{}", compact("save + quit"));
-    let open = format!("Enter{}", "open");
     let edit = format!("Enter{}", "edit/toggle");
     let keys = format!("?{}", compact("all keys"));
 
@@ -401,7 +247,6 @@ fn narrow_footer_keeps_every_essential_hint() {
         "General",
         vec![edit.clone(), tab.clone(), quit.clone(), keys.clone()],
     )];
-    let server_case = vec![open.clone(), tab.clone(), close.clone()];
     let footer_of = |app: &App| {
         let buffer = render_app_buffer(app, 40, 24);
         // The footer is the last one or two rows above the bottom border; drop the frame
@@ -427,20 +272,4 @@ fn narrow_footer_keeps_every_essential_hint() {
             assert!(general.contains(&needle), "{name}: {needle} in {general}");
         }
     }
-    app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
-    let footer = footer_of(&app);
-    for needle in server_case {
-        assert!(
-            footer.contains(&needle),
-            "Music server: {needle} in {footer}"
-        );
-    }
-}
-
-#[test]
-fn help_key_opens_the_full_key_list_from_settings() {
-    let mut app = App::new(100);
-    app.open_settings();
-    app.update(Msg::Key(key(KeyCode::Char('?'))));
-    assert!(app.overlays.help_visible);
 }

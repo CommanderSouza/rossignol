@@ -179,6 +179,24 @@ fn cache_emergency_cannot_overwrite_a_newer_same_generation_seek_or_pause() {
 }
 
 #[test]
+fn stop_cache_emergency_retires_actor_without_replaying_queue_current() {
+    let mut app = app_playing(1, 0);
+    app.commit_playback_cleared();
+
+    let cmds = app.update(PlayerMsg::CacheReplacementEmergency {
+        reason: crate::player::long_form_seek::CacheReason::DisableFailed,
+    });
+
+    assert!(matches!(
+        cmds.as_slice(),
+        [Cmd::PlayerControl(PlayerControl::Restart { restore })] if restore.is_empty()
+    ));
+    assert_no_load(&cmds);
+    assert_eq!(app.playback.time_pos, None);
+    assert_eq!(app.prefetch.loaded_video_id, None);
+}
+
+#[test]
 fn replacement_cache_emergency_replays_new_item_ram_only_without_old_position() {
     let mut app = app_playing(2, 1);
     app.playback.time_pos = None;
@@ -204,29 +222,5 @@ fn replacement_cache_emergency_replays_new_item_ram_only_without_old_position() 
     assert_eq!(request.position_secs, 0.0);
     assert!(!request.paused);
     assert!(request.forces_ram_only());
-    assert!(
-        request
-            .destination
-            .direct_target()
-            .is_some_and(|target| target.contains("id1")),
-        "must replay the new item"
-    );
-}
-
-#[test]
-fn stop_cache_emergency_retires_actor_without_replaying_queue_current() {
-    let mut app = app_playing(1, 0);
-    app.commit_playback_cleared();
-
-    let cmds = app.update(PlayerMsg::CacheReplacementEmergency {
-        reason: crate::player::long_form_seek::CacheReason::DisableFailed,
-    });
-
-    assert!(matches!(
-        cmds.as_slice(),
-        [Cmd::PlayerControl(PlayerControl::Restart { restore })] if restore.is_empty()
-    ));
-    assert_no_load(&cmds);
-    assert_eq!(app.playback.time_pos, None);
-    assert_eq!(app.prefetch.loaded_video_id, None);
+    assert!(request.url.contains("id1"), "must replay the new item");
 }

@@ -19,13 +19,6 @@ pub(super) struct OwnerIngressDrain {
     pub(super) subscribe_requests: usize,
 }
 
-impl OwnerIngressDrain {
-    pub(super) fn absorb(&mut self, other: Self) {
-        self.remote_requests += other.remote_requests;
-        self.subscribe_requests += other.subscribe_requests;
-    }
-}
-
 /// One ordered teardown protocol shared by clean exits and fatal owner-loop errors.
 ///
 /// Keeping the ordering in a small driver makes it impossible for a newly added error branch to
@@ -33,11 +26,8 @@ impl OwnerIngressDrain {
 /// terminal, mpv, or any background actor.
 pub(super) trait OwnerTeardown {
     fn quiesce_remote(&mut self);
-    fn seal_playback_observation(&mut self);
     fn retire_player(&mut self);
     fn deactivate_media(&mut self);
-    async fn shutdown_scrobble_with_owner_pump(&mut self) -> (OwnerIngressDrain, Result<()>);
-    fn pump_open_subsonic(&mut self) -> Result<()>;
     fn close_ingress(&mut self);
     async fn drain_owner_ingress(&mut self) -> OwnerIngressDrain;
     async fn await_remote_reply_flush(&mut self);
@@ -122,69 +112,12 @@ impl OwnerTeardown for LiveOwnerTeardown<'_> {
         }
     }
 
-    fn seal_playback_observation(&mut self) {
-        let snapshot = self.app.media_snapshot();
-        if let Err(error) = self.handles.scrobble_observe_shutdown(&snapshot) {
-            // Busy terminal observations are retained by ScrobbleHandle's shutdown retry slot.
-            // Other outcomes are diagnosed by the correlated actor shutdown receipt below.
-            tracing::debug!(
-                delivery_outcome = error.reason(),
-                "final scrobble observation will settle at the shutdown frontier"
-            );
-        }
-    }
-
     fn retire_player(&mut self) {
         self.handles.begin_player_shutdown(self.app);
     }
 
     fn deactivate_media(&mut self) {
         let _ = self.media.set_enabled(false);
-    }
-
-    async fn shutdown_scrobble_with_owner_pump(&mut self) -> (OwnerIngressDrain, Result<()>) {
-        let mut drain = OwnerIngressDrain::default();
-        while let Some(event) = self.pending_worker_events.pop_front() {
-            self.reduce_runtime_shutdown_event(event, &mut drain);
-        }
-        while let Some(event) = self.pending_shutdown_events.pop_front() {
-            self.reduce_runtime_shutdown_event(event, &mut drain);
-        }
-
-        let Some(mut scrobble) = self.handles.take_scrobble_for_shutdown() else {
-            return (drain, Ok(()));
-        };
-        let shutdown = scrobble.shutdown_and_join(Duration::from_millis(1500));
-        tokio::pin!(shutdown);
-        let mut ingress_open = true;
-        loop {
-            tokio::select! {
-                biased;
-                outcome = shutdown.as_mut() => {
-                    let outcome = outcome.map_err(|error| {
-                        anyhow::anyhow!("scrobble shutdown durability failed: {error}")
-                    });
-                    return (drain, outcome);
-                }
-                event = self.worker_rx.recv(), if ingress_open => match event {
-                    Some(event) => self.reduce_runtime_shutdown_event(event, &mut drain),
-                    None => ingress_open = false,
-                },
-            }
-        }
-    }
-
-    fn pump_open_subsonic(&mut self) -> Result<()> {
-        let result = self
-            .handles
-            .pump_open_subsonic_for_shutdown(self.app)
-            .map_err(|error| {
-                anyhow::anyhow!("music server playback report durability failed: {error}")
-            });
-        // The credential owner remains live through the final receipt pump, but no loopback route
-        // or secret-bearing task may outlive the completed playback durability frontier.
-        self.handles.retire_open_subsonic_runtime();
-        result
     }
 
     fn close_ingress(&mut self) {
@@ -279,7 +212,7 @@ impl OwnerTeardown for LiveOwnerTeardown<'_> {
     }
 
     async fn shutdown_downloads(&mut self) {
-        // Stop yt-dlp/ffmpeg process groups before slower persistence/scrobble work.
+        // Stop yt-dlp/ffmpeg process groups before slower persistence work.
         self.handles
             .download_shutdown(Duration::from_millis(3500))
             .await;
@@ -309,28 +242,16 @@ pub(super) async fn complete_owner_teardown<T: OwnerTeardown>(
     // Both boundaries are synchronous; this total order proves no untracked remote event can
     // cross between owner-ingress close and the final drain.
     teardown.quiesce_remote();
-    // Capture a fresh monotonic observation while the player projection is still available.
-    // Converting it to a terminal observation credits the final wall-clock interval exactly once.
-    teardown.seal_playback_observation();
     teardown.retire_player();
     // Remove the OS media surface before slower durability work so a fast successor can become the
     // active system media target.
     teardown.deactivate_media();
-    // The scrobble actor can discover one final OpenSubsonic threshold while draining observations
-    // accepted before player retirement. Keep the owner ingress open and actively reduce those
-    // events until the actor joins.
-    let (mut ingress_drain, scrobble_result) = teardown.shutdown_scrobble_with_owner_pump().await;
-    // Every producer which can create a playback report is now joined. Close the remaining
-    // producer-facing ingress before other actor joins to break callback saturation cycles.
+    // Close producer-facing ingress before other actor joins to break callback saturation cycles.
     teardown.close_ingress();
     // Settle every request/event accepted before the ingress boundary while the remote session
     // writers and ordinary reducer dependencies are still live. Post-boundary task completions
     // are retained separately and applied by the final background barrier below.
-    ingress_drain.absorb(teardown.drain_owner_ingress().await);
-    // A threshold emitted immediately before the scrobble actor joined can be part of this final
-    // drain. Pump already-ready bridge receipts after the complete accepted set is visible; an
-    // unresolved Submission stays in the scrobble journal for restart replay.
-    let open_subsonic_result = teardown.pump_open_subsonic();
+    let ingress_drain = teardown.drain_owner_ingress().await;
     tracing::debug!(
         remote_requests = ingress_drain.remote_requests,
         subscribe_requests = ingress_drain.subscribe_requests,
@@ -358,8 +279,6 @@ pub(super) async fn complete_owner_teardown<T: OwnerTeardown>(
     // mutator. Recover every non-abortable join and synchronously apply all retained completions.
     teardown.finalize_runtime_background().await;
     let persistence_error = teardown.flush_persistence().await.err();
-    let scrobble_error = scrobble_result.err();
-    let open_subsonic_error = open_subsonic_result.err();
 
     let mut terminal_error = merge_terminal_shutdown_error(owner_error, terminal_background_error);
     if let Some(persistence_error) = persistence_error {
@@ -368,22 +287,6 @@ pub(super) async fn complete_owner_teardown<T: OwnerTeardown>(
                 "persistence shutdown also failed: {persistence_error:#}"
             )),
             None => persistence_error,
-        });
-    }
-    if let Some(scrobble_error) = scrobble_error {
-        terminal_error = Some(match terminal_error {
-            Some(error) => {
-                error.context(format!("scrobble shutdown also failed: {scrobble_error:#}"))
-            }
-            None => scrobble_error,
-        });
-    }
-    if let Some(open_subsonic_error) = open_subsonic_error {
-        terminal_error = Some(match terminal_error {
-            Some(error) => error.context(format!(
-                "music server bridge shutdown also failed: {open_subsonic_error:#}"
-            )),
-            None => open_subsonic_error,
         });
     }
     terminal_error.map_or(Ok(()), Err)

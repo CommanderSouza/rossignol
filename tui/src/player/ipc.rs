@@ -19,8 +19,8 @@ use tokio::time::{Duration, sleep};
 
 use super::proto::{self, MpvIncoming};
 use super::{
-    EventSink, MediaSourceContext, PlayerCmd, PlayerEvent, RouteRevocationRegistry,
-    SharedLongFormSeekStatus, cache_runtime::CacheRuntime, pending,
+    EventSink, MediaSourceContext, PlayerCmd, PlayerEvent, SharedLongFormSeekStatus,
+    cache_runtime::CacheRuntime, pending,
 };
 use crate::player::long_form_seek::{CacheAction, CacheEffectiveState};
 
@@ -78,10 +78,6 @@ struct DispatchState {
     /// Owner-provided semantics keyed by the exact admitted file generation. Redirect children
     /// inherit the generation, while rapid replacements can never inherit the previous source.
     media_source_contexts: HashMap<u64, MediaSourceContext>,
-    /// Credential-owning loopback routes keyed by the exact physical file generation.
-    /// Removing a lease synchronously and idempotently revokes the route.
-    playback_route_leases: HashMap<u64, crate::playback_target::PlaybackRouteLease>,
-    route_revocations: Arc<RouteRevocationRegistry>,
     /// Redirect replacement ranges may be announced before the originating load reply reaches
     /// this client. Retain the relation until the old entry's generation becomes known.
     pending_redirects: HashMap<u64, (u64, u64)>,
@@ -177,8 +173,6 @@ impl Default for DispatchState {
             uncorrelated_load_restart: false,
             entry_generations: HashMap::new(),
             media_source_contexts: HashMap::new(),
-            playback_route_leases: HashMap::new(),
-            route_revocations: Arc::new(RouteRevocationRegistry::default()),
             pending_redirects: HashMap::new(),
             failed_load_generations: HashSet::new(),
             playlist_identity_mode: PlaylistIdentityMode::Unknown,
@@ -384,8 +378,6 @@ pub(super) struct ActorInput {
     pub(super) emit: EventSink,
     pub(super) intentional_close: Arc<AtomicBool>,
     pub(super) file_generation_rx: watch::Receiver<u64>,
-    pub(super) route_provider: crate::playback_target::PlaybackRouteProviderHandle,
-    pub(super) route_revocations: Arc<RouteRevocationRegistry>,
     pub(super) cache_runtime: CacheRuntime,
     pub(super) cache_status: Arc<std::sync::Mutex<SharedLongFormSeekStatus>>,
 }
@@ -397,15 +389,12 @@ pub(super) async fn run_actor(input: ActorInput) {
         emit,
         intentional_close,
         file_generation_rx,
-        route_provider,
-        route_revocations,
         cache_runtime,
         cache_status,
     } = input;
     let mut state = DispatchState {
         cache: Some(cache_runtime),
         cache_status: Some(cache_status),
-        route_revocations,
         ..DispatchState::default()
     };
     inherit_owner_file_generation(&mut state, *file_generation_rx.borrow());
@@ -643,7 +632,6 @@ pub(super) async fn run_actor(input: ActorInput) {
                 &mut state,
                 &mut request_id,
                 &file_generation_rx,
-                &route_provider,
                 cmd,
             )
             .await
@@ -822,16 +810,12 @@ pub(super) async fn run_actor(input: ActorInput) {
 
     let barrier_error = exit.barrier_reason();
     audio_output::fail_pending_commands(&state, &emit, &barrier_error);
-    // Revocation must win before the owner observes TransportClosed and starts a replacement
-    // player whose file generation may begin at one again.
-    revoke_all_playback_routes(&mut state);
-
     // This is deliberately the actor's final action. The owner may start a replacement only
     // after processing this event, so no event from the old actor can follow the terminal one.
     finish_actor(exit, &emit);
 }
 
-include!("ipc/playback_routes.rs");
+include!("ipc/load_dispatch.rs");
 
 async fn dispatch_cache_action(
     conn: &Stream,
@@ -963,7 +947,6 @@ async fn dispatch_command(
             unreachable!("audio-output commands are routed above")
         }
         PlayerCmd::Stop => {
-            revoke_all_playback_routes(state);
             state.legacy_loads.clear();
             state.legacy_redirect_generation = None;
             state.legacy_latest_playlist_filename = None;

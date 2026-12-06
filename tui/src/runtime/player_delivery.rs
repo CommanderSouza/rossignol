@@ -645,8 +645,7 @@ impl super::RuntimeHandles {
             self.dispatch(app, follow_up);
         }
         // Closing the pool rejects any later worker while accepted completions retain their
-        // terminal outbox. The shared owner ingress and credential runtime stay live until the scrobble producer is
-        // joined and its final playback report crosses local durability.
+        // terminal outbox.
         self.background_tasks.close_admission();
     }
 

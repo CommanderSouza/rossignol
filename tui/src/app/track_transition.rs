@@ -72,15 +72,15 @@ pub(in crate::app) struct QueueReplacementOptions {
 #[derive(Clone)]
 pub(in crate::app) struct PreparedTrackLoad {
     pub(in crate::app) song: Song,
-    pub(in crate::app) destination: crate::playback_target::PlaybackDestination,
+    pub(in crate::app) url: String,
     pub(in crate::app) prefetched_url: Option<String>,
     pub(in crate::app) invalid_prefetch: Option<(String, String)>,
 }
 
 impl PreparedTrackLoad {
     pub(in crate::app) fn as_playback_load(&self) -> crate::player::PlaybackLoad {
-        crate::player::PlaybackLoad::from_destination(
-            self.destination.clone(),
+        crate::player::PlaybackLoad::new(
+            self.url.clone(),
             crate::player::MediaSourceContext::from_live(self.song.is_radio_station()),
         )
     }

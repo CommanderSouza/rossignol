@@ -436,13 +436,7 @@ fn seconds_to_ms(seconds: f64) -> Option<u64> {
 
 pub fn portable_track(song: &Song, local_scope: Option<&str>) -> PortableTrack {
     let pure_local = song.is_local() && song.youtube_id().is_none();
-    let key = if let Some(item) = song.open_subsonic_item() {
-        PortableTrackKey::OpenSubsonic {
-            backend_id: item.backend_id().as_str().to_owned(),
-            account_scope_id: item.account_scope_id().as_str().to_owned(),
-            item_id: item.item_id().as_str().to_owned(),
-        }
-    } else if let Some(youtube_id) = song.youtube_id() {
+    let key = if let Some(youtube_id) = song.youtube_id() {
         PortableTrackKey::Catalog {
             provider: "youtube".to_owned(),
             exact_catalog_id: youtube_id.to_owned(),
@@ -588,27 +582,6 @@ pub fn resolve_portable_track(track: &PortableTrack, local_scope: Option<&str>) 
             None,
         ),
         PortableTrackKey::Catalog { .. } => return None,
-        PortableTrackKey::OpenSubsonic {
-            backend_id,
-            account_scope_id,
-            item_id,
-        } => {
-            use crate::open_subsonic::{AccountScopeId, BackendId, ItemId, OpenSubsonicItemRef};
-
-            let item = OpenSubsonicItemRef::new(
-                BackendId::new(backend_id.clone()).ok()?,
-                AccountScopeId::new(account_scope_id.clone()).ok()?,
-                ItemId::new(item_id.clone()).ok()?,
-            );
-            (
-                item.stable_track_id(),
-                crate::search_source::SearchSource::OpenSubsonic,
-                Some(crate::api::PlayableRef::OpenSubsonic {
-                    item,
-                    cover_art_id: None,
-                }),
-            )
-        }
         PortableTrackKey::LocalPlaceholder {
             portable_placeholder_id,
         } => {

@@ -59,7 +59,7 @@ thread_local! {
 }
 
 /// Fix the process-wide durable mutation capability immediately after the persistence root lease
-/// is decided. This guard deliberately sits below individual stores: artwork, scrobble,
+/// is decided. This guard deliberately sits below individual stores: artwork,
 /// managed-tool, AI-usage, and download metadata writers all share these
 /// primitives even though they are not members of the eight-store persistence actor.
 #[cfg(not(test))]

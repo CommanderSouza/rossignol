@@ -120,21 +120,6 @@ pub(crate) fn download_event_policy(event: &crate::download::DownloadEvent) -> E
     }
 }
 
-pub(crate) fn scrobble_event_policy(event: &crate::scrobble::ScrobbleEvent) -> EventPolicy {
-    match event {
-        crate::scrobble::ScrobbleEvent::QueueDropped { .. } => EventPolicy::MustDeliver {
-            lane: Lane::Control,
-        },
-        crate::scrobble::ScrobbleEvent::OpenSubsonic { .. } => EventPolicy::MustDeliver {
-            lane: Lane::WorkResult,
-        },
-        crate::scrobble::ScrobbleEvent::QueueStalled { .. } => EventPolicy::CoalesceLatest {
-            lane: Lane::Telemetry,
-            key: Key::ScrobbleQueueStalled,
-        },
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,33 +153,6 @@ mod tests {
             download_event_policy(&crate::download::DownloadEvent::Done {
                 video_id: "v".to_owned(),
                 path: "v.m4a".to_owned(),
-            }),
-            EventPolicy::MustDeliver {
-                lane: Lane::WorkResult,
-            }
-        );
-        assert_eq!(
-            scrobble_event_policy(&crate::scrobble::ScrobbleEvent::QueueStalled { pending: 2 }),
-            EventPolicy::CoalesceLatest {
-                lane: Lane::Telemetry,
-                key: Key::ScrobbleQueueStalled,
-            }
-        );
-        assert_eq!(
-            scrobble_event_policy(&crate::scrobble::ScrobbleEvent::OpenSubsonic {
-                event_id: "server-play-1".to_owned(),
-                kind: crate::open_subsonic::OpenSubsonicScrobbleKind::Submission,
-                track: crate::scrobble::ScrobbleTrack {
-                    key: "server-track".to_owned(),
-                    open_subsonic_item: None,
-                    artist: "Artist".to_owned(),
-                    title: "Title".to_owned(),
-                    album: None,
-                    duration_secs: None,
-                    origin_url: None,
-                    started_unix: 1,
-                },
-                confirmation: None,
             }),
             EventPolicy::MustDeliver {
                 lane: Lane::WorkResult,

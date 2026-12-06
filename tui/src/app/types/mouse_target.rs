@@ -74,24 +74,6 @@ pub enum MouseTarget {
     SearchSourceSelect(SearchSource),
     /// A Library tab header.
     LibraryTab(LibraryTab),
-    /// Switch between the local Rossignol library and the configured music-server library.
-    LibrarySource(LibrarySource),
-    /// One of the five read-only music-server library sections.
-    ServerLibrarySection(crate::open_subsonic::ServerLibrarySection),
-    /// A generation-stamped server row. Old frames fail closed after paging or drill-down.
-    ServerLibraryRow {
-        generation: u64,
-        index: usize,
-    },
-    ServerLibraryBack {
-        generation: u64,
-    },
-    ServerLibraryPreviousPage {
-        generation: u64,
-    },
-    ServerLibraryNextPage {
-        generation: u64,
-    },
     /// A Local Deck sidebar section, by index into [`LocalSection::ALL`].
     LocalNav(usize),
     /// A row in the Local Deck list, by display index.
@@ -122,13 +104,6 @@ pub enum MouseTarget {
     MouseHelp,
     /// A Settings tab header, by index into [`SettingsTab::ALL`].
     SettingsTab(usize),
-    /// A redacted music-server settings action row.
-    SettingsMusicServerRow(usize),
-    /// A field/action in the move-only music-server setup wizard.
-    MusicServerWizardField(usize),
-    MusicServerWizardPrimary,
-    MusicServerWizardSecondary,
-    MusicServerWizardReveal,
     /// A clickable value control on a Settings field row — the checkbox of a toggle or the
     /// `<` / `>` arrow of a Select/Slider. Carries the field-row index and the nudge direction,
     /// so a click is the mouse equivalent of ←/→ on that row.
@@ -208,18 +183,6 @@ pub enum MouseTarget {
     ConfirmSettings,
     /// Cancel button on a Settings confirmation modal.
     CancelSettings,
-    /// Apply button on a prepared server-playlist import/link preview.
-    ConfirmServerPlaylistPreview,
-    /// Back button on a server-playlist import/link preview.
-    CancelServerPlaylistPreview,
-    /// Create-and-link button on the local-to-server playlist confirmation.
-    ConfirmServerPlaylistCreate,
-    /// Back button on the local-to-server playlist confirmation.
-    CancelServerPlaylistCreate,
-    /// Confirm a destructive linked-playlist recovery action.
-    ConfirmServerPlaylistRecovery,
-    /// Back out of a linked-playlist recovery confirmation.
-    CancelServerPlaylistRecovery,
     /// "Save to favorites" on the "what's playing" overlay (resolves a real YT track first).
     NowPlayingFavorite,
     /// "Tell me more" on the "what's playing" overlay — hands off to the DJAI view.

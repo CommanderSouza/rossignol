@@ -7,7 +7,6 @@ fn reserve_next(state: &mut DispatchState) -> u64 {
 fn never_validated() -> LoadValidationOutcome {
     LoadValidationOutcome::Validated {
         url: "never".to_owned(),
-        route_lease: None,
     }
 }
 

@@ -172,9 +172,6 @@ impl App {
         if let Some(commands) = self.artist_mouse_double_click(target.as_ref()) {
             return commands;
         }
-        if let Some(commands) = self.server_library_mouse_double_click(target.as_ref()) {
-            return commands;
-        }
         match target {
             Some(MouseTarget::AiSuggestionRow(i)) if self.mode == Mode::Ai => {
                 if i < self.ai.suggestions.len() {
@@ -438,7 +435,11 @@ impl App {
         }
         match self.mode {
             Mode::Library => {
-                let len = self.library_rows_len_for_wheel();
+                let len = if self.local_dedicated_mode {
+                    self.local_rows_len()
+                } else {
+                    self.library_len()
+                };
                 self.bridges.library_scroll.wheel(up, n, len);
                 self.dirty = true;
             }

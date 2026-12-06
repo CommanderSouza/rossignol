@@ -7,9 +7,6 @@ impl App {
         match self.mode {
             Mode::Search | Mode::Library if self.local_dedicated_mode => Some(MusicSource::Local),
             Mode::Search | Mode::Artist => Some(MusicSource::Search),
-            Mode::Library if self.server.library.source == LibrarySource::OpenSubsonic => {
-                Some(MusicSource::Server)
-            }
             _ => None,
         }
     }
@@ -29,11 +26,6 @@ impl App {
                 };
                 let effects = self.navigate_to(Mode::Search);
                 self.switch_search_source(search_source);
-                effects
-            }
-            MusicSource::Server => {
-                let mut effects = self.navigate_to(Mode::Library);
-                effects.extend(self.select_library_source(LibrarySource::OpenSubsonic));
                 effects
             }
             MusicSource::Local => {
@@ -186,12 +178,7 @@ impl App {
             return self.close_settings_for_navigation(mode);
         }
         self.lyrics.visible = false;
-        if mode == Mode::Library {
-            self.local_dedicated_mode = false;
-            if self.server.library.source != LibrarySource::Collection {
-                self.select_library_source(LibrarySource::Collection);
-            }
-        } else if mode != Mode::Search || self.mode != Mode::Library {
+        if mode != Mode::Search || self.mode != Mode::Library {
             self.local_dedicated_mode = false;
         }
         self.overlays.help_visible = false;
@@ -268,17 +255,7 @@ impl App {
             self.bridges.reset_settings_scroll();
             self.dirty = true;
         }
-        match self.settings.as_ref().map(|st| st.tab) {
-            Some(SettingsTab::MusicServer) => {
-                if self.server.settings.modal_open() {
-                    Vec::new()
-                } else {
-                    self.bridges.settings_scroll.reset();
-                    self.request_music_server_status()
-                }
-            }
-            _ => Vec::new(),
-        }
+        Vec::new()
     }
 
     /// Move the field cursor to `row` before a mouse-driven change/activate, so the shared

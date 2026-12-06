@@ -142,29 +142,6 @@ fn download_dir_error_updates_status_without_track_state() {
 }
 
 #[test]
-fn scrobble_queue_dropped_event_updates_status() {
-    let mut app = App::new(100);
-    app.update(Msg::Scrobble(
-        crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 3 },
-    ));
-    assert!(app.status.text.contains("3"));
-    assert_eq!(app.status.kind, StatusKind::Error);
-}
-
-#[test]
-fn scrobble_append_recovery_does_not_claim_zero_items_are_waiting() {
-    let mut app = App::new(100);
-
-    app.update(Msg::Scrobble(
-        crate::scrobble::ScrobbleEvent::QueueStalled { pending: 0 },
-    ));
-
-    assert_eq!(app.status.kind, StatusKind::Info);
-    assert!(app.status.text.contains("recovered"));
-    assert!(!app.status.text.contains("0 scrobbles waiting"));
-}
-
-#[test]
 fn status_facades_set_kind_text_and_clear() {
     let mut app = App::new(100);
 

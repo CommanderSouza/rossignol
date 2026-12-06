@@ -1,6 +1,6 @@
 # Rossignol
 
-Rossignol is an audio-only terminal player in the Noctalia app family. It brings YouTube Music, internet radio, a music server, and your local files into one interface and one playback queue. It is based on [Yututui](https://github.com/Ochichan/Yututui). *Rossignol* is French for nightingale.
+Rossignol is an audio-only terminal player in the Noctalia app family. It brings YouTube Music, internet radio, and your local files into one interface and one playback queue. It is based on [Yututui](https://github.com/Ochichan/Yututui). *Rossignol* is French for nightingale.
 
 ![Rossignol](docs/screenshot.png)
 
@@ -14,7 +14,6 @@ cargo build --locked --release --manifest-path tui/Cargo.toml --bin rossignol
 ```
 
 - **Search:** Use the source dropdown (`YT` or `RAD`) to switch between YouTube Music and the Radio Browser directory. Station likes and history are under **Collection**.
-- **Music Server:** Configure an OpenSubsonic-compatible server in **Settings → Music Server**. The main tab appears once a server is saved. Jellyfin requires a Subsonic-compatible bridge.
 - **Local Library:** Opens on Tracks and refreshes its index automatically. Browse albums, artists, genres, folders and smart lists, or use Filters for collection-wide search. Press `F8` for scan errors. The defaults are `~/Music` for the library, `~/Music/_downloads/` for downloads, and `~/.config/rossignol/cookies.txt` for cookies (under `$XDG_CONFIG_HOME` if set). Explicit paths in Settings take precedence. `rossignol -- track.flac music-folder` opens audio files or recursively finds tracks in a folder in a separate player.
 - **Lyrics:** Open the tab after Now Playing or press `Shift+L` on the player. Rossignol checks for a sibling `.lrc` file first, then looks for synced lyrics on LRCLIB.
 

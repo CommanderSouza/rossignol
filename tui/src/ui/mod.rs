@@ -46,13 +46,10 @@ pub fn render(frame: &mut Frame, app: &App) {
     // the overlay stack below still runs either way — modals capture keys, so they must
     // stay visible.
     let mut tier = layout::tier(area);
-    // Settings and the transient Server Library have purpose-built narrow selectors. Keep those
-    // issue-114 keyboard-only surfaces reachable at 30 columns even though ordinary playback and
-    // local-library screens still need the 32-column Mini boundary for their transport controls.
-    let issue_114_narrow_surface = app.mode == Mode::Settings
-        || (app.mode == Mode::Library
-            && !app.local_dedicated_mode
-            && app.server.library.source == crate::app::LibrarySource::OpenSubsonic);
+    // Settings has a purpose-built narrow selector. Keep that keyboard-only surface reachable at
+    // 30 columns even though ordinary playback and local-library screens still need the
+    // 32-column Mini boundary for their transport controls.
+    let issue_114_narrow_surface = app.mode == Mode::Settings;
     if tier == layout::UiTier::Mini
         && issue_114_narrow_surface
         && area.width >= 30
@@ -150,17 +147,6 @@ pub fn render(frame: &mut Frame, app: &App) {
     if app.library_ui.confirm_download.is_some() {
         views::library::render_confirm_download(frame, app, area);
     }
-    // Explicit server-playlist imports and links always show their deletion-free preview above
-    // the library before anything can be applied.
-    if app.server.library.playlist_preview.is_some() {
-        views::server_playlist_preview::render(frame, app, area);
-    }
-    if app.server.library.playlist_create.is_some() {
-        views::server_playlist_create::render(frame, app, area);
-    }
-    if app.server.library.playlist_recovery.is_some() {
-        views::server_playlist_recovery::render(frame, app, area);
-    }
     // The add-to-playlist picker floats over whichever screen opened it.
     if app.playlist_picker.is_some() {
         views::library::render_playlist_picker(frame, app, area);
@@ -176,9 +162,6 @@ pub fn render(frame: &mut Frame, app: &App) {
     // The sleep-timer popup captures input wherever it opens.
     if app.sleep.popup.is_some() {
         views::sleep_timer::render(frame, app, area);
-    }
-    if app.server.settings.modal_open() {
-        views::settings::render_music_server_wizard(frame, app, area);
     }
     if app.overlays.command_palette.is_some() {
         views::command_palette::render(frame, app, area);

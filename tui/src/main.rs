@@ -95,7 +95,6 @@ fn initialize_interactive_persistence_with_retry(
 }
 
 mod data_cli;
-mod server_cli;
 
 fn read_local_input(path: PathBuf, songs: &mut Vec<Song>) -> Result<()> {
     let path = path.canonicalize()?;
@@ -160,7 +159,6 @@ fn run() -> Result<()> {
                 println!("Usage: {bin} [OPTIONS] [--] [AUDIO_FILE|FOLDER ...]");
                 println!("       {bin} -r <command>     Control a running instance");
                 println!("       {bin} data <cmd>       Export portable personal data");
-                println!("       {bin} server <cmd>     Connect an OpenSubsonic music server");
                 println!("       {bin} doctor [-v]      Check your environment and exit");
                 println!("       {bin} doctor audio [-v]");
                 println!("       {bin} doctor privacy [--cleanup]");
@@ -170,7 +168,7 @@ fn run() -> Result<()> {
                     "       {bin} tools <cmd>      Manage the app-managed yt-dlp (status, update)"
                 );
                 println!();
-                println!("Play YouTube Music, internet radio, music servers, and local audio.");
+                println!("Play YouTube Music, internet radio, and local audio.");
                 println!();
                 println!("Options:");
                 println!(
@@ -195,12 +193,6 @@ fn run() -> Result<()> {
             "data" => {
                 let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
                 std::process::exit(data_cli::run(&rest));
-            }
-            // OpenSubsonic/Navidrome connection setup. Credentials are prompted with echo
-            // disabled and are never accepted in process arguments.
-            "server" => {
-                let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
-                std::process::exit(server_cli::run(&rest));
             }
             "--new-instance" => {
                 new_instance = true;

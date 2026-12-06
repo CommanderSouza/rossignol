@@ -421,7 +421,7 @@ pub async fn bind_or_detect(new_instance: bool) -> BindOutcome {
                 endpoint: ep,
                 owns_instance_file: false,
                 mode: InstanceMode::StandaloneTui,
-                capabilities: secondary_capabilities(),
+                capabilities: default_capabilities(),
                 host_terminal: None,
             })),
             Err(e) => {
@@ -523,7 +523,6 @@ fn default_capabilities() -> Vec<String> {
         "queue-control".to_string(),
         super::PERSONAL_EXPORT_CAPABILITY.to_string(),
         super::PERSONAL_STATE_V2_CAPABILITY.to_string(),
-        super::OPEN_SUBSONIC_CAPABILITY.to_string(),
         super::CHAPTER_JUMP_CAPABILITY.to_string(),
         super::AB_LOOP_CAPABILITY.to_string(),
         RETAINED_REQUEST_OUTCOMES_CAPABILITY.to_string(),
@@ -531,13 +530,6 @@ fn default_capabilities() -> Vec<String> {
         // delivers initial snapshots through the owner-lane Publisher.
         "events-v8".to_string(),
     ]
-}
-
-fn secondary_capabilities() -> Vec<String> {
-    default_capabilities()
-        .into_iter()
-        .filter(|capability| capability != super::OPEN_SUBSONIC_CAPABILITY)
-        .collect()
 }
 
 #[cfg(test)]
@@ -551,25 +543,12 @@ fn standalone_capabilities_advertise_retained_request_outcomes() {
 fn standalone_capabilities_advertise_personal_export() {
     assert!(default_capabilities().contains(&super::PERSONAL_EXPORT_CAPABILITY.to_string()));
     assert!(default_capabilities().contains(&super::PERSONAL_STATE_V2_CAPABILITY.to_string()));
-    assert!(default_capabilities().contains(&super::OPEN_SUBSONIC_CAPABILITY.to_string()));
-}
-
-#[cfg(test)]
-#[test]
-fn secondary_capabilities_do_not_advertise_owner_bound_integrations() {
-    assert!(
-        !secondary_capabilities().contains(&super::OPEN_SUBSONIC_CAPABILITY.to_string()),
-        "a read-only --new-instance must not advertise the primary owner's music server"
-    );
-    assert!(secondary_capabilities().contains(&"status".to_string()));
-    assert!(secondary_capabilities().contains(&"events-v8".to_string()));
 }
 
 #[cfg(test)]
 #[test]
 fn every_owner_kind_advertises_chapter_jump() {
     assert!(default_capabilities().contains(&super::CHAPTER_JUMP_CAPABILITY.to_string()));
-    assert!(secondary_capabilities().contains(&super::CHAPTER_JUMP_CAPABILITY.to_string()));
 }
 
 #[cfg(test)]

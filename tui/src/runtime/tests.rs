@@ -6,7 +6,6 @@ use crate::util::event_policy::{EventKey, EventLane, EventPolicy};
 
 mod coalescing;
 mod downloads;
-mod music_server;
 mod persistence;
 mod player_startup;
 mod policy;
@@ -1084,12 +1083,6 @@ fn runtime_event_to_msg_preserves_api_player_and_service_payloads() {
         }
     }
 
-    assert!(matches!(
-        Msg::from(RuntimeEvent::Scrobble(
-            crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 4 },
-        )),
-        Msg::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 4 })
-    ));
     assert!(matches!(
         Msg::from(RuntimeEvent::Tools(crate::tools::ToolsEvent::Installed {
             version: "2026.07.07".to_owned(),

@@ -910,17 +910,6 @@ impl App {
         {
             return Vec::new();
         }
-        if self.server.settings.modal_open() {
-            match &msg {
-                Msg::MouseDoubleClick { .. }
-                | Msg::MouseRightClick { .. }
-                | Msg::MouseRightDoubleClick { .. }
-                | Msg::MouseDrag { .. }
-                | Msg::MouseMove { .. }
-                | Msg::MouseScroll { .. } => return Vec::new(),
-                _ => {}
-            }
-        }
         // A picker-opening/applying press owns its paired double-click. Check this before the
         // open-modal route: the second press of a swatch double-click arrives after the first has
         // opened the picker and must not be reinterpreted against the newly rendered popup.
@@ -990,12 +979,6 @@ impl App {
                 reply,
             })) => {
                 return self.finish_personal_export(result, reply);
-            }
-            Msg::Server(ServerEvent::Settings(event)) => {
-                return self.finish_music_server_event(event);
-            }
-            Msg::Server(ServerEvent::Library(event)) => {
-                return self.finish_server_library_event(event);
             }
             Msg::Media(cmd) => return self.apply_media(cmd),
             Msg::MediaArtworkReady(ready) => {
@@ -1088,7 +1071,6 @@ impl App {
             Msg::PersonalStatePersisted { .. } => {}
             Msg::Streaming(sm) => return self.handle_streaming(sm),
             Msg::Ai(am) => return self.handle_ai(am),
-            Msg::Scrobble(event) => return self.on_scrobble_event(event),
             Msg::Tools(event) => return self.handle_tools(event),
         }
         Vec::new()

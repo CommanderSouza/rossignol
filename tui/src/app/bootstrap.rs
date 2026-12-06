@@ -92,7 +92,6 @@ impl App {
             signals: Arc::new(Signals::default()),
             session: Session::default(),
             library_ui: LibraryView::default(),
-            server: ServerUiState::default(),
             library_rows_cache: RefCell::new(None),
             favorite_index: RefCell::new(None),
             playlist_rows_cache: RefCell::new(None),

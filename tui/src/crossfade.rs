@@ -252,8 +252,8 @@ pub fn handoff(
         return TrackHandoff::Cut;
     }
     let (Some(from), Some(to)) = (
-        outgoing.destination().local_file_path(),
-        incoming.destination().local_file_path(),
+        crate::playback_target::local_file_path(outgoing.url()),
+        crate::playback_target::local_file_path(incoming.url()),
     ) else {
         return TrackHandoff::Cut;
     };
@@ -300,7 +300,6 @@ pub fn envelope(elapsed: Duration, length: FadeLength) -> (FadeGain, FadeGain) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::playback_target::{CredentialedPlaybackRef, PlaybackDestination};
     use crate::player::MediaSourceContext;
 
     struct LocalPair {
@@ -336,28 +335,11 @@ mod tests {
     }
 
     fn on_demand(target: &str) -> PlaybackLoad {
-        PlaybackLoad::from_destination(
-            PlaybackDestination::direct(target),
-            MediaSourceContext::OnDemand,
-        )
+        PlaybackLoad::new(target, MediaSourceContext::OnDemand)
     }
 
     fn live(target: &str) -> PlaybackLoad {
-        PlaybackLoad::from_destination(
-            PlaybackDestination::direct(target),
-            MediaSourceContext::Live,
-        )
-    }
-
-    fn credentialed() -> PlaybackLoad {
-        PlaybackLoad::from_destination(
-            PlaybackDestination::Credentialed(CredentialedPlaybackRef::OpenSubsonic {
-                backend_id: "backend".to_owned(),
-                account_scope_id: "account".to_owned(),
-                item_id: "item".to_owned(),
-            }),
-            MediaSourceContext::OnDemand,
-        )
+        PlaybackLoad::new(target, MediaSourceContext::Live)
     }
 
     fn decide(outgoing: Option<&PlaybackLoad>, incoming: &PlaybackLoad) -> TrackHandoff {
@@ -396,8 +378,6 @@ mod tests {
             ("cold start", None, &other),
             ("http prefetch incoming", Some(&local), &cdn),
             ("http prefetch outgoing", Some(&cdn), &other),
-            ("credentialed incoming", Some(&local), &credentialed()),
-            ("credentialed outgoing", Some(&credentialed()), &other),
             ("radio incoming", Some(&local), &station),
             ("radio outgoing", Some(&station), &other),
             ("self reload", Some(&local), &local),

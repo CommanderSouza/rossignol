@@ -43,11 +43,6 @@ const SHUTDOWN_REPLY_GRACE: Duration = Duration::from_millis(50);
 pub const PERSONAL_EXPORT_CAPABILITY: &str = "personal-export-v1";
 /// Advertised when the export command understands `schema: 2` and returns a v2 causal ledger.
 pub const PERSONAL_STATE_V2_CAPABILITY: &str = "personal-state-v2";
-/// Advertised by primary owners that can search, browse, and safely proxy playback from the
-/// configured OpenSubsonic server. Secondary TUI instances remain read-only previews and do not
-/// advertise this owner-bound integration.
-pub const OPEN_SUBSONIC_CAPABILITY: &str = "opensubsonic-v1";
-
 /// Daemon/demo capability for the managed long-form seek preference and truthful runtime status.
 /// The standalone TUI owner intentionally does not advertise daemon-only GUI mutation support.
 pub const LONG_FORM_SEEK_OPTIMIZATION_CAPABILITY: &str = "long-form-seek-optimization-v1";

@@ -85,19 +85,6 @@ pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> 
             fixed("saved, but this build cannot overlap two files"),
             fixed("transitions stay as today"),
         ]
-    } else if st.tab == SettingsTab::MusicServer {
-        let mut hints = vec![hint(
-            format!("{}/{} {}", k(Action::MoveUp), k(Action::MoveDown), "select"),
-            false,
-        )];
-        hints.extend(scroll_hint());
-        hints.push(hint(format!("{} {}", k(Action::Confirm), "open"), true));
-        hints.push(switch_tab());
-        hints.push(hint(
-            format!("{} {}", k(Action::SettingsCancel), "close"),
-            true,
-        ));
-        hints
     } else if st.tab == SettingsTab::Keys {
         let mouse_row = st.row >= keymap::editable_entries().len();
         let rebind = if mouse_row {

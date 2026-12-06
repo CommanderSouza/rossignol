@@ -234,13 +234,6 @@ fn validate_track(track: &PortableTrack) -> Result<(), PersonalStateError> {
             provider,
             exact_catalog_id,
         } => vec![provider, exact_catalog_id],
-        PortableTrackKey::OpenSubsonic {
-            backend_id,
-            account_scope_id,
-            item_id,
-        } => {
-            vec![backend_id, account_scope_id, item_id]
-        }
         PortableTrackKey::LocalPlaceholder {
             portable_placeholder_id,
         } => vec![portable_placeholder_id],

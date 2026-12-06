@@ -41,14 +41,6 @@ impl App {
         if self.tool_setup.is_some() {
             return self.on_key_tool_setup(k);
         }
-        // Music-server setup is move-only and Settings-owned. It captures input before global
-        // shortcuts so typed credentials can never trigger the screen underneath it.
-        if self.server.settings.modal_open() {
-            return self.on_key_music_server_settings(k);
-        }
-        if self.server.library.playlist_create.is_some() {
-            return self.on_key_server_playlist_create(k);
-        }
         // The sleep-timer popup owns input (digits/Backspace/Enter/Esc) wherever it opens.
         if self.sleep.popup.is_some() {
             return self.on_key_sleep_popup(k);
@@ -56,14 +48,6 @@ impl App {
         // The fuzzy command & jump palette owns all input while open.
         if self.overlays.command_palette.is_some() {
             return self.on_key_command_palette(k);
-        }
-        if self.server.library.playlist_recovery.is_some() {
-            return self.on_key_server_playlist_recovery(k);
-        }
-        // A server-playlist preview owns input through preparation and apply. Enter/`y`
-        // confirms a ready preview once; every other key backs out without leaking to Library.
-        if self.server.library.playlist_preview.is_some() {
-            return self.on_key_server_playlist_preview(k);
         }
         // The Settings color picker is a mode-owned modal (also rendered in Mini). Capture every
         // key before global shortcuts or the hidden Settings form can act on it.

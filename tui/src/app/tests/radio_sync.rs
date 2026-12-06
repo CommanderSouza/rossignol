@@ -53,7 +53,6 @@ fn offscreen_progress_updates_state_without_redrawing_or_bumping_epoch() {
                 .is_some_and(|elapsed| elapsed >= 75_400),
             "remote observer did not see latest position in mode={mode:?}"
         );
-        assert!(app.media_scrobble_heartbeat_active(), "mode={mode:?}");
         assert!(!app.dirty, "offscreen cache-time redrew mode={mode:?}");
 
         app.update(PlayerMsg::CacheTime(None));

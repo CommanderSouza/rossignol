@@ -159,10 +159,6 @@ impl App {
             .settings
             .as_ref()
             .is_some_and(|s| s.tab == SettingsTab::Keys);
-        let on_server_tab = self
-            .settings
-            .as_ref()
-            .is_some_and(|s| s.tab == SettingsTab::MusicServer);
         let on_mouse_binding = self.settings_current_mouse_binding().is_some();
         // A color row can now live anywhere (the Graphics tab), so the "reset color" key gates
         // on the focused field's type rather than a dedicated Colors tab.
@@ -194,15 +190,12 @@ impl App {
         let acts_on_cursor = match action {
             Some(Action::Confirm) => !on_keys_tab,
             Some(Action::ChangeDecrease | Action::ChangeIncrease | Action::DeleteChar) => {
-                !on_keys_tab && !on_server_tab
+                !on_keys_tab
             }
             _ => false,
         };
         if acts_on_cursor && self.settings_reveal_hidden_cursor() {
             return Vec::new();
-        }
-        if on_server_tab && let Some(commands) = self.on_music_server_settings_action(action) {
-            return commands;
         }
         match action {
             // `q`/Esc commit the draft before leaving the screen. The action name stays

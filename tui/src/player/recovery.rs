@@ -47,11 +47,10 @@ pub(crate) enum ResumeOrigin {
     CacheSafetyRamOnly,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct LoadWithResume {
-    /// Freshly resolved direct target or a credential-owning provider reference.
-    /// The destination's `Debug` representation is always redacted.
-    pub destination: crate::playback_target::PlaybackDestination,
+    /// Freshly resolved direct target. The `Debug` representation redacts it.
+    pub url: String,
     pub position_secs: f64,
     pub paused: bool,
     /// Owner-known semantics for this exact replacement; never inherited from actor state.
@@ -62,16 +61,32 @@ pub struct LoadWithResume {
     reserved_file_generation: Option<u64>,
 }
 
+impl std::fmt::Debug for LoadWithResume {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("LoadWithResume")
+            .field("url", &"<redacted>")
+            .field("position_secs", &self.position_secs)
+            .field("paused", &self.paused)
+            .field("source_context", &self.source_context)
+            .field("episode_id", &self.episode_id)
+            .field("transport_epoch", &self.transport_epoch)
+            .field("origin", &self.origin)
+            .field("reserved_file_generation", &self.reserved_file_generation)
+            .finish()
+    }
+}
+
 impl LoadWithResume {
     pub(crate) fn source_recovery(
-        destination: impl Into<crate::playback_target::PlaybackDestination>,
+        url: impl Into<String>,
         position_secs: f64,
         paused: bool,
         source_context: super::MediaSourceContext,
         ticket: RecoveryTicket,
     ) -> Self {
         Self {
-            destination: destination.into(),
+            url: url.into(),
             position_secs,
             paused,
             source_context,
@@ -83,13 +98,13 @@ impl LoadWithResume {
     }
 
     pub(crate) fn emergency(
-        destination: impl Into<crate::playback_target::PlaybackDestination>,
+        url: impl Into<String>,
         position_secs: f64,
         paused: bool,
         source_context: super::MediaSourceContext,
     ) -> Self {
         Self {
-            destination: destination.into(),
+            url: url.into(),
             position_secs,
             paused,
             source_context,
@@ -129,7 +144,7 @@ impl LoadWithResume {
 
 /// Ordered physical replay after an owner retires an unsafe or disconnected player.
 ///
-/// The plan is shared by the standalone App and daemon so pause is always restored after the
+/// The plan makes sure pause is always restored after the
 /// replacement load, while a cache-safety resume remains one correlated command.
 #[derive(Clone, PartialEq)]
 pub(crate) enum TransportRestorePlan {
@@ -150,7 +165,7 @@ impl TransportRestorePlan {
     pub(crate) fn reload_if_loaded(
         loaded_video_id: Option<&str>,
         current_video_id: &str,
-        destination: impl Into<crate::playback_target::PlaybackDestination>,
+        url: impl Into<String>,
         paused: bool,
         source_context: super::MediaSourceContext,
     ) -> Self {
@@ -158,7 +173,7 @@ impl TransportRestorePlan {
             return Self::Idle;
         }
         Self::Reload {
-            load: super::PlaybackLoad::from_destination(destination.into(), source_context),
+            load: super::PlaybackLoad::new(url, source_context),
             paused,
         }
     }
@@ -166,7 +181,7 @@ impl TransportRestorePlan {
     pub(crate) fn resume_ram_only_if_loaded(
         loaded_video_id: Option<&str>,
         current_video_id: &str,
-        destination: impl Into<crate::playback_target::PlaybackDestination>,
+        url: impl Into<String>,
         position_secs: f64,
         paused: bool,
         source_context: super::MediaSourceContext,
@@ -175,7 +190,7 @@ impl TransportRestorePlan {
             return Self::Idle;
         }
         Self::ResumeRamOnly(LoadWithResume::emergency(
-            destination,
+            url,
             position_secs,
             paused,
             source_context,

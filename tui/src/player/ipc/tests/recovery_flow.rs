@@ -3,7 +3,6 @@ use super::*;
 fn never_validated() -> LoadValidationOutcome {
     LoadValidationOutcome::Validated {
         url: "never".to_owned(),
-        route_lease: None,
     }
 }
 
@@ -223,42 +222,6 @@ async fn emergency_recovery_validation_retains_load_and_force_ram_only_after_use
         "merged seek must not be dispatched twice"
     );
     pending.task.abort();
-}
-
-#[tokio::test]
-async fn validated_recovery_wait_keeps_physical_load_and_strips_only_resume_transport() {
-    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
-    tx.try_send(PlayerCmd::interactive_seek(120.0)).unwrap();
-    let mut boundary = Some(PendingLoadBoundary::Validated(Box::new(ValidatedLoad {
-        request_id: 21,
-        file_generation: 8,
-        url: "https://example.invalid/fresh-source".to_owned(),
-        route_lease: None,
-        resume: resume::ResumeLoad::RestoreOwned(recovery_request(900.0, true)),
-        source_context: super::super::super::MediaSourceContext::OnDemand,
-        wait_for_cache_reset: true,
-    })));
-    let command = rx
-        .try_recv()
-        .expect("seek was admitted before cleanup completed");
-    assert!(supersede_pending_load_boundary(&command, &mut boundary));
-    assert!(supersede_pending_load_boundary(
-        &PlayerCmd::CyclePause,
-        &mut boundary,
-    ));
-
-    let Some(PendingLoadBoundary::Validated(load)) = boundary.as_ref() else {
-        panic!("validated physical load boundary must remain")
-    };
-    assert!(matches!(
-        &load.resume,
-        resume::ResumeLoad::UserTransportMerged(_)
-    ));
-    assert!(load.wait_for_cache_reset);
-    assert_eq!(load.file_generation, 8);
-    assert!(load.resume.request().is_some_and(|resume| {
-        (resume.position_secs - 120.0).abs() < f64::EPSILON && !resume.paused
-    }));
 }
 
 #[test]
@@ -508,29 +471,6 @@ fn end_file_atomically_drops_recovery_post_load_lane_before_new_stop() {
     assert!(matches!(next, PlayerCmd::Stop));
 }
 
-#[tokio::test]
-async fn rejected_handoff_reports_only_a_stable_media_agnostic_reason() {
-    let (_generation_tx, generation_rx) = tokio::sync::watch::channel(1u64);
-    let outcome = validate_load_until_superseded(
-        crate::playback_target::PlaybackDestination::Direct(
-            "https://listener:secret@example.invalid/live?token=signed-secret".to_owned(),
-        ),
-        1,
-        generation_rx,
-        crate::playback_target::PlaybackRouteProviderHandle::disabled(),
-    )
-    .await;
-
-    match outcome {
-        LoadValidationOutcome::Rejected(reason) => {
-            assert_eq!(reason, "embedded_credentials");
-            assert!(!reason.contains("secret"));
-            assert!(!reason.contains("example.invalid"));
-        }
-        _ => panic!("credentialed playback URL must be rejected"),
-    }
-}
-
 #[test]
 fn recovery_waits_for_correlated_file_loaded_before_exact_seek_and_pause_restore() {
     let emit: EventSink = std::sync::Arc::new(|_| {});
@@ -734,15 +674,66 @@ fn load_invalidates_in_flight_and_unsent_interactive_targets_but_keeps_exact_bar
 }
 
 #[tokio::test]
-async fn admitted_new_generation_cancels_validation_before_channel_receive() {
-    let (_generation_tx, generation_rx) = watch::channel(2);
-    let result = validate_load_until_superseded(
-        crate::playback_target::PlaybackDestination::Direct("https://example.com/old".to_owned()),
+async fn rejected_handoff_reports_only_a_stable_media_agnostic_reason() {
+    let (_generation_tx, generation_rx) = tokio::sync::watch::channel(1u64);
+    let outcome = validate_load_until_superseded(
+        "https://listener:secret@example.invalid/live?token=signed-secret".to_owned(),
         1,
         generation_rx,
-        crate::playback_target::PlaybackRouteProviderHandle::disabled(),
     )
     .await;
 
+    match outcome {
+        LoadValidationOutcome::Rejected(reason) => {
+            assert_eq!(reason, "embedded_credentials");
+            assert!(!reason.contains("secret"));
+            assert!(!reason.contains("example.invalid"));
+        }
+        _ => panic!("credentialed playback URL must be rejected"),
+    }
+}
+
+#[tokio::test]
+async fn admitted_new_generation_cancels_validation_before_channel_receive() {
+    let (_generation_tx, generation_rx) = watch::channel(2);
+    let result =
+        validate_load_until_superseded("https://example.com/old".to_owned(), 1, generation_rx)
+            .await;
+
     assert!(matches!(result, LoadValidationOutcome::Superseded));
+}
+
+#[tokio::test]
+async fn validated_recovery_wait_keeps_physical_load_and_strips_only_resume_transport() {
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    tx.try_send(PlayerCmd::interactive_seek(120.0)).unwrap();
+    let mut boundary = Some(PendingLoadBoundary::Validated(Box::new(ValidatedLoad {
+        request_id: 21,
+        file_generation: 8,
+        url: "https://example.invalid/fresh-source".to_owned(),
+        resume: resume::ResumeLoad::RestoreOwned(recovery_request(900.0, true)),
+        source_context: super::super::super::MediaSourceContext::OnDemand,
+        wait_for_cache_reset: true,
+    })));
+    let command = rx
+        .try_recv()
+        .expect("seek was admitted before cleanup completed");
+    assert!(supersede_pending_load_boundary(&command, &mut boundary));
+    assert!(supersede_pending_load_boundary(
+        &PlayerCmd::CyclePause,
+        &mut boundary,
+    ));
+
+    let Some(PendingLoadBoundary::Validated(load)) = boundary.as_ref() else {
+        panic!("validated physical load boundary must remain")
+    };
+    assert!(matches!(
+        &load.resume,
+        resume::ResumeLoad::UserTransportMerged(_)
+    ));
+    assert!(load.wait_for_cache_reset);
+    assert_eq!(load.file_generation, 8);
+    assert!(load.resume.request().is_some_and(|resume| {
+        (resume.position_secs - 120.0).abs() < f64::EPSILON && !resume.paused
+    }));
 }

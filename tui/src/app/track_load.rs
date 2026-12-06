@@ -15,35 +15,23 @@ impl App {
         if let Some(reason) = song.unplayable_youtube_ref_reason() {
             return Err(SkippedReason::UnplayableYoutube(reason.to_owned()));
         }
-        let playback_destination = song
-            .playback_destination_checked()
+        let playback_target = song
+            .playback_target_checked()
             .map_err(|error| SkippedReason::InvalidUrl(error.to_string()))?;
         let mut invalid_prefetch = None;
-        let (destination, prefetched_url) = match (
-            playback_destination,
-            self.prefetch.resolved.peek_fresh_url(&song.video_id),
-        ) {
-            (
-                crate::playback_target::PlaybackDestination::Direct(playback_target),
-                Some(prefetched),
-            ) => match crate::api::validate_playable_url(song.source, &prefetched) {
-                Ok(url) => (
-                    crate::playback_target::PlaybackDestination::Direct(url),
-                    Some(prefetched),
-                ),
+        let (url, prefetched_url) = match self.prefetch.resolved.peek_fresh_url(&song.video_id) {
+            Some(prefetched) => match crate::api::validate_playable_url(song.source, &prefetched) {
+                Ok(url) => (url, Some(prefetched)),
                 Err(error) => {
                     invalid_prefetch = Some((song.video_id.clone(), error.to_string()));
-                    (
-                        crate::playback_target::PlaybackDestination::Direct(playback_target),
-                        None,
-                    )
+                    (playback_target, None)
                 }
             },
-            (destination, _) => (destination, None),
+            None => (playback_target, None),
         };
         Ok(PreparedTrackLoad {
             song,
-            destination,
+            url,
             prefetched_url,
             invalid_prefetch,
         })
@@ -65,7 +53,7 @@ impl App {
         self.playback.ab_loop = yututui_core::ab_loop::AbLoopState::Off;
         let PreparedTrackLoad {
             song,
-            destination: _,
+            url: _,
             prefetched_url,
             invalid_prefetch,
         } = load;

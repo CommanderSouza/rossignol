@@ -323,29 +323,6 @@ async fn disabled_sources_and_non_track_recommendation_sources_fail_before_netwo
     .to_string();
     assert!(err.contains("Radio Browser streams are not used"));
 
-    let server_cfg = SearchConfig {
-        open_subsonic: true,
-        ..SearchConfig::default()
-    };
-    let err = YtMusicApi::Anonymous
-        .search_one_source("artist", SearchSource::OpenSubsonic, &server_cfg)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("handled by the OpenSubsonic actor"));
-
-    let err = related_tracks_from_source(
-        "Song - Artist",
-        SearchSource::OpenSubsonic,
-        5,
-        &excluded,
-        StreamingMode::Balanced,
-    )
-    .await
-    .unwrap_err()
-    .to_string();
-    assert!(err.contains("not used for automatic recommendations"));
-
     let err = related_tracks_from_source(
         "Song - Artist",
         SearchSource::All,

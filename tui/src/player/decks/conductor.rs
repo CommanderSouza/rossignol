@@ -962,8 +962,6 @@ async fn spawn_extra(input: ExtraSpawnInput<'_>) -> Result<ExtraDeck, OverlapBlo
         emit: extra_sink,
         intentional_close: Arc::clone(intentional_close),
         file_generation_rx,
-        route_provider: crate::playback_target::PlaybackRouteProviderHandle::disabled(),
-        route_revocations: Arc::new(super::super::RouteRevocationRegistry::default()),
         cache_runtime,
         cache_status,
     }));

@@ -84,9 +84,7 @@ fn status(why: bool) -> i32 {
             "yt-dlp: {}",
             tools::ytdlp_selection_error().unwrap_or_default()
         ),
-        None => println!(
-            "yt-dlp: none found — fetch one with `rossignol tools update`"
-        ),
+        None => println!("yt-dlp: none found — fetch one with `rossignol tools update`"),
     }
 
     let state = tools::ytdlp::load_state();
@@ -94,9 +92,7 @@ fn status(why: bool) -> i32 {
     if !cfg.tools.managed_enabled() {
         println!("managed: disabled (tools.ytdlp_managed = false)");
     } else if tools::ytdlp::asset_name().is_none() {
-        println!(
-            "managed: unsupported on this platform (system yt-dlp is used)"
-        );
+        println!("managed: unsupported on this platform (system yt-dlp is used)");
     } else {
         match tools::ytdlp::installed_managed_path() {
             Some(path) => {
@@ -158,19 +154,13 @@ fn same_path(a: &Path, b: &Path) -> bool {
 fn print_status_why(cfg: &config::Config) {
     println!();
     println!("Selection reasons");
-    println!(
-        "  - policy: override > newest enabled managed/system; equal versions prefer managed"
-    );
+    println!("  - policy: override > newest enabled managed/system; equal versions prefer managed");
 
     let ignored_managed = "ignored (tools.ytdlp_managed = false)";
     match cfg.tools.ytdlp_override() {
         Some(path) => {
             let version = probe_ytdlp_path(&path).unwrap_or_else(|| "?".to_owned());
-            println!(
-                "  - override: active {} · {}",
-                version,
-                path.display()
-            );
+            println!("  - override: active {} · {}", version, path.display());
             print_js_runtime_why();
             return;
         }
@@ -187,9 +177,7 @@ fn print_status_why(cfg: &config::Config) {
             None => println!("  - managed candidate: {ignored_managed}"),
         }
     } else if tools::ytdlp::asset_name().is_none() {
-        println!(
-            "  - managed candidate: no official managed build for this platform"
-        );
+        println!("  - managed candidate: no official managed build for this platform");
     } else {
         match tools::ytdlp::installed_managed_path() {
             Some(path) => {
@@ -295,9 +283,7 @@ fn unpin_ytdlp() -> i32 {
         return 1;
     }
 
-    println!(
-        "yt-dlp unpinned. The normal managed/system selection policy is active."
-    );
+    println!("yt-dlp unpinned. The normal managed/system selection policy is active.");
     warn_env_override();
     0
 }

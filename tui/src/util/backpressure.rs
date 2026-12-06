@@ -69,16 +69,6 @@ pub const SPONSORBLOCK_QUEUE: QueuePolicy = QueuePolicy::CoalescedByKey {
     capacity: 1,
 };
 
-pub const SCROBBLE_QUEUE: QueuePolicy = QueuePolicy::Bounded {
-    name: "scrobble",
-    capacity: 512,
-};
-
-pub const SCROBBLE_CONTROL_QUEUE: QueuePolicy = QueuePolicy::Bounded {
-    name: "scrobble-control",
-    capacity: 1,
-};
-
 pub fn bounded_channel<T>(policy: QueuePolicy) -> (mpsc::Sender<T>, mpsc::Receiver<T>) {
     let capacity = policy
         .capacity()
@@ -101,8 +91,6 @@ mod tests {
         assert_eq!(PERSIST_CONTROL_QUEUE.capacity(), Some(32));
         assert_eq!(AI_QUEUE.capacity(), Some(64));
         assert_eq!(LYRICS_QUEUE.capacity(), Some(1));
-        assert_eq!(SCROBBLE_QUEUE.capacity(), Some(512));
-        assert_eq!(SCROBBLE_CONTROL_QUEUE.capacity(), Some(1));
         assert_eq!(
             QueuePolicy::Bounded {
                 name: "tiny",

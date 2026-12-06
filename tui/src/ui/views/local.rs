@@ -6,9 +6,7 @@ use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 
-use crate::app::{
-    App, LocalRowsSnapshot, LocalSection, MouseTarget, ScrollSurface,
-};
+use crate::app::{App, LocalRowsSnapshot, LocalSection, MouseTarget, ScrollSurface};
 use crate::theme::ThemeRole as R;
 use crate::ui::buttons;
 
@@ -454,4 +452,3 @@ fn render_no_filter_matches(frame: &mut Frame, app: &App, area: Rect) {
         area,
     );
 }
-

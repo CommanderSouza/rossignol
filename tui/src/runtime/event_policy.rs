@@ -9,7 +9,7 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
         Msg::Remote(_, _) => EventPolicy::MustReplyOrBusy {
             lane: Lane::RemoteCommand,
         },
-        Msg::Data(_) | Msg::Server(_) => EventPolicy::MustDeliver {
+        Msg::Data(_) => EventPolicy::MustDeliver {
             lane: Lane::WorkResult,
         },
         Msg::Player(player) => player_msg_policy(player),
@@ -96,7 +96,6 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
         | Msg::PersistFailed { .. }
         | Msg::PersonalStatePersisted { .. }
         | Msg::Ai(_)
-        | Msg::Scrobble(_)
         | Msg::Tools(
             crate::tools::ToolsEvent::Installed { .. } | crate::tools::ToolsEvent::Failed { .. },
         )

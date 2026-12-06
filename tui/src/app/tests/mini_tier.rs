@@ -179,49 +179,6 @@ fn every_mode_uses_mini_until_the_bottom_layout_has_a_content_row() {
 }
 
 #[test]
-fn music_server_library_remains_reachable_at_issue_114_narrow_width() {
-    let mut app = app_playing(1, 0);
-    app.mode = Mode::Library;
-    app.server.library.source = LibrarySource::OpenSubsonic;
-
-    let buffer = render_app_buffer(&app, 30, 30);
-
-    assert_eq!(app.bridges.ui_tier.get(), UiTier::Full);
-    assert!(
-        buffer_contains(&buffer, "Recent"),
-        "the compact server section selector remains visible"
-    );
-
-    app.server.library.source = LibrarySource::Collection;
-    render_mini(&app, 30, 30);
-    assert_eq!(
-        app.bridges.ui_tier.get(),
-        UiTier::Mini,
-        "the ordinary local-library transport keeps the existing boundary"
-    );
-}
-
-#[test]
-fn queue_pos_click_opens_the_queue_in_mini_even_with_the_bar_hidden() {
-    let mut app = app_playing(3, 1);
-    // Top layout: control_box_active() is false, but the mini renders the status line and
-    // the queue window itself, so the N/M label must work.
-    app.config.control_box_collapsed = Some(true);
-    app.mode = Mode::Search;
-    render_mini(&app, 28, 8);
-    let rect = app
-        .hits
-        .rect_of_target(MouseTarget::QueuePos)
-        .expect("queue position label rendered in mini");
-    app.update(Msg::MouseClick {
-        col: rect.x,
-        row: rect.y,
-        multi: false,
-    });
-    assert!(app.queue_popup.open, "N/M opens the queue window in place");
-}
-
-#[test]
 fn tier_flip_moves_the_art_geometry_key() {
     let mut app = app_playing(1, 0);
     make_test_art_active(&mut app, ratatui_image::picker::ProtocolType::Sixel);
@@ -296,4 +253,24 @@ fn mini_title_that_fits_stays_byte_identical_and_lets_the_clock_sleep() {
             "off-mode mini renders byte-identically when nothing overflows"
         );
     }
+}
+
+#[test]
+fn queue_pos_click_opens_the_queue_in_mini_even_with_the_bar_hidden() {
+    let mut app = app_playing(3, 1);
+    // Top layout: control_box_active() is false, but the mini renders the status line and
+    // the queue window itself, so the N/M label must work.
+    app.config.control_box_collapsed = Some(true);
+    app.mode = Mode::Search;
+    render_mini(&app, 28, 8);
+    let rect = app
+        .hits
+        .rect_of_target(MouseTarget::QueuePos)
+        .expect("queue position label rendered in mini");
+    app.update(Msg::MouseClick {
+        col: rect.x,
+        row: rect.y,
+        multi: false,
+    });
+    assert!(app.queue_popup.open, "N/M opens the queue window in place");
 }

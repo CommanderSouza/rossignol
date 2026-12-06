@@ -5,11 +5,9 @@
 mod dialogs;
 mod footer;
 mod keys;
-mod music_server;
 mod tabs;
 
 pub use dialogs::{render_confirm, render_conflict};
-pub(crate) use music_server::render_music_server_wizard;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -85,8 +83,6 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     render_tabs(frame, app, st, rows[0]);
     if st.tab == SettingsTab::Keys {
         render_keys(frame, app, st, rows[2]);
-    } else if st.tab == SettingsTab::MusicServer {
-        music_server::render_music_server(frame, app, st, rows[2]);
     } else {
         render_fields(frame, app, st, rows[2]);
     }

@@ -2,7 +2,7 @@
 
 A Linux-only terminal music player (Rust, ratatui). Fork of Yututui by Ochichan (MIT, notice kept in
 `tui/LICENSE`); the project itself is GPL-3.0-or-later. Plays YouTube Music (yt-dlp + mpv), internet
-radio (Radio Browser), an OpenSubsonic music server, and a local library; has lyrics, DJAI (Claude via
+radio (Radio Browser), and a local library; has lyrics, DJAI (Claude via
 the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher: `rossignol -- <files>`.
 
 ## Layout
@@ -37,8 +37,7 @@ the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher
 - `api/` YouTube Music (`ytmusic/`) and Radio Browser (`radio_browser.rs`), `Song` model in
   `api/domain.rs`; `resolver.rs` stream URLs; `search_source.rs`; `station.rs`, `streaming/` local
   autoplay engine (Focused/Balanced/Discovery) and `why_djai.rs`.
-- `open_subsonic/` OpenSubsonic client, proxy, publish, history; `scrobble/` is its play-report
-  actor (not Last.fm); `local/` local library scan, index, find; `lyrics.rs` (sibling `.lrc`, then LRCLIB).
+- `local/` local library scan, index, find; `lyrics.rs` (sibling `.lrc`, then LRCLIB).
 - `ai/` DJAI: spawns the `claude` CLI, tools, context. `media/` MPRIS (`mpris.rs`) and artwork.
 - `download.rs`, `downloads.rs` yt-dlp + ffmpeg downloads into `~/Music/_downloads/`;
   `sponsorblock.rs`.

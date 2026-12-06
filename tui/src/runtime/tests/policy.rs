@@ -105,21 +105,6 @@ fn runtime_event_policy_covers_representative_events() {
             stale_key: EventKey::StreamingSeed
         }
     );
-    assert!(matches!(
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueStalled { pending: 1 })
-            .policy(),
-        EventPolicy::CoalesceLatest {
-            lane: EventLane::Telemetry,
-            key: EventKey::ScrobbleQueueStalled,
-        }
-    ));
-    assert_eq!(
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 7 })
-            .policy(),
-        EventPolicy::MustDeliver {
-            lane: EventLane::Control,
-        }
-    );
 }
 
 #[test]

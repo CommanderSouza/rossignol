@@ -227,47 +227,6 @@ async fn terminal_work_result_survives_a_full_telemetry_buffer() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn scrobble_cumulative_loss_notices_survive_telemetry_saturation() {
-    let (raw_tx, mut rx) = tokio::sync::mpsc::channel(1);
-    let tx = RuntimeSender::new(raw_tx);
-
-    for event in [
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 1 }),
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 9 }),
-    ] {
-        assert!(emit(&tx, event).is_ok());
-    }
-    for index in 0..256 {
-        assert!(
-            emit(
-                &tx,
-                RuntimeEvent::Download(crate::download::DownloadEvent::Progress {
-                    video_id: format!("telemetry-{index}"),
-                    percent: index as f64,
-                }),
-            )
-            .is_ok()
-        );
-    }
-
-    let mut controls = Vec::new();
-    for _ in 0..2 {
-        controls.push(rx.recv().await.expect("scrobble control event was lost"));
-    }
-    assert!(matches!(rx.recv().await, Some(RuntimeEvent::TelemetryWake)));
-    let drained = tx.drain_coalesced();
-    assert_eq!(drained.len(), 256);
-    assert!(controls.iter().any(|event| matches!(
-        event,
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 1 })
-    )));
-    assert!(controls.iter().any(|event| matches!(
-        event,
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 9 })
-    )));
-}
-
-#[tokio::test(flavor = "current_thread")]
 async fn self_heal_terminal_result_waits_when_owner_lane_is_full() {
     let (raw_tx, mut rx) = tokio::sync::mpsc::channel(1);
     let tx = RuntimeSender::new(raw_tx.clone());

@@ -29,10 +29,6 @@ pub struct PlaybackStopPlan {
 }
 
 impl App {
-    pub fn media_scrobble_heartbeat_active(&self) -> bool {
-        self.queue.current().is_some() && !self.playback.paused
-    }
-
     pub fn media_fingerprint(&self) -> u64 {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         let current = self.queue.current();
@@ -461,7 +457,6 @@ impl App {
             };
             MediaTrack {
                 key: song.video_id.clone(),
-                open_subsonic_item: song.open_subsonic_item().cloned(),
                 title,
                 artist,
                 album: if is_live { None } else { song.album.clone() },

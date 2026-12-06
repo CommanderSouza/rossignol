@@ -10,7 +10,7 @@ use crate::app::{self, App, Msg};
 use crate::runtime::RuntimeEvent;
 use crate::{
     ai, api, artwork, deps, download, event, library, logging, lyrics, media, persist, player,
-    remote, resolver, runtime, scrobble, tools, tui, zoom,
+    remote, resolver, runtime, tools, tui, zoom,
 };
 
 use super::art::log_art_picker;
@@ -186,26 +186,26 @@ fn take_adjacent_player_progress_pair(
 }
 
 /// Post-reducer observer work for one owner-loop turn. Progress is deliberately separate: mpv's
-/// high-rate clocks still feed the 1 Hz scrobbler, but elapsed time is not an OS/remote change and
+/// high-rate clocks do not change OS/remote state: elapsed time is not an OS/remote change and
 /// must not trigger media fingerprints, `CoreView`, topic hashes, models, or serialization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ObserverPlan {
     project_state: bool,
-    drive_scrobble_heartbeat: bool,
+    observe_elapsed: bool,
 }
 
 impl ObserverPlan {
     const INERT: Self = Self {
         project_state: false,
-        drive_scrobble_heartbeat: false,
+        observe_elapsed: false,
     };
     const PROGRESS: Self = Self {
         project_state: false,
-        drive_scrobble_heartbeat: true,
+        observe_elapsed: true,
     };
     const PROJECTED: Self = Self {
         project_state: true,
-        drive_scrobble_heartbeat: true,
+        observe_elapsed: true,
     };
 
     fn for_messages(first: &Msg, paired: Option<&Msg>) -> Self {
@@ -607,13 +607,11 @@ pub async fn run(
     // found a live descriptor but nothing was accepting/answering yet. The socket itself is
     // already bound (in `bind_or_detect`), so the single-instance guard is in force from launch.
 
-    let open_subsonic_routes = crate::playback_target::PlaybackRouteProviderSlot::default();
     let mut player_startup = spawn_audio_player(
         worker_tx.clone(),
         player_registry_dir.clone(),
         &player_runtime,
         shutdown.clone(),
-        open_subsonic_routes.handle(),
     );
     let mut player_ready_pending = true;
     startup.mark("mpv_spawned");
@@ -657,10 +655,6 @@ pub async fn run(
     );
     app.ai.available = ai_runtime.assistant_enabled && ai_handle.is_some();
 
-    // Playback-report actor: fed playback snapshots from the loop below, it records music
-    // server plays in a durable queue until the server bridge confirms them.
-    let scrobble_handle = scrobble::spawn(runtime::sink(worker_tx.clone(), RuntimeEvent::Scrobble));
-
     let mut handles = runtime::RuntimeHandles::new(
         worker_tx.clone(),
         api_handle,
@@ -670,15 +664,8 @@ pub async fn run(
         download_handle,
         resolver_handle,
         ai_handle,
-        scrobble_handle,
         persist.clone(),
-        open_subsonic_routes.clone(),
     );
-    if data_dir.is_some() {
-        for command in app.request_music_server_status() {
-            handles.dispatch(&mut app, command);
-        }
-    }
     // Opt-in autoplay-on-launch: every actor handle now exists, so reduce and dispatch this
     // owner-local startup action directly. Sending it through the bounded worker ingress before
     // the owner loop starts could reject the action behind an early burst of actor callbacks.
@@ -728,11 +715,6 @@ pub async fn run(
     // and the fire path.
     let mut sleep_tick = tokio::time::interval(Duration::from_secs(1));
     sleep_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    // A saturated scrobble lane can reject the final pause/stop after playback heartbeats cease.
-    // Keep one parked retry clock so the current terminal snapshot is retried without requiring
-    // another player event; the handle disables the guard immediately after admission.
-    let mut scrobble_retry_tick = tokio::time::interval(Duration::from_millis(250));
-    scrobble_retry_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
     // Drives the optional player-view animations at the configured frame rate - but only ticks
     // while `app.animation_active()` holds (player view, master + an effect enabled, a track
     // playing, focused unless the user opted out of focus-pausing). With every animation toggle
@@ -752,7 +734,7 @@ pub async fn run(
         Some(server) => {
             let (guard, hub) = server.start(runtime::remote_sink(worker_tx.clone()));
             // The v8 publisher shares the server's session hub; it runs on this loop
-            // (the owner lane) right next to the media/scrobble post-turn observers.
+            // (the owner lane) right next to the media post-turn observers.
             (Some(remote::publish::Publisher::new(hub)), Some(guard))
         }
         None => (None, None),
@@ -949,13 +931,6 @@ pub async fn run(
                 )), if lyrics_deadline.is_some() => OwnerTurnInput::Local(Msg::LyricsTick),
                 _ = anim_tick.tick(), if app.animation_active() => OwnerTurnInput::Local(Msg::AnimTick),
                 _ = sleep_tick.tick(), if app.sleep_timer_active() => OwnerTurnInput::Local(Msg::SleepTick),
-                _ = scrobble_retry_tick.tick(), if handles.scrobble_retry_needed() => {
-                    let snapshot = app.media_snapshot();
-                    if let Err(error) = handles.scrobble_observe(&snapshot) {
-                        tracing::debug!(%error, "scrobble terminal snapshot remains pending");
-                    }
-                    continue;
-                },
             }
         };
 
@@ -997,49 +972,9 @@ pub async fn run(
                 }
                 continue;
             }
-            OwnerTurnInput::BufferedWorker(RuntimeEvent::OpenSubsonicReloaded {
-                generation,
-                result,
-            })
-            | OwnerTurnInput::Worker(RuntimeEvent::OpenSubsonicReloaded { generation, result }) => {
-                handles.install_open_subsonic_runtime(generation, result);
-                handles.maintain_open_subsonic_bridge(&app);
-                continue;
-            }
-            OwnerTurnInput::BufferedWorker(RuntimeEvent::OpenSubsonicBridge(import))
-            | OwnerTurnInput::Worker(RuntimeEvent::OpenSubsonicBridge(import)) => {
-                handles.apply_open_subsonic_bridge_import(&mut app, import);
-                handles.maintain_open_subsonic_bridge(&app);
-                continue;
-            }
-            OwnerTurnInput::BufferedWorker(RuntimeEvent::Scrobble(
-                crate::scrobble::ScrobbleEvent::OpenSubsonic {
-                    event_id,
-                    kind,
-                    track,
-                    confirmation,
-                },
-            ))
-            | OwnerTurnInput::Worker(RuntimeEvent::Scrobble(
-                crate::scrobble::ScrobbleEvent::OpenSubsonic {
-                    event_id,
-                    kind,
-                    track,
-                    confirmation,
-                },
-            )) => {
-                handles.queue_open_subsonic_scrobble(event_id, kind, track, confirmation);
-                continue;
-            }
             OwnerTurnInput::BufferedWorker(mut event) | OwnerTurnInput::Worker(mut event) => {
                 if let RuntimeEvent::Player(player_event) = &mut event {
                     handles.reconcile_cache_safety_event(player_event);
-                }
-                if let RuntimeEvent::Persist(
-                    crate::persist::PersistEvent::PersonalStateCommitted { state_identity, .. },
-                ) = &event
-                {
-                    handles.note_open_subsonic_personal_state_commit(&app, state_identity);
                 }
                 event.into()
             }
@@ -1109,11 +1044,9 @@ pub async fn run(
                 player_registry_dir.clone(),
                 &respawn_runtime,
                 shutdown.clone(),
-                open_subsonic_routes.handle(),
             );
             player_ready_pending = true;
         }
-        handles.maintain_open_subsonic_bridge(&app);
         if resized_artwork {
             perf.record_art_resize();
         }
@@ -1132,34 +1065,16 @@ pub async fn run(
             draw_or_break!('owner);
         }
 
-        // Only a turn that can mutate projected state may toggle/rebuild OS metadata. Progress
-        // still checks the independent heartbeat gate below, so scrobbling remains ~1 Hz even
-        // when media controls are disabled or no remote topic is subscribed.
+        // Only a turn that can mutate projected state may toggle/rebuild OS metadata.
         // Reconcile the live setting on every owner turn. The common progress path is a borrowed
         // boolean comparison, while a re-enable must force one full current snapshot.
         let media_enabled = app.config.effective_media_controls();
         let media_enabled_changed = media.set_enabled(media_enabled);
         let media_enable_publish_due = media_enabled_changed && media_enabled;
         let media_changed = media_before.is_some_and(|before| before != app.media_fingerprint());
-        let scrobble_due = observer_plan.drive_scrobble_heartbeat
-            && app.media_scrobble_heartbeat_active()
-            && handles.scrobble_heartbeat_due();
         let publish_due = media_changed || media_enable_publish_due || media.publish_due();
-        if scrobble_due || publish_due {
-            let snapshot = app.media_snapshot();
-            if (media_changed || scrobble_due)
-                && let Err(error) = handles.scrobble_observe(&snapshot)
-            {
-                let message = if error == crate::util::delivery::DeliveryError::Busy {
-                    "Scrobble delivery is busy; retrying the current playback state.".to_owned()
-                } else {
-                    format!("Scrobble delivery unavailable: {}.", error.reason())
-                };
-                app.set_status_error(message);
-            }
-            if publish_due {
-                media.publish(snapshot);
-            }
+        if publish_due {
+            media.publish(app.media_snapshot());
         }
         // Remote elapsed remains outside the player fingerprint. Observation is gated on
         // `should_observe` rather than on the fingerprint so late subscriptions and follow-up

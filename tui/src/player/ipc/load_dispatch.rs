@@ -4,7 +4,6 @@ async fn begin_or_dispatch_command(
     state: &mut DispatchState,
     request_id: &mut u64,
     file_generation_rx: &watch::Receiver<u64>,
-    route_provider: &crate::playback_target::PlaybackRouteProviderHandle,
     cmd: PlayerCmd,
 ) -> io::Result<Option<PendingLoadValidation>> {
     if let PlayerCmd::SetLongFormSeekOptimization(requested) = &cmd {
@@ -17,13 +16,13 @@ async fn begin_or_dispatch_command(
     }
     let load = match cmd {
         PlayerCmd::Load(load) => Some((
-            load.destination().clone(),
+            load.url().to_owned(),
             load.source_context(),
             load.reserved_file_generation(),
             None,
         )),
         PlayerCmd::LoadWithResume(resume) => Some((
-            resume.destination.clone(),
+            resume.url.clone(),
             resume.source_context,
             resume.reserved_file_generation(),
             Some(resume),
@@ -53,7 +52,6 @@ async fn begin_or_dispatch_command(
             destination,
             file_generation,
             file_generation_rx.clone(),
-            route_provider.clone(),
         ));
         return Ok(Some(PendingLoadValidation {
             request_id: load_request_id,
@@ -100,28 +98,14 @@ fn reserve_captured_file_generation(
 }
 
 async fn validate_load_until_superseded(
-    destination: crate::playback_target::PlaybackDestination,
+    target: String,
     file_generation: u64,
     mut file_generation_rx: watch::Receiver<u64>,
-    route_provider: crate::playback_target::PlaybackRouteProviderHandle,
 ) -> LoadValidationOutcome {
     let validation = async move {
-        match destination {
-            crate::playback_target::PlaybackDestination::Direct(target) => {
-                crate::playback_target::validate_playback_target_for_handoff(&target)
-                    .await
-                    .map(|url| (url, None))
-                    .map_err(|error| error.handoff_reason())
-            }
-            crate::playback_target::PlaybackDestination::Credentialed(target) => route_provider
-                .open_route(target, file_generation)
-                .await
-                .map(|route| {
-                    let (url, lease) = route.into_parts();
-                    (url.into_string(), Some(lease))
-                })
-                .map_err(|error| error.reason()),
-        }
+        crate::playback_target::validate_playback_target_for_handoff(&target)
+            .await
+            .map_err(|error| error.handoff_reason())
     };
     tokio::pin!(validation);
 
@@ -143,9 +127,7 @@ async fn validate_load_until_superseded(
                     return LoadValidationOutcome::Superseded;
                 }
                 return match result {
-                    Ok((url, route_lease)) => {
-                        LoadValidationOutcome::Validated { url, route_lease }
-                    }
+                    Ok(url) => LoadValidationOutcome::Validated { url },
                     Err(reason) => LoadValidationOutcome::Rejected(reason.to_owned()),
                 };
             }
@@ -168,21 +150,6 @@ async fn dispatch_validated_load(
     request_id: &mut u64,
     load: ValidatedLoad,
 ) -> io::Result<()> {
-    if let Some(lease) = load.route_lease {
-        let installed = state
-            .route_revocations
-            .install(load.file_generation, lease.revocation_handle());
-        if !installed {
-            record_resume_outcome(
-                load.resume.owned_request(),
-                super::diagnostics::SourceRecoveryOutcome::Superseded,
-            );
-            return Ok(());
-        }
-        state
-            .playback_route_leases
-            .insert(load.file_generation, lease);
-    }
     if load
         .resume
         .request()

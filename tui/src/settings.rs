@@ -57,17 +57,15 @@ pub enum SettingsTab {
     /// Theme preset, color roles, and animation toggles grouped by feature and expected cost.
     Graphics,
     Ai,
-    MusicServer,
 }
 
 impl SettingsTab {
-    pub const ALL: [SettingsTab; 6] = [
+    pub const ALL: [SettingsTab; 5] = [
         SettingsTab::General,
         SettingsTab::Playback,
         SettingsTab::Keys,
         SettingsTab::Graphics,
         SettingsTab::Ai,
-        SettingsTab::MusicServer,
     ];
 
     pub fn label(self) -> &'static str {
@@ -77,7 +75,6 @@ impl SettingsTab {
             SettingsTab::Keys => "Hotkeys",
             SettingsTab::Graphics => "Graphics",
             SettingsTab::Ai => "DJAI",
-            SettingsTab::MusicServer => "Music Server",
         }
     }
 
@@ -178,7 +175,7 @@ impl SettingsTab {
             SettingsTab::Ai => vec![Field::AiEnabled, Field::DjAiSignIn, Field::StreamingMode],
             // The Keys tab is a list of remappable bindings, not `Field`s; it has its own
             // navigation and rendering paths (see `crate::keymap::editable_entries`).
-            SettingsTab::Keys | SettingsTab::MusicServer => Vec::new(),
+            SettingsTab::Keys => Vec::new(),
         }
     }
 
@@ -191,7 +188,7 @@ impl SettingsTab {
             SettingsTab::Playback => playback_sections(),
             SettingsTab::Graphics => graphics_sections(),
             SettingsTab::Ai => ai_sections(),
-            SettingsTab::Keys | SettingsTab::MusicServer => Vec::new(),
+            SettingsTab::Keys => Vec::new(),
         }
     }
 }
@@ -513,7 +510,7 @@ impl SettingsState {
         self.tab.sections()
     }
 
-    /// The field the cursor is on, or `None` when the tab has no `Field`s (Keys and Music Server use
+    /// The field the cursor is on, or `None` when the tab has no `Field`s (Keys uses
     /// dedicated presentation paths). `saturating_sub` matches the view's row clamp; `get`
     /// keeps this panic-free even for an empty tab, so callers reached on any tab (e.g. the
     /// per-keystroke "is this a color row?" check) stay sound.

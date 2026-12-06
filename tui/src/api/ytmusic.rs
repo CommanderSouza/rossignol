@@ -389,7 +389,7 @@ impl YtMusicApi {
         let mut seen = HashSet::new();
         let mut errors = Vec::new();
         let mut timed_out = false;
-        let enabled_sources = config.enabled_public_sources();
+        let enabled_sources = config.enabled_sources();
         for (index, source) in enabled_sources.iter().copied().enumerate() {
             // Check the operation budget *before* starting each source (each source already has
             // its own per-request network timeout, so total time is bounded by this deadline
@@ -439,9 +439,6 @@ impl YtMusicApi {
         }
         match source {
             SearchSource::Youtube => self.search_youtube(query).await,
-            SearchSource::OpenSubsonic => {
-                bail!("music server search is handled by the OpenSubsonic actor")
-            }
             SearchSource::RadioBrowser => radio_browser_search(query, SEARCH_RESULT_LIMIT).await,
             SearchSource::All => bail!("internal error: nested ALL source search"),
         }
@@ -600,7 +597,7 @@ pub(crate) async fn related_tracks(
 }
 
 /// Related-track search through one configured streaming source. Only YouTube Music supplies
-/// track recommendations; live radio and the music server are refused before any network call.
+/// track recommendations; live radio is refused before any network call.
 pub(crate) async fn related_tracks_from_source(
     seed: &str,
     source: SearchSource,
@@ -612,9 +609,6 @@ pub(crate) async fn related_tracks_from_source(
         SearchSource::Youtube => related_tracks(seed, limit, excluded, mode).await,
         SearchSource::RadioBrowser => {
             bail!("Radio Browser streams are not used for track recommendations")
-        }
-        SearchSource::OpenSubsonic => {
-            bail!("Music server is not used for automatic recommendations")
         }
         SearchSource::All => bail!("internal error: nested ALL streaming source search"),
     }

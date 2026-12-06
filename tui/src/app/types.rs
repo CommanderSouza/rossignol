@@ -134,8 +134,6 @@ pub enum Msg {
     SleepTick,
     /// Search results, playlist-track fetches, and artist-page fetches.
     Search(SearchMsg),
-    /// A redacted settings result or bounded OpenSubsonic library result.
-    Server(ServerEvent),
     /// Local-data work completed: a download scan or portable personal-data export.
     Data(DataMsg),
     /// Local Deck index load/scan result.
@@ -199,9 +197,6 @@ pub enum Msg {
         seq: u64,
         result: Result<Vec<Song>, String>,
     },
-    /// An event from the scrobble actor: auth-flow progress or a service-health notice.
-    /// Scrobbling itself is fire-and-forget and never surfaces here.
-    Scrobble(crate::scrobble::ScrobbleEvent),
     /// Managed yt-dlp maintenance: download progress / installed / failed. Progress and
     /// success are informational; a failure is an error only when no usable yt-dlp
     /// exists at all (a failed background refresh of a working setup stays log-only).
@@ -294,10 +289,6 @@ pub enum Cmd {
     PlayerControl(PlayerControl),
     /// Search queries and remote search-row fetches.
     Search(SearchCmd),
-    /// Test, commit, refresh, or remove the one configured music-server profile.
-    MusicServer(MusicServerCommand),
-    /// OpenSubsonic library fetches and explicit playlist preview/apply requests.
-    ServerLibrary(ServerLibraryCommand),
     /// Persist a store to disk (or clear one) via the debounced persistence actor. The
     /// [`PersistCmd`] payload selects which store; for the marker variants the runtime clones
     /// the live snapshot from `App` at dispatch time (`Config` carries its own owned snapshot).
@@ -578,7 +569,6 @@ pub enum MusicSource {
     Search,
     Youtube,
     Radio,
-    Server,
     Local,
 }
 

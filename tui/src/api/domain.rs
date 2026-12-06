@@ -4,10 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-pub use crate::open_subsonic::OpenSubsonicItemRef;
-use crate::playback_target::{
-    CredentialedPlaybackRef, PlayableUrlError, PlaybackDestination, validate_playable_url,
-};
+use crate::playback_target::{PlayableUrlError, validate_playable_url};
 use crate::search_source::SearchSource;
 
 /// Marker prefix for *playlist* rows in search results — their `video_id` is
@@ -91,13 +88,6 @@ fn sanitize_optional_metadata(raw: Option<String>, max_chars: usize) -> Option<S
         .filter(|value| !value.trim().is_empty())
 }
 
-fn sanitize_metadata_vec(raw: Vec<String>, max_chars: usize) -> Vec<String> {
-    raw.into_iter()
-        .map(|value| sanitize_metadata_text(&value, max_chars))
-        .filter(|value| !value.trim().is_empty())
-        .collect()
-}
-
 pub fn sanitize_metadata_text(raw: &str, max_chars: usize) -> String {
     let mut out = String::new();
     let mut kept = 0;
@@ -141,7 +131,7 @@ pub struct Song {
     pub artists: Vec<String>,
     /// Pre-formatted duration string (e.g. "3:45").
     pub duration: String,
-    /// Album name, when the provider exposes it (YT Music search does). Feeds scrobble
+    /// Album name, when the provider exposes it (YT Music search does). Feeds
     /// metadata and download tags; old persisted JSON omits it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub album: Option<String>,
@@ -203,29 +193,11 @@ pub struct Song {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum PlayableRef {
-    YoutubeVideo {
-        id: String,
-    },
-    /// Exact server/account/item identity. Upstream URLs and credentials deliberately stay in
-    /// the OpenSubsonic owner; playback must first mint a short-lived loopback proxy route.
-    OpenSubsonic {
-        item: OpenSubsonicItemRef,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        cover_art_id: Option<crate::open_subsonic::CoverArtId>,
-    },
-    RadioStream {
-        url: String,
-    },
+    YoutubeVideo { id: String },
+    RadioStream { url: String },
 }
 
 impl Song {
-    pub fn open_subsonic_item(&self) -> Option<&OpenSubsonicItemRef> {
-        match &self.playable {
-            Some(PlayableRef::OpenSubsonic { item, .. }) => Some(item),
-            _ => None,
-        }
-    }
-
     pub fn remote(
         video_id: impl Into<String>,
         title: impl Into<String>,
@@ -297,9 +269,6 @@ impl Song {
         let duration = duration.into();
         let video_id = match (&source, &playable) {
             (SearchSource::Youtube, _) => source_id.clone(),
-            (SearchSource::OpenSubsonic, PlayableRef::OpenSubsonic { item, .. }) => {
-                item.stable_track_id()
-            }
             _ => format!("{}:{source_id}", source.id_prefix()),
         };
         Self {
@@ -329,37 +298,6 @@ impl Song {
             yt_video_id: None,
             radio_country_code: None,
         }
-    }
-
-    /// Convert one sanitized OpenSubsonic catalog row into the common playable song model.
-    ///
-    /// The opaque `(backend, account, item)` tuple remains the identity and playback target;
-    /// no authenticated upstream URL is materialized in UI state or handed directly to mpv.
-    pub fn from_open_subsonic(server: crate::open_subsonic::ServerSong) -> Self {
-        let duration = server.duration_secs.map_or_else(String::new, |seconds| {
-            let minutes = seconds / 60;
-            let remainder = seconds % 60;
-            format!("{minutes}:{remainder:02}")
-        });
-        let item = server.item.clone();
-        let cover_art_id = server.cover_art_id.clone();
-        let source_id = item.stable_track_id();
-        let mut song = Self::from_source(
-            SearchSource::OpenSubsonic,
-            source_id,
-            server.title,
-            server.artist,
-            duration,
-            PlayableRef::OpenSubsonic { item, cover_art_id },
-        );
-        song.artists = sanitize_metadata_vec(server.artists, MAX_ARTIST_CHARS);
-        song.album = sanitize_optional_metadata(server.album, MAX_ALBUM_CHARS);
-        song.album_artist = sanitize_optional_metadata(server.album_artist, MAX_ARTIST_CHARS);
-        song.album_artists = song.album_artist.iter().cloned().collect();
-        song.disc_number = server.disc_number.filter(|number| *number > 0);
-        song.track_number = server.track_number.filter(|number| *number > 0);
-        song.duration_secs = server.duration_secs;
-        song
     }
 
     /// Build a locally playable track from a file path. Rich metadata parsing is intentionally
@@ -556,44 +494,12 @@ impl Song {
             .unwrap_or_else(|| self.watch_url_checked())
     }
 
-    /// A player-ready direct target or an exact credentialed reference for the owner to resolve.
-    ///
-    /// OpenSubsonic credentials and upstream URLs never enter [`Song`]. The playback owner turns
-    /// this exact reference into a short-lived loopback route before using the ordinary direct
-    /// handoff path.
-    pub fn playback_destination_checked(&self) -> Result<PlaybackDestination, PlayableUrlError> {
-        if let Some(path) = &self.local_path {
-            return Ok(PlaybackDestination::Direct(
-                path.to_string_lossy().into_owned(),
-            ));
-        }
-        match &self.playable {
-            Some(PlayableRef::OpenSubsonic { item, .. }) => Ok(PlaybackDestination::Credentialed(
-                CredentialedPlaybackRef::OpenSubsonic {
-                    backend_id: item.backend_id().as_str().to_owned(),
-                    account_scope_id: item.account_scope_id().as_str().to_owned(),
-                    item_id: item.item_id().as_str().to_owned(),
-                },
-            )),
-            _ => self
-                .playback_target_checked()
-                .map(PlaybackDestination::Direct),
-        }
-    }
-
     /// A URL mpv/yt-dlp can resolve and play for catalog tracks.
     pub fn watch_url(&self) -> String {
         self.watch_url_checked().unwrap_or_default()
     }
 
     pub fn watch_url_checked(&self) -> Result<String, PlayableUrlError> {
-        if self.source == SearchSource::OpenSubsonic
-            && !matches!(&self.playable, Some(PlayableRef::OpenSubsonic { .. }))
-        {
-            return Err(PlayableUrlError::Invalid(
-                "OpenSubsonic track is missing its exact server identity".to_owned(),
-            ));
-        }
         match &self.playable {
             Some(PlayableRef::YoutubeVideo { id }) if !is_definitely_non_video_youtube_ref(id) => {
                 validate_playable_url(
@@ -605,9 +511,6 @@ impl Song {
                 SearchSource::Youtube,
                 &format!("https://music.youtube.com/channel/{id}"),
             ),
-            Some(PlayableRef::OpenSubsonic { .. }) => Err(PlayableUrlError::Invalid(
-                "OpenSubsonic playback requires the local proxy".to_owned(),
-            )),
             Some(PlayableRef::RadioStream { url }) => {
                 validate_playable_url(SearchSource::RadioBrowser, url)
             }
@@ -628,14 +531,14 @@ impl Song {
         !self.is_local() && matches!(self.playable, Some(PlayableRef::YoutubeVideo { .. }) | None)
     }
 
-    /// Radio streams and music-server tracks do not benefit from yt-dlp pre-resolution. YouTube
+    /// Radio streams do not benefit from yt-dlp pre-resolution. YouTube
     /// does, so the skip-ahead resolver can ask only for those.
     pub fn prefetch_target(&self) -> Option<String> {
         if self.is_local() {
             return None;
         }
         match &self.playable {
-            Some(PlayableRef::OpenSubsonic { .. }) | Some(PlayableRef::RadioStream { .. }) => None,
+            Some(PlayableRef::RadioStream { .. }) => None,
             Some(PlayableRef::YoutubeVideo { .. }) | None => self
                 .unplayable_youtube_ref_reason()
                 .is_none()

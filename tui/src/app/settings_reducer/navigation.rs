@@ -37,23 +37,6 @@ impl App {
         }
     }
 
-    /// Move the selection one step within whatever the Settings screen is showing: the field
-    /// list, the Keys list, or the music-server actions.
-    pub(in crate::app) fn settings_step_selection(&mut self, delta: i32) {
-        let on_server = self
-            .settings
-            .as_ref()
-            .is_some_and(|st| st.tab == SettingsTab::MusicServer);
-        if !on_server {
-            self.settings_move_row(delta);
-            return;
-        }
-        let last = self.server.settings.row_count().saturating_sub(1);
-        let selected = self.server.settings.selected as i32 + delta;
-        self.server.settings.selected = selected.clamp(0, last as i32) as usize;
-        self.dirty = true;
-    }
-
     /// Scroll the Settings view without moving the selection, for reading detail rows and Sync
     /// text that run past the screen. PageUp/PageDown move a page (keeping one row of overlap),
     /// Home/End jump to either end; Up/Down move one row where nothing is selectable. Returns
@@ -120,7 +103,7 @@ impl App {
                 scrolled += 1;
                 self.dirty = true;
             } else {
-                self.settings_step_selection(if up { -1 } else { 1 });
+                self.settings_move_row(if up { -1 } else { 1 });
             }
         }
     }

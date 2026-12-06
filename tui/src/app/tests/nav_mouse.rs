@@ -48,33 +48,6 @@ fn clicking_a_nav_item_switches_screens() {
 }
 
 #[test]
-fn browsing_sources_reuses_the_queue_and_radio_search_clears_youtube_results() {
-    let mut app = app_playing(2, 0);
-    let queue = serde_json::to_value(app.queue.snapshot()).unwrap();
-    app.open_music_source(MusicSource::Youtube);
-    app.search.kind = SearchKind::Playlists;
-    app.search.results = songs(1);
-    app.open_music_source(MusicSource::Radio);
-    assert_eq!(app.active_music_source(), Some(MusicSource::Search));
-    assert!(app.search.results.is_empty());
-    app.search.input = "jazz".to_owned();
-    assert!(matches!(
-        app.submit_search_query().as_slice(),
-        [Cmd::Search(SearchCmd::Query {
-            source: SearchSource::RadioBrowser,
-            ..
-        })]
-    ));
-    app.open_music_source(MusicSource::Server);
-    assert_eq!(app.active_music_source(), Some(MusicSource::Server));
-    app.open_music_source(MusicSource::Local);
-    assert_eq!(app.active_music_source(), Some(MusicSource::Local));
-    app.navigate_to(Mode::Library);
-    assert_eq!(app.active_music_source(), None);
-    assert_eq!(serde_json::to_value(app.queue.snapshot()).unwrap(), queue);
-}
-
-#[test]
 fn local_refreshes_an_existing_index_and_shows_tracks_instead_of_home() {
     let mut app = App::new(100);
     let music = tempfile::tempdir().unwrap();
@@ -398,4 +371,29 @@ fn enter_on_queue_drag_range_starts_at_range_beginning() {
     assert!(!app.queue_popup.open);
     assert_eq!(app.queue.cursor_pos(), 1);
     assert_eq!(current(&app), "id1");
+}
+
+#[test]
+fn browsing_sources_reuses_the_queue_and_radio_search_clears_youtube_results() {
+    let mut app = app_playing(2, 0);
+    let queue = serde_json::to_value(app.queue.snapshot()).unwrap();
+    app.open_music_source(MusicSource::Youtube);
+    app.search.kind = SearchKind::Playlists;
+    app.search.results = songs(1);
+    app.open_music_source(MusicSource::Radio);
+    assert_eq!(app.active_music_source(), Some(MusicSource::Search));
+    assert!(app.search.results.is_empty());
+    app.search.input = "jazz".to_owned();
+    assert!(matches!(
+        app.submit_search_query().as_slice(),
+        [Cmd::Search(SearchCmd::Query {
+            source: SearchSource::RadioBrowser,
+            ..
+        })]
+    ));
+    app.open_music_source(MusicSource::Local);
+    assert_eq!(app.active_music_source(), Some(MusicSource::Local));
+    app.navigate_to(Mode::Library);
+    assert_eq!(app.active_music_source(), None);
+    assert_eq!(serde_json::to_value(app.queue.snapshot()).unwrap(), queue);
 }

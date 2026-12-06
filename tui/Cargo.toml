@@ -35,7 +35,6 @@ anyhow = "1.0.103"
 # URL-safe base64 for personal-state identifiers. Pure Rust, tiny.
 base64 = "0.22"
 crossterm = "0.29"
-data-encoding = "2.11"
 # Validates the device public keys stored in the personal-state ledger.
 ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std", "zeroize"] }
 directories = "6.0.0"
@@ -54,20 +53,11 @@ interprocess = { version = "2.4.2", features = ["tokio"] }
 # Read embedded cover art out of locally downloaded tracks (m4a/mp3/flac). Pure Rust —
 # no C (same reason native-tls was chosen).
 lofty = "0.24"
-# OpenSubsonic salted-token authentication (md5 per the Subsonic API spec — a format
-# requirement, not a security choice). Pure Rust, tiny (RustCrypto).
-md-5 = "0.10"
-# Inspect reqwest's existing native-TLS source chain so certificate failures can be surfaced as a
-# distinct, redacted recovery state. This is already in reqwest's graph; declaring it directly
-# adds no TLS provider or native dependency.
-native-tls = "0.2"
 # Native desktop notifications (radio-recording saved) — the *fallback* tier used only when the
 # terminal doesn't support OSC 9/777 escape-sequence notifications (see `crate::notify`). One
 # crate; on Linux it is pure-Rust zbus/D-Bus.
 notify-rust = "4"
 ratatui = "0.30.2"
-# Read music-server credentials without echoing them or placing them in process arguments.
-rpassword = "7"
 # Album art in the player view. `default-features = false` drops `chafa-dyn` (its only C
 # dependency) and `image-defaults` (we pull
 # `image` directly with just the formats we need). The Kitty/Sixel/iTerm2/halfblocks

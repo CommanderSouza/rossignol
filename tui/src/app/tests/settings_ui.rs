@@ -32,25 +32,6 @@ fn settings_key_opens_and_q_closes_without_quitting() {
     assert!(app.settings.is_none());
 }
 
-#[test]
-fn settings_tab_cycles_through_all_tabs() {
-    let mut app = app_playing(1, 0);
-    app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::General);
-    app.update(Msg::Key(key(KeyCode::Tab)));
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Playback);
-    app.update(Msg::Key(key(KeyCode::Tab)));
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Keys);
-    app.update(Msg::Key(key(KeyCode::Tab)));
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Graphics);
-    app.update(Msg::Key(key(KeyCode::Tab)));
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Ai);
-    app.update(Msg::Key(key(KeyCode::Tab)));
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::MusicServer);
-    app.update(Msg::Key(key(KeyCode::Tab)));
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::General); // wraps
-}
-
 fn mouse_binding_row(
     context: crate::mousemap::MouseContext,
     gesture: crate::mousemap::MouseGesture,
@@ -908,4 +889,21 @@ fn reset_all_re_enables_ai() {
         app.settings.as_ref().unwrap().draft.ai_enabled,
         "reset returns DJAI to its default (enabled)"
     );
+}
+
+#[test]
+fn settings_tab_cycles_through_all_tabs() {
+    let mut app = app_playing(1, 0);
+    app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings
+    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::General);
+    app.update(Msg::Key(key(KeyCode::Tab)));
+    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Playback);
+    app.update(Msg::Key(key(KeyCode::Tab)));
+    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Keys);
+    app.update(Msg::Key(key(KeyCode::Tab)));
+    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Graphics);
+    app.update(Msg::Key(key(KeyCode::Tab)));
+    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Ai);
+    app.update(Msg::Key(key(KeyCode::Tab)));
+    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::General); // wraps
 }

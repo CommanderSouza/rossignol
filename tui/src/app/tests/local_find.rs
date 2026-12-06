@@ -1005,8 +1005,11 @@ fn empty_index_searches_downloaded_snapshot_and_rebuilds_on_its_revision() {
 
     app.library_ui.downloaded_rev = 8;
     let next_generation = app.local_mode.find.corpus_generation.wrapping_add(1).max(1);
-    // Play-now deliberately moves to Player. Re-entering Find observes the fallback snapshot's
-    // changed revision and rebuilds before exposing any stale action targets.
+    // Play-now moves to the Player and leaves the Local Library, so return to it before
+    // re-entering Find. Find observes the fallback snapshot's changed revision and rebuilds
+    // before exposing any stale action targets.
+    app.mode = Mode::Library;
+    app.local_dedicated_mode = true;
     let rebuild = app.update(Msg::Key(ctrl(KeyCode::Char('f'))));
     assert_no_remote_search(&rebuild);
     assert!(matches!(

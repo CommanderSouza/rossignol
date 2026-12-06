@@ -15,67 +15,12 @@ pub use scroll_surface::ScrollSurface;
 mod mouse_target;
 pub use mouse_target::{MouseButtonRegion, MouseTarget};
 
-/// Pending owner-mediated transfer commit. The candidate is intentionally not installed into
-/// live App state until this exact persistence generation is confirmed.
-pub struct TransferPlaylistCommit {
-    pub(crate) request: crate::transfer::actor::LocalPlaylistRequest,
-    pub(crate) owner_base_revision: u64,
-    pub(crate) candidate: crate::playlists::Playlists,
-    pub(crate) kind: TransferPlaylistCommitKind,
-}
-
-pub(crate) enum TransferPlaylistCommitKind {
-    Apply {
-        patch: crate::transfer::local_playlist::LocalPlaylistPatch,
-        outcome: crate::transfer::local_playlist::LocalPlaylistWriteOutcome,
-    },
-    /// Reassert the latest live owner snapshot after a stale transfer candidate reached disk but
-    /// could no longer be safely rebased. The original error is replied only after exact restore.
-    RestoreThenFail {
-        error: crate::transfer::local_playlist::LocalPlaylistStoreError,
-        retry_attempt: u8,
-    },
-}
-
-/// Opaque owner-lane result keeps internal persistence identities out of the public `Msg` shape.
-pub struct TransferPlaylistPersistence {
-    pub(crate) commit: Box<TransferPlaylistCommit>,
-    pub(crate) persistence: crate::persist::TargetFlushOutcome,
-    pub(crate) personal_state: crate::personal_state::PersonalStateV2,
-}
-
 pub enum DownloadMsg {
-    Progress {
-        video_id: String,
-        percent: f64,
-    },
-    ImportProgress {
-        context: crate::download::ImportDownloadContext,
-        percent: f64,
-    },
-    Done {
-        video_id: String,
-        path: String,
-    },
-    ImportDone {
-        context: crate::download::ImportDownloadContext,
-        path: String,
-    },
-    Error {
-        video_id: String,
-        error: String,
-    },
-    ImportError {
-        context: crate::download::ImportDownloadContext,
-        error: String,
-    },
-    Rejected {
-        tracking_key: String,
-        error: String,
-    },
-    DirError {
-        error: String,
-    },
+    Progress { video_id: String, percent: f64 },
+    Done { video_id: String, path: String },
+    Error { video_id: String, error: String },
+    Rejected { video_id: String, error: String },
+    DirError { error: String },
 }
 
 /// Blocking download-domain effects share one top-level command bucket.
@@ -210,7 +155,7 @@ pub enum Msg {
     },
     /// Album-art protocol resize/encode finished off the UI thread.
     ArtworkResized(ResizeResponse),
-    /// Download actor progress and terminal results, including stable import-row correlation.
+    /// Download actor progress and terminal results.
     Download(DownloadMsg),
     /// Runtime completion of a confirmed, path-validated downloaded-file deletion batch.
     DownloadsDeleted {
@@ -275,8 +220,6 @@ pub enum Msg {
     ResolveFailed {
         video_id: String,
     },
-    /// An event from the transfer actor: Spotify auth, playlist listings, job progress.
-    Transfer(crate::transfer::actor::TransferEvent),
 }
 
 /// Results from local-data workers that are applied on the owner lane.
@@ -285,8 +228,6 @@ pub enum DataMsg {
     DownloadsScanned(crate::library::DownloadScan),
     /// A portable personal-data export worker event.
     PersonalDataExport(PersonalDataExportMsg),
-    /// Targeted persistence confirmation for an owner-mediated transfer playlist patch.
-    TransferPlaylistPersisted(Box<TransferPlaylistPersistence>),
     /// Detached WebDAV preparation completed and is ready for the primary owner to revision-check
     /// and atomically install.
     PersonalSyncPrepared(Box<PersonalSyncPrepared>),
@@ -446,8 +387,6 @@ pub enum Cmd {
     /// (Re)build the DJAI actor (settings save, DJAI switched on or off), so the change
     /// takes effect immediately, with no relaunch.
     ReloadAi { assistant_enabled: bool },
-    /// A command for the transfer actor (Spotify auth / playlist listing / jobs).
-    Transfer(crate::transfer::actor::TransferCmd),
 }
 
 /// Which persisted store a [`Cmd::Persist`] targets. The marker variants carry no data — the
@@ -466,9 +405,6 @@ pub enum PersistCmd {
     Playlists,
     /// Persist the active natural-language station profile to disk (after vibe-shaped streaming).
     StationProfile,
-    /// Persist one transfer candidate under an exact target generation. Live playlists stay
-    /// unchanged until the completion returns to the reducer.
-    TransferPlaylistCommit(Box<TransferPlaylistCommit>),
     /// Install one WebDAV candidate through the PersonalState persistence ordering lane.
     PersonalSyncCommit(Box<PersonalSyncCommit>),
     SyncActivationCommit(Box<SyncActivationCommit>),
@@ -484,16 +420,6 @@ pub enum LocalCmd {
         roots: Vec<crate::local::LocalScanRoot>,
         index_path: Option<PathBuf>,
         previous: crate::local::LocalIndex,
-    },
-    ReviewImport {
-        op_id: u64,
-        session_id: String,
-        source_order: u32,
-        action: ImportReviewAction,
-    },
-    ReviewImportAcceptAll {
-        op_id: u64,
-        session_id: String,
     },
     /// Rebuild the immutable Local Find corpus after either owned source generation changes.
     BuildFindCorpus {
@@ -532,20 +458,6 @@ pub enum LocalMsg {
     ScanFailed {
         error: String,
     },
-    ImportReviewFinished {
-        op_id: u64,
-        session_id: String,
-        source_order: u32,
-        action: ImportReviewAction,
-        result: Result<crate::transfer::review_action::ReviewActionSummary, String>,
-        elapsed_ms: u128,
-    },
-    ImportReviewAcceptAllFinished {
-        op_id: u64,
-        session_id: String,
-        result: Result<crate::transfer::review_action::ReviewBatchSummary, String>,
-        elapsed_ms: u128,
-    },
     FindCorpusReady {
         generation: u64,
         corpus: Arc<crate::local::find::LocalFindCorpus>,
@@ -555,14 +467,6 @@ pub enum LocalMsg {
         generation: u64,
         snapshot: crate::local::find::LocalFindSnapshot,
     },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImportReviewAction {
-    AcceptFirst,
-    ChooseNext,
-    Reject,
-    Skip,
 }
 
 /// A button or blocker on the interactive Beginner Mode coach card.
@@ -771,20 +675,6 @@ pub enum LocalModeConfirm {
     Exit,
 }
 
-/// Single-use handoff for the sole intentional online transition from Local Deck: a manually
-/// confirmed Import Sessions candidate search. The normal Search state is not touched until the
-/// dedicated-mode exit has committed and this stable origin has been revalidated.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LocalImportSearchContinuation {
-    /// Local-exit confirmation that explicitly authorized this one online search.
-    pub confirmation_token: u64,
-    pub query: String,
-    pub session_id: String,
-    pub row_id: String,
-    pub source_order: u32,
-    pub source_revision: u64,
-}
-
 impl LocalModeConfirm {
     pub fn title(self) -> &'static str {
         match self {
@@ -810,78 +700,6 @@ impl LocalModeConfirm {
     }
 }
 
-/// Pending confirmation before moving an import session's inbox files into the local library.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LocalOrganizeConfirm {
-    pub session_id: String,
-    pub root: PathBuf,
-    pub move_count: u32,
-    pub already_count: u32,
-    pub skipped_count: u32,
-}
-
-impl LocalOrganizeConfirm {
-    pub fn title(&self) -> &'static str {
-        " Commit import files "
-    }
-
-    pub fn prompt(&self) -> String {
-        format!(
-            "Move {} import file{} into the local library?",
-            self.move_count,
-            if self.move_count == 1 { "" } else { "s" }
-        )
-    }
-
-    pub fn detail(&self) -> String {
-        format!(
-            "{} -> {}  ({} already, {} skipped)",
-            self.session_id,
-            self.root.display(),
-            self.already_count,
-            self.skipped_count
-        )
-    }
-}
-
-/// Pending confirmation before marking every safely reviewable candidate Ready.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LocalImportAcceptAllConfirm {
-    pub session_id: String,
-    pub candidate_count: u32,
-    pub ready_count: u32,
-    pub total_count: u32,
-    pub local_count: u32,
-    pub review_left: u32,
-    pub missing_left: u32,
-}
-
-impl LocalImportAcceptAllConfirm {
-    pub fn title(&self) -> &'static str {
-        " Mark all Ready "
-    }
-
-    pub fn prompt(&self) -> String {
-        format!(
-            "Mark {} safe candidate{} Ready for this playlist?",
-            self.candidate_count,
-            if self.candidate_count == 1 { "" } else { "s" },
-        )
-    }
-
-    pub fn detail(&self) -> String {
-        format!(
-            "Ready {}/{} · Local {}/{} · review left {} · missing {}",
-            self.ready_count,
-            self.total_count,
-            self.local_count,
-            self.total_count,
-            self.review_left,
-            self.missing_left
-        )
-    }
-}
-
 /// The primary section visible in the Local Deck shell.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum LocalSection {
@@ -894,8 +712,6 @@ pub enum LocalSection {
     Folders,
     SmartLists,
     ScanErrors,
-    ImportSessions,
-    Inbox,
 }
 
 impl LocalSection {
@@ -918,8 +734,6 @@ impl LocalSection {
             Self::Folders => "Folders",
             Self::SmartLists => "Smart Lists",
             Self::ScanErrors => "Scan Errors",
-            Self::ImportSessions => "Import Sessions",
-            Self::Inbox => "Inbox",
         }
     }
 
@@ -945,7 +759,6 @@ pub enum LocalDrill {
     Genre(String),
     Folder(PathBuf),
     Smart(crate::local::LocalSmartList),
-    ImportSession(String),
 }
 
 /// What the "what's playing" (지듣노) card is showing — populated synchronously from the

@@ -256,7 +256,7 @@ fn ime_scrub_requires_full_draw(app: &App, reducer_turn_unrendered: bool) -> boo
         // Live-radio rendering reads `cache_time_at.elapsed()` for its stale-edge verdict, even
         // when the stream was started outside dedicated Radio mode.
         app.current_is_radio_stream(),
-    ) || !app.ime_scrub_local_projection_fresh()
+    )
 }
 
 /// Remember reducer turns whose state has not reached a successful full draw yet. Animation ticks

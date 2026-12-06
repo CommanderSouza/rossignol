@@ -1,95 +1,57 @@
 //! Publication permissions for artifacts that land in a directory the user chose.
 //!
-//! Two callers share this. The import organiser moves downloads into a local library, and the
-//! music-server publisher copies them into a Navidrome music folder. Both face the same question:
-//! a file this process creates is private by default, but a library is read by something else —
-//! another local user, or a server daemon running under its own account. Neither caller can widen
-//! permissions blindly, so the mode is derived from the destination root the user already chose.
+//! The music-server publisher copies downloads into a Navidrome music folder. A file this process
+//! creates is private by default, but a library is read by something else — another local user,
+//! or a server daemon running under its own account. The publisher cannot widen permissions
+//! blindly, so the mode is derived from the destination root the user already chose.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use anyhow::bail;
-
 use crate::util::safe_fs;
-
-/// Who has to be able to read what gets published.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PublishAudience {
-    /// Owner-only artifacts staying inside an app-owned private root.
-    Private,
-    /// A library another local account or a server daemon must be able to read.
-    SharedLibrary,
-    /// No explicit mode is requested; the filesystem default stands.
-    Inherited,
-}
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct PublishModes {
     /// The published artifact itself.
     pub(crate) file: Option<u32>,
-    /// A companion record that stays owner-only even in a shared library.
-    pub(crate) sidecar: Option<u32>,
     /// Directories created on the way to the artifact.
     pub(crate) directory: Option<u32>,
 }
 
-/// Derive the publication modes for one audience under `destination_root`.
+/// Derive the publication modes for a shared library under `destination_root`.
 ///
-/// `SharedLibrary` never invents access. It mirrors the group and other bits the destination root
+/// This never invents access. It mirrors the group and other bits the destination root
 /// already grants, so publishing into a private folder stays private and publishing into a folder
 /// the user opened up to a server daemon stays readable by it. Windows carries no mode; a share
 /// there is governed by its own ACLs.
-pub(crate) fn publish_modes(
-    audience: PublishAudience,
-    destination_root: &Path,
-) -> std::io::Result<PublishModes> {
+pub(crate) fn publish_modes(destination_root: &Path) -> std::io::Result<PublishModes> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt as _;
 
-        match audience {
-            PublishAudience::SharedLibrary => {
-                let root_mode = fs::metadata(destination_root)?.mode() & 0o777;
-                let group_visible = root_mode & 0o050 == 0o050;
-                let other_visible = root_mode & 0o005 == 0o005;
-                let directory = 0o700
-                    | if group_visible { 0o050 } else { 0 }
-                    | if other_visible { 0o005 } else { 0 };
-                // World visibility normalizes to the conventional 0o644 artifact: the mirrored
-                // 0o604 an other-only root (0o705) would produce is not an accepted publication
-                // mode, and the group bit it adds stays unreachable behind the 0o705 directory.
-                let file = match (group_visible, other_visible) {
-                    (_, true) => 0o644,
-                    (true, false) => 0o640,
-                    (false, false) => 0o600,
-                };
-                Ok(PublishModes {
-                    file: Some(file),
-                    sidecar: Some(0o600),
-                    directory: Some(directory),
-                })
-            }
-            PublishAudience::Private => Ok(PublishModes {
-                file: Some(0o600),
-                sidecar: Some(0o600),
-                directory: None,
-            }),
-            PublishAudience::Inherited => Ok(PublishModes::default()),
-        }
+        let root_mode = fs::metadata(destination_root)?.mode() & 0o777;
+        let group_visible = root_mode & 0o050 == 0o050;
+        let other_visible = root_mode & 0o005 == 0o005;
+        let directory =
+            0o700 | if group_visible { 0o050 } else { 0 } | if other_visible { 0o005 } else { 0 };
+        // World visibility normalizes to the conventional 0o644 artifact: the mirrored
+        // 0o604 an other-only root (0o705) would produce is not an accepted publication
+        // mode, and the group bit it adds stays unreachable behind the 0o705 directory.
+        let file = match (group_visible, other_visible) {
+            (_, true) => 0o644,
+            (true, false) => 0o640,
+            (false, false) => 0o600,
+        };
+        Ok(PublishModes {
+            file: Some(file),
+            directory: Some(directory),
+        })
     }
     #[cfg(not(unix))]
     {
-        let _ = (audience, destination_root);
+        let _ = destination_root;
         Ok(PublishModes::default())
     }
-}
-
-pub(crate) fn validate_publish_mode(mode: Option<u32>) -> anyhow::Result<()> {
-    if mode.is_some_and(|mode| !matches!(mode, 0o600 | 0o640 | 0o644)) {
-        bail!("artifact move contains an invalid publication mode");
-    }
-    Ok(())
 }
 
 /// Refuse anything that is not a real directory, so a planted symlink cannot redirect a scope.

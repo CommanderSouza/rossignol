@@ -51,8 +51,8 @@ impl App {
             }
             Mode::Settings => {
                 // A whole-row click focuses the row; on an actionable Button row it also
-                // activates it (the Enter equivalent) so clicking anywhere on e.g. the Spotify
-                // "connect in browser" / "import" row works, not just the small value glyph.
+                // activates it (the Enter equivalent) so clicking anywhere on e.g. the "Export
+                // personal data" row works, not just the small value glyph.
                 // Text/toggle/slider rows stay focus-only here — their value hit-rects own edit.
                 let is_button = self
                     .settings

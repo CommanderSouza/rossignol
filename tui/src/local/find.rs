@@ -541,7 +541,6 @@ fn track_search_data(track: &LocalTrack, options: &LocalFindCorpusOptions) -> Tr
     let downloaded = track.linked_video_id.is_some()
         || track.origin_key.is_some()
         || track.origin_url.is_some()
-        || track.import_session_id.is_some()
         || options
             .downloaded_roots
             .iter()

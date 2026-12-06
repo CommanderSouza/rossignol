@@ -26,19 +26,10 @@ use crate::util::delivery::{DeliveryError, DeliveryReceipt, DeliveryResult};
 use crate::util::process_guard::ChildTreeGuard;
 use crate::util::{backpressure, sanitize};
 
-mod album_art;
-mod import_inbox;
 mod metadata;
 mod ownership;
 mod terminal_outbox;
-#[cfg(test)]
-use import_inbox::import_inbox_dirs;
-use import_inbox::{
-    ensure_retained_import_capacity, find_retryable_audio, prepare_import_inbox_dirs,
-    reclaim_import_file, retained_import_inventory, validate_downloaded_path,
-    validate_real_directory_chain,
-};
-use metadata::{FinalizedDownload, finalize_download_metadata};
+use metadata::{validate_downloaded_path, write_download_metadata};
 use ownership::{
     AdmittedDownloadCmd, DownloadAdmissionId, DownloadOwner, DownloadRegistration,
     OutstandingDownloads,
@@ -156,107 +147,14 @@ impl DownloadAudioProfile {
 
 pub enum DownloadCmd {
     Start(Box<Song>),
-    StartForImport(Box<ImportDownloadRequest>),
     SetDir(PathBuf),
 }
 
 #[derive(Debug, Clone)]
-pub struct ImportDownloadRequest {
-    pub session_id: String,
-    pub row_id: String,
-    pub source_order: u32,
-    pub(crate) claim: crate::transfer::artifact_identity::ImportDownloadClaim,
-    pub song: Song,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ImportDownloadContext {
-    pub session_id: String,
-    pub row_id: String,
-    pub source_order: u32,
-    pub video_id: String,
-    pub(crate) claim: crate::transfer::artifact_identity::ImportDownloadClaim,
-}
-
-impl ImportDownloadContext {
-    pub(crate) fn tracking_key(&self) -> String {
-        import_download_tracking_key(&self.session_id, self.source_order)
-    }
-}
-
-impl ImportDownloadRequest {
-    fn context(&self) -> ImportDownloadContext {
-        ImportDownloadContext {
-            session_id: self.session_id.clone(),
-            row_id: self.row_id.clone(),
-            source_order: self.source_order,
-            video_id: self.song.video_id.clone(),
-            claim: self.claim.clone(),
-        }
-    }
-}
-
-pub(crate) fn import_download_tracking_key(session_id: &str, source_order: u32) -> String {
-    format!("import:{session_id}:{source_order}")
-}
-
-pub(crate) fn download_tracking_key(song: &Song) -> String {
-    match (&song.import_session_id, song.import_source_order) {
-        (Some(session_id), Some(source_order)) => {
-            import_download_tracking_key(session_id, source_order)
-        }
-        _ => song.video_id.clone(),
-    }
-}
-
-pub fn import_request_for_song(song: &Song) -> anyhow::Result<Option<ImportDownloadRequest>> {
-    let (Some(session_id), Some(source_order)) =
-        (song.import_session_id.as_ref(), song.import_source_order)
-    else {
-        if song.import_session_id.is_some() || song.import_source_order.is_some() {
-            bail!("import download metadata is incomplete");
-        }
-        return Ok(None);
-    };
-    let session_id = session_id.clone();
-    let claim =
-        crate::transfer::session::claim_import_download(&session_id, source_order, &song.video_id)?;
-    let row_id = claim.row_id.clone();
-    Ok(Some(ImportDownloadRequest {
-        session_id,
-        row_id,
-        source_order,
-        claim,
-        song: song.clone(),
-    }))
-}
-
-#[derive(Debug, Clone)]
 pub enum DownloadEvent {
-    Progress {
-        video_id: String,
-        percent: f64,
-    },
-    ImportProgress {
-        context: ImportDownloadContext,
-        percent: f64,
-    },
-    Done {
-        video_id: String,
-        path: String,
-    },
-    ImportDone {
-        context: ImportDownloadContext,
-        path: String,
-    },
-    Error {
-        video_id: String,
-        error: String,
-    },
-    ImportError {
-        context: ImportDownloadContext,
-        error: String,
-    },
+    Progress { video_id: String, percent: f64 },
+    Done { video_id: String, path: String },
+    Error { video_id: String, error: String },
 }
 
 type EventSink = Arc<dyn Fn(DownloadEvent) -> DeliveryResult + Send + Sync>;
@@ -285,8 +183,6 @@ enum DownloadAdmissionError {
 #[derive(Debug)]
 pub struct DownloadStartError {
     pub video_id: String,
-    pub tracking_key: String,
-    pub import_context: Option<Box<ImportDownloadContext>>,
 }
 
 #[derive(Debug)]
@@ -326,39 +222,14 @@ impl DownloadHandle {
         let video_id = song.video_id.clone();
         if self
             .admit_tracked(
-                DownloadOwner::Ordinary(video_id.clone()),
+                DownloadOwner(video_id.clone()),
                 DownloadCmd::Start(Box::new(song)),
             )
             .is_ok()
         {
             Ok(())
         } else {
-            Err(DownloadStartError {
-                tracking_key: video_id.clone(),
-                video_id,
-                import_context: None,
-            })
-        }
-    }
-
-    pub fn start_for_import(
-        &self,
-        request: ImportDownloadRequest,
-    ) -> std::result::Result<(), DownloadStartError> {
-        let video_id = request.song.video_id.clone();
-        let import_context = request.context();
-        let owner = DownloadOwner::Import(import_context.clone());
-        if self
-            .admit_tracked(owner, DownloadCmd::StartForImport(Box::new(request)))
-            .is_ok()
-        {
-            Ok(())
-        } else {
-            Err(DownloadStartError {
-                tracking_key: import_context.tracking_key(),
-                video_id,
-                import_context: Some(Box::new(import_context)),
-            })
+            Err(DownloadStartError { video_id })
         }
     }
 
@@ -414,7 +285,6 @@ impl DownloadHandle {
         let mut pending = lock_pending_download_commands(&self.pending);
         let admission_id = match self.outstanding.register_for_admission(owner) {
             DownloadRegistration::Registered(admission_id) => admission_id,
-            DownloadRegistration::DuplicateImport => return Ok(()),
             DownloadRegistration::Full => {
                 return Err(DownloadAdmissionError::Full(AdmittedDownloadCmd {
                     admission_id: None,
@@ -582,35 +452,6 @@ pub fn spawn<F>(
 where
     F: Fn(DownloadEvent) -> DeliveryResult + Send + Sync + 'static,
 {
-    match retained_import_inventory(&dir) {
-        Ok(inventory) if inventory.files > 0 => tracing::warn!(
-            files = inventory.files,
-            bytes = inventory.bytes,
-            over_limit = inventory.over_limit,
-            "retained import artifact work is present"
-        ),
-        Ok(_) => {}
-        Err(error) => tracing::warn!(%error, "retained import artifact inventory is unavailable"),
-    }
-    #[cfg(not(test))]
-    if !crate::persist::persistence_access().is_read_only() {
-        match crate::transfer::artifact_move::reconcile_all_pending() {
-            Ok(report) => {
-                if report.recovered > 0 {
-                    tracing::info!(
-                        recovered = report.recovered,
-                        "recovered pending import artifact moves"
-                    );
-                }
-                for warning in report.warnings {
-                    tracing::warn!(warning, "import artifact move remains pending");
-                }
-            }
-            Err(error) => {
-                tracing::error!(error = %error, "could not inventory pending import artifact moves");
-            }
-        }
-    }
     spawn_with_program(
         emit,
         dir,
@@ -821,77 +662,8 @@ async fn run_download_actor(actor: DownloadActor) {
                         });
                         task_downloads.insert(
                             task.id(),
-                            (admission_id, DownloadOwner::Ordinary(video_id)),
+                            (admission_id, DownloadOwner(video_id)),
                         );
-                    }
-                    DownloadCmd::StartForImport(request) => {
-                        let admission_id = admission_id
-                            .expect("accepted import download start must be tracked");
-                        let owner = DownloadOwner::Import(request.context());
-                        let emit = Arc::clone(&emit);
-                        let dir = dir.clone();
-                        let cookies = cookies.clone();
-                        let program = program.clone();
-                        let sem = Arc::clone(&sem);
-                        let task_outstanding = Arc::clone(&outstanding);
-                        let task_terminal = Arc::clone(&terminal_outbox);
-                        let task_cancel = DownloadCancellation::watched(cancel.clone());
-                        let task = tasks.spawn(async move {
-                            let permit = tokio::select! {
-                                _ = task_cancel.cancelled() => return,
-                                permit = sem.acquire_owned() => match permit {
-                                    Ok(permit) => permit,
-                                    Err(_) => return,
-                                },
-                            };
-                            let result = run_import_download_job(
-                                &program,
-                                &request,
-                                &dir,
-                                cookies.as_deref(),
-                                &emit,
-                                &task_cancel,
-                            )
-                            .await;
-                            drop(permit);
-                            let event = match result {
-                                Ok(event) => event,
-                                Err(_) if task_cancel.is_cancelled() => return,
-                                Err(error) => {
-                                    let error = sanitize::sanitize_error_text(format!("{error:#}"));
-                                    tracing::warn!(
-                                        error = %error,
-                                        session_id = %request.session_id,
-                                        row_id = %request.row_id,
-                                        source_order = request.source_order,
-                                        video_id = %request.song.video_id,
-                                        "import download failed"
-                                    );
-                                    if let Err(record_error) =
-                                        crate::transfer::session::record_import_download_error(
-                                            &request.claim,
-                                            &error,
-                                        )
-                                    {
-                                        tracing::warn!(
-                                            error = %record_error,
-                                            session_id = %request.session_id,
-                                            row_id = %request.row_id,
-                                            source_order = request.source_order,
-                                            "could not record stable import download failure"
-                                        );
-                                    }
-                                    DownloadEvent::ImportError {
-                                        context: request.context(),
-                                        error,
-                                    }
-                                }
-                            };
-                            if task_outstanding.mark_terminal_pending(admission_id, event) {
-                                task_terminal.notify();
-                            }
-                        });
-                        task_downloads.insert(task.id(), (admission_id, owner));
                     }
                 }
             }
@@ -963,172 +735,13 @@ async fn run_download_job(
     emit: &EventSink,
     cancel: &DownloadCancellation,
 ) -> Result<DownloadEvent> {
-    let finalized = run_download_to_path(
-        program,
-        song,
-        dir,
-        emit,
-        cancel,
-        DownloadRunOptions {
-            cookies,
-            import_root: None,
-            import_context: None,
-            metadata_required: false,
-        },
-    )
-    .await?;
-    let path = finalized.artifact_path;
+    let path = run_download_to_path(program, song, dir, cookies, emit, cancel).await?;
     let path = path.to_string_lossy().into_owned();
     tracing::info!(path = %path, video_id = %song.video_id, "download done");
     Ok(DownloadEvent::Done {
         video_id: song.video_id.clone(),
         path,
     })
-}
-
-#[cfg(all(test, unix))]
-async fn run_import_download_with_program(
-    program: &str,
-    request: &ImportDownloadRequest,
-    dir: &Path,
-    cookies: Option<&Path>,
-    emit: &EventSink,
-) -> Result<()> {
-    let event = run_import_download_job(
-        program,
-        request,
-        dir,
-        cookies,
-        emit,
-        &DownloadCancellation::never(),
-    )
-    .await?;
-    if emit_terminal(emit, event, &DownloadCancellation::never()).await {
-        Ok(())
-    } else {
-        bail!("import download completion owner closed")
-    }
-}
-
-async fn run_import_download_job(
-    program: &str,
-    request: &ImportDownloadRequest,
-    dir: &Path,
-    cookies: Option<&Path>,
-    emit: &EventSink,
-    cancel: &DownloadCancellation,
-) -> Result<DownloadEvent> {
-    let import_context = request.context();
-    let inbox_root = dir.to_path_buf();
-    let inbox_session_id = request.session_id.clone();
-    let dirs = crate::util::blocking::spawn_io(move || {
-        prepare_import_inbox_dirs(&inbox_root, &inbox_session_id)
-    })
-    .await
-    .context("join import inbox preparation")??;
-
-    let recovery_claim = request.claim.clone();
-    if let Some(complete) = crate::util::blocking::spawn_io(move || {
-        crate::transfer::artifact_move::reconcile_claim(&recovery_claim)
-    })
-    .await
-    .context("join import artifact recovery")??
-    {
-        return Ok(import_download_done_event(request, complete));
-    }
-
-    let retryable = find_retryable_audio(&dirs.incoming, &request.song.video_id)?;
-    if retryable.is_none() {
-        ensure_retained_import_capacity(dir)?;
-    }
-    let incoming = match retryable {
-        Some(path) => {
-            finalize_download_metadata(
-                &request.song,
-                &path,
-                &dirs.incoming,
-                Some(dir),
-                Some(&import_context),
-                true,
-            )
-            .await?
-        }
-        None => run_download_to_path(
-            program,
-            &request.song,
-            &dirs.incoming,
-            emit,
-            cancel,
-            DownloadRunOptions {
-                cookies,
-                import_root: Some(dir),
-                import_context: Some(&import_context),
-                metadata_required: true,
-            },
-        )
-        .await
-        .with_context(|| {
-            format!(
-                "download import row {} ({})",
-                request.row_id, request.source_order
-            )
-        })?,
-    };
-    let FinalizedDownload {
-        artifact_path,
-        publish_name,
-        retained_raw,
-    } = incoming;
-    let complete = dirs.complete.join(&publish_name);
-    let move_request = crate::transfer::artifact_move::ArtifactMoveRequest::import_download(
-        request.session_id.clone(),
-        request.row_id.clone(),
-        request.source_order,
-        request.claim.clone(),
-        artifact_path,
-        complete,
-        dirs.complete,
-    );
-    let complete = crate::util::blocking::spawn_io(move || {
-        crate::transfer::artifact_move::commit(move_request)
-    })
-    .await
-    .context("join import artifact commit")??;
-    if let Some(retained) = retained_raw {
-        let root = dir.to_path_buf();
-        match crate::util::blocking::spawn_io(move || {
-            reclaim_import_file(&root, &retained.path, retained.object_id)
-        })
-        .await
-        {
-            Ok(Ok(_)) => {}
-            Ok(Err(error)) => tracing::warn!(
-                %error,
-                "committed import retained its exact raw download for explicit recovery"
-            ),
-            Err(error) => tracing::warn!(
-                %error,
-                "raw import cleanup worker failed after artifact commit"
-            ),
-        }
-    }
-    Ok(import_download_done_event(request, complete))
-}
-
-fn import_download_done_event(request: &ImportDownloadRequest, complete: PathBuf) -> DownloadEvent {
-    let path = complete.to_string_lossy().into_owned();
-    tracing::info!(
-        path = %path,
-        session_id = %request.session_id,
-        row_id = %request.row_id,
-        source_order = request.source_order,
-        video_id = %request.song.video_id,
-        "import download done"
-    );
-    DownloadEvent::ImportDone {
-        context: request.context(),
-        path,
-    }
 }
 
 async fn emit_terminal(
@@ -1200,27 +813,14 @@ async fn join_progress_reader(
     }
 }
 
-struct DownloadRunOptions<'a> {
-    cookies: Option<&'a Path>,
-    import_root: Option<&'a Path>,
-    import_context: Option<&'a ImportDownloadContext>,
-    metadata_required: bool,
-}
-
 async fn run_download_to_path(
     program: &str,
     song: &Song,
     dir: &Path,
+    cookies: Option<&Path>,
     emit: &EventSink,
     cancel: &DownloadCancellation,
-    options: DownloadRunOptions<'_>,
-) -> Result<FinalizedDownload> {
-    let DownloadRunOptions {
-        cookies,
-        import_root,
-        import_context,
-        metadata_required,
-    } = options;
+) -> Result<PathBuf> {
     if song.source == crate::search_source::SearchSource::OpenSubsonic {
         bail!("music-server downloads are not supported");
     }
@@ -1237,11 +837,7 @@ async fn run_download_to_path(
         crate::api::validate_playable_url_destination(song.source, &playback_target)
             .await
             .with_context(|| format!("unsafe download target for {}", song.video_id))?;
-    if let Some(root) = import_root {
-        validate_real_directory_chain(root, dir)?;
-    } else {
-        std::fs::create_dir_all(dir).with_context(|| format!("create download dir {dir:?}"))?;
-    }
+    std::fs::create_dir_all(dir).with_context(|| format!("create download dir {dir:?}"))?;
 
     let mut cmd = crate::tools::ytdlp_command_for(program);
     cmd.arg(playback_target)
@@ -1262,9 +858,6 @@ async fn run_download_to_path(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    if let Some(root) = import_root {
-        validate_real_directory_chain(root, dir)?;
-    }
     let mut child = cmd.spawn().context("spawn yt-dlp (is it installed?)")?;
     let mut process_group =
         ChildTreeGuard::for_tokio(&child, crate::util::process::ProcessProfile::YtDlp);
@@ -1275,8 +868,6 @@ async fn run_download_to_path(
 
     // Stream progress from stderr.
     let vid = song.video_id.clone();
-    let import_context = import_context.cloned();
-    let progress_import_context = import_context.clone();
     let emit_progress = emit.clone();
     let progress = tokio::spawn(async move {
         use crate::util::io::{BoundedLine, read_bounded_line};
@@ -1303,17 +894,10 @@ async fn run_download_to_path(
                     continue;
                 }
                 last_percent = Some(rounded);
-                let event = match progress_import_context.as_ref() {
-                    Some(context) => DownloadEvent::ImportProgress {
-                        context: context.clone(),
-                        percent: f64::from(rounded),
-                    },
-                    None => DownloadEvent::Progress {
-                        video_id: vid.clone(),
-                        percent: f64::from(rounded),
-                    },
-                };
-                let _ = emit_progress(event);
+                let _ = emit_progress(DownloadEvent::Progress {
+                    video_id: vid.clone(),
+                    percent: f64::from(rounded),
+                });
             } else {
                 let trimmed = String::from_utf8_lossy(&line).trim().to_owned();
                 if !trimmed.is_empty() {
@@ -1418,7 +1002,7 @@ async fn run_download_to_path(
         bail!("yt-dlp reported no output filepath");
     }
     let path = PathBuf::from(path_str);
-    let meta = validate_downloaded_path(&path, dir, import_root)?;
+    let meta = validate_downloaded_path(&path, dir)?;
     if !meta.is_file() {
         bail!("downloaded path is not a regular file: {}", path.display());
     }
@@ -1433,15 +1017,8 @@ async fn run_download_to_path(
     {
         tracing::warn!(embedded_id, requested = %song.video_id, "downloaded file id differs from requested");
     }
-    finalize_download_metadata(
-        song,
-        &path,
-        dir,
-        import_root,
-        import_context.as_ref(),
-        metadata_required,
-    )
-    .await
+    write_download_metadata(song, &path);
+    Ok(path)
 }
 
 /// Parse a percentage from a `download:<pct>%` progress-template line.
@@ -1450,9 +1027,6 @@ fn parse_percent(line: &str) -> Option<f64> {
     rest.trim().trim_end_matches('%').parse::<f64>().ok()
 }
 
-#[cfg(test)]
-#[path = "download/import_admission_tests.rs"]
-mod import_admission_tests;
 #[cfg(all(test, unix))]
 #[path = "download/server_download_tests.rs"]
 mod server_download_tests;

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config::{
     AlbumArtQuality, AnimationsConfig, BeginnerTutorialProgress, Config, LocalRootConfig,
-    LongFormSeekOptimization, MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT, SpotifyImportMode,
+    LongFormSeekOptimization, MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT,
     default_cookies_file, default_download_dir,
 };
 use crate::eq::{self, EqPreset};
@@ -30,18 +30,13 @@ mod field_help;
 mod field_meta;
 mod sections;
 pub use field_help::anim_cost;
-use sections::{
-    accounts_sections, ai_sections, general_sections, graphics_sections, playback_sections,
-};
+use sections::{ai_sections, general_sections, graphics_sections, playback_sections};
 pub mod sync;
 pub use actions::{FieldKind, PersonalDataExportStatus};
 pub use color_picker::{
     COLOR_PICKER_CHOICE_COUNT, ColorPickerChoice, ColorPickerSelection, ColorPickerState,
     color_picker_choice,
 };
-
-#[cfg(test)]
-mod spotify_tests;
 
 /// Per-band gain keyboard step (dB) for the EQ sliders. The gain limits and the clamp
 /// live in [`crate::eq`] (re-exported below) so band semantics have a single home.
@@ -65,8 +60,6 @@ pub enum SettingsTab {
     /// Theme preset, color roles, and animation toggles grouped by feature and expected cost.
     Graphics,
     Ai,
-    /// External accounts (Spotify), as per-service sub-categories.
-    Accounts,
     MusicServer,
     /// Encrypted personal-state sync. This tab has its own render/navigation path.
     Sync,
@@ -90,7 +83,6 @@ impl SettingsTab {
             SettingsTab::Keys => "Hotkeys",
             SettingsTab::Graphics => "Graphics",
             SettingsTab::Ai => "DJAI",
-            SettingsTab::Accounts => "Accounts",
             SettingsTab::MusicServer => "Music Server",
             SettingsTab::Sync => "Sync",
         }
@@ -192,14 +184,6 @@ impl SettingsTab {
                 f
             }
             SettingsTab::Ai => vec![Field::AiEnabled, Field::DjAiSignIn, Field::StreamingMode],
-            // Per-service account sections; see `sections` for the headers.
-            SettingsTab::Accounts => vec![
-                Field::SpotifyClientId,
-                Field::SpotifyRedirectPort,
-                Field::SpotifyConnect,
-                Field::SpotifyImportMode,
-                Field::SpotifyImport,
-            ],
             // The Keys tab is a list of remappable bindings, not `Field`s; it has its own
             // navigation and rendering paths (see `crate::keymap::editable_entries`).
             SettingsTab::Keys | SettingsTab::Sync | SettingsTab::MusicServer => Vec::new(),
@@ -214,7 +198,6 @@ impl SettingsTab {
             SettingsTab::General => general_sections(),
             SettingsTab::Playback => playback_sections(),
             SettingsTab::Graphics => graphics_sections(),
-            SettingsTab::Accounts => accounts_sections(),
             SettingsTab::Ai => ai_sections(),
             SettingsTab::Keys | SettingsTab::Sync | SettingsTab::MusicServer => Vec::new(),
         }
@@ -334,17 +317,6 @@ pub enum Field {
     AnimBorderChase,
     // Audio spectrum.
     AnimVisualizer,
-    // Accounts
-    /// The user's own Spotify app Client ID (a public identifier, not a secret).
-    SpotifyClientId,
-    /// Loopback port — must match the app's registered redirect URI.
-    SpotifyRedirectPort,
-    /// A button: run the PKCE browser flow, or disconnect when connected.
-    SpotifyConnect,
-    /// How TUI Spotify imports write local Library playlists.
-    SpotifyImportMode,
-    /// A button: list Spotify playlists and import the picked one.
-    SpotifyImport,
 }
 
 /// Settings actions that require an explicit confirmation before mutating state.
@@ -352,7 +324,6 @@ pub enum Field {
 pub enum SettingsConfirm {
     ResetKeybindings,
     ResetAll,
-    SpotifyDisconnect,
 }
 
 impl SettingsConfirm {
@@ -360,7 +331,6 @@ impl SettingsConfirm {
         match self {
             SettingsConfirm::ResetKeybindings => " Confirm reset keybindings ",
             SettingsConfirm::ResetAll => " Confirm reset all settings ",
-            SettingsConfirm::SpotifyDisconnect => " Confirm Spotify disconnect ",
         }
     }
 
@@ -368,7 +338,6 @@ impl SettingsConfirm {
         match self {
             SettingsConfirm::ResetKeybindings => "Reset every keybinding to default?",
             SettingsConfirm::ResetAll => "Restore every setting to its default?",
-            SettingsConfirm::SpotifyDisconnect => "Disconnect Spotify?",
         }
     }
 
@@ -378,9 +347,6 @@ impl SettingsConfirm {
                 "The edited keymap will be replaced in this settings draft."
             }
             SettingsConfirm::ResetAll => "Includes keybindings and theme.",
-            SettingsConfirm::SpotifyDisconnect => {
-                "Removes the saved token; the Client ID stays configured."
-            }
         }
     }
 }
@@ -454,19 +420,6 @@ pub struct SettingsDraft {
     /// Player-view animation toggles (the Animations tab). Edited in place; the whole struct
     /// is copied into `Config` on save. See [`AnimationsConfig`].
     pub animations: AnimationsConfig,
-    pub spotify_client_id: String,
-    /// Edited as text; validated + parsed on apply.
-    pub spotify_redirect_port: String,
-    /// Spotify playlist import mode for the TUI picker.
-    pub spotify_import_mode: SpotifyImportMode,
-    /// Display-only: whether a saved token exists (checked when the screen opens) /
-    /// the display name once a connect flow completes this session.
-    pub spotify_connected: bool,
-    /// A saved token exists but the connection is *orphaned*: config lost the Client
-    /// ID (e.g. an older reset) or it no longer matches the token's. The row then
-    /// offers a one-press browser reconnect instead of disconnect.
-    pub spotify_stale: bool,
-    pub spotify_username: String,
 }
 
 impl SettingsDraft {
@@ -481,8 +434,6 @@ impl SettingsDraft {
             Field::AudioMpvDevice => Some(&self.audio_mpv_device),
             Field::AudioMpvCacheForward => Some(&self.audio_mpv_cache_forward),
             Field::AudioMpvCacheBack => Some(&self.audio_mpv_cache_back),
-            Field::SpotifyClientId => Some(&self.spotify_client_id),
-            Field::SpotifyRedirectPort => Some(&self.spotify_redirect_port),
             Field::ThemeColor(role) => self
                 .theme
                 .active_overrides()
@@ -541,10 +492,6 @@ impl SettingsDraft {
         cfg.theme = self.theme.normalized();
         cfg.language = self.language;
         cfg.animations = self.animations;
-        cfg.spotify.client_id = blank_to_none(&self.spotify_client_id);
-        // Invalid port text falls back to the default rather than persisting garbage.
-        cfg.spotify.redirect_port = self.spotify_redirect_port.trim().parse::<u16>().ok();
-        cfg.spotify.import_mode = self.spotify_import_mode;
     }
 }
 
@@ -579,8 +526,6 @@ pub struct SettingsState {
     pub mousemap: MouseMap,
     /// The binding being rebound (Keys tab), while waiting to capture its new key.
     pub capturing: Option<(KeyContext, Action)>,
-    /// Open Settings dropdown for the Spotify import mode. Holds the highlighted option index.
-    pub spotify_import_mode_dropdown: Option<usize>,
     /// Progress/result for the non-destructive personal-data export button.
     pub personal_data_export: PersonalDataExportStatus,
 }

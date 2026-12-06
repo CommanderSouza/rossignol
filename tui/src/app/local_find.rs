@@ -272,8 +272,6 @@ impl App {
                 track.linked_video_id = song.youtube_id().map(str::to_owned);
                 track.origin_key = song.origin_key.clone();
                 track.origin_url = song.origin_url.clone();
-                track.import_session_id = song.import_session_id.clone();
-                track.import_source_order = song.import_source_order.filter(|order| *order > 0);
                 Some(track)
             })
             .collect()

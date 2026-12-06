@@ -922,8 +922,6 @@ fn empty_index_searches_downloaded_snapshot_and_rebuilds_on_its_revision() {
     downloaded.isrc = Some("KRTEST000001".to_owned());
     downloaded.origin_key = Some("spotify:track:fallback".to_owned());
     downloaded.origin_url = Some("https://example.invalid/fallback".to_owned());
-    downloaded.import_session_id = Some("session-fallback".to_owned());
-    downloaded.import_source_order = Some(3);
     downloaded.duration_secs = Some(201);
     let downloaded = downloaded.with_local_path(path.clone());
     let mut duplicate = downloaded.clone();
@@ -968,7 +966,6 @@ fn empty_index_searches_downloaded_snapshot_and_rebuilds_on_its_revision() {
     assert_eq!(track.year, Some(2024));
     assert_eq!(track.duration_ms, Some(201_000));
     assert_eq!(track.linked_video_id.as_deref(), Some("dQw4w9WgXcQ"));
-    assert_eq!(track.import_source_order, Some(3));
 
     let corpus = Arc::new(LocalFindCorpus::build(
         &tracks, &playlists, revision, &options,

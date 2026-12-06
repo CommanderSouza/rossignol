@@ -20,7 +20,6 @@ pub(crate) enum RuntimeTelemetrySlot {
     StaleStreamingRequest(u64, String),
     StaleStreamingResolved(String),
     StaleTrackResolve(u64),
-    TransferProgress(String),
 }
 
 impl RuntimeEvent {
@@ -30,34 +29,12 @@ impl RuntimeEvent {
                 video_id,
                 ..
             })) => Some(RuntimeTelemetrySlot::DownloadProgress(video_id.clone())),
-            RuntimeEvent::App(Msg::Download(crate::app::DownloadMsg::ImportProgress {
-                context,
-                ..
-            })) => Some(RuntimeTelemetrySlot::DownloadProgress(
-                context.tracking_key(),
-            )),
             RuntimeEvent::App(Msg::MediaArtworkReady(ready)) => {
                 Some(RuntimeTelemetrySlot::MediaArt(ready.key.clone()))
             }
-            RuntimeEvent::App(Msg::Transfer(crate::transfer::actor::TransferEvent::Progress(
-                progress,
-            ))) => Some(RuntimeTelemetrySlot::TransferProgress(
-                progress.job_id.clone(),
-            )),
             RuntimeEvent::Download(crate::download::DownloadEvent::Progress {
                 video_id, ..
             }) => Some(RuntimeTelemetrySlot::DownloadProgress(video_id.clone())),
-            RuntimeEvent::Download(crate::download::DownloadEvent::ImportProgress {
-                context,
-                ..
-            }) => Some(RuntimeTelemetrySlot::DownloadProgress(
-                context.tracking_key(),
-            )),
-            RuntimeEvent::Transfer(crate::transfer::actor::TransferEvent::Progress(progress)) => {
-                Some(RuntimeTelemetrySlot::TransferProgress(
-                    progress.job_id.clone(),
-                ))
-            }
             RuntimeEvent::App(msg) => {
                 app_stale_slot(msg).or_else(|| static_policy_slot(app_msg_policy(msg)))
             }
@@ -96,7 +73,6 @@ fn static_policy_slot(policy: EventPolicy) -> Option<RuntimeTelemetrySlot> {
         _ => None,
     }
 }
-
 
 fn api_stale_slot(event: &crate::api::ApiEvent) -> Option<RuntimeTelemetrySlot> {
     match event {

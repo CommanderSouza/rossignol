@@ -73,7 +73,6 @@ impl OwnerTeardown for RecordingTeardown {
         self.steps.push("startup");
     }
 
-
     async fn shutdown_terminal_background(&mut self) -> Option<std::io::Error> {
         self.steps.push("terminal_background");
         self.terminal_background_error.take()
@@ -88,10 +87,6 @@ impl OwnerTeardown for RecordingTeardown {
         self.background_outcomes
             .pop_front()
             .unwrap_or(runtime::BackgroundShutdown::Drained)
-    }
-
-    async fn shutdown_transfer(&mut self) {
-        self.steps.push("transfer");
     }
 
     async fn shutdown_downloads(&mut self) {
@@ -204,7 +199,6 @@ async fn owner_draw_error_runs_the_full_barrier_before_returning_the_original_er
             "terminal_background",
             "resolver",
             "runtime_background",
-            "transfer",
             "downloads",
             "runtime_finalize",
             "persistence",
@@ -249,7 +243,6 @@ async fn background_timeout_is_reaped_again_before_persistence_flush() {
             "terminal_background",
             "resolver",
             "runtime_background",
-            "transfer",
             "downloads",
             "runtime_background",
             "runtime_finalize",
@@ -293,7 +286,6 @@ async fn repeated_background_timeout_still_joins_without_a_final_deadline_before
             "terminal_background",
             "resolver",
             "runtime_background",
-            "transfer",
             "downloads",
             "runtime_background",
             "runtime_finalize",

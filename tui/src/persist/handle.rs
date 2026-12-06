@@ -2,23 +2,6 @@ use super::*;
 
 impl PersistHandle {
     #[cfg(test)]
-    pub(crate) fn detached_for_runtime_test() -> Self {
-        let (tx, rx) = crate::util::backpressure::bounded_channel(
-            crate::util::backpressure::PERSIST_CONTROL_QUEUE,
-        );
-        drop(rx);
-        Self {
-            tx,
-            pending: Arc::new(Mutex::new(PendingQueue::new())),
-            inflight: Arc::new(Mutex::new(HashMap::new())),
-            dirty: Arc::new(Notify::new()),
-            events: Arc::new(Mutex::new(None)),
-            order_source: Arc::new(JournalOrderSource::for_test(1)),
-            panic_shadow: Arc::new(PanicShadow::new()),
-        }
-    }
-
-    #[cfg(test)]
     pub(crate) fn has_pending_for_test(&self, kind: StoreKind) -> bool {
         lock(&self.pending).contains_key(&kind)
     }
@@ -139,9 +122,6 @@ impl PersistHandle {
     {
         self.seal_with_snapshots_after_check_and_hook(snapshots, mutation_allowed, after_seal)
     }
-
-
-
 
     /// Drain every pending write, bounded by `budget`. Returns `false` on timeout or when a
     /// failed write remains dirty for retry.

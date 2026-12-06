@@ -28,8 +28,6 @@ pub(super) enum ActorRejectionRecovery {
         seed_video_id: String,
     },
     AiFeedback,
-    TransferStart,
-    TransferCancel,
 }
 
 pub(super) fn recover_actor_rejection(
@@ -54,8 +52,6 @@ pub(super) fn recover_actor_rejection(
             }));
         }
         ActorRejectionRecovery::AiFeedback => app.streaming.feedback_in_flight = false,
-        ActorRejectionRecovery::TransferStart => app.transfer_running = false,
-        ActorRejectionRecovery::TransferCancel => app.transfer_running = true,
     }
     None
 }

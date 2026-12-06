@@ -2,9 +2,7 @@ use anyhow::Result;
 
 use crate::streaming::{self, StreamingConfig, StreamingMode};
 
-use super::{
-    STREAMING_PREFLIGHT_TIMEOUT, YTDLP_JSON_MAX, YtMusicApi, json_string, ytmusic_ytdlp_command,
-};
+use super::{STREAMING_PREFLIGHT_TIMEOUT, YTDLP_JSON_MAX, json_string, ytmusic_ytdlp_command};
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct YtdlpAudioSummary {
@@ -238,10 +236,4 @@ pub(super) fn reject_enriched(
         return true;
     }
     risk >= 0.70 && music_tier <= 0.0 && meta.was_live != Some(true)
-}
-
-impl YtMusicApi {
-    pub(crate) async fn youtube_video_metadata(&self, video_id: &str) -> Result<YtdlpVideoMeta> {
-        enrich_video_meta(video_id).await
-    }
 }

@@ -23,13 +23,12 @@ impl App {
         };
         let current = state.draft.theme.effective_hex(role);
         state.editing_text = false;
-        state.spotify_import_mode_dropdown = None;
         state.color_picker = Some(ColorPickerState::new(role, current));
         self.dirty = true;
     }
 
     pub(in crate::app) fn settings_color_swatch_click(&mut self, row: usize) -> Vec<Cmd> {
-        if self.mode != Mode::Settings || self.settings_close_spotify_import_mode_dropdown() {
+        if self.mode != Mode::Settings {
             return Vec::new();
         }
         self.settings_focus_row(row);

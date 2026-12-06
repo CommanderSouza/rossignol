@@ -30,21 +30,6 @@ fn radio_and_local_confirm_buttons_have_taller_click_targets() {
     assert_tall_hit(&app, MouseTarget::CancelLocalMode);
 }
 
-#[test]
-fn local_organize_confirm_buttons_have_taller_click_targets() {
-    let mut app = App::new(100);
-    app.local_mode.pending_organize_confirm = Some(LocalOrganizeConfirm {
-        session_id: "sp2yt-session".to_owned(),
-        root: std::path::PathBuf::from("/tmp/music"),
-        move_count: 2,
-        already_count: 1,
-        skipped_count: 0,
-    });
-    render_app(&app);
-    assert_tall_hit(&app, MouseTarget::ConfirmLocalOrganize);
-    assert_tall_hit(&app, MouseTarget::CancelLocalOrganize);
-}
-
 fn assert_tall_hit(app: &App, target: MouseTarget) {
     let rect = app
         .hits
@@ -209,34 +194,6 @@ fn settings_modal_renders_expose_actionable_hit_targets() {
             .regions()
             .iter()
             .any(|r| r.target == MouseTarget::CancelSettings)
-    );
-
-    app.overlays.pending_settings_confirm = None;
-    app.overlays.spotify_picker = Some(crate::app::state::SpotifyPicker {
-        selected: 1,
-        items: vec![
-            crate::transfer::actor::PickerPlaylist {
-                source: crate::transfer::TransferSource::SpotifyLiked,
-                label: "Liked Songs".to_owned(),
-                total: 25,
-            },
-            crate::transfer::actor::PickerPlaylist {
-                source: crate::transfer::TransferSource::SpotifyPlaylist {
-                    id: "pl-1".to_owned(),
-                },
-                label: "Roadtrip".to_owned(),
-                total: 7,
-            },
-        ],
-    });
-    let buf = render_app_buffer(&app, 80, 24);
-    assert!(buffer_contains(&buf, "Import from Spotify"));
-    assert!(buffer_contains(&buf, "Roadtrip"));
-    assert!(
-        app.hits
-            .regions()
-            .iter()
-            .any(|r| r.target == MouseTarget::SpotifyPickRow(1))
     );
 }
 

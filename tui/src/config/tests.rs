@@ -102,6 +102,16 @@ fn saved_config_with_a_scrobble_block_still_loads() {
 }
 
 #[test]
+fn saved_config_with_a_spotify_block_still_loads() {
+    let old: Config = serde_json::from_str(
+        r#"{"volume": 55, "spotify": {"client_id": "app", "redirect_port": 9333, "market": "KR", "import_mode": "strict_playlist"}}"#,
+    )
+    .unwrap();
+    assert_eq!(old.volume, 55);
+    assert!(!serde_json::to_string(&old).unwrap().contains("spotify"));
+}
+
+#[test]
 fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
     // A config written by a build with a different album-art quality enum.
     // Under the old strict load this reset the entire file (and
@@ -246,7 +256,6 @@ fn json_round_trips() {
                 enabled: Some(true),
                 recursive: Some(false),
             }],
-            import_path_template: Some("{artist}/{title}".to_owned()),
         },
         download_concurrency: Some(2),
         mouse: Some(false),
@@ -293,12 +302,6 @@ fn json_round_trips() {
         keybindings: std::collections::BTreeMap::new(),
         mouse_bindings: std::collections::BTreeMap::new(),
         media_controls: Some(false),
-        spotify: SpotifyConfig {
-            client_id: Some("spotify-app-id".to_owned()),
-            redirect_port: Some(9333),
-            market: Some("KR".to_owned()),
-            import_mode: SpotifyImportMode::StrictPlaylist,
-        },
         tools: ToolsConfig {
             ytdlp_managed: Some(false),
             ytdlp_channel: Some(crate::tools::YtdlpChannel::Stable),
@@ -333,7 +336,6 @@ fn json_round_trips() {
     assert_eq!(back.local.roots[0].path, PathBuf::from("/music/library"));
     assert!(back.local.roots[0].enabled());
     assert!(!back.local.roots[0].recursive());
-    assert_eq!(back.local.import_path_template(), "{artist}/{title}");
     assert_eq!(back.mouse, Some(false));
     assert_eq!(back.album_art, Some(true));
     assert_eq!(back.album_art_quality, AlbumArtQuality::Original);
@@ -356,9 +358,6 @@ fn json_round_trips() {
     assert_eq!(back.animations.radio_master, Some(false));
 
     assert_eq!(back.media_controls, Some(false));
-    assert_eq!(back.spotify.client_id.as_deref(), Some("spotify-app-id"));
-    assert_eq!(back.effective_spotify_port(), 9333);
-    assert_eq!(back.spotify.import_mode, SpotifyImportMode::StrictPlaylist);
     assert_eq!(back.tools.ytdlp_managed, Some(false));
     assert_eq!(
         back.tools.ytdlp_channel,
@@ -531,15 +530,9 @@ fn missing_local_config_includes_downloads_by_default() {
 
     assert!(cfg.local.include_download_dir());
     assert!(cfg.local.roots.is_empty());
-    assert_eq!(
-        cfg.local.import_path_template(),
-        LOCAL_IMPORT_PATH_TEMPLATE_DEFAULT
-    );
-    let blank: Config = serde_json::from_str(r#"{"local":{"import_path_template":"  "}}"#).unwrap();
-    assert_eq!(
-        blank.local.import_path_template(),
-        LOCAL_IMPORT_PATH_TEMPLATE_DEFAULT
-    );
+    let legacy: Config =
+        serde_json::from_str(r#"{"local":{"import_path_template":"{artist}/{title}"}}"#).unwrap();
+    assert!(legacy.local.include_download_dir());
 }
 
 #[test]
@@ -748,10 +741,6 @@ fn retired_player_bar_position_is_ignored_in_legacy_config() {
 fn missing_fields_use_defaults() {
     let back: Config = serde_json::from_str("{}").unwrap();
     assert_eq!(back.volume, 100);
-    assert_eq!(back.spotify.import_mode, SpotifyImportMode::FastPlaylist);
-
-    let legacy: Config = serde_json::from_str(r#"{"spotify":{"client_id":"app"}}"#).unwrap();
-    assert_eq!(legacy.spotify.import_mode, SpotifyImportMode::FastPlaylist);
 }
 
 #[test]

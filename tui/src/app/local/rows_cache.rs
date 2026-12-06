@@ -1,6 +1,6 @@
 //! Cached Local Deck row projections and sparse formatted values.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
 use std::path::Path;
@@ -8,9 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::super::local_format::*;
-use super::super::local_import_helpers::import_session_row_status_label;
 use super::super::*;
-use super::import_fingerprint::{local_import_files_fingerprint, stable_import_cache_key};
 
 /// Sentinel for a row whose track is no longer in the index: deliberately out of range so
 /// `tracks().get(idx)` misses and readers fall back to the uncached per-row path.
@@ -54,12 +52,6 @@ struct LocalArtistDisplay {
     track_count: usize,
 }
 
-struct LocalImportRowDisplay {
-    status: &'static str,
-    title: String,
-    artists: Vec<String>,
-}
-
 enum LocalRowsKind {
     Empty,
     Tracks(Box<[usize]>),
@@ -67,8 +59,6 @@ enum LocalRowsKind {
     Albums(Box<[Option<LocalAlbumDisplay>]>),
     Artists(Box<[Option<LocalArtistDisplay>]>),
     Counted(Box<[usize]>),
-    ImportSessions(Box<[usize]>),
-    ImportRows(Box<[Option<LocalImportRowDisplay>]>),
     ScanErrors,
 }
 
@@ -80,8 +70,6 @@ pub(in crate::app) struct LocalRowsData {
     kind: LocalRowsKind,
     row_text: RefCell<HashMap<usize, Arc<str>>>,
     row_details: RefCell<HashMap<usize, Arc<[String]>>>,
-    import_deletable: RefCell<HashMap<usize, bool>>,
-    import_action_hint: RefCell<HashMap<usize, Option<Arc<str>>>>,
 }
 
 /// The Local Deck only renders one section/query/drill path at a time, so retaining one entry keeps
@@ -96,9 +84,6 @@ pub(in crate::app) struct LocalRowsCache {
     downloads: LocalDownloadRowsFingerprint,
     errors: LocalErrorRowsFingerprint,
     config: u64,
-    import_files: Option<u64>,
-    /// Set only after a full terminal draw successfully presented this exact cached projection.
-    rendered: Cell<bool>,
     data: Rc<LocalRowsData>,
     total_len: usize,
 }
@@ -109,11 +94,6 @@ impl App {
         let section = self.local_mode.ui.section;
         let drill = self.local_mode.ui.drill.as_slice();
         let query = self.local_mode.ui.filter_query.as_str();
-        let import_before = local_rows_read_import_files(section, drill.last()).then(|| {
-            local_import_files_fingerprint(
-                &mut self.local_mode.import_files_fingerprint_cache.borrow_mut(),
-            )
-        });
         let lang = crate::i18n::current();
         let index = local_index_rows_fingerprint(&self.local_mode.index.index);
         let downloads = local_download_rows_fingerprint(
@@ -136,8 +116,6 @@ impl App {
             && cache.downloads == downloads
             && cache.errors == errors
             && cache.config == config
-            && import_before.is_none_or(|fingerprint| fingerprint.reliable())
-            && cache.import_files == import_before.map(|fingerprint| fingerprint.digest())
         {
             return LocalRowsSnapshot {
                 data: Rc::clone(&cache.data),
@@ -146,15 +124,6 @@ impl App {
         }
 
         let snapshot = self.build_local_rows_snapshot(query);
-        let import_after = import_before.map(|_| {
-            local_import_files_fingerprint(
-                &mut self.local_mode.import_files_fingerprint_cache.borrow_mut(),
-            )
-        });
-        let Some(import_files) = stable_import_cache_key(import_before, import_after) else {
-            self.local_mode.rows_cache.borrow_mut().take();
-            return snapshot;
-        };
         *self.local_mode.rows_cache.borrow_mut() = Some(LocalRowsCache {
             revision,
             section,
@@ -165,89 +134,10 @@ impl App {
             downloads,
             errors,
             config,
-            import_files,
-            rendered: Cell::new(false),
             data: Rc::clone(&snapshot.data),
             total_len: snapshot.total_len,
         });
         snapshot
-    }
-
-    /// Record that the current import-backed Local rows cache reached the terminal in a successful
-    /// full draw. This intentionally does not touch the filesystem again: the fast-path freshness
-    /// probe compares the recorded cache digest with a new reliable fingerprint immediately before
-    /// every scrub, catching writes performed later in the same render (such as action hints).
-    pub(crate) fn mark_local_rows_rendered(&self) {
-        if !self.local_import_rows_view_active() {
-            return;
-        }
-        let cache = self.local_mode.rows_cache.borrow();
-        let Some(cache) = cache.as_ref() else {
-            return;
-        };
-        if cache.import_files.is_some()
-            && self.local_rows_cache_matches_current_state(cache, cache.import_files)
-        {
-            cache.rendered.set(true);
-        }
-    }
-
-    /// Whether terminal-only IME scrubbing may reuse the currently displayed Local projection.
-    /// Import artifacts are external mutable state, so this fails closed unless a reliable current
-    /// fingerprint matches a row cache that a successful full draw has already presented. The
-    /// runner calls this only after its reducer-turn/dirty/clear gates prove owner-loop state could
-    /// not have changed, avoiding repeated in-memory projection fingerprints on the 80 ms clock.
-    pub(crate) fn ime_scrub_local_projection_fresh(&self) -> bool {
-        if !self.local_import_rows_view_active() {
-            return true;
-        }
-        let fingerprint = local_import_files_fingerprint(
-            &mut self.local_mode.import_files_fingerprint_cache.borrow_mut(),
-        );
-        if !fingerprint.reliable() {
-            return false;
-        }
-        self.local_mode
-            .rows_cache
-            .borrow()
-            .as_ref()
-            .is_some_and(|cache| {
-                cache.rendered.get() && cache.import_files == Some(fingerprint.digest())
-            })
-    }
-
-    fn local_import_rows_view_active(&self) -> bool {
-        self.local_dedicated_mode
-            && self.mode == Mode::Library
-            && local_rows_read_import_files(
-                self.local_mode.ui.section,
-                self.local_mode.ui.drill.last(),
-            )
-    }
-
-    fn local_rows_cache_matches_current_state(
-        &self,
-        cache: &LocalRowsCache,
-        import_files: Option<u64>,
-    ) -> bool {
-        cache.revision == self.local_mode.rows_revision.get()
-            && cache.section == self.local_mode.ui.section
-            && cache.drill.as_slice() == self.local_mode.ui.drill.as_slice()
-            && cache.query == self.local_mode.ui.filter_query
-            && cache.lang == crate::i18n::current()
-            && cache.index == local_index_rows_fingerprint(&self.local_mode.index.index)
-            && cache.downloads
-                == local_download_rows_fingerprint(
-                    self.library_ui.downloaded_rev,
-                    &self.library_ui.downloaded,
-                )
-            && cache.errors
-                == local_error_rows_fingerprint(
-                    &self.local_mode.index.load_errors,
-                    &self.local_mode.index.errors,
-                )
-            && cache.config == local_config_rows_fingerprint(&self.config)
-            && cache.import_files == import_files
     }
 
     fn build_local_rows_snapshot(&self, query: &str) -> LocalRowsSnapshot {
@@ -264,8 +154,6 @@ impl App {
                 kind,
                 row_text: RefCell::new(HashMap::new()),
                 row_details: RefCell::new(HashMap::new()),
-                import_deletable: RefCell::new(HashMap::new()),
-                import_action_hint: RefCell::new(HashMap::new()),
             }),
             total_len,
         }
@@ -292,8 +180,6 @@ impl App {
                 kind: LocalRowsKind::Empty,
                 row_text: RefCell::new(HashMap::new()),
                 row_details: RefCell::new(HashMap::new()),
-                import_deletable: RefCell::new(HashMap::new()),
-                import_action_hint: RefCell::new(HashMap::new()),
             }),
             total_len,
         }
@@ -464,85 +350,8 @@ impl App {
                         .into_boxed_slice(),
                 )
             }
-            crate::local::LocalRowId::ImportSession(_) => {
-                let mut counts = HashMap::<&str, usize>::new();
-                for track in self.local_mode.index.index.tracks() {
-                    if let Some(session_id) = track.import_session_id.as_deref() {
-                        *counts.entry(session_id).or_default() += 1;
-                    }
-                }
-                LocalRowsKind::ImportSessions(
-                    rows.iter()
-                        .map(|row| match row {
-                            crate::local::LocalRowId::ImportSession(session_id) => {
-                                counts.get(session_id.as_str()).copied().unwrap_or_default()
-                            }
-                            _ => 0,
-                        })
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
-                )
-            }
-            crate::local::LocalRowId::ImportSessionRow { .. } => {
-                LocalRowsKind::ImportRows(self.local_import_row_displays(rows))
-            }
             crate::local::LocalRowId::ScanError(_) => LocalRowsKind::ScanErrors,
         }
-    }
-
-    fn local_import_row_displays(
-        &self,
-        rows: &[crate::local::LocalRowId],
-    ) -> Box<[Option<LocalImportRowDisplay>]> {
-        let mut needed = HashMap::<String, HashSet<u32>>::new();
-        for row in rows {
-            if let crate::local::LocalRowId::ImportSessionRow {
-                session_id,
-                source_order,
-            } = row
-            {
-                needed
-                    .entry(session_id.clone())
-                    .or_default()
-                    .insert(*source_order);
-            }
-        }
-        let mut displays = HashMap::<String, HashMap<u32, LocalImportRowDisplay>>::new();
-        for (session_id, orders) in needed {
-            let Ok(session) = crate::transfer::session::ImportSession::load(&session_id) else {
-                continue;
-            };
-            let by_order = session
-                .rows
-                .into_iter()
-                .filter(|row| orders.contains(&row.source_order))
-                .map(|row| {
-                    let source_order = row.source_order;
-                    let status = import_session_row_status_label(&row);
-                    (
-                        source_order,
-                        LocalImportRowDisplay {
-                            status,
-                            title: row.title,
-                            artists: row.artists,
-                        },
-                    )
-                })
-                .collect();
-            displays.insert(session_id, by_order);
-        }
-        rows.iter()
-            .map(|row| match row {
-                crate::local::LocalRowId::ImportSessionRow {
-                    session_id,
-                    source_order,
-                } => displays
-                    .get_mut(session_id)
-                    .and_then(|rows| rows.remove(source_order)),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-            .into_boxed_slice()
     }
 
     pub(crate) fn local_row_text_at(&self, snapshot: &LocalRowsSnapshot, index: usize) -> Arc<str> {
@@ -624,33 +433,6 @@ impl App {
                 let count = counts.get(index).copied().unwrap_or_default();
                 format!("{}  ({count} {})", smart.label(), "tracks")
             }
-            (
-                LocalRowsKind::ImportSessions(track_counts),
-                crate::local::LocalRowId::ImportSession(session_id),
-            ) => local_import_session_text(
-                session_id,
-                track_counts.get(index).copied().unwrap_or_default(),
-            ),
-            (
-                LocalRowsKind::ImportRows(displays),
-                crate::local::LocalRowId::ImportSessionRow { source_order, .. },
-            ) => displays
-                .get(index)
-                .and_then(Option::as_ref)
-                .map(|display| {
-                    let artist = if display.artists.is_empty() {
-                        "Local file".to_owned()
-                    } else {
-                        display.artists.join(", ")
-                    };
-                    let title = display.title.trim();
-                    if title.is_empty() {
-                        format!("#{source_order} {} - {artist}", display.status)
-                    } else {
-                        format!("#{source_order} {} {title} - {artist}", display.status)
-                    }
-                })
-                .unwrap_or_else(|| self.local_row_text_uncached(row)),
             (LocalRowsKind::ScanErrors, crate::local::LocalRowId::ScanError(issue_index)) => self
                 .local_scan_issue(*issue_index)
                 .map(|error| format!("{} - {}", error.path.display(), error.message))
@@ -726,14 +508,6 @@ impl App {
                 let count = self.local_tracks_for_smart(*smart).len();
                 format!("{}  ({count} {})", smart.label(), "tracks")
             }
-            crate::local::LocalRowId::ImportSession(session_id) => local_import_session_text(
-                session_id,
-                self.local_tracks_for_import_session(session_id).len(),
-            ),
-            crate::local::LocalRowId::ImportSessionRow {
-                session_id,
-                source_order,
-            } => self.local_import_session_row_text(session_id, *source_order),
             crate::local::LocalRowId::ScanError(index) => self
                 .local_scan_issue(*index)
                 .map(|error| format!("{} - {}", error.path.display(), error.message))
@@ -904,54 +678,6 @@ impl App {
         );
         lines
     }
-
-    pub(crate) fn local_import_record_deletable_at(
-        &self,
-        snapshot: &LocalRowsSnapshot,
-        index: usize,
-    ) -> bool {
-        if let Some(deletable) = snapshot.data.import_deletable.borrow().get(&index) {
-            return *deletable;
-        }
-        let deletable = snapshot
-            .rows()
-            .get(index)
-            .is_some_and(|row| self.local_import_record_deletable(row));
-        insert_bounded_local_value(
-            &snapshot.data.import_deletable,
-            index,
-            deletable,
-            LOCAL_VISIBLE_VALUE_CACHE_CAP,
-        );
-        deletable
-    }
-
-    pub(crate) fn local_import_action_hint_for_snapshot(
-        &self,
-        snapshot: &LocalRowsSnapshot,
-    ) -> Option<String> {
-        let index = self.local_mode.ui.selected;
-        snapshot.rows().get(index)?;
-        if let Some(hint) = snapshot.data.import_action_hint.borrow().get(&index) {
-            return hint.as_ref().map(|hint| hint.to_string());
-        }
-        let hint = self.local_import_action_hint();
-        insert_bounded_local_value(
-            &snapshot.data.import_action_hint,
-            index,
-            hint.as_deref().map(Arc::<str>::from),
-            LOCAL_SELECTED_VALUE_CACHE_CAP,
-        );
-        hint
-    }
-}
-
-fn local_rows_read_import_files(section: LocalSection, drill: Option<&LocalDrill>) -> bool {
-    match drill {
-        Some(LocalDrill::ImportSession(_)) => true,
-        Some(_) => false,
-        None => matches!(section, LocalSection::ImportSessions | LocalSection::Inbox),
-    }
 }
 
 fn insert_bounded_local_value<T>(
@@ -994,8 +720,6 @@ fn local_download_rows_fingerprint(revision: u64, songs: &[Song]) -> LocalDownlo
         song.album.hash(&mut hasher);
         song.album_artist.hash(&mut hasher);
         song.local_path.hash(&mut hasher);
-        song.import_session_id.hash(&mut hasher);
-        song.import_source_order.hash(&mut hasher);
     }
     LocalDownloadRowsFingerprint {
         revision,
@@ -1083,6 +807,4 @@ fn hash_local_track(track: &crate::local::LocalTrack, hasher: &mut impl Hasher) 
     track.linked_video_id.hash(hasher);
     track.origin_key.hash(hasher);
     track.origin_url.hash(hasher);
-    track.import_session_id.hash(hasher);
-    track.import_source_order.hash(hasher);
 }

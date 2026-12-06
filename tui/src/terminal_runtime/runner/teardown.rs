@@ -46,7 +46,6 @@ pub(super) trait OwnerTeardown {
     async fn shutdown_terminal_background(&mut self) -> Option<std::io::Error>;
     async fn shutdown_resolver(&mut self);
     async fn shutdown_runtime_background(&mut self) -> runtime::BackgroundShutdown;
-    async fn shutdown_transfer(&mut self);
     async fn shutdown_downloads(&mut self);
     async fn finalize_runtime_background(&mut self);
     async fn flush_persistence(&mut self) -> Result<()>;
@@ -272,19 +271,11 @@ impl OwnerTeardown for LiveOwnerTeardown<'_> {
     async fn shutdown_runtime_background(&mut self) -> runtime::BackgroundShutdown {
         // Runtime-local jobs close admission together with the player barrier. Cancellable work
         // is aborted; real blocking work gets a bounded join window and reports exact leftovers.
-        // The teardown driver preserves a timeout and invokes this once more after transfer and
-        // download actors stop, before persistence flush.
+        // The teardown driver preserves a timeout and invokes this once more after the download
+        // actor stops, before persistence flush.
         self.handles
             .background_shutdown(Duration::from_millis(3500))
             .await
-    }
-
-    async fn shutdown_transfer(&mut self) {
-        // Transfer owns auth, playlist, and import child tasks. Stop it while the runtime ingress
-        // still exists so the actor can interrupt reliable retries, then reap every child.
-        self.handles
-            .transfer_shutdown(Duration::from_millis(3500))
-            .await;
     }
 
     async fn shutdown_downloads(&mut self) {
@@ -355,7 +346,6 @@ pub(super) async fn complete_owner_teardown<T: OwnerTeardown>(
     let terminal_background_error = teardown.shutdown_terminal_background().await;
     teardown.shutdown_resolver().await;
     let first_background_shutdown = teardown.shutdown_runtime_background().await;
-    teardown.shutdown_transfer().await;
     teardown.shutdown_downloads().await;
     // A started `spawn_blocking` closure cannot be aborted. Reap it again only after the actor
     // shutdown windows have elapsed, but still before the final App snapshots are flushed. This

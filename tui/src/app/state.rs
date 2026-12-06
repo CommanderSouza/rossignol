@@ -409,14 +409,13 @@ pub struct YtdlpHeal {
     pub last_check: Option<Instant>,
 }
 
-/// Download state, keyed by ordinary `video_id` or a stable import-session row key: the
-/// in-flight/finished progress map shown in the UI, plus the original catalog metadata held while
+/// Download state, keyed by `video_id`: the in-flight/finished progress map shown in the UI, plus the original catalog metadata held while
 /// a download runs.
 #[derive(Default)]
 pub struct Downloads {
-    /// In-flight / finished downloads, keyed by download owner, for the UI indicator.
+    /// In-flight / finished downloads, keyed by `video_id`, for the UI indicator.
     pub active: HashMap<String, DownloadState>,
-    /// Original catalog metadata for in-flight downloads, keyed by download owner. Reducer-only
+    /// Original catalog metadata for in-flight downloads, keyed by `video_id`. Reducer-only
     /// (was a private App field) — `pub(in crate::app)` keeps it off the render-facing surface.
     pub(in crate::app) sources: HashMap<String, Song>,
     /// Bulk-download overflow queue: deduped songs accepted for download but not yet handed to
@@ -426,17 +425,6 @@ pub struct Downloads {
     /// Downloads handed to the actor but not yet done/failed. Gates `pump_downloads` under the
     /// channel bound; decremented as each `DownloadDone`/`DownloadError` arrives.
     pub(in crate::app) dispatched: usize,
-    /// Import rows admitted during the current runtime batch, grouped by session. The terminal
-    /// reducer consumes a group only after that session has no queued or running work, then uses
-    /// it to keep automatic organization from sweeping up unrelated, pre-existing inbox files.
-    pub(in crate::app) auto_organize_rows: HashMap<String, HashSet<u32>>,
-}
-
-/// The Spotify playlist picker overlay (Settings › Accounts › Import from Spotify…):
-/// "Liked Songs" first, then the account's playlists.
-pub struct SpotifyPicker {
-    pub items: Vec<crate::transfer::actor::PickerPlaylist>,
-    pub selected: usize,
 }
 
 /// Lyrics-panel state: fetched lines plus session-only sync controls for the current track.
@@ -1114,10 +1102,6 @@ pub struct LocalMode {
     /// A single entry is enough: only the active section/query/drill path is rendered, and
     /// replacing it promptly releases potentially large row/id and derived-metadata arrays.
     pub(in crate::app) rows_cache: RefCell<Option<super::local::LocalRowsCache>>,
-    /// Recognized import-artifact paths and metadata used to invalidate the row cache without
-    /// opening persisted JSON or rescanning unchanged directories from the render path.
-    pub(in crate::app) import_files_fingerprint_cache:
-        RefCell<super::local::LocalImportFilesFingerprintCache>,
     pub(in crate::app) normal_mode_queue: Option<QueueSnapshot>,
     pub(in crate::app) local_mode_queue: Option<QueueSnapshot>,
     pub pending_confirm: Option<LocalModeConfirm>,
@@ -1125,21 +1109,13 @@ pub struct LocalMode {
     /// cancelled confirmation distinct from a later confirmation with the same `Enter`/`Exit`
     /// enum value, closing the deferred-admission ABA window.
     pub(in crate::app) next_transition_token: u64,
-    /// Identity of the confirmation currently painted to the user. Import-search continuations
-    /// bind to this token so an older deferred exit can never consume a newer confirmation.
+    /// Identity of the confirmation currently painted to the user, so an older deferred exit can
+    /// never consume a newer confirmation.
     pub(in crate::app) pending_confirm_token: Option<u64>,
     /// Identity of the one player intent currently claiming the confirmation. A second Enter is
     /// ignored until this intent commits or rejects, so its rejection cannot steal the first
     /// intent's single-use continuation.
     pub(in crate::app) pending_intent_token: Option<u64>,
-    pub pending_organize_confirm: Option<LocalOrganizeConfirm>,
-    pub pending_accept_all_confirm: Option<LocalImportAcceptAllConfirm>,
-    /// Import-history artifact selected for confirmed deletion. Imported songs are retained.
-    pub pending_import_record_delete: Option<String>,
-    pub(in crate::app) pending_import_reviews: HashMap<String, u64>,
-    pub(in crate::app) next_import_review_op_id: u64,
-    /// Confirmed manual online-search handoff, consumed only after a successful Local exit.
-    pub(in crate::app) pending_import_search: Option<LocalImportSearchContinuation>,
 }
 
 /// Animation clock and redraw-coalescing counters: the monotonic frame counter that drives every
@@ -1178,9 +1154,9 @@ impl Default for Animation {
 }
 
 /// The transient modal/overlay layer: which cheat-sheets and cards are open, the pending
-/// confirmations, the popup payloads (Spotify picker), and the "what's playing" identify overlay with its cache and
-/// epoch. Grouping them keeps the overlay-visibility surface — which render and the modal
-/// dismissal paths both read — in one place. The `transfer_running` job guard stays on [`App`].
+/// confirmations, and the "what's playing" identify overlay with its cache and epoch. Grouping
+/// them keeps the overlay-visibility surface — which render and the modal dismissal paths both
+/// read — in one place.
 #[derive(Default)]
 pub struct Overlays {
     /// Row-scoped TUI context menu opened by right click or the keyboard fallback.
@@ -1197,9 +1173,6 @@ pub struct Overlays {
     /// A pending destructive/settings-wide confirmation. Enter/`y` confirms; Esc/`n` or the
     /// Cancel button backs out before the key can leak through to the settings list.
     pub pending_settings_confirm: Option<SettingsConfirm>,
-    /// The "Import from Spotify" playlist picker overlay (Settings › Accounts). ↑/↓
-    /// select, Enter imports, Esc closes.
-    pub spotify_picker: Option<SpotifyPicker>,
     /// Hotplug-aware local audio-output chooser opened from Settings › Playback.
     pub audio_output_picker: Option<AudioOutputPicker>,
     /// Whether the About card overlay is showing. Opened by clicking the `yututui` brand in the

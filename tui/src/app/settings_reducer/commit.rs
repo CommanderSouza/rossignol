@@ -14,13 +14,6 @@ impl App {
         match confirm {
             SettingsConfirm::ResetKeybindings => self.settings_reset_keybindings(),
             SettingsConfirm::ResetAll => self.settings_reset_all(),
-            SettingsConfirm::SpotifyDisconnect => {
-                // The actor deletes the token file and answers with `Disconnected`,
-                // which flips the draft's display state.
-                vec![Cmd::Transfer(
-                    crate::transfer::actor::TransferCmd::Disconnect,
-                )]
-            }
         }
     }
 
@@ -114,8 +107,6 @@ impl App {
             Field::AudioMpvDevice => Some(&mut st.draft.audio_mpv_device),
             Field::AudioMpvCacheForward => Some(&mut st.draft.audio_mpv_cache_forward),
             Field::AudioMpvCacheBack => Some(&mut st.draft.audio_mpv_cache_back),
-            Field::SpotifyClientId => Some(&mut st.draft.spotify_client_id),
-            Field::SpotifyRedirectPort => Some(&mut st.draft.spotify_redirect_port),
             Field::ThemeColor(role) => st.draft.theme.override_value_mut(role),
             _ => None,
         }
@@ -136,7 +127,6 @@ impl App {
         self.overlays.pending_settings_confirm = None;
         // Drop the top-level overlays that live over the Settings screen so leaving it (Esc/q,
         // or any early-return path below) can't strand them painting on top of the Player.
-        self.overlays.spotify_picker = None;
         self.overlays.audio_output_picker = None;
         // A connection test may still be completing off-thread. Bump its generation and drop
         // every move-only form before the Settings surface disappears; any late result is inert.

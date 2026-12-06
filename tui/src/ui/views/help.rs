@@ -831,17 +831,6 @@ mod tests {
     }
 
     #[test]
-    fn local_deck_group_lists_accept_all_import_candidates() {
-        let _guard = crate::i18n::lock_for_test();
-        let app = App::new(100);
-        let local_deck = help_groups(&app)
-            .into_iter()
-            .find_map(|(title, rows)| (title == "Local Deck").then_some(rows))
-            .expect("local deck group");
-        assert!(local_deck.contains(&("⇧A".to_owned(), "Mark all import tracks Ready".to_owned())));
-    }
-
-    #[test]
     fn local_deck_group_lists_the_crossfade_nudge_keys() {
         let _guard = crate::i18n::lock_for_test();
         let app = App::new(100);

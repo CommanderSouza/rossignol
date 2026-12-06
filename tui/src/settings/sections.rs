@@ -37,10 +37,6 @@ pub(super) fn graphics_sections() -> Vec<(&'static str, usize)> {
     ]
 }
 
-pub(super) fn accounts_sections() -> Vec<(&'static str, usize)> {
-    vec![("Spotify", 5)]
-}
-
 pub(super) fn ai_sections() -> Vec<(&'static str, usize)> {
     vec![("Assistant", 2), ("Curation", 1)]
 }

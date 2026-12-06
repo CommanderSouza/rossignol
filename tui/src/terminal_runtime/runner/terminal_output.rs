@@ -26,7 +26,6 @@ pub(super) fn draw_app_frame(
     };
     match res {
         Ok(()) => {
-            app.mark_local_rows_rendered();
             if let Some(start) = start {
                 perf.record_draw(start.elapsed());
             }

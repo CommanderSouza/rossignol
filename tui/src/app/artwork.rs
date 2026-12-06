@@ -336,9 +336,7 @@ impl App {
             && self.queue.current().is_some();
         if player_running
             && (self.player_animation_config_active(a)
-                || (self.radio_dedicated_mode
-                    && self.config.effective_album_art()
-                    && a.master))
+                || (self.radio_dedicated_mode && self.config.effective_album_art() && a.master))
         {
             return fps;
         }
@@ -402,11 +400,10 @@ impl App {
     }
 
     /// Overlay-open bitmask for popup fade-in detection: the art overlay mask's popup bits
-    /// (minus its bit 10, which is "not on the player screen", not a popup) plus the two
-    /// overlays that mask doesn't track. A bit turning on means "a popup just opened".
+    /// (minus its bit 10, which is "not on the player screen", not a popup) plus the search
+    /// source dropdown, which that mask doesn't track. A bit turning on means "a popup just opened".
     fn fx_popup_mask(&self) -> u32 {
         (self.art_overlay_mask() & !ART_OVERLAY_NOT_PLAYER_BIT)
-            | ((self.overlays.spotify_picker.is_some() as u32) << 17)
             | ((self.dropdowns.search_source_open as u32) << 18)
     }
 
@@ -689,9 +686,6 @@ impl App {
                     || self.server.library.playlist_preview.is_some()
                     || self.server.library.playlist_create.is_some()
                     || self.server.library.playlist_recovery.is_some()
-                    || self.local_mode.pending_organize_confirm.is_some()
-                    || self.local_mode.pending_accept_all_confirm.is_some()
-                    || self.local_mode.pending_import_record_delete.is_some()
                     || self.local_mode.find.pending_bulk_confirm.is_some(),
                 ART_OVERLAY_LIBRARY_CONFIRM_BIT,
             )
@@ -763,10 +757,7 @@ impl App {
     /// native protocols park image bytes in anchor cells ratatui's diff won't repaint, so
     /// any relocation needs one full clear.
     pub(in crate::app) fn sync_art_geometry(&mut self) {
-        let key = (
-            self.lyrics.visible,
-            self.bridges.ui_tier.get(),
-        );
+        let key = (self.lyrics.visible, self.bridges.ui_tier.get());
         if self.art.geometry_key == Some(key) {
             return;
         }

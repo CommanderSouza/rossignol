@@ -21,7 +21,6 @@ pub enum Action {
     /// Download every song in the current list/playlist at once (deduped), distinct from the
     /// single-track `Download`.
     DownloadAll,
-    AcceptAllImportReview,
     ToggleShuffle,
     CycleRepeat,
     CycleEq,
@@ -164,11 +163,6 @@ const ACTION_META: &[(Action, &str, &str)] = &[
     ),
     (Action::Download, "download", "Download track"),
     (Action::DownloadAll, "download_all", "Download all"),
-    (
-        Action::AcceptAllImportReview,
-        "accept_all_import_review",
-        "Mark all import tracks Ready",
-    ),
     (Action::ToggleShuffle, "toggle_shuffle", "Toggle shuffle"),
     (Action::CycleRepeat, "cycle_repeat", "Cycle repeat"),
     (Action::CycleEq, "cycle_eq", "Cycle EQ preset"),

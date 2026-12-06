@@ -17,10 +17,7 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
             lane: Lane::Telemetry,
             key: Key::ArtResize,
         },
-        Msg::Download(
-            crate::app::DownloadMsg::Progress { .. }
-            | crate::app::DownloadMsg::ImportProgress { .. },
-        ) => EventPolicy::CoalesceLatest {
+        Msg::Download(crate::app::DownloadMsg::Progress { .. }) => EventPolicy::CoalesceLatest {
             lane: Lane::Telemetry,
             key: Key::DownloadProgress,
         },
@@ -36,12 +33,6 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
             lane: Lane::Telemetry,
             key: Key::ToolProgress,
         },
-        Msg::Transfer(crate::transfer::actor::TransferEvent::Progress(_)) => {
-            EventPolicy::CoalesceLatest {
-                lane: Lane::Telemetry,
-                key: Key::TransferJob,
-            }
-        }
         Msg::Search(SearchMsg::Results { .. } | SearchMsg::Error { .. }) => {
             EventPolicy::DropIfStale {
                 stale_key: Key::SearchRequest,
@@ -101,9 +92,7 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
         | Msg::Local(_)
         | Msg::Download(
             crate::app::DownloadMsg::Done { .. }
-            | crate::app::DownloadMsg::ImportDone { .. }
             | crate::app::DownloadMsg::Error { .. }
-            | crate::app::DownloadMsg::ImportError { .. }
             | crate::app::DownloadMsg::Rejected { .. }
             | crate::app::DownloadMsg::DirError { .. },
         )
@@ -114,18 +103,7 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
         | Msg::Tools(
             crate::tools::ToolsEvent::Installed { .. } | crate::tools::ToolsEvent::Failed { .. },
         )
-        | Msg::YtdlpHealResult { .. }
-        | Msg::Transfer(
-            crate::transfer::actor::TransferEvent::AuthUrl(_)
-            | crate::transfer::actor::TransferEvent::AuthDone { .. }
-            | crate::transfer::actor::TransferEvent::AuthError(_)
-            | crate::transfer::actor::TransferEvent::Disconnected
-            | crate::transfer::actor::TransferEvent::SpotifyPlaylists(_)
-            | crate::transfer::actor::TransferEvent::LocalPlaylistRequest(_)
-            | crate::transfer::actor::TransferEvent::JobDone(_)
-            | crate::transfer::actor::TransferEvent::JobRejected { .. }
-            | crate::transfer::actor::TransferEvent::JobFailed { .. },
-        ) => EventPolicy::MustDeliver {
+        | Msg::YtdlpHealResult { .. } => EventPolicy::MustDeliver {
             lane: Lane::WorkResult,
         },
     }

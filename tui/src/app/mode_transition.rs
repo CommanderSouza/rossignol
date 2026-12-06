@@ -21,7 +21,6 @@ pub(in crate::app) struct ModeSwitchPlan {
     expected_local_confirm: Option<LocalModeConfirm>,
     expected_local_confirm_token: Option<u64>,
     local_intent_token: Option<u64>,
-    local_import_search_confirmation_token: Option<u64>,
     expected_theme: Vec<u8>,
     expected_target_theme: Option<Vec<u8>>,
     expected_target_queue: Vec<u8>,
@@ -53,7 +52,6 @@ impl App {
             expected_local_confirm: self.local_mode.pending_confirm,
             expected_local_confirm_token: self.local_mode.pending_confirm_token,
             local_intent_token: None,
-            local_import_search_confirmation_token: None,
             expected_theme: theme_projection(Some(&self.theme)),
             expected_target_theme: Some(theme_projection(target_theme)),
             expected_target_queue: queue_projection(&target_queue),
@@ -73,12 +71,10 @@ impl App {
             self.local_mode.pending_confirm = None;
             self.local_mode.pending_confirm_token = None;
             self.local_mode.pending_intent_token = None;
-            self.local_mode.pending_import_search = None;
             return Vec::new();
         }
         // The first Enter owns this confirmation until its player batch settles. Repeated Enter
-        // must not create a second intent whose Busy rejection could clear the first intent's
-        // single-use online-search continuation.
+        // must not create a second intent.
         if self.local_mode.pending_intent_token.is_some() {
             return Vec::new();
         }
@@ -89,12 +85,6 @@ impl App {
             LocalModeConfirm::Exit => self.local_mode.normal_mode_queue.clone(),
         };
         let kind = DedicatedModeSwitch::Local(confirm);
-        let import_search_confirmation_token = self
-            .local_mode
-            .pending_import_search
-            .as_ref()
-            .map(|pending| pending.confirmation_token)
-            .filter(|token| Some(*token) == self.local_mode.pending_confirm_token);
         let plan = ModeSwitchPlan {
             kind,
             expected_radio_mode: self.radio_dedicated_mode,
@@ -103,7 +93,6 @@ impl App {
             expected_local_confirm: self.local_mode.pending_confirm,
             expected_local_confirm_token: self.local_mode.pending_confirm_token,
             local_intent_token: Some(intent_token),
-            local_import_search_confirmation_token: import_search_confirmation_token,
             expected_theme: theme_projection(Some(&self.theme)),
             expected_target_theme: self.mode_switch_target_theme_projection(kind),
             expected_target_queue: queue_projection(&target_queue),
@@ -143,14 +132,6 @@ impl App {
                 "local intent token changed before mode-switch commit"
             );
         }
-        assert_eq!(
-            self.local_mode
-                .pending_import_search
-                .as_ref()
-                .map(|pending| pending.confirmation_token),
-            plan.local_import_search_confirmation_token,
-            "local import-search continuation changed before mode-switch commit"
-        );
         assert_eq!(
             theme_projection(Some(&self.theme)),
             plan.expected_theme,
@@ -197,12 +178,6 @@ impl App {
             || plan
                 .local_intent_token
                 .is_some_and(|token| self.local_mode.pending_intent_token != Some(token))
-            || self
-                .local_mode
-                .pending_import_search
-                .as_ref()
-                .map(|pending| pending.confirmation_token)
-                != plan.local_import_search_confirmation_token
             || theme_projection(Some(&self.theme)) != plan.expected_theme
         {
             return false;
@@ -309,7 +284,7 @@ impl App {
         &mut self,
         plan: ModeSwitchPlan,
     ) -> Vec<Cmd> {
-        let mut effects = match plan.kind {
+        let effects = match plan.kind {
             DedicatedModeSwitch::Local(LocalModeConfirm::Enter) => self.ensure_local_index_ready(),
             _ => Vec::new(),
         };
@@ -321,14 +296,6 @@ impl App {
             DedicatedModeSwitch::Local(LocalModeConfirm::Exit) => "Local Player mode disabled",
         }
         .to_owned();
-        if matches!(
-            plan.kind,
-            DedicatedModeSwitch::Local(LocalModeConfirm::Exit)
-        ) {
-            effects.extend(self.complete_local_import_search_continuation(
-                plan.local_import_search_confirmation_token,
-            ));
-        }
         self.dirty = true;
         effects
     }
@@ -359,10 +326,6 @@ impl App {
 impl ModeSwitchPlan {
     pub(in crate::app) const fn local_intent_token(&self) -> Option<u64> {
         self.local_intent_token
-    }
-
-    pub(in crate::app) const fn local_import_search_confirmation_token(&self) -> Option<u64> {
-        self.local_import_search_confirmation_token
     }
 }
 

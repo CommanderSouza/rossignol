@@ -122,15 +122,6 @@ pub fn render(frame: &mut Frame, app: &App) {
     if let Some(confirm) = app.local_mode.pending_confirm {
         views::local::render_local_mode_confirm(frame, app, area, confirm);
     }
-    if let Some(confirm) = &app.local_mode.pending_organize_confirm {
-        views::local::render_local_organize_confirm(frame, app, area, confirm);
-    }
-    if let Some(confirm) = &app.local_mode.pending_accept_all_confirm {
-        views::local::render_local_accept_all_confirm(frame, app, area, confirm);
-    }
-    if let Some(session_id) = &app.local_mode.pending_import_record_delete {
-        views::local::render_local_import_delete_confirm(frame, app, area, session_id);
-    }
     // A keybinding-conflict warning (Keys tab) is modal — it sits above everything else.
     if let Some(conflict) = &app.overlays.key_conflict {
         views::settings::render_conflict(frame, app, area, conflict);
@@ -147,10 +138,6 @@ pub fn render(frame: &mut Frame, app: &App) {
         .is_some_and(|state| state.color_picker.is_some())
     {
         views::color_picker::render(frame, app, area);
-    }
-    // The Spotify playlist picker (Import from Spotify…) is modal over Settings.
-    if app.overlays.spotify_picker.is_some() {
-        views::settings::render_spotify_picker(frame, app, area);
     }
     if app.overlays.audio_output_picker.is_some() {
         views::audio_output_picker::render(frame, app, area);

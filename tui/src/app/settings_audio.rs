@@ -67,7 +67,6 @@ struct SettingsResetGuard {
     row: usize,
     editing_text: bool,
     capturing: Option<(KeyContext, Action)>,
-    spotify_import_mode_dropdown: Option<usize>,
 }
 
 impl SettingsResetGuard {
@@ -79,7 +78,6 @@ impl SettingsResetGuard {
             row: state.row,
             editing_text: state.editing_text,
             capturing: state.capturing,
-            spotify_import_mode_dropdown: state.spotify_import_mode_dropdown,
         }
     }
 
@@ -90,7 +88,6 @@ impl SettingsResetGuard {
             && self.row == state.row
             && self.editing_text == state.editing_text
             && self.capturing == state.capturing
-            && self.spotify_import_mode_dropdown == state.spotify_import_mode_dropdown
     }
 }
 
@@ -500,8 +497,6 @@ fn reset_settings_state(state: &mut SettingsState, local_dedicated_mode: bool) {
     };
     draft.language = defaults.effective_language();
     draft.animations = defaults.animations;
-    draft.spotify_redirect_port = String::new();
-    draft.spotify_import_mode = defaults.spotify.import_mode;
     state.keymap = KeyMap::default();
     state.mousemap.reset_all();
     state.editing_text = false;

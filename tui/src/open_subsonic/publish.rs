@@ -16,10 +16,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::profile::{OpenSubsonicPaths, StoreError};
-use crate::transfer::library_publish::{
+use super::library_publish::{
     PublishOutcome, PublishTrack, plan_publish_path, publish_into_library,
 };
+use super::profile::{OpenSubsonicPaths, StoreError};
 use crate::util::safe_fs;
 
 const PUBLISH_KIND: &str = "yututui_open_subsonic_publish";
@@ -262,7 +262,7 @@ pub fn publish_track(
 fn record_publication(
     ledger: &mut PublishLedger,
     request: &PublishRequest,
-    artifact: crate::transfer::library_publish::PublishedArtifact,
+    artifact: super::library_publish::PublishedArtifact,
     now_unix: i64,
 ) {
     let still_confirmed = ledger

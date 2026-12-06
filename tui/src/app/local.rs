@@ -5,16 +5,10 @@ use std::path::{Path, PathBuf};
 
 use super::local_format::*;
 
-mod import_fingerprint;
 mod rows_cache;
 
 use super::*;
 use crate::util::query::{MAX_FILTER_QUERY_BYTES, try_insert_query_char};
-pub(in crate::app) use import_fingerprint::LocalImportFilesFingerprintCache;
-#[cfg(test)]
-pub(in crate::app) use import_fingerprint::{
-    local_import_files_fingerprint_for_test, stable_import_cache_key_for_test,
-};
 pub(in crate::app) use rows_cache::{LocalRowsCache, LocalRowsData};
 
 impl App {
@@ -45,7 +39,6 @@ impl App {
         }
 
         let confirmation_token = self.allocate_local_transition_token();
-        self.local_mode.pending_import_search = None;
         self.local_mode.pending_confirm = Some(if self.local_dedicated_mode {
             LocalModeConfirm::Exit
         } else {
@@ -68,7 +61,6 @@ impl App {
         self.local_mode.pending_confirm = None;
         self.local_mode.pending_confirm_token = None;
         self.local_mode.pending_intent_token = None;
-        self.local_mode.pending_import_search = None;
         self.dirty = true;
     }
 
@@ -135,12 +127,6 @@ impl App {
             self.cycle_local_pane();
             return Vec::new();
         }
-        if self.keymap.context_action(KeyContext::LocalDeck, chord)
-            == Some(Action::AcceptAllImportReview)
-            && let Some(cmds) = self.request_local_import_accept_all()
-        {
-            return cmds;
-        }
         if let Some(cmds) = self.local_crossfade_key(chord) {
             return cmds;
         }
@@ -151,34 +137,12 @@ impl App {
                     return Vec::new();
                 }
                 KeyCode::Char(' ') => return self.on_player_action(Action::TogglePause),
-                KeyCode::Char('a') => {
-                    if let Some(cmds) = self.request_local_accept_selected_import_candidate() {
-                        return cmds;
-                    }
-                    return self.local_enqueue_selected();
-                }
+                KeyCode::Char('a') => return self.local_enqueue_selected(),
                 KeyCode::Char('c') => {
-                    if let Some(cmds) = self.request_local_choose_next_import_candidate() {
-                        return cmds;
-                    }
                     self.open_queue_popup();
                     return Vec::new();
                 }
-                KeyCode::Char('s') => {
-                    if let Some(cmds) = self.local_search_selected_import_row() {
-                        return cmds;
-                    }
-                    return self.local_shuffle_visible();
-                }
-                KeyCode::Char('m') => return self.request_local_import_organize_apply(),
-                KeyCode::Char('o') if self.local_open_selected_import_candidate_url() => {
-                    return Vec::new();
-                }
-                KeyCode::Char('x') => {
-                    if let Some(cmds) = self.request_local_skip_selected_import_row() {
-                        return cmds;
-                    }
-                }
+                KeyCode::Char('s') => return self.local_shuffle_visible(),
                 _ => {}
             }
         }
@@ -200,12 +164,6 @@ impl App {
             return Vec::new();
         }
         if k.modifiers.is_empty() && matches!(k.code, KeyCode::Char('r')) {
-            if let Some(cmds) = self.request_local_reject_selected_import_row() {
-                return cmds;
-            }
-            if let Some(cmds) = self.local_retry_failed_import_downloads() {
-                return cmds;
-            }
             return self.request_local_scan(false);
         }
         if matches!(k.code, KeyCode::Char('R'))
@@ -225,7 +183,6 @@ impl App {
             }
             Some(Action::Download) => self.local_download_selected(),
             Some(Action::DownloadAll) => self.local_download_visible(),
-            Some(Action::LibraryRemove) => self.request_local_import_record_delete(),
             Some(Action::Back) => self.local_back_or_exit(),
             Some(Action::MoveUp) => {
                 let step = self.nav_repeat_step(Action::MoveUp);
@@ -373,7 +330,7 @@ impl App {
         else {
             return Vec::new();
         };
-        let songs = self.local_downloadable_songs_for_row(&row);
+        let songs = self.local_songs_for_row(&row);
         self.start_or_confirm_local_download(songs)
     }
 
@@ -381,7 +338,7 @@ impl App {
         let songs = self
             .local_visible_rows()
             .iter()
-            .flat_map(|row| self.local_downloadable_songs_for_row(row))
+            .flat_map(|row| self.local_songs_for_row(row))
             .collect();
         self.open_confirm_download(songs)
     }
@@ -495,29 +452,6 @@ impl App {
                 self.status.text = format!("{}: {error}", "Local scan failed");
                 self.dirty = true;
                 pending_rescan.map_or_else(Vec::new, |full| self.request_local_scan(full))
-            }
-            LocalMsg::ImportReviewFinished {
-                op_id,
-                session_id,
-                source_order: _,
-                action,
-                result,
-                elapsed_ms: _,
-            } => {
-                let cmds =
-                    self.apply_local_import_review_finished(op_id, session_id, action, result);
-                self.invalidate_local_rows();
-                cmds
-            }
-            LocalMsg::ImportReviewAcceptAllFinished {
-                op_id,
-                session_id,
-                result,
-                elapsed_ms: _,
-            } => {
-                let cmds = self.apply_local_import_accept_all_finished(op_id, session_id, result);
-                self.invalidate_local_rows();
-                cmds
             }
             LocalMsg::FindCorpusReady { generation, corpus } => {
                 self.apply_local_find_corpus(generation, corpus)
@@ -720,8 +654,6 @@ impl App {
             LocalSection::Folders => self.local_folder_rows_for_query(query),
             LocalSection::SmartLists => self.local_smart_rows_for_query(query),
             LocalSection::ScanErrors => self.local_scan_error_rows_for_query(query),
-            LocalSection::ImportSessions => self.local_import_session_rows_for_query(query),
-            LocalSection::Inbox => self.local_inbox_rows_for_query(query),
         }
     }
 
@@ -800,9 +732,6 @@ impl App {
                 .filter(|track| crate::local::query::track_matches_filter(track, query))
                 .map(|track| crate::local::LocalRowId::Track(track.id.clone()))
                 .collect(),
-            LocalDrill::ImportSession(session_id) => {
-                self.local_import_session_drill_rows(session_id, query)
-            }
         }
     }
 
@@ -986,21 +915,6 @@ impl App {
                 self.reset_local_list_cursor();
                 Vec::new()
             }
-            crate::local::LocalRowId::ImportSession(session_id) => {
-                self.local_mode
-                    .ui
-                    .drill
-                    .push(LocalDrill::ImportSession(session_id));
-                self.reset_local_list_cursor();
-                Vec::new()
-            }
-            crate::local::LocalRowId::ImportSessionRow {
-                session_id,
-                source_order,
-            } => self
-                .import_session_row_song(&session_id, source_order)
-                .map(|song| self.play_now(song))
-                .unwrap_or_default(),
             crate::local::LocalRowId::ScanError(_) => Vec::new(),
         }
     }
@@ -1076,33 +990,7 @@ impl App {
                 .into_iter()
                 .map(|track| track.to_song())
                 .collect(),
-            crate::local::LocalRowId::ImportSession(session_id) => {
-                self.import_session_songs(session_id)
-            }
-            crate::local::LocalRowId::ImportSessionRow {
-                session_id,
-                source_order,
-            } => self
-                .import_session_row_song(session_id, *source_order)
-                .into_iter()
-                .collect(),
             crate::local::LocalRowId::ScanError(_) => Vec::new(),
-        }
-    }
-
-    pub(in crate::app) fn local_downloadable_songs_for_row(
-        &self,
-        row: &crate::local::LocalRowId,
-    ) -> Vec<Song> {
-        match row {
-            crate::local::LocalRowId::ImportSession(session_id) => {
-                self.import_session_download_songs(session_id, None)
-            }
-            crate::local::LocalRowId::ImportSessionRow {
-                session_id,
-                source_order,
-            } => self.import_session_download_songs(session_id, Some(*source_order)),
-            _ => self.local_songs_for_row(row),
         }
     }
 
@@ -1143,7 +1031,6 @@ impl App {
                 .map(str::to_owned)
                 .unwrap_or_else(|| folder.display().to_string()),
             LocalDrill::Smart(smart) => smart.label().to_owned(),
-            LocalDrill::ImportSession(session_id) => session_id.clone(),
         }
     }
 
@@ -1212,32 +1099,6 @@ impl App {
                 push_detail_line(lines, "Smart list", smart.label());
                 push_detail_line(lines, "Tracks", format!("{} {}", tracks.len(), "tracks"));
             }
-            crate::local::LocalRowId::ImportSession(session_id) => {
-                let tracks = self.local_tracks_for_import_session(session_id);
-                push_detail_line(lines, "Import session", session_id.clone());
-                push_import_session_summary_details(lines, session_id);
-                push_detail_line(lines, "Tracks", format!("{} {}", tracks.len(), "tracks"));
-                let first_order = tracks
-                    .iter()
-                    .filter_map(|track| track.import_source_order)
-                    .min();
-                let last_order = tracks
-                    .iter()
-                    .filter_map(|track| track.import_source_order)
-                    .max();
-                if let (Some(first), Some(last)) = (first_order, last_order) {
-                    let value = if first == last {
-                        format!("#{first}")
-                    } else {
-                        format!("#{first}-#{last}")
-                    };
-                    push_detail_line(lines, "Source order", value);
-                }
-            }
-            crate::local::LocalRowId::ImportSessionRow {
-                session_id,
-                source_order,
-            } => self.push_import_session_row_details(lines, session_id, *source_order),
             crate::local::LocalRowId::ScanError(index) => {
                 if let Some(error) = self.local_scan_issue(*index) {
                     push_detail_line(lines, "Path", error.path.display().to_string());
@@ -1279,12 +1140,6 @@ impl App {
         );
         if let Some(name) = track.path.file_name().and_then(|name| name.to_str()) {
             push_detail_line(lines, "File", name);
-        }
-        if let Some(session_id) = track.import_session_id.as_deref() {
-            push_detail_line(lines, "Import session", session_id);
-        }
-        if let Some(order) = track.import_source_order {
-            push_detail_line(lines, "Source order", format!("#{order}"));
         }
         push_detail_line(lines, "Path", self.local_path_for_display(&track.path));
     }

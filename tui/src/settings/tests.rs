@@ -43,12 +43,6 @@ fn base_draft() -> SettingsDraft {
 
         language: Language::English,
         animations: AnimationsConfig::default(),
-        spotify_client_id: String::new(),
-        spotify_redirect_port: String::new(),
-        spotify_import_mode: SpotifyImportMode::FastPlaylist,
-        spotify_connected: false,
-        spotify_stale: false,
-        spotify_username: String::new(),
     }
 }
 
@@ -66,7 +60,6 @@ fn state_on(tab: SettingsTab, retro: bool) -> SettingsState {
         keymap: KeyMap::default(),
         mousemap: MouseMap::default(),
         capturing: None,
-        spotify_import_mode_dropdown: None,
         personal_data_export: PersonalDataExportStatus::default(),
     }
 }
@@ -107,16 +100,6 @@ fn tabs_step_and_wrap() {
     assert_eq!(SettingsTab::MusicServer.stepped(true), SettingsTab::Sync);
     assert_eq!(SettingsTab::Sync.stepped(true), SettingsTab::General); // wraps
     assert_eq!(SettingsTab::General.stepped(false), SettingsTab::Sync); // wraps back
-}
-
-#[test]
-fn accounts_tab_sections_partition_its_fields() {
-    let _guard = crate::i18n::lock_for_test();
-    let f = SettingsTab::Accounts.fields();
-    let sections = SettingsTab::Accounts.sections();
-    // Section counts must partition the field list exactly (the view walks them in lockstep).
-    assert_eq!(sections.iter().map(|(_, n)| n).sum::<usize>(), f.len());
-    assert_eq!(f[0], Field::SpotifyClientId);
 }
 
 #[test]
@@ -441,12 +424,6 @@ fn apply_to_persists_every_settings_field() {
             pause_unfocused: false,
             ..Default::default()
         },
-        spotify_client_id: "  spotify-cid  ".to_owned(),
-        spotify_redirect_port: "9333".to_owned(),
-        spotify_import_mode: crate::config::SpotifyImportMode::StrictPlaylist,
-        spotify_connected: true,
-        spotify_stale: false,
-        spotify_username: "listener".to_owned(),
     };
 
     let mut cfg = Config::default();
@@ -504,12 +481,6 @@ fn apply_to_persists_every_settings_field() {
     assert_eq!(cfg.streaming.mode, StreamingMode::Discovery);
     // Curating mode = YT Native → the AI rerank flag persists as false.
     assert!(!cfg.streaming.ai.enabled);
-    assert_eq!(cfg.spotify.client_id.as_deref(), Some("spotify-cid"));
-    assert_eq!(cfg.spotify.redirect_port, Some(9333));
-    assert_eq!(
-        cfg.spotify.import_mode,
-        crate::config::SpotifyImportMode::StrictPlaylist
-    );
     assert_eq!(cfg.eq_preset, EqPreset::Custom);
     assert_eq!(cfg.eq_bands, Some(bands));
     assert_eq!(cfg.normalize, Some(true));

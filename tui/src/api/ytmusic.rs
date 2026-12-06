@@ -3,8 +3,7 @@
 //! - **Authenticated** (browser cookie): ytmapi-rs `search_songs` → the clean YouTube
 //!   Music *song* catalog.
 //! - **Anonymous**: general song search uses `yt-dlp "ytsearch…"` because YTM gates the
-//!   song catalog. Transfer matching may make one bounded, cooldown-protected probe of
-//!   YTM's Videos filter before the same public fallback.
+//!   song catalog.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -22,18 +21,13 @@ use crate::streaming::{self, StreamingConfig, StreamingMode};
 use crate::util::{format, http, sanitize};
 
 mod artist;
-mod official_video_search;
+mod catalog;
 mod search_fallback;
-mod transfer_api;
 mod video_metadata;
 #[cfg(test)]
 use artist::artist_row_parts;
-pub(crate) use official_video_search::TransferVideoSearchResult;
-pub use official_video_search::YtmMusicVideoType;
-pub use transfer_api::{TransferAlbum, TransferAlbumCandidate, TransferAlbumTrack};
-pub(crate) use video_metadata::YtdlpVideoMeta;
 #[cfg(test)]
-use video_metadata::{YtdlpAudioSummary, json_bool, parse_ytdlp_video_meta};
+use video_metadata::{YtdlpAudioSummary, YtdlpVideoMeta, json_bool, parse_ytdlp_video_meta};
 use video_metadata::{enrich_video_meta, reject_enriched};
 
 /// How many results a search returns, for both backends. The anonymous yt-dlp path asks
@@ -125,20 +119,7 @@ pub enum YtMusicApi {
 #[serde(rename_all = "snake_case")]
 pub enum YoutubeSearchKind {
     YtmCatalogSong,
-    /// Legacy/untyped video-filter row retained for old cache/report compatibility.
-    YtmCatalogVideo,
-    YtmCatalogTypedVideo(YtmMusicVideoType),
     YoutubeVideoSearch,
-}
-
-impl YoutubeSearchKind {
-    pub fn music_video_type(self) -> Option<YtmMusicVideoType> {
-        match self {
-            Self::YtmCatalogTypedVideo(video_type) => Some(video_type),
-            Self::YtmCatalogVideo => Some(YtmMusicVideoType::Unknown),
-            Self::YtmCatalogSong | Self::YoutubeVideoSearch => None,
-        }
-    }
 }
 
 impl YtMusicApi {
@@ -300,22 +281,6 @@ impl YtMusicApi {
         config: &SearchConfig,
     ) -> Result<Vec<Song>> {
         Ok(self.search_songs_reported(query, source, config).await?.0)
-    }
-
-    /// YouTube-only search for transfer matching, preserving whether rows came from the
-    /// authenticated YouTube Music song catalog or the public yt-dlp video fallback.
-    pub async fn search_transfer_youtube(
-        &self,
-        query: &str,
-        config: &SearchConfig,
-    ) -> Result<Vec<(Song, YoutubeSearchKind)>> {
-        if !config.is_enabled(SearchSource::Youtube) {
-            bail!(
-                "{} is disabled in Settings → General",
-                SearchSource::Youtube.label()
-            );
-        }
-        self.search_youtube_classified(query).await
     }
 
     /// Like [`search_songs`] but also reports whether the multi-source operation deadline
@@ -511,7 +476,7 @@ impl YtMusicApi {
             Self::Browser(c) => {
                 search_fallback::authenticated_youtube_search_with_fallback(
                     query,
-                    transfer_api::search_catalog_songs(c, query),
+                    catalog::search_catalog_songs(c, query),
                 )
                 .await
             }
@@ -535,7 +500,7 @@ impl YtMusicApi {
                 .await
                 .context("watch-playlist (authenticated) failed")?,
             Self::Anonymous => {
-                let client = transfer_api::anonymous_ytmusic_client().await?;
+                let client = catalog::anonymous_ytmusic_client().await?;
                 client
                     .get_watch_playlist_from_video_id(VideoID::from_raw(seed_video_id))
                     .await

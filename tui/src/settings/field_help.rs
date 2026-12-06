@@ -148,15 +148,6 @@ impl Field {
             | Field::AnimBorderChase
             | Field::AnimBorder => "Runs on the player while a track plays.",
             Field::AnimVisualizer => "Show a live spectrum of desktop audio on Now Playing (Cava).",
-            Field::SpotifyClientId => "Client ID of your own app from developer.spotify.com.",
-            Field::SpotifyRedirectPort => {
-                "Local port for sign-in. It must match the redirect URI in your Spotify app."
-            }
-            Field::SpotifyConnect => "Sign in through the browser, or disconnect this account.",
-            Field::SpotifyImportMode => {
-                "How imported Spotify playlists are written to your Library."
-            }
-            Field::SpotifyImport => "Pick one of your Spotify playlists to import.",
         }
     }
 }

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-use super::{DownloadCmd, DownloadEvent, ImportDownloadContext};
+use super::{DownloadCmd, DownloadEvent};
 
 pub(super) type DownloadAdmissionId = u64;
 pub(super) const DOWNLOAD_OUTSTANDING_MAX: usize = 1_152;
@@ -41,65 +41,32 @@ enum OwnedDownload {
 
 pub(super) enum DownloadRegistration {
     Registered(DownloadAdmissionId),
-    DuplicateImport,
     Full,
 }
 
+/// The video a running download belongs to.
 #[derive(Debug, Clone)]
-pub(super) enum DownloadOwner {
-    Ordinary(String),
-    Import(ImportDownloadContext),
-}
+pub(super) struct DownloadOwner(pub(super) String);
 
 impl DownloadOwner {
     #[cfg(test)]
     pub(super) fn video_id(&self) -> &str {
-        match self {
-            Self::Ordinary(video_id) => video_id,
-            Self::Import(context) => &context.video_id,
-        }
+        &self.0
     }
 
     pub(super) fn unexpected_error(self, error: String) -> DownloadEvent {
-        match self {
-            Self::Ordinary(video_id) => DownloadEvent::Error { video_id, error },
-            Self::Import(context) => {
-                if let Err(record_error) =
-                    crate::transfer::session::record_import_download_interruption(
-                        &context.claim,
-                        &error,
-                    )
-                {
-                    tracing::warn!(
-                        error = %record_error,
-                        claim_id = %context.claim.claim_id,
-                        "could not persist interrupted import download"
-                    );
-                }
-                DownloadEvent::ImportError { context, error }
-            }
+        DownloadEvent::Error {
+            video_id: self.0,
+            error,
         }
     }
 
-    fn has_same_import_claim(&self, other: &Self) -> bool {
-        matches!(
-            (self, other),
-            (Self::Import(left), Self::Import(right)) if left.claim == right.claim
-        )
-    }
-
     fn matches_event(&self, event: &DownloadEvent) -> bool {
-        match (self, event) {
-            (
-                Self::Ordinary(owner_video_id),
-                DownloadEvent::Done { video_id, .. } | DownloadEvent::Error { video_id, .. },
-            ) => owner_video_id == video_id,
-            (
-                Self::Import(owner),
-                DownloadEvent::ImportDone { context, .. }
-                | DownloadEvent::ImportError { context, .. },
-            ) => owner == context,
-            _ => false,
+        match event {
+            DownloadEvent::Done { video_id, .. } | DownloadEvent::Error { video_id, .. } => {
+                &self.0 == video_id
+            }
+            DownloadEvent::Progress { .. } => false,
         }
     }
 }
@@ -113,21 +80,6 @@ pub(super) struct OutstandingDownloads {
 impl OutstandingDownloads {
     pub(super) fn register_for_admission(&self, owner: DownloadOwner) -> DownloadRegistration {
         let mut state = self.lock();
-        if matches!(owner, DownloadOwner::Import(_))
-            && state.downloads.values().any(|owned| match owned {
-                OwnedDownload::Running(existing) => existing.has_same_import_claim(&owner),
-                OwnedDownload::TerminalPending(event) => match (&owner, event) {
-                    (
-                        DownloadOwner::Import(candidate),
-                        DownloadEvent::ImportDone { context, .. }
-                        | DownloadEvent::ImportError { context, .. },
-                    ) => candidate.claim == context.claim,
-                    _ => false,
-                },
-            })
-        {
-            return DownloadRegistration::DuplicateImport;
-        }
         if state.downloads.len() >= DOWNLOAD_OUTSTANDING_MAX {
             return DownloadRegistration::Full;
         }
@@ -225,9 +177,7 @@ impl OutstandingDownloads {
                     OwnedDownload::TerminalPending(event) => match event {
                         DownloadEvent::Done { video_id, .. }
                         | DownloadEvent::Error { video_id, .. } => video_id,
-                        DownloadEvent::ImportDone { context, .. }
-                        | DownloadEvent::ImportError { context, .. } => &context.video_id,
-                        DownloadEvent::Progress { .. } | DownloadEvent::ImportProgress { .. } => {
+                        DownloadEvent::Progress { .. } => {
                             unreachable!("progress is never terminal-owned")
                         }
                     },

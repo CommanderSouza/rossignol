@@ -165,10 +165,7 @@ fn coach_copy(app: &App, mini: bool, confirming: bool) -> CoachCopy {
         };
     }
 
-    let key = |context, action| {
-        app.keymap
-            .label_for_display(context, action, false)
-    };
+    let key = |context, action| app.keymap.label_for_display(context, action, false);
     let reached = app.onboarding.target_reached();
     match app.onboarding.step() {
         BeginnerStep::Language => {
@@ -308,7 +305,7 @@ fn settings_copy(app: &App, key: &impl Fn(KeyContext, Action) -> String) -> Coac
         Some(SettingsTab::General) if !visited => (
             format!(
                 "{} {}.",
-                "Explore General, Playback, Hotkeys, Graphics, DJAI, and Accounts. Switch to any other tab with",
+                "Explore General, Playback, Hotkeys, Graphics, DJAI, Music Server, and Sync. Switch to any other tab with",
                 key(KeyContext::Settings, Action::FocusNext)
             ),
             "Try another tab".to_owned(),
@@ -1030,6 +1027,4 @@ mod tests {
             .expect("Skip must stay reachable at narrow widths");
         assert!(skip.right() <= popup.right());
     }
-
-
 }

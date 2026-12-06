@@ -630,9 +630,6 @@ fn korean_2set_keys_resolve_default_actions() {
     );
 }
 
-
-
-
 #[test]
 fn contextual_labels_describe_close_and_global_targets() {
     let _guard = crate::i18n::lock_for_test();
@@ -1378,17 +1375,6 @@ fn text_zoom_defaults_bind_ctrl_equals_and_minus_globally() {
 }
 
 #[test]
-fn local_deck_accept_all_shadows_global_animation_toggle_on_a() {
-    let km = KeyMap::default();
-    let chord = parse_chord("A").unwrap();
-    assert_eq!(km.global_action(chord), Some(Action::ToggleAnimations));
-    assert_eq!(
-        km.action(KeyContext::LocalDeck, chord),
-        Some(Action::AcceptAllImportReview)
-    );
-}
-
-#[test]
 fn local_deck_crossfade_nudges_are_rebindable_and_leave_player_speed_alone() {
     let mut km = KeyMap::default();
     let (open, close) = (parse_chord("[").unwrap(), parse_chord("]").unwrap());
@@ -1425,10 +1411,6 @@ fn editable_entries_cover_every_binding() {
     assert!(
         editable_entries().contains(&(KeyContext::Library, Action::ToggleLocalMode)),
         "Settings > Keys should list the Local Deck mode binding"
-    );
-    assert!(
-        editable_entries().contains(&(KeyContext::LocalDeck, Action::AcceptAllImportReview)),
-        "Settings > Keys should list the Local Deck accept-all binding"
     );
     // Every action has a stable id and label.
     for (_, action, _) in default_bindings() {

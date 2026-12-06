@@ -1,10 +1,9 @@
 use rossignol::{
     api::Song,
-    auth_cli,
     cli_capability::{OneShotCommand, collect_lossy_cli_args, interactive_persistence_capability},
     daemon, doctor, i18n, local, media, persist, player, remote, second_launch,
     terminal_runtime::{self, StartupTrace},
-    tools, transfer, tui, zoom,
+    tools, tui, zoom,
 };
 
 use anyhow::{Context, Result};
@@ -184,10 +183,6 @@ fn run() -> Result<()> {
                 println!("Usage: {bin} [OPTIONS] [--] [AUDIO_FILE|FOLDER ...]");
                 println!("       {bin} -r <command>     Control a running instance");
                 println!("       {bin} daemon <command> Manage the headless music daemon");
-                println!("       {bin} auth <service>   Connect Spotify");
-                println!(
-                    "       {bin} transfer <cmd>   Import/export playlists (Spotify ↔ YTM ↔ files)"
-                );
                 println!("       {bin} data <cmd>       Export portable personal data");
                 println!("       {bin} sync <cmd>       Encrypted personal-state sync");
                 println!("       {bin} server <cmd>     Connect an OpenSubsonic music server");
@@ -224,22 +219,6 @@ fn run() -> Result<()> {
             "daemon" => {
                 let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
                 std::process::exit(daemon::run_cli(&rest));
-            }
-            // One-shot account connection (Spotify PKCE) - usable without a terminal UI.
-            "auth" => {
-                let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
-                if !initialize_cli_persistence(OneShotCommand::Auth, &rest) {
-                    std::process::exit(1);
-                }
-                std::process::exit(auth_cli::run(&rest));
-            }
-            // Playlist transfer (Spotify ↔ YTM ↔ files) - batch jobs, never the TUI.
-            "transfer" => {
-                let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
-                if !initialize_cli_persistence(OneShotCommand::Transfer, &rest) {
-                    std::process::exit(1);
-                }
-                std::process::exit(transfer::cli::run(&rest));
             }
             // Portable settings/library export. This one-shot path never initializes the TUI;
             // it delegates to a capable live owner or snapshots persisted state when offline.

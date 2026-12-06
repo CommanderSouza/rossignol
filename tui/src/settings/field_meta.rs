@@ -14,8 +14,6 @@ impl Field {
             | Field::AudioMpvDevice
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
-            | Field::SpotifyClientId
-            | Field::SpotifyRedirectPort
             | Field::ThemeColor(_) => FieldKind::Text,
             Field::BeginnerMode
             | Field::Mouse
@@ -69,7 +67,6 @@ impl Field {
             | Field::AudioBackend
             | Field::LongFormSeekOptimization
             | Field::AlbumArtQuality
-            | Field::SpotifyImportMode
             | Field::StreamingMode => FieldKind::Select,
             Field::Speed
             | Field::SeekInterval
@@ -81,9 +78,7 @@ impl Field {
             | Field::About
             | Field::ResetKeybindings
             | Field::ResetAll
-            | Field::AudioOutput
-            | Field::SpotifyConnect
-            | Field::SpotifyImport => FieldKind::Button,
+            | Field::AudioOutput => FieldKind::Button,
         }
     }
 
@@ -199,11 +194,6 @@ impl Field {
             Field::AnimProgressSparkle => "Playhead sparkles".to_owned(),
             Field::AnimBorderChase => "Border comet".to_owned(),
             Field::AnimVisualizer => "Audio spectrum".to_owned(),
-            Field::SpotifyClientId => "Client ID".to_owned(),
-            Field::SpotifyRedirectPort => "Redirect port".to_owned(),
-            Field::SpotifyConnect => "Spotify account".to_owned(),
-            Field::SpotifyImportMode => "Spotify import mode".to_owned(),
-            Field::SpotifyImport => "Import from Spotify…".to_owned(),
         }
     }
 }

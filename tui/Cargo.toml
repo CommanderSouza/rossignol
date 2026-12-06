@@ -43,12 +43,9 @@ perf-harness = []
 [dependencies]
 age = { version = "0.12.1", default-features = false }
 anyhow = "1.0.103"
-# Spotify OAuth PKCE: base64url-encode the SHA-256 code challenge. Pure Rust, tiny.
+# URL-safe base64 for personal-state identifiers. Pure Rust, tiny.
 base64 = "0.22"
 crossterm = "0.29"
-# Playlist file import/export (Exportify-compatible). Pure Rust; handles quoting/escaping
-# correctly, which hand-rolled CSV never does.
-csv = "1.3"
 # Human-entered, no-padding Base32 pairing codes. Already shared with lofty.
 data-encoding = "2.11"
 directories = "6.0.0"
@@ -113,7 +110,7 @@ reqwest = { version = "0.13", default-features = false, features = ["native-tls"
 ytmapi-rs = { version = "0.3.2", default-features = false, features = ["native-tls", "simplified-queries"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
-# Spotify OAuth PKCE code challenge (SHA-256). RustCrypto, pure Rust.
+# SHA-256 digests (persistence integrity, SponsorBlock hash prefixes). RustCrypto, pure Rust.
 sha2 = "0.10"
 # Process APIs power the mpv lifetime backstops; network APIs provide local interface addresses
 # for the parked automatic-sync reconnect watcher. Keep the unrelated disk/component/user groups
@@ -132,7 +129,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 # hand, so it needs the same cell-width ratatui uses — `chars().count()` is wrong for
 # those. Already in the tree via ratatui, so this pins no extra copy.
 unicode-width = "0.2"
-# NFKC normalization for Spotify↔YTM track matching (fullwidth ASCII, compat forms —
+# NFKC normalization for track identity and Local Deck search (fullwidth ASCII, compat forms —
 # endemic in K-pop/J-pop metadata). Pure Rust, shared unicode tables philosophy as above.
 unicode-normalization = "0.1"
 # Extended-grapheme boundaries for every TUI text editor. Cursor offsets remain UTF-8 byte

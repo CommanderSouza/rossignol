@@ -73,7 +73,7 @@ const OMITTED_CATEGORIES: &[&str] = &[
     "filesystem paths and machine-specific audio device settings",
     "playable, origin, artwork, and radio stream URLs",
     "actual downloads, download manifests, and media sidecars",
-    "pending scrobbles, transfer jobs and reports, and session queues",
+    "pending scrobbles and session queues",
     "AI usage logs, generated caches, artwork caches, and application logs",
     "managed tool binaries and paths, desktop geometry, and recovery backups",
 ];
@@ -229,7 +229,6 @@ struct PortableSettingsV1 {
     assistant: Value,
     appearance: Value,
     bindings: Value,
-    integrations: Value,
     tools: Value,
     audio: Value,
 }
@@ -695,13 +694,6 @@ fn project_settings(config: &Config) -> PortableSettingsV1 {
         bindings: json!({
             "keybindings": safe_keybindings(&config.keybindings),
             "mouse_bindings": safe_identifier_bindings(&config.mouse_bindings),
-        }),
-        integrations: json!({
-            "spotify": {
-                "redirect_port": config.spotify.redirect_port,
-                "market": config.spotify.market.as_deref().and_then(|market| safe_public_identifier(market, 16)),
-                "import_mode": config.spotify.import_mode,
-            },
         }),
         tools: json!({
             "ytdlp_managed": config.tools.ytdlp_managed,

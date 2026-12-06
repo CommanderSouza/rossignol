@@ -78,10 +78,6 @@ pub struct DownloadSidecar {
     pub origin_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin_url: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub import_session_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub import_source_order: Option<u32>,
     pub source: SearchSource,
 }
 
@@ -109,8 +105,6 @@ impl Default for DownloadSidecar {
             isrc: None,
             origin_key: None,
             origin_url: None,
-            import_session_id: None,
-            import_source_order: None,
             source: SearchSource::Youtube,
         }
     }
@@ -151,8 +145,6 @@ impl DownloadSidecar {
             isrc: song.isrc.clone(),
             origin_key: song.origin_key.clone(),
             origin_url: song.origin_url.clone(),
-            import_session_id: song.import_session_id.clone(),
-            import_source_order: song.import_source_order,
             source: song.source,
         }
     }
@@ -238,38 +230,6 @@ impl DownloadStore {
         self.tracks.truncate(STORE_MAX);
     }
 
-    /// Re-key imported download records after their inbox artifacts are organized. The
-    /// destination scan remains authoritative, but the manifest must not persist a path that was
-    /// removed by the same reducer turn.
-    pub(crate) fn relocate_import_paths(
-        &mut self,
-        session_id: &str,
-        paths: &HashMap<u32, PathBuf>,
-    ) -> bool {
-        let mut changed = false;
-        for song in &mut self.tracks {
-            if song.import_session_id.as_deref() != Some(session_id) {
-                continue;
-            }
-            let Some(path) = song
-                .import_source_order
-                .and_then(|source_order| paths.get(&source_order))
-            else {
-                continue;
-            };
-            if song.local_path.as_ref() != Some(path) {
-                *song = song.with_local_path(path.clone());
-                changed = true;
-            }
-        }
-        if changed {
-            let mut seen = HashSet::new();
-            self.tracks
-                .retain(|song| seen.insert(song.video_id.clone()));
-        }
-        changed
-    }
-
     /// Drop records whose on-disk file is among `paths` (after a confirmed delete).
     pub fn remove_paths(&mut self, paths: &[PathBuf]) {
         let doomed: HashSet<&PathBuf> = paths.iter().collect();
@@ -311,8 +271,6 @@ impl DownloadStore {
                     isrc: rec.isrc.clone(),
                     origin_key: rec.origin_key.clone(),
                     origin_url: rec.origin_url.clone(),
-                    import_session_id: rec.import_session_id.clone(),
-                    import_source_order: rec.import_source_order,
                     duration_secs: rec.duration_secs,
                     yt_video_id: rec.yt_video_id.clone(),
                     radio_country_code: None,
@@ -483,122 +441,22 @@ type StagedAudioFaultHook<'a> = &'a dyn Fn(StagedAudioRewriteFaultPoint, &Path) 
 /// Rewrite tags on a private same-directory copy, validate the rewritten container, flush it,
 /// and only then atomically replace the downloaded path. A deterministic backup published from
 /// the exact original handle keeps the prior bytes recoverable across the publish boundary.
-pub(crate) fn write_audio_tags_staged(
-    song: &Song,
-    audio_path: &Path,
-    cover_art: Option<&[u8]>,
-) -> io::Result<()> {
+pub(crate) fn write_audio_tags_staged(song: &Song, audio_path: &Path) -> io::Result<()> {
     let original = safe_fs::open_regular_no_symlink(audio_path)?;
     let original_object = safe_fs::file_object_id(&original)?;
     drop(original);
     staged_audio_rewrite_with(
         audio_path,
         Some(original_object),
-        |stage, _| rewrite_audio_file(song, stage, cover_art),
+        |stage, _| rewrite_audio_file(song, stage),
         |published| validate_tagged_audio_path(song, published),
         None,
     )
 }
 
-/// Copy one downloaded import object into a deterministic claim-owned generation, then rewrite
-/// and validate metadata exclusively through that generation's already-open handle.
-pub(crate) struct ImportAudioGeneration {
-    pub(crate) path: PathBuf,
-    pub(crate) source_object_id: safe_fs::FileObjectId,
-}
-
-pub(crate) fn write_import_audio_generation(
-    song: &Song,
-    audio_path: &Path,
-    claim_id: &str,
-    cover_art: Option<&[u8]>,
-) -> io::Result<ImportAudioGeneration> {
-    if claim_id.is_empty()
-        || !claim_id
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "import claim id is not safe for an owned generation name",
-        ));
-    }
-    let (parent, source_name) = pinned_private_import_parent_and_name(audio_path)?;
-    let source = parent.open_child_readonly(&source_name)?;
-    let source_metadata = source.file()?.metadata()?;
-    if source_metadata.len() == 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "downloaded import audio is empty",
-        ));
-    }
-    let extension = audio_path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .filter(|extension| {
-            !extension.is_empty() && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
-        })
-        .unwrap_or("audio");
-    let generation_name = OsString::from(format!(".ytt-owned-{claim_id}.{extension}"));
-    let mut generation = match parent.create_new(&generation_name) {
-        Ok(generation) => generation,
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            parent.open_child(&generation_name)?
-        }
-        Err(error) => return Err(error),
-    };
-    if generation.identity() == source.identity() {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "claim-owned import generation aliases its raw source",
-        ));
-    }
-    {
-        let destination = generation.file_mut()?;
-        destination.set_len(0)?;
-        destination.seek(SeekFrom::Start(0))?;
-    }
-    let mut source_file = source.file()?.try_clone()?;
-    source_file.seek(SeekFrom::Start(0))?;
-    let copied = {
-        let destination = generation.file_mut()?;
-        let limit = source_metadata
-            .len()
-            .checked_add(1)
-            .ok_or_else(|| io::Error::other("downloaded audio size cannot be bounded"))?;
-        io::copy(&mut source_file.take(limit), destination)?
-    };
-    if copied != source_metadata.len() {
-        return Err(io::Error::other(
-            "downloaded audio changed while creating its owned generation",
-        ));
-    }
-    generation.sync_durable()?;
-    rewrite_open_audio_generation(song, &mut generation, cover_art)?;
-    let canonical_parent = fs::canonicalize(
-        audio_path
-            .parent()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "audio has no parent"))?,
-    )?;
-    Ok(ImportAudioGeneration {
-        path: canonical_parent.join(generation.basename()),
-        source_object_id: source.identity(),
-    })
-}
-
-fn rewrite_open_audio_generation(
-    song: &Song,
-    generation: &mut safe_fs::OwnedGeneration,
-    cover_art: Option<&[u8]>,
-) -> io::Result<()> {
-    rewrite_audio_file(song, generation.file_mut()?, cover_art)?;
-    generation.sync_durable()
-}
-
-fn rewrite_audio_file(song: &Song, file: &mut File, cover_art: Option<&[u8]>) -> io::Result<()> {
+fn rewrite_audio_file(song: &Song, file: &mut File) -> io::Result<()> {
     use lofty::config::WriteOptions;
     use lofty::file::{AudioFile, TaggedFileExt};
-    use lofty::picture::{Picture, PictureType};
     use lofty::probe::Probe;
     use lofty::tag::Tag;
 
@@ -617,13 +475,6 @@ fn rewrite_audio_file(song: &Song, file: &mut File, cover_art: Option<&[u8]>) ->
     }
     if let Some(tag) = tagged.primary_tag_mut() {
         apply_song_tags(tag, song);
-        if let Some(bytes) = cover_art.filter(|bytes| !bytes.is_empty()) {
-            let mut reader = std::io::Cursor::new(bytes);
-            let mut picture = Picture::from_reader(&mut reader).map_err(io::Error::other)?;
-            picture.set_pic_type(PictureType::CoverFront);
-            tag.remove_picture_type(PictureType::CoverFront);
-            tag.push_picture(picture);
-        }
     }
     tagged
         .save_to(&mut *file, WriteOptions::default())
@@ -714,39 +565,6 @@ fn pinned_parent_and_name(path: &Path) -> io::Result<(safe_fs::PinnedDir, OsStri
     Ok((pinned, name))
 }
 
-fn pinned_private_import_parent_and_name(
-    path: &Path,
-) -> io::Result<(safe_fs::PinnedDir, OsString)> {
-    let parent = path.parent().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("import artifact has no parent: {}", path.display()),
-        )
-    })?;
-    let canonical_parent = fs::canonicalize(parent)?;
-    let private_root = canonical_parent
-        .ancestors()
-        .find(|ancestor| {
-            ancestor
-                .file_name()
-                .is_some_and(|name| name == ".yututui-inbox")
-        })
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "import artifact is outside the private inbox namespace",
-            )
-        })?;
-    let relative = canonical_parent
-        .strip_prefix(private_root)
-        .expect("selected ancestor prefixes canonical import parent");
-    let pinned = safe_fs::PinnedDir::open_private_existing(private_root, relative)?;
-    let name = path
-        .file_name()
-        .map(OsString::from)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "artifact has no basename"))?;
-    Ok((pinned, name))
-}
 fn staged_audio_backup_path(path: &Path) -> PathBuf {
     let name = path
         .file_name()
@@ -1246,7 +1064,6 @@ mod tests {
             Some("spotify:track:abc".to_owned()),
             Some("https://open.spotify.com/track/abc".to_owned()),
         );
-        song = song.with_import_session(Some("sp2yt-20260708-abcd".to_owned()), Some(7));
 
         write_sidecar(&song, &audio).unwrap();
         let sidecar = read_sidecar(&audio).unwrap().expect("sidecar exists");
@@ -1266,11 +1083,6 @@ mod tests {
             sidecar.origin_url.as_deref(),
             Some("https://open.spotify.com/track/abc")
         );
-        assert_eq!(
-            sidecar.import_session_id.as_deref(),
-            Some("sp2yt-20260708-abcd")
-        );
-        assert_eq!(sidecar.import_source_order, Some(7));
 
         let _ = fs::remove_dir_all(dir);
     }
@@ -1330,7 +1142,7 @@ mod tests {
         drop(original);
         let song = Song::remote("abc123def45", "Staged Track", "Staged Artist", "0:00");
 
-        write_audio_tags_staged(&song, &audio, None).unwrap();
+        write_audio_tags_staged(&song, &audio).unwrap();
 
         let published = safe_fs::open_regular_no_symlink(&audio).unwrap();
         assert_ne!(

@@ -343,11 +343,6 @@ fn apply_download_sidecar(track: &mut LocalTrack, sidecar: &crate::downloads::Do
     }
     track.origin_key = sidecar.origin_key.as_deref().and_then(clean_sidecar_text);
     track.origin_url = sidecar.origin_url.as_deref().and_then(clean_sidecar_text);
-    track.import_session_id = sidecar
-        .import_session_id
-        .as_deref()
-        .and_then(clean_sidecar_text);
-    track.import_source_order = sidecar.import_source_order.filter(|order| *order > 0);
 }
 
 /// Fill empty artist/album fields from parent folder names relative to `root`.
@@ -619,26 +614,18 @@ mod tests {
             Some("Canonical Album".to_owned()),
         );
         song.duration_secs = Some(183);
-        song = song
-            .with_catalog_metadata(
-                Some("Album Artist".to_owned()),
-                Some(1),
-                Some(4),
-                Some("ISRC123".to_owned()),
-                Some("spotify:track:abc".to_owned()),
-                Some("https://open.spotify.com/track/abc".to_owned()),
-            )
-            .with_import_metadata(crate::api::SongImportMetadata {
-                artists: vec!["Artist A".to_owned(), "Artist B".to_owned()],
-                album_artists: vec!["Album Artist".to_owned()],
-                album_release_date: Some("2026-07-08".to_owned()),
-                album_release_date_precision: Some("day".to_owned()),
-                album_total_tracks: Some(10),
-                album_type: Some("album".to_owned()),
-                album_art_url: Some("https://i.scdn.co/image/cover".to_owned()),
-                explicit: Some(false),
-            });
-        song = song.with_import_session(Some("sp2yt-20260708-abcd".to_owned()), Some(7));
+        song = song.with_catalog_metadata(
+            Some("Album Artist".to_owned()),
+            Some(1),
+            Some(4),
+            Some("ISRC123".to_owned()),
+            Some("spotify:track:abc".to_owned()),
+            Some("https://open.spotify.com/track/abc".to_owned()),
+        );
+        song.artists = vec!["Artist A".to_owned(), "Artist B".to_owned()];
+        song.album_artists = vec!["Album Artist".to_owned()];
+        song.album_release_date = Some("2026-07-08".to_owned());
+        song.album_release_date_precision = Some("day".to_owned());
         crate::downloads::write_sidecar(&song, &audio).unwrap();
 
         let result = scan_roots(
@@ -663,11 +650,6 @@ mod tests {
             track.origin_url.as_deref(),
             Some("https://open.spotify.com/track/abc")
         );
-        assert_eq!(
-            track.import_session_id.as_deref(),
-            Some("sp2yt-20260708-abcd")
-        );
-        assert_eq!(track.import_source_order, Some(7));
 
         let _ = fs::remove_dir_all(dir);
     }

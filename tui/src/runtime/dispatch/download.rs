@@ -37,41 +37,7 @@ impl RuntimeHandles {
                     });
             }
             DownloadCmd::Start(song) => {
-                let import_metadata_present =
-                    song.import_session_id.is_some() || song.import_source_order.is_some();
-                let result = match crate::download::import_request_for_song(&song) {
-                    Ok(Some(request)) => Some(self.download_handle.start_for_import(request)),
-                    Ok(None) if import_metadata_present => {
-                        let follow_ups =
-                            app.update(Msg::Download(crate::app::DownloadMsg::Rejected {
-                                tracking_key: crate::download::download_tracking_key(&song),
-                                error: "Import session row is unavailable; refresh and retry."
-                                    .to_owned(),
-                            }));
-                        for follow_up in follow_ups {
-                            self.dispatch(app, follow_up);
-                        }
-                        None
-                    }
-                    Err(error) if import_metadata_present => {
-                        tracing::warn!(%error, "import download admission failed");
-                        let follow_ups =
-                            app.update(Msg::Download(crate::app::DownloadMsg::Rejected {
-                                tracking_key: crate::download::download_tracking_key(&song),
-                                error: format!("Import download was not admitted: {error:#}"),
-                            }));
-                        for follow_up in follow_ups {
-                            self.dispatch(app, follow_up);
-                        }
-                        None
-                    }
-                    Ok(None) => Some(self.download_handle.start(*song)),
-                    Err(error) => {
-                        tracing::warn!(%error, "ordinary download metadata admission failed");
-                        Some(self.download_handle.start(*song))
-                    }
-                };
-                if let Some(Err(error)) = result {
+                if let Err(error) = self.download_handle.start(*song) {
                     tracing::warn!(video_id = %error.video_id, "download request rejected; surfacing retry status");
                     for follow_up in recover_download_admission(app, error) {
                         self.dispatch(app, follow_up);

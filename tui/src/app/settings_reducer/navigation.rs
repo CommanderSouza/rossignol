@@ -38,7 +38,6 @@ impl App {
             };
             st.row = (st.row as i32 + delta).clamp(0, n.max(1) - 1) as usize;
             st.editing_text = false;
-            st.spotify_import_mode_dropdown = None;
             self.dirty = true;
         }
     }

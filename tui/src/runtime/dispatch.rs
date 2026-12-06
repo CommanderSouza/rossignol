@@ -37,9 +37,6 @@ impl RuntimeHandles {
             // store is a couple ms of memcpy at worst; the fsync it replaces on this task was
             // 5-50ms. The marker variants clone the live snapshot from `app` here; `Config`
             // carries its own owned snapshot.
-            Cmd::Persist(PersistCmd::TransferPlaylistCommit(commit)) => {
-                self.dispatch_transfer_playlist_commit(app, commit);
-            }
             Cmd::Persist(PersistCmd::PersonalSyncCommit(commit)) => {
                 self.dispatch_personal_sync_commit(app, commit);
             }
@@ -167,7 +164,6 @@ impl RuntimeHandles {
                 config,
             ),
             Cmd::ReloadAi { assistant_enabled } => self.handle_ai_reload(app, assistant_enabled),
-            Cmd::Transfer(cmd) => self.dispatch_transfer(app, cmd),
         }
     }
 }

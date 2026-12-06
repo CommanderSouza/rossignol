@@ -2,20 +2,9 @@ use crate::app::{App, Cmd, DataCmd, DownloadCmd, Msg};
 
 pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
     match cmd {
-        Cmd::Persist(crate::app::PersistCmd::TransferPlaylistCommit(commit))
-            if matches!(
-                &commit.kind,
-                crate::app::TransferPlaylistCommitKind::RestoreThenFail { .. }
-            ) =>
-        {
-            // A previously accepted candidate may already own disk. Let the restore coordinator
-            // retain its waiter until persistence recovers or shutdown's final snapshot wins.
-            None
-        }
-        Cmd::Persist(crate::app::PersistCmd::TransferPlaylistCommit(_)) => Some("transfer state"),
         Cmd::Persist(_) => Some("persistence"),
         Cmd::Local(crate::app::LocalCmd::LoadIndex { .. }) => None,
-        Cmd::Local(_) => Some("local import/index"),
+        Cmd::Local(_) => Some("local index"),
         Cmd::FetchArtwork { .. } => Some("artwork cache"),
         Cmd::Download(
             DownloadCmd::Start(_) | DownloadCmd::SetDir(_) | DownloadCmd::Delete { .. },
@@ -24,7 +13,6 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
         Cmd::SummarizeFeedback { .. } | Cmd::AskAi { .. } | Cmd::AiRerank { .. } => {
             Some("AI usage")
         }
-        Cmd::Transfer(_) => Some("transfer state"),
         Cmd::Data(DataCmd::PersonalSync { .. }) => Some("personal sync"),
         Cmd::Data(DataCmd::SyncUi(command)) if !command.is_read_only() => Some("personal sync"),
         Cmd::MusicServer(
@@ -71,7 +59,7 @@ pub(super) fn reject_mutation(app: &mut App, cmd: &Cmd, component: &str, reason:
         }
         Cmd::Download(DownloadCmd::Start(song)) => {
             app.update(Msg::Download(crate::app::DownloadMsg::Rejected {
-                tracking_key: crate::download::download_tracking_key(song),
+                video_id: song.video_id.clone(),
                 error: "read-only secondary cannot write downloads".to_owned(),
             }))
         }
@@ -81,20 +69,6 @@ pub(super) fn reject_mutation(app: &mut App, cmd: &Cmd, component: &str, reason:
         }
         Cmd::SummarizeFeedback { .. } => {
             app.streaming.feedback_in_flight = false;
-            Vec::new()
-        }
-        Cmd::Transfer(crate::transfer::actor::TransferCmd::StartJob(_))
-        | Cmd::Transfer(crate::transfer::actor::TransferCmd::WriteReviewedLocal { .. })
-        | Cmd::Transfer(crate::transfer::actor::TransferCmd::CancelJob) => {
-            app.transfer_running = false;
-            Vec::new()
-        }
-        Cmd::Persist(crate::app::PersistCmd::TransferPlaylistCommit(commit)) => {
-            commit.request.respond(Err(
-                crate::transfer::local_playlist::LocalPlaylistStoreError::resumable(format!(
-                    "read-only owner rejected playlist commit: {reason}"
-                )),
-            ));
             Vec::new()
         }
         Cmd::Persist(crate::app::PersistCmd::PersonalSyncCommit(commit)) => {

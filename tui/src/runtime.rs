@@ -12,7 +12,7 @@ use crate::app::{
 };
 use crate::owner_event_policy::{
     api_event_policy, download_event_policy, player_event_policy, remote_event_policy,
-    scrobble_event_policy, transfer_event_policy,
+    scrobble_event_policy,
 };
 #[cfg(test)]
 use crate::player::PlayerCmd;
@@ -35,7 +35,6 @@ mod read_only;
 mod sync_activation_commit;
 mod sync_ui_worker;
 mod task_set;
-mod transfer_commit;
 
 #[cfg(test)]
 use crate::util::delivery::DeliveryError;
@@ -72,7 +71,6 @@ pub enum RuntimeEvent {
     Signal(crate::player::lifetime::SignalEvent),
     /// Managed yt-dlp maintenance progress (download %, installed, failed).
     Tools(crate::tools::ToolsEvent),
-    Transfer(crate::transfer::actor::TransferEvent),
     /// Owner-only completion carrying a newly constructed credential-owning server runtime.
     /// The runner intercepts this before reducer conversion so no secret-bearing owner can enter
     /// retained application state.
@@ -166,7 +164,6 @@ impl RuntimeEvent {
                     lane: Lane::WorkResult,
                 },
             },
-            RuntimeEvent::Transfer(event) => transfer_event_policy(event),
             RuntimeEvent::OpenSubsonicReloaded { .. } => EventPolicy::MustDeliver {
                 lane: Lane::WorkResult,
             },
@@ -195,7 +192,6 @@ impl RuntimeEvent {
             RuntimeEvent::Scrobble(_) => "scrobble",
             RuntimeEvent::Signal(_) => "signal",
             RuntimeEvent::Tools(_) => "tools",
-            RuntimeEvent::Transfer(_) => "transfer",
             RuntimeEvent::OpenSubsonicReloaded { .. } => "open_subsonic_reloaded",
             RuntimeEvent::OpenSubsonicBridge(_) => "open_subsonic_bridge",
             RuntimeEvent::TelemetryWake => "telemetry_wake",
@@ -341,20 +337,11 @@ impl From<RuntimeEvent> for Msg {
                 crate::download::DownloadEvent::Progress { video_id, percent } => {
                     Msg::Download(crate::app::DownloadMsg::Progress { video_id, percent })
                 }
-                crate::download::DownloadEvent::ImportProgress { context, percent } => {
-                    Msg::Download(crate::app::DownloadMsg::ImportProgress { context, percent })
-                }
                 crate::download::DownloadEvent::Done { video_id, path } => {
                     Msg::Download(crate::app::DownloadMsg::Done { video_id, path })
                 }
-                crate::download::DownloadEvent::ImportDone { context, path } => {
-                    Msg::Download(crate::app::DownloadMsg::ImportDone { context, path })
-                }
                 crate::download::DownloadEvent::Error { video_id, error } => {
                     Msg::Download(crate::app::DownloadMsg::Error { video_id, error })
-                }
-                crate::download::DownloadEvent::ImportError { context, error } => {
-                    Msg::Download(crate::app::DownloadMsg::ImportError { context, error })
                 }
             },
             RuntimeEvent::Lyrics(crate::lyrics::LyricsEvent::Result { video_id, lines }) => {
@@ -499,7 +486,6 @@ impl From<RuntimeEvent> for Msg {
             RuntimeEvent::Scrobble(event) => Msg::Scrobble(event),
             RuntimeEvent::Signal(crate::player::lifetime::SignalEvent::Quit) => Msg::Quit,
             RuntimeEvent::Tools(event) => Msg::Tools(event),
-            RuntimeEvent::Transfer(event) => Msg::Transfer(event),
             RuntimeEvent::OpenSubsonicReloaded { .. } => {
                 unreachable!(
                     "OpenSubsonicReloaded must be installed by the owner loop before Msg conversion"
@@ -542,14 +528,8 @@ fn recover_download_admission(
 ) -> Vec<Cmd> {
     // Reduce directly so saturated owner ingress cannot strand `downloads.dispatched`.
     let message = "Download queue is full; try again in a moment.".to_owned();
-    if let Some(context) = error.import_context
-        && let Err(record_error) =
-            crate::transfer::session::record_import_download_error(&context.claim, &message)
-    {
-        tracing::warn!(error = %record_error, "could not record rejected import download");
-    }
     app.update(Msg::Download(crate::app::DownloadMsg::Rejected {
-        tracking_key: error.tracking_key,
+        video_id: error.video_id,
         error: message,
     }))
 }
@@ -592,8 +572,6 @@ pub struct RuntimeHandles {
     resolver_handle: crate::resolver::ResolverHandle,
     ai_handle: Option<crate::ai::AiHandle>,
     scrobble_handle: Option<crate::scrobble::ScrobbleHandle>,
-    /// Spawned on the first transfer command — costs nothing until the feature is used.
-    transfer_handle: Option<crate::transfer::actor::TransferHandle>,
     /// Debounced background store writes (the `Cmd::Persist` family).
     persist: crate::persist::PersistHandle,
     /// Runtime-local blocking jobs and cancellable maintenance work.
@@ -633,7 +611,7 @@ pub struct RuntimeHandles {
 /// Return the durable-mutation reason which is authoritative *now*.
 ///
 /// `persistence_read_only` captures the writer-lease decision made at process startup. Recovery
-/// can still discover an unverifiable journal later (for example when the lazily-spawned transfer
+/// can still discover an unverifiable journal later (for example when a lazily-spawned
 /// actor loads config), so every durable admission also consults the typed process latch. The
 /// lower-level `safe_fs` revoke remains the final race barrier if recovery fails after admission.
 fn durable_mutation_rejection_reason(
@@ -684,7 +662,6 @@ impl RuntimeHandles {
             resolver_handle,
             ai_handle,
             scrobble_handle: Some(scrobble_handle),
-            transfer_handle: None,
             persist,
             background_tasks: RuntimeTaskSet::new(),
             local_find_query_epoch: std::sync::Arc::new(AtomicU64::new(0)),
@@ -848,19 +825,6 @@ impl RuntimeHandles {
             event => self.reduce_owner_msg(app, event.into()),
         }
         self.maintain_open_subsonic_bridge(app);
-    }
-
-    /// Abort and join any active transfer/auth/playlist work before the owner runtime exits.
-    pub async fn transfer_shutdown(&mut self, budget: std::time::Duration) {
-        let Some(handle) = self.transfer_handle.as_mut() else {
-            return;
-        };
-        match tokio::time::timeout(budget, handle.shutdown()).await {
-            Ok(true) => {}
-            Ok(false) => tracing::warn!("transfer actor stopped before confirming shutdown"),
-            Err(_) => tracing::warn!("transfer shutdown timed out"),
-        }
-        self.transfer_handle = None;
     }
 
     /// Move the scrobble owner into terminal teardown so its final threshold events can be pumped

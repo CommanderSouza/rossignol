@@ -1,8 +1,7 @@
 //! Neutral, CJK-safe track-identity helpers shared by matching and lyrics lookup.
 //!
 //! This module deliberately stays below both playback owners and provider actors.  It keeps
-//! normalization and explicit recording-version checks in one place without making a leaf actor
-//! depend on the transfer feature.
+//! normalization and explicit recording-version checks in one place.
 
 use unicode_normalization::UnicodeNormalization;
 

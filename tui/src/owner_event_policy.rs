@@ -109,15 +109,12 @@ pub(crate) fn api_event_policy(event: &crate::api::ApiEvent) -> EventPolicy {
 
 pub(crate) fn download_event_policy(event: &crate::download::DownloadEvent) -> EventPolicy {
     match event {
-        crate::download::DownloadEvent::Progress { .. }
-        | crate::download::DownloadEvent::ImportProgress { .. } => EventPolicy::CoalesceLatest {
+        crate::download::DownloadEvent::Progress { .. } => EventPolicy::CoalesceLatest {
             lane: Lane::Telemetry,
             key: Key::DownloadProgress,
         },
         crate::download::DownloadEvent::Done { .. }
-        | crate::download::DownloadEvent::ImportDone { .. }
-        | crate::download::DownloadEvent::Error { .. }
-        | crate::download::DownloadEvent::ImportError { .. } => EventPolicy::MustDeliver {
+        | crate::download::DownloadEvent::Error { .. } => EventPolicy::MustDeliver {
             lane: Lane::WorkResult,
         },
     }
@@ -134,26 +131,6 @@ pub(crate) fn scrobble_event_policy(event: &crate::scrobble::ScrobbleEvent) -> E
         crate::scrobble::ScrobbleEvent::QueueStalled { .. } => EventPolicy::CoalesceLatest {
             lane: Lane::Telemetry,
             key: Key::ScrobbleQueueStalled,
-        },
-    }
-}
-
-pub(crate) fn transfer_event_policy(event: &crate::transfer::actor::TransferEvent) -> EventPolicy {
-    match event {
-        crate::transfer::actor::TransferEvent::Progress(_) => EventPolicy::CoalesceLatest {
-            lane: Lane::Telemetry,
-            key: Key::TransferJob,
-        },
-        crate::transfer::actor::TransferEvent::AuthUrl(_)
-        | crate::transfer::actor::TransferEvent::AuthDone { .. }
-        | crate::transfer::actor::TransferEvent::AuthError(_)
-        | crate::transfer::actor::TransferEvent::Disconnected
-        | crate::transfer::actor::TransferEvent::SpotifyPlaylists(_)
-        | crate::transfer::actor::TransferEvent::LocalPlaylistRequest(_)
-        | crate::transfer::actor::TransferEvent::JobDone(_)
-        | crate::transfer::actor::TransferEvent::JobRejected { .. }
-        | crate::transfer::actor::TransferEvent::JobFailed { .. } => EventPolicy::MustDeliver {
-            lane: Lane::WorkResult,
         },
     }
 }
@@ -219,24 +196,6 @@ mod tests {
                 },
                 confirmation: None,
             }),
-            EventPolicy::MustDeliver {
-                lane: Lane::WorkResult,
-            }
-        );
-        assert_eq!(
-            transfer_event_policy(&crate::transfer::actor::TransferEvent::Disconnected),
-            EventPolicy::MustDeliver {
-                lane: Lane::WorkResult,
-            }
-        );
-        let (request, _reply) = crate::transfer::actor::LocalPlaylistRequest::for_test(
-            1,
-            crate::transfer::local_playlist::LocalPlaylistOwnerRequest::Snapshot,
-        );
-        assert_eq!(
-            transfer_event_policy(
-                &crate::transfer::actor::TransferEvent::LocalPlaylistRequest(request),
-            ),
             EventPolicy::MustDeliver {
                 lane: Lane::WorkResult,
             }

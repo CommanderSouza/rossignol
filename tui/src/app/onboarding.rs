@@ -295,22 +295,14 @@ impl App {
             || self.overlays.now_playing_overlay.is_some()
             || self.overlays.key_conflict.is_some()
             || self.overlays.pending_settings_confirm.is_some()
-            || self.overlays.spotify_picker.is_some()
             || self.overlays.context_menu.is_some()
             || self.radio_mode.pending_radio_mode_confirm.is_some()
             || self.local_mode.pending_confirm.is_some()
-            || self.local_mode.pending_organize_confirm.is_some()
-            || self.local_mode.pending_accept_all_confirm.is_some()
-            || self.local_mode.pending_import_record_delete.is_some()
             || self.library_ui.create_input.is_some()
             || self.library_ui.confirm_playlist_delete.is_some()
             || self.library_ui.confirm_delete.is_some()
             || self.library_ui.confirm_download.is_some()
             || self.playlist_picker.is_some()
-            || self
-                .settings
-                .as_ref()
-                .is_some_and(|state| state.spotify_import_mode_dropdown.is_some())
     }
 
     pub(in crate::app) fn onboarding_observation(&self) -> BeginnerObservation {

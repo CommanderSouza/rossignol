@@ -26,21 +26,6 @@ fn on_demand_load(url: &str) -> PlayerCmd {
     PlayerCmd::load(url, crate::player::MediaSourceContext::OnDemand)
 }
 
-fn transfer_progress(job_id: &str) -> crate::transfer::TransferProgress {
-    crate::transfer::TransferProgress {
-        job_id: job_id.to_owned(),
-        stage: crate::transfer::Stage::Matching,
-        done: 1,
-        total: 2,
-        matched: 1,
-        auto_accepted: 0,
-        ambiguous: 0,
-        not_found: 0,
-        written: 0,
-        current: "Artist - Title".to_owned(),
-    }
-}
-
 #[test]
 fn pending_player_cmds_preserve_active_player_barriers_and_order() {
     let mut pending = PendingPlayerCmds::default();
@@ -500,13 +485,6 @@ fn actor_rejection_releases_optimistic_ui_guards() {
     app.streaming.feedback_in_flight = true;
     assert!(recover_actor_rejection(&mut app, ActorRejectionRecovery::AiFeedback).is_none());
     assert!(!app.streaming.feedback_in_flight);
-
-    app.transfer_running = true;
-    assert!(recover_actor_rejection(&mut app, ActorRejectionRecovery::TransferStart).is_none());
-    assert!(!app.transfer_running);
-
-    assert!(recover_actor_rejection(&mut app, ActorRejectionRecovery::TransferCancel).is_none());
-    assert!(app.transfer_running);
     assert!(app.dirty);
 }
 
@@ -603,15 +581,6 @@ fn runtime_event_kind_and_telemetry_slots_are_stable() {
         )))
         .telemetry_slot(),
         Some(RuntimeTelemetrySlot::Static(EventKey::LocalScanProgress))
-    );
-    assert_eq!(
-        RuntimeEvent::Transfer(crate::transfer::actor::TransferEvent::Progress(
-            transfer_progress("import-1"),
-        ))
-        .telemetry_slot(),
-        Some(RuntimeTelemetrySlot::TransferProgress(
-            "import-1".to_owned()
-        ))
     );
     assert_eq!(
         RuntimeEvent::Player(crate::player::PlayerEvent::TimePos(1.0)).telemetry_slot(),
@@ -743,14 +712,6 @@ fn app_message_policy_covers_backpressure_lanes() {
         app_msg_policy(&Msg::Media(crate::media::MediaCommand::Play)),
         EventPolicy::MustDeliver {
             lane: EventLane::Control,
-        }
-    );
-    assert_eq!(
-        app_msg_policy(&Msg::Transfer(
-            crate::transfer::actor::TransferEvent::Disconnected,
-        )),
-        EventPolicy::MustDeliver {
-            lane: EventLane::WorkResult,
         }
     );
 }
@@ -930,15 +891,6 @@ fn runtime_event_to_msg_validates_resolver_urls_and_side_channels() {
         crate::player::lifetime::SignalEvent::Quit,
     ));
     assert!(matches!(msg, Msg::Quit));
-
-    let msg = Msg::from(RuntimeEvent::Transfer(
-        crate::transfer::actor::TransferEvent::Progress(transfer_progress("job-2")),
-    ));
-    assert!(matches!(
-        msg,
-        Msg::Transfer(crate::transfer::actor::TransferEvent::Progress(progress))
-            if progress.job_id == "job-2"
-    ));
 }
 
 #[test]
@@ -1144,15 +1096,6 @@ fn runtime_event_to_msg_preserves_api_player_and_service_payloads() {
         })),
         Msg::Tools(crate::tools::ToolsEvent::Installed { version })
             if version == "2026.07.07"
-    ));
-    assert!(matches!(
-        Msg::from(RuntimeEvent::Transfer(
-            crate::transfer::actor::TransferEvent::AuthDone {
-                display_name: "Tester".to_owned(),
-            },
-        )),
-        Msg::Transfer(crate::transfer::actor::TransferEvent::AuthDone { display_name })
-            if display_name == "Tester"
     ));
 }
 

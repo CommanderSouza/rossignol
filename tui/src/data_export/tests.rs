@@ -6,7 +6,6 @@ use crate::playlists::{Playlist, Playlists};
 use crate::station::{Explore, StationProfile};
 
 const SECRET: &str = "sk-secret-export-sentinel-123456789";
-const SPOTIFY_CLIENT_ID: &str = "spotify-personal-app-export-sentinel";
 const PRIVATE_PATH: &str = "/Users/alice/private/music/secret.flac";
 const PLAYABLE_URL: &str = "https://user:password@example.invalid/private-stream";
 
@@ -27,8 +26,6 @@ fn remote_song() -> Song {
     let mut song = Song::remote("dQw4w9WgXcQ", "Safe title", "Safe artist", "3:32");
     song.origin_url = Some(PLAYABLE_URL.to_owned());
     song.origin_key = Some(SECRET.to_owned());
-    song.import_session_id = Some("transfer-private-session".to_owned());
-    song.import_source_order = Some(7);
     song.album_art_url = Some(PLAYABLE_URL.to_owned());
     song.playable = Some(PlayableRef::YoutubeVideo {
         id: "dQw4w9WgXcQ".to_owned(),
@@ -49,7 +46,6 @@ fn secret_config() -> Config {
         enabled: Some(true),
         recursive: Some(true),
     });
-    config.spotify.client_id = Some(SPOTIFY_CLIENT_ID.to_owned());
     config.tools.ytdlp_path = Some(PathBuf::from(PRIVATE_PATH));
     config.tools.mpv_path = Some(PathBuf::from(PRIVATE_PATH));
     config.audio.mpv.output = Some(SECRET.to_owned());
@@ -223,7 +219,7 @@ fn v3_export_round_trips_listening_operations() {
 }
 
 #[test]
-fn projection_is_fail_closed_for_secrets_paths_urls_and_transfer_fields() {
+fn projection_is_fail_closed_for_secrets_paths_and_urls() {
     let snapshot = fixture_snapshot();
     let text = serde_json::to_string_pretty(&snapshot).expect("serialize snapshot");
 
@@ -231,16 +227,13 @@ fn projection_is_fail_closed_for_secrets_paths_urls_and_transfer_fields() {
         SECRET,
         PRIVATE_PATH,
         PLAYABLE_URL,
-        "transfer-private-session",
         "origin_url",
         "local_path",
-        "import_session_id",
         "cookies_file",
         "gemini_api_key",
         "session_key",
         "api_secret",
         "private-user",
-        SPOTIFY_CLIENT_ID,
     ] {
         assert!(!text.contains(forbidden), "export leaked {forbidden:?}");
     }

@@ -291,18 +291,6 @@ fn backslash_on_the_playlist_root_enqueues_the_whole_playlist() {
     assert_eq!(app.mode, Mode::Library); // enqueue never leaves the screen
 }
 
-#[test]
-fn playlists_reload_reconciles_a_dangling_drilldown() {
-    let mut app = app_with_playlists();
-    app.update(Msg::Key(key(KeyCode::Enter))); // open "Alpha"
-    assert!(app.library_ui.open_playlist.is_some());
-    // Simulate an external rewrite (finished transfer job) that dropped "alpha".
-    app.playlists = Arc::new(crate::playlists::Playlists::default());
-    app.reconcile_playlists_reload();
-    assert!(app.library_ui.open_playlist.is_none());
-    assert_eq!(app.library_ui.selected, 0);
-}
-
 /// Favorites tab with two tracks and one existing playlist ("Mix").
 
 #[test]

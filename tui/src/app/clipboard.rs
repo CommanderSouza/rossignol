@@ -67,27 +67,3 @@ pub(in crate::app) fn copy_to_clipboard(text: &str) -> bool {
         )
     }
 }
-
-pub(in crate::app) fn spotify_auth_url_status(
-    opened: bool,
-    copied: bool,
-    saved_path: Option<&std::path::Path>,
-) -> String {
-    if opened && copied {
-        "Approve Rossignol in the browser (link copied as fallback)".to_owned()
-    } else if opened {
-        "Approve Rossignol in the browser".to_owned()
-    } else if copied {
-        "Could not open browser; link copied. Paste it manually or run `ytt doctor --verbose`."
-            .to_owned()
-    } else if let Some(path) = saved_path {
-        {
-            format!(
-                "Browser/clipboard failed; auth URL saved to {}",
-                path.display()
-            )
-        }
-    } else {
-        "Could not open browser or clipboard; run `ytt auth spotify --client-id …`.".to_owned()
-    }
-}

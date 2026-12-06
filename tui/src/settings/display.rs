@@ -76,11 +76,6 @@ impl SettingsDraft {
             | Field::AnimProgressSparkle
             | Field::AnimBorderChase
             | Field::AnimVisualizer => self.value_display_graphics(field),
-            Field::SpotifyClientId
-            | Field::SpotifyRedirectPort
-            | Field::SpotifyConnect
-            | Field::SpotifyImportMode
-            | Field::SpotifyImport => self.value_display_accounts(field),
         }
     }
 
@@ -229,45 +224,6 @@ impl SettingsDraft {
                 toggle_str(field.anim_flag(&mut a).map(|b| *b).unwrap_or(false))
             }
             _ => unreachable!("non-Graphics field delegated to Graphics display"),
-        }
-    }
-
-    fn value_display_accounts(&self, field: Field) -> String {
-        match field {
-            Field::SpotifyClientId => {
-                if self.spotify_client_id.trim().is_empty() {
-                    "(none — create an app at developer.spotify.com)".to_owned()
-                } else {
-                    self.spotify_client_id.clone()
-                }
-            }
-            Field::SpotifyRedirectPort => {
-                if self.spotify_redirect_port.trim().is_empty() {
-                    format!(
-                        "({}: {})",
-                        "default",
-                        crate::config::SPOTIFY_REDIRECT_PORT_DEFAULT
-                    )
-                } else {
-                    self.spotify_redirect_port.clone()
-                }
-            }
-            Field::SpotifyConnect => {
-                if !self.spotify_connected {
-                    "↵ connect in browser".to_owned()
-                } else if self.spotify_stale {
-                    "needs reconnect · ↵ reconnect in browser".to_owned()
-                } else if self.spotify_username.trim().is_empty() {
-                    "connected · ↵ disconnect".to_owned()
-                } else {
-                    format!("connected as {} · ↵ disconnect", self.spotify_username)
-                }
-            }
-            Field::SpotifyImportMode => self.spotify_import_mode.label().to_owned(),
-            Field::SpotifyImport => {
-                "↵ pick a playlist (↵ again cancels a running import)".to_owned()
-            }
-            _ => unreachable!("non-Accounts field delegated to Accounts display"),
         }
     }
 }

@@ -6,15 +6,12 @@ mod dialogs;
 mod footer;
 mod keys;
 mod music_server;
-mod spotify;
 mod sync;
 mod sync_wizard;
 mod tabs;
 
 pub use dialogs::{render_confirm, render_conflict};
 pub(crate) use music_server::render_music_server_wizard;
-pub(super) use spotify::render_spotify_import_mode_dropdown_popup;
-pub use spotify::render_spotify_picker;
 pub(crate) use sync::render_sync;
 pub(crate) use sync_wizard::render_sync_wizard;
 
@@ -129,10 +126,10 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         .into_iter()
         .map(Line::from)
         .collect();
-    // The footer row doubles as the status/toast surface. An active status message (Spotify
-    // connect/import feedback, errors, the browser/clipboard-fallback hint) takes the row so it
-    // is visible without leaving Settings; otherwise the keybinding hint shows. Every other view
-    // renders `app.status` — Settings must too, or account actions look like silent no-ops.
+    // The footer row doubles as the status/toast surface. An active status message (save
+    // feedback, errors, the browser/clipboard-fallback hint) takes the row so it is visible
+    // without leaving Settings; otherwise the keybinding hint shows. Every other view renders
+    // `app.status` — Settings must too, or button actions look like silent no-ops.
     // With the docked control box on screen its title row already shows the same status, so
     // the footer keeps the keybinding hint instead of doubling the message.
     if crate::ui::status_band_active(app) {
@@ -411,7 +408,6 @@ fn render_fields(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
     // Per-control click targets (checkbox / arrows / button / text) on top of the row rects, so
     // they win where they overlap (`mouse_target_at` takes the last-registered match).
     register_field_controls(app, st, area, offset, &display_to_field);
-    spotify::render_spotify_import_mode_dropdown(frame, app, st, area, offset, &display_to_field);
     // Right-border scrollbar tracking the viewport; a no-op when every row fits.
     buttons::render_list_scrollbar(
         frame,
@@ -519,9 +515,6 @@ fn register_field_controls(
                 put(vx, 3, y, MouseTarget::SettingsChange { row: i, delta: 1 });
             }
             FieldKind::Select | FieldKind::Slider => {
-                if field == Field::SpotifyImportMode {
-                    put(vx, w, y, MouseTarget::SettingsSpotifyImportModeMenu);
-                }
                 put(vx, 1, y, MouseTarget::SettingsChange { row: i, delta: -1 });
                 let last = vx.saturating_add(w.saturating_sub(1));
                 put(last, 1, y, MouseTarget::SettingsChange { row: i, delta: 1 });

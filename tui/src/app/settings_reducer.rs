@@ -4,32 +4,6 @@ use super::*;
 mod commit;
 mod navigation;
 mod persist_text;
-mod transfer;
-
-/// Decide the Spotify account row's state from the saved token's embedded Client ID
-/// (`None` = no token) and the configured Client ID. Returns
-/// `(connected, stale, effective_client_id)`:
-/// - `connected`: a token exists at all.
-/// - `stale`: a token exists but the connection is *orphaned* — config has no Client ID,
-///   or it no longer matches the token's. The row then offers a browser reconnect
-///   instead of disconnect. (A merely-expired-but-matching token is *not* stale: it
-///   refreshes on its own, and forcing re-auth there would drop the disconnect action.)
-/// - `effective_client_id`: the configured Client ID, or — when config lost it — the one
-///   recovered from the token, so a one-press reconnect has an ID to authorize with.
-fn spotify_row_state(token_client_id: Option<&str>, cfg_client_id: &str) -> (bool, bool, String) {
-    let cfg = cfg_client_id.trim();
-    let connected = token_client_id.is_some();
-    let effective = if cfg.is_empty() {
-        token_client_id.unwrap_or_default().trim().to_owned()
-    } else {
-        cfg_client_id.to_owned()
-    };
-    let stale = token_client_id.is_some_and(|tok| {
-        let tok = tok.trim();
-        cfg.is_empty() || (!tok.is_empty() && cfg != tok)
-    });
-    (connected, stale, effective)
-}
 
 fn draft_toggle_flag(field: Field, draft: &mut SettingsDraft) -> Option<&mut bool> {
     Some(match field {
@@ -118,15 +92,6 @@ impl App {
                 .unwrap_or_default()
         };
         let local_root = self.config.local.first_root();
-        // Spotify connection state, decided once (one token-file read). See
-        // `spotify_row_state`: recovers a lost Client ID from the token and flags an
-        // orphaned connection so the row can offer a browser reconnect.
-        let spotify_token = crate::spotify::auth::SpotifyToken::load();
-        let cfg_spotify_client_id = self.config.spotify.client_id.clone().unwrap_or_default();
-        let (spotify_connected, spotify_stale, spotify_client_id) = spotify_row_state(
-            spotify_token.as_ref().map(|t| t.client_id.as_str()),
-            &cfg_spotify_client_id,
-        );
         let draft = SettingsDraft {
             beginner_mode: self.config.beginner_mode,
             restart_beginner_tutorial: false,
@@ -167,19 +132,6 @@ impl App {
             theme: self.theme.clone(),
             language: self.config.effective_language(),
             animations: self.config.animations,
-            spotify_client_id,
-            spotify_redirect_port: self
-                .config
-                .spotify
-                .redirect_port
-                .map(|p| p.to_string())
-                .unwrap_or_default(),
-            spotify_import_mode: self.config.spotify.import_mode,
-            // Connection state computed above; the display name arrives only when a
-            // connect flow completes in this session.
-            spotify_connected,
-            spotify_stale,
-            spotify_username: String::new(),
         };
         self.settings = Some(Box::new(SettingsState {
             tab: SettingsTab::General,
@@ -191,7 +143,6 @@ impl App {
             keymap: self.keymap.clone(),
             mousemap: self.mousemap.clone(),
             capturing: None,
-            spotify_import_mode_dropdown: None,
             personal_data_export: self.personal_export_status(),
         }));
         self.mode = Mode::Settings;
@@ -203,20 +154,9 @@ impl App {
     }
 
     pub(in crate::app) fn on_key_settings(&mut self, k: KeyEvent) -> Vec<Cmd> {
-        if self
-            .settings
-            .as_ref()
-            .is_some_and(|s| s.spotify_import_mode_dropdown.is_some())
-        {
-            return self.settings_spotify_import_mode_dropdown_key(k);
-        }
         // While editing a text field, keys feed the buffer until Enter/Esc commits it.
         if self.settings.as_ref().is_some_and(|s| s.editing_text) {
             return self.settings_edit_text(k);
-        }
-        // The Spotify playlist picker overlay swallows navigation keys while open.
-        if self.overlays.spotify_picker.is_some() {
-            return self.spotify_picker_key(k);
         }
         let on_keys_tab = self
             .settings
@@ -499,14 +439,6 @@ impl App {
                 self.status.text = format!("{}: {}", "Curating style", next.label());
                 Vec::new()
             }
-            Field::SpotifyImportMode => {
-                let s = self.settings_mut();
-                let next = s.draft.spotify_import_mode.cycled(dir >= 0);
-                s.draft.spotify_import_mode = next;
-                s.spotify_import_mode_dropdown = None;
-                self.status.text = format!("{}: {}", "Spotify import mode", next.label());
-                Vec::new()
-            }
             Field::AlbumArtQuality => {
                 let s = self.settings_mut();
                 let next = s.draft.album_art_quality.cycled(dir >= 0);
@@ -623,16 +555,12 @@ impl App {
             | Field::AudioMpvDevice
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
-            | Field::SpotifyClientId
-            | Field::SpotifyRedirectPort
             | Field::ThemeColor(_)
             | Field::ExportPersonalData
             | Field::ResetKeybindings
             | Field::ResetAll
             | Field::About
             | Field::AudioOutput
-            | Field::SpotifyConnect
-            | Field::SpotifyImport
             | Field::DjAiSignIn => Vec::new(),
         }
     }
@@ -655,10 +583,6 @@ impl App {
                 Vec::new()
             }
             FieldKind::Toggle => self.settings_change(1),
-            FieldKind::Select if field == Field::SpotifyImportMode => {
-                self.settings_open_spotify_import_mode_dropdown();
-                Vec::new()
-            }
             FieldKind::Select if field == Field::LongFormSeekOptimization => {
                 self.settings_change(1)
             }
@@ -679,139 +603,9 @@ impl App {
                     self.dirty = true;
                     Vec::new()
                 }
-                Field::SpotifyConnect => {
-                    let (connected, stale, client_id, port) = {
-                        let st = self.settings_mut();
-                        (
-                            st.draft.spotify_connected,
-                            st.draft.spotify_stale,
-                            st.draft.spotify_client_id.trim().to_owned(),
-                            st.draft
-                                .spotify_redirect_port
-                                .trim()
-                                .parse::<u16>()
-                                .unwrap_or(crate::config::SPOTIFY_REDIRECT_PORT_DEFAULT),
-                        )
-                    };
-                    // A healthy connection disconnects. Everything else — no token, or an
-                    // orphaned/stale one — takes the browser (re)connect path instead, so
-                    // the user always has a way to open the approval page.
-                    if connected && !stale {
-                        self.settings_request_confirm(SettingsConfirm::SpotifyDisconnect);
-                        return Vec::new();
-                    }
-                    self.dirty = true;
-                    if client_id.is_empty() {
-                        self.status.text =
-                            "Set a Client ID first (create an app at developer.spotify.com)"
-                                .to_owned();
-                        self.status.kind = StatusKind::Error;
-                        return Vec::new();
-                    }
-                    self.status.text = if stale {
-                        "Reconnecting Spotify…".to_owned()
-                    } else {
-                        "Starting Spotify authorization…".to_owned()
-                    };
-                    self.status.kind = StatusKind::Info;
-                    vec![Cmd::Transfer(
-                        crate::transfer::actor::TransferCmd::AuthStart { client_id, port },
-                    )]
-                }
-                Field::SpotifyImport => {
-                    self.dirty = true;
-                    // While a job runs, the same button cancels it (the checkpoint
-                    // survives — `ytt transfer resume` can pick it back up).
-                    if self.transfer_running {
-                        self.transfer_running = false;
-                        self.status.text = "Cancelling the import…".to_owned();
-                        self.status.kind = StatusKind::Info;
-                        return vec![Cmd::Transfer(
-                            crate::transfer::actor::TransferCmd::CancelJob,
-                        )];
-                    }
-                    // Re-derive from the token file, not the draft snapshot: a CLI `ytt auth
-                    // spotify` run while this screen was open never refreshed the draft.
-                    let token = crate::spotify::auth::SpotifyToken::load();
-                    let connected = token.is_some();
-                    let cfg_cid = self.config.spotify.client_id.clone().unwrap_or_default();
-                    let stale =
-                        spotify_row_state(token.as_ref().map(|t| t.client_id.as_str()), &cfg_cid).1;
-                    if let Some(st) = self.settings.as_mut() {
-                        st.draft.spotify_connected = connected;
-                        st.draft.spotify_stale = stale;
-                    }
-                    if !connected {
-                        self.status.text = "Connect Spotify first".to_owned();
-                        self.status.kind = StatusKind::Error;
-                        return Vec::new();
-                    }
-                    self.status.text = "Loading Spotify playlists…".to_owned();
-                    self.status.kind = StatusKind::Info;
-                    vec![Cmd::Transfer(
-                        crate::transfer::actor::TransferCmd::ListSpotifyPlaylists,
-                    )]
-                }
                 _ => Vec::new(),
             },
             _ => Vec::new(),
         }
-    }
-}
-
-#[cfg(test)]
-mod spotify_state_tests {
-    use super::spotify_row_state;
-
-    #[test]
-    fn no_token_is_not_connected() {
-        let (connected, stale, cid) = spotify_row_state(None, "");
-        assert!(!connected);
-        assert!(!stale);
-        assert_eq!(cid, "");
-        // A configured Client ID with no token is still "not connected", not stale.
-        let (connected, stale, cid) = spotify_row_state(None, "cfg-id");
-        assert!(!connected);
-        assert!(!stale);
-        assert_eq!(cid, "cfg-id");
-    }
-
-    #[test]
-    fn matching_client_id_is_healthy_connected() {
-        // Config knows the same Client ID the token was minted with → disconnect, not reconnect.
-        let (connected, stale, cid) = spotify_row_state(Some("app-123"), "app-123");
-        assert!(connected);
-        assert!(!stale);
-        assert_eq!(cid, "app-123");
-        // Whitespace differences don't count as a mismatch.
-        let (_, stale, _) = spotify_row_state(Some("app-123"), "  app-123  ");
-        assert!(!stale);
-    }
-
-    #[test]
-    fn orphaned_client_id_is_stale_and_recovers_from_token() {
-        // The reported bug: config lost the Client ID but the token still embeds it.
-        let (connected, stale, cid) = spotify_row_state(Some("app-123"), "");
-        assert!(connected);
-        assert!(stale, "orphaned connection should offer reconnect");
-        assert_eq!(cid, "app-123", "Client ID recovered from the token");
-    }
-
-    #[test]
-    fn mismatched_client_id_is_stale_but_keeps_configured_value() {
-        // Config points at a different app than the saved token → reconnect.
-        let (connected, stale, cid) = spotify_row_state(Some("token-app"), "config-app");
-        assert!(connected);
-        assert!(stale);
-        assert_eq!(cid, "config-app");
-    }
-
-    #[test]
-    fn token_without_embedded_id_is_not_stale_when_config_has_one() {
-        // Legacy token with no embedded Client ID: nothing to mismatch against.
-        let (connected, stale, cid) = spotify_row_state(Some(""), "config-app");
-        assert!(connected);
-        assert!(!stale);
-        assert_eq!(cid, "config-app");
     }
 }

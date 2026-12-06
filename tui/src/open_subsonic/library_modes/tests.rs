@@ -2,10 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::{
-    PublishAudience, ensure_scoped_directory, publish_modes, reject_symlink_or_non_directory,
-    validate_publish_mode,
-};
+use super::{ensure_scoped_directory, publish_modes, reject_symlink_or_non_directory};
 
 fn temp_root(label: &str) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -37,11 +34,10 @@ fn a_private_root_keeps_a_shared_library_publish_private() {
     let root = temp_root("shared-from-private-root");
     set_mode(&root, 0o700);
 
-    let modes = publish_modes(PublishAudience::SharedLibrary, &root).unwrap();
+    let modes = publish_modes(&root).unwrap();
 
     assert_eq!(modes.file, Some(0o600));
     assert_eq!(modes.directory, Some(0o700));
-    assert_eq!(modes.sidecar, Some(0o600));
     let _ = fs::remove_dir_all(root);
 }
 
@@ -51,13 +47,12 @@ fn a_group_readable_root_publishes_group_readable_artifacts() {
     let root = temp_root("shared-from-group-root");
     set_mode(&root, 0o750);
 
-    let modes = publish_modes(PublishAudience::SharedLibrary, &root).unwrap();
+    let modes = publish_modes(&root).unwrap();
 
     // A server daemon under its own account reads through the group bit, so the artifact has to
-    // carry it too. The sidecar deliberately does not.
+    // carry it too.
     assert_eq!(modes.file, Some(0o640));
     assert_eq!(modes.directory, Some(0o750));
-    assert_eq!(modes.sidecar, Some(0o600));
     let _ = fs::remove_dir_all(root);
 }
 
@@ -67,36 +62,10 @@ fn a_world_readable_root_publishes_world_readable_artifacts() {
     let root = temp_root("shared-from-world-root");
     set_mode(&root, 0o755);
 
-    let modes = publish_modes(PublishAudience::SharedLibrary, &root).unwrap();
+    let modes = publish_modes(&root).unwrap();
 
     assert_eq!(modes.file, Some(0o644));
     assert_eq!(modes.directory, Some(0o755));
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-#[cfg(unix)]
-fn a_private_audience_never_widens_with_the_root() {
-    let root = temp_root("private-from-world-root");
-    set_mode(&root, 0o755);
-
-    let modes = publish_modes(PublishAudience::Private, &root).unwrap();
-
-    assert_eq!(modes.file, Some(0o600));
-    assert_eq!(modes.sidecar, Some(0o600));
-    assert_eq!(modes.directory, None);
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn an_inherited_audience_requests_no_mode_at_all() {
-    let root = temp_root("inherited");
-
-    let modes = publish_modes(PublishAudience::Inherited, &root).unwrap();
-
-    assert_eq!(modes.file, None);
-    assert_eq!(modes.sidecar, None);
-    assert_eq!(modes.directory, None);
     let _ = fs::remove_dir_all(root);
 }
 
@@ -106,33 +75,22 @@ fn an_other_only_readable_root_publishes_a_conventional_world_readable_file() {
     let root = temp_root("shared-from-other-only-root");
     set_mode(&root, 0o705);
 
-    let modes = publish_modes(PublishAudience::SharedLibrary, &root).unwrap();
+    let modes = publish_modes(&root).unwrap();
 
     // The root grants the world what it denies the group. The file normalizes to 0o644 because
     // the mirrored 0o604 is not an accepted publication mode; the directory mirror still denies
     // group traversal, so effective access is unchanged.
     assert_eq!(modes.file, Some(0o644));
     assert_eq!(modes.directory, Some(0o705));
-    assert_eq!(modes.sidecar, Some(0o600));
     let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn only_owner_readable_publication_modes_are_accepted() {
-    validate_publish_mode(None).unwrap();
-    validate_publish_mode(Some(0o600)).unwrap();
-    validate_publish_mode(Some(0o640)).unwrap();
-    validate_publish_mode(Some(0o644)).unwrap();
-    validate_publish_mode(Some(0o604)).unwrap_err();
-    validate_publish_mode(Some(0o666)).unwrap_err();
-    validate_publish_mode(Some(0o777)).unwrap_err();
 }
 
 #[test]
 fn scoped_directories_are_created_beneath_the_root() {
     let root = temp_root("scoped-create");
 
-    let created = ensure_scoped_directory(&root, Path::new("Rossignol/Artist/Album"), None).unwrap();
+    let created =
+        ensure_scoped_directory(&root, Path::new("Rossignol/Artist/Album"), None).unwrap();
 
     assert_eq!(created, root.join("Rossignol").join("Artist").join("Album"));
     assert!(created.is_dir());
@@ -186,7 +144,8 @@ fn scoped_directory_creation_applies_the_requested_mode() {
     let root = temp_root("scoped-mode");
     set_mode(&root, 0o755);
 
-    let created = ensure_scoped_directory(&root, Path::new("Rossignol/Artist"), Some(0o755)).unwrap();
+    let created =
+        ensure_scoped_directory(&root, Path::new("Rossignol/Artist"), Some(0o755)).unwrap();
 
     assert_eq!(mode_of(&created) & 0o755, 0o755);
     let _ = fs::remove_dir_all(root);

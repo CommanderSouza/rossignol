@@ -56,8 +56,7 @@ fn help() {
     println!("  diagnose Write a yt-dlp/mpv diagnostic bundle for bug reports");
 }
 
-/// A current-thread runtime for the one-shot commands (precedent: the auth/transfer
-/// subcommands — never the multi-thread TUI runtime).
+/// A current-thread runtime for the one-shot commands — never the multi-thread TUI runtime.
 fn block_on<F: std::future::Future>(fut: F) -> Option<F::Output> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

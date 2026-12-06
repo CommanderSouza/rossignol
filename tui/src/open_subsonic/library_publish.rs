@@ -24,9 +24,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::transfer::artifact_identity::{ARTIFACT_AUDIO_MAX_BYTES, file_identity_from_open};
-use crate::transfer::library_modes::{
-    PublishAudience, ensure_scoped_directory, publish_modes, reject_symlink_or_non_directory,
+use super::file_identity::{ARTIFACT_AUDIO_MAX_BYTES, file_identity_from_open};
+use super::library_modes::{
+    ensure_scoped_directory, publish_modes, reject_symlink_or_non_directory,
 };
 use crate::util::safe_fs;
 
@@ -164,7 +164,7 @@ pub(crate) fn publish_into_library(
         )
     })?;
 
-    let modes = publish_modes(PublishAudience::SharedLibrary, &destination_root)?;
+    let modes = publish_modes(&destination_root)?;
     ensure_scoped_directory(&destination_root, &plan.relative_dir, modes.directory)?;
 
     // Opened once and reused for every read below. Checking the path and then reopening it would
@@ -297,7 +297,7 @@ fn copy_source_into_stage(
 fn local_identity(
     source_file: &mut std::fs::File,
     source: &Path,
-) -> Result<crate::transfer::artifact_identity::ArtifactFileIdentity> {
+) -> Result<super::file_identity::ArtifactFileIdentity> {
     source_file.seek(SeekFrom::Start(0))?;
     let identity = file_identity_from_open(source_file, source, ARTIFACT_AUDIO_MAX_BYTES)?;
     Ok(identity)

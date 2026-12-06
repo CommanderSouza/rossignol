@@ -24,7 +24,6 @@ mod animation;
 mod audio;
 mod recovery;
 mod sleep_timer;
-mod spotify;
 mod storage;
 mod visual;
 pub use animation::{AnimationsConfig, FPS_DEFAULT, FPS_MAX, FPS_MIN};
@@ -35,7 +34,6 @@ pub use audio::{
     MpvAudioRuntimeConfig,
 };
 pub use sleep_timer::SleepTimerConfig;
-pub use spotify::SpotifyImportMode;
 pub use storage::{
     default_cookies_file, default_download_dir, default_music_dir, peek_saved_language,
 };
@@ -125,27 +123,6 @@ pub fn clamp_seek_seconds(s: f64) -> f64 {
 pub const DOWNLOAD_CONCURRENCY_MIN: usize = 1;
 pub const DOWNLOAD_CONCURRENCY_MAX: usize = 3;
 pub const DOWNLOAD_CONCURRENCY_DEFAULT: usize = 2;
-
-/// Spotify Web API access (the transfer feature). Development-mode apps are limited to an
-/// allowlist of 25 users, so every user registers their **own** app at
-/// developer.spotify.com and pastes the Client ID here — there is no embedded one. Tokens
-/// live in a separate `spotify_token.json` (the client rotates refresh tokens outside the
-/// settings screen; splitting the files avoids write races with config saves).
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SpotifyConfig {
-    /// The user's own app Client ID (PKCE — no secret exists).
-    pub client_id: Option<String>,
-    /// Loopback-redirect port; the app's registered redirect URI must be exactly
-    /// `http://127.0.0.1:<port>/callback`. `None` → [`SPOTIFY_REDIRECT_PORT_DEFAULT`].
-    pub redirect_port: Option<u16>,
-    /// Optional market (ISO country code) for Spotify track search during export.
-    pub market: Option<String>,
-    /// How the TUI import flow handles ambiguous matches when creating local Library playlists.
-    pub import_mode: SpotifyImportMode,
-}
-
-pub const SPOTIFY_REDIRECT_PORT_DEFAULT: u16 = 9271;
 
 /// External-tool management (the managed yt-dlp and binary-path overrides), grouped
 /// under one JSON key (`"tools"`), every field `#[serde(default)]` so older config
@@ -331,9 +308,6 @@ pub struct Config {
     /// Linux MPRIS — and accept media keys / widget control. `None` → on.
     pub media_controls: Option<bool>,
 
-    /// Spotify Web API app registration for playlist import/export. See [`SpotifyConfig`].
-    pub spotify: SpotifyConfig,
-
     /// Managed yt-dlp + binary-path overrides. See [`ToolsConfig`] and [`crate::tools`].
     pub tools: ToolsConfig,
 
@@ -347,9 +321,6 @@ pub struct Config {
 
 /// Local Deck library roots. Kept separate from `download_dir`: the download folder remains the
 /// app-owned fallback, while these settings describe broader user-owned music folders.
-pub const LOCAL_IMPORT_PATH_TEMPLATE_DEFAULT: &str =
-    "{album_artist}/{year} - {album}/{disc_track} - {title} [{youtube_id}]";
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct LocalConfig {
@@ -359,8 +330,6 @@ pub struct LocalConfig {
     /// Additional user music folders. The current Settings UI edits the first entry; the Vec
     /// leaves room for a later multi-root editor without another config migration.
     pub roots: Vec<LocalRootConfig>,
-    /// Path template used by import organization commands when no CLI override is provided.
-    pub import_path_template: Option<String>,
 }
 
 impl LocalConfig {
@@ -370,14 +339,6 @@ impl LocalConfig {
 
     pub fn first_root(&self) -> Option<&LocalRootConfig> {
         self.roots.first()
-    }
-
-    pub fn import_path_template(&self) -> &str {
-        self.import_path_template
-            .as_deref()
-            .map(str::trim)
-            .filter(|template| !template.is_empty())
-            .unwrap_or(LOCAL_IMPORT_PATH_TEMPLATE_DEFAULT)
     }
 }
 
@@ -469,7 +430,6 @@ impl Default for Config {
             keybindings: std::collections::BTreeMap::new(),
             mouse_bindings: std::collections::BTreeMap::new(),
             media_controls: None,
-            spotify: SpotifyConfig::default(),
             tools: ToolsConfig::default(),
             audio: AudioConfig::default(),
             sleep_timer: SleepTimerConfig::default(),
@@ -635,13 +595,6 @@ impl Config {
     /// Windows SMTC, Linux MPRIS) and accept media keys / widget control (default on).
     pub fn effective_media_controls(&self) -> bool {
         self.media_controls.unwrap_or(true)
-    }
-
-    /// The Spotify loopback-redirect port (must match the registered redirect URI).
-    pub fn effective_spotify_port(&self) -> u16 {
-        self.spotify
-            .redirect_port
-            .unwrap_or(SPOTIFY_REDIRECT_PORT_DEFAULT)
     }
 
     /// The ten band gains to apply: the hand-tuned array if set, else the preset's.

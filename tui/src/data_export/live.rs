@@ -175,7 +175,6 @@ impl CloneBudget {
             song.isrc.as_deref(),
             song.origin_key.as_deref(),
             song.origin_url.as_deref(),
-            song.import_session_id.as_deref(),
             song.yt_video_id.as_deref(),
         ] {
             self.add_optional_text(value)?;

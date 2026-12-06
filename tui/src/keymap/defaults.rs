@@ -136,7 +136,6 @@ pub fn default_bindings() -> Vec<(KeyContext, Action, Chord)> {
         (C::Library, A::LibraryRemove, key(KeyCode::Delete)),
         (C::Library, A::LibraryFilter, ch('/')),
         (C::Library, A::Back, ch('q')),
-        (C::LocalDeck, A::AcceptAllImportReview, ch('A')),
         (C::LocalDeck, A::OpenLocalFind, ctrl('f')),
         (C::LocalDeck, A::LocalCrossfadeDown, ch('[')),
         (C::LocalDeck, A::LocalCrossfadeUp, ch(']')),

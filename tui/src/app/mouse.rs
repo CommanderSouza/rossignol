@@ -429,17 +429,6 @@ impl App {
             self.dirty = true;
             return Vec::new();
         }
-        // The Spotify import picker captures the wheel to move its own selection, matching the
-        // keyboard ↑/↓ (the render pass keeps the selection in view).
-        if let Some(p) = self.overlays.spotify_picker.as_mut() {
-            p.selected = if up {
-                p.selected.saturating_sub(n)
-            } else {
-                (p.selected + n).min(p.items.len().saturating_sub(1))
-            };
-            self.dirty = true;
-            return Vec::new();
-        }
         if self.queue_popup.open {
             self.queue_popup.scroll.wheel(up, n, self.queue.len());
             self.dirty = true;

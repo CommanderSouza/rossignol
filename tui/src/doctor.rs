@@ -212,17 +212,6 @@ fn secret_files(cfg: &config::Config) -> Vec<SecretFile> {
             },
         );
     }
-    if let Some(path) = crate::spotify::auth::token_path() {
-        push_secret_file(
-            &mut files,
-            SecretFile {
-                label: "spotify_token.json",
-                note: "Spotify OAuth access and refresh tokens.",
-                path,
-                cleanup_managed_backups: true,
-            },
-        );
-    }
     files
 }
 

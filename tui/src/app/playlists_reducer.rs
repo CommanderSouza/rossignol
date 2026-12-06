@@ -4,9 +4,7 @@
 //! The tab has two levels sharing the Library cursor/scroll state: the *root* lists the
 //! playlists themselves (`open_playlist == None`); opening one drills down into its songs,
 //! which then flow through the ordinary Library row paths (play / enqueue / favorite /
-//! download / remove). Every mutation persists immediately via [`Cmd::Persist`] —
-//! the transfer engine writes `playlists.json` directly and the app reloads it on job
-//! completion, so unsaved in-memory edits would be silently dropped.
+//! download / remove). Every mutation persists immediately via [`Cmd::Persist`].
 
 use super::*;
 use crate::playlists::Playlist;
@@ -240,31 +238,12 @@ impl App {
     /// bound to [`Action::PlaylistCreate`] (so a rebind updates the message in lock-step),
     /// riding the shared status line, which auto-expires after `STATUS_TTL`.
     pub(in crate::app) fn hint_playlist_create(&mut self) {
-        let key = self.keymap.label_for_display(
-            KeyContext::Playlists,
-            Action::PlaylistCreate,
-            false,
-        );
+        let key =
+            self.keymap
+                .label_for_display(KeyContext::Playlists, Action::PlaylistCreate, false);
         self.status.kind = StatusKind::Info;
         self.status.text = format!("Press {key} to create a new playlist");
         self.dirty = true;
-    }
-
-    /// After an external rewrite of the playlists store (a finished transfer job), drop a
-    /// drill-down or pending delete whose playlist no longer exists and re-clamp the cursor.
-    pub(in crate::app) fn reconcile_playlists_reload(&mut self) {
-        if let Some(id) = self.library_ui.open_playlist.as_deref()
-            && self.playlists.find(id).is_none()
-        {
-            self.library_ui.open_playlist = None;
-        }
-        if let Some(id) = self.library_ui.confirm_playlist_delete.as_deref()
-            && self.playlists.find(id).is_none()
-        {
-            self.library_ui.confirm_playlist_delete = None;
-        }
-        self.clamp_library_selection();
-        self.bridges.library_scroll.reset();
     }
 
     /// Open the picker over the current screen for `songs` (a library selection, one

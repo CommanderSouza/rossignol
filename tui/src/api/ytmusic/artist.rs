@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use ytmapi_rs::common::{AlbumID, ArtistChannelID, YoutubeID};
 use ytmapi_rs::query::GetArtistQuery;
 
-use super::{YtMusicApi, auth_search_degraded, transfer_api, ytdlp_search};
+use super::{YtMusicApi, auth_search_degraded, catalog, ytdlp_search};
 use crate::api::{ArtistPage, Song};
 use crate::util::sanitize;
 
@@ -26,7 +26,7 @@ pub(super) async fn search_artists(api: &YtMusicApi, query: &str) -> Result<Vec<
             }
         }
     }
-    let client = transfer_api::anonymous_ytmusic_client().await?;
+    let client = catalog::anonymous_ytmusic_client().await?;
     let results = client
         .search_artists(query)
         .await
@@ -50,7 +50,7 @@ pub(super) async fn artist_page(api: &YtMusicApi, channel_id: &str) -> Result<Ar
                 }
             }
         }
-        let client = transfer_api::anonymous_ytmusic_client().await?;
+        let client = catalog::anonymous_ytmusic_client().await?;
         let artist = client
             .get_artist(GetArtistQuery::new(ArtistChannelID::from_raw(channel_id)))
             .await
@@ -84,7 +84,7 @@ pub(super) async fn album_tracks(api: &YtMusicApi, album_id: &str) -> Result<Vec
             }
         }
     }
-    let client = transfer_api::anonymous_ytmusic_client().await?;
+    let client = catalog::anonymous_ytmusic_client().await?;
     let album = client
         .get_album(AlbumID::from_raw(album_id))
         .await

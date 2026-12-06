@@ -1116,7 +1116,7 @@ mod tests {
         )
         .unwrap();
 
-        let non_store_path = directory.join("transfer-checkpoint.json");
+        let non_store_path = directory.join("other-checkpoint.json");
         let non_store_error =
             crate::util::safe_fs::write_private_atomic(&non_store_path, b"checkpoint").unwrap_err();
         assert_eq!(non_store_error.kind(), std::io::ErrorKind::WouldBlock);

@@ -7,8 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 
 use crate::app::{
-    App, LocalImportAcceptAllConfirm, LocalModeConfirm, LocalOrganizeConfirm, LocalRowsSnapshot,
-    LocalSection, MouseTarget, ScrollSurface,
+    App, LocalModeConfirm, LocalRowsSnapshot, LocalSection, MouseTarget, ScrollSurface,
 };
 use crate::theme::ThemeRole as R;
 use crate::ui::buttons;
@@ -47,7 +46,7 @@ fn render_with_snapshot(frame: &mut Frame, app: &App, area: Rect, local_rows: &L
     .split(inner);
 
     render_header(frame, app, local_rows, rows[0]);
-    render_status(frame, app, local_rows, rows[1]);
+    render_status(frame, app, rows[1]);
     render_body(frame, app, local_rows, rows[2]);
     crate::ui::control_box::render_docked(frame, app, rows[3]);
     buttons::render_help_button(frame, app, rows[4]);
@@ -120,7 +119,7 @@ fn render_header(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, a
     }
 }
 
-fn render_status(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, area: Rect) {
+fn render_status(frame: &mut Frame, app: &App, area: Rect) {
     if app.local_mode.ui.filter_editing {
         let query = &app.local_mode.ui.filter_query;
         let cursor = app.local_mode.ui.filter_cursor.byte_index(query);
@@ -144,8 +143,6 @@ fn render_status(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, a
     }
     let text = if !app.local_mode.ui.filter_query.is_empty() {
         format!("{}: /{}", "Filter", app.local_mode.ui.filter_query)
-    } else if let Some(hint) = app.local_import_action_hint_for_snapshot(local_rows) {
-        hint
     } else if app.local_mode.index.loading {
         "Loading the Local Deck index...".to_owned()
     } else if app.local_mode.index.scanning {
@@ -357,23 +354,11 @@ fn render_rows(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, are
     let row_width = area.width.saturating_sub(1);
     let sel_style = crate::ui::selection_highlight(app);
     let primary_style = app.theme.style(R::TextPrimary);
-    let error_style = app.theme.style(R::Error);
-    let sel_del_style = ratatui::style::Style::default()
-        .fg(app.theme.color(R::SelectionFg))
-        .bg(app.theme.color(R::SelectionBg));
 
-    for (vis, (i, song)) in rows
-        .iter()
-        .enumerate()
-        .skip(start)
-        .take(visible)
-        .enumerate()
-    {
+    for (vis, i) in (0..len).skip(start).take(visible).enumerate() {
         let y = area.y + vis as u16;
         let selected = i == cursor;
-        let deletable = app.local_import_record_deletable_at(local_rows, i);
-        let delete_width = if deletable { 2 } else { 0 };
-        let body_w = row_width.saturating_sub(delete_width) as usize;
+        let body_w = row_width as usize;
         let max_w = body_w.saturating_sub(1);
         let marker = if selected { "> " } else { "  " };
         let text = app.local_row_text_at(local_rows, i);
@@ -420,30 +405,7 @@ fn render_rows(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, are
                 }
             }
         }
-        let body_rect = Rect {
-            width: row.width.saturating_sub(delete_width),
-            ..row
-        };
-        app.register_mouse_button(body_rect, MouseTarget::LocalRow(i));
-        if deletable {
-            let delete_rect = Rect {
-                x: row.right().saturating_sub(delete_width),
-                width: delete_width,
-                ..row
-            };
-            // Same as the Library list: red on the selection background is nearly invisible.
-            let delete_style = if selected { sel_del_style } else { error_style };
-            let buf = frame.buffer_mut();
-            if let Some(cell) = buf.cell_mut((delete_rect.x, y)) {
-                cell.set_symbol("✗").set_style(delete_style);
-            }
-            if let crate::local::LocalRowId::ImportSession(session_id) = song {
-                app.register_mouse_button(
-                    delete_rect,
-                    MouseTarget::LocalImportDel(session_id.clone()),
-                );
-            }
-        }
+        app.register_mouse_button(row, MouseTarget::LocalRow(i));
     }
 
     buttons::render_list_scrollbar(
@@ -470,10 +432,6 @@ fn render_empty_section(frame: &mut Frame, app: &App, area: Rect) {
         LocalSection::Folders => "No indexed folders yet.",
         LocalSection::SmartLists => "No smart lists available.",
         LocalSection::ScanErrors => "No scan errors.",
-        LocalSection::ImportSessions => {
-            "No import sessions yet. Spotify imports appear here for review and follow-up."
-        }
-        LocalSection::Inbox => "No import inbox rows need attention.",
         _ => "No local rows yet.",
     };
     frame.render_widget(
@@ -506,23 +464,9 @@ pub fn render_local_mode_confirm(
     let popup = centered_fixed(area, 64, 11);
     crate::ui::render_modal_background(frame, app, popup);
 
-    let import_search =
-        matches!(confirm, LocalModeConfirm::Exit) && app.local_import_search_pending();
-    let title = if import_search {
-        " Confirm online search "
-    } else {
-        confirm.title()
-    };
-    let prompt = if import_search {
-        "Leave Local Deck and search YouTube?"
-    } else {
-        confirm.prompt()
-    };
-    let detail = if import_search {
-        "This one search runs only after Local Deck exits successfully."
-    } else {
-        confirm.detail()
-    };
+    let title = confirm.title();
+    let prompt = confirm.prompt();
+    let detail = confirm.detail();
 
     let block = Block::default()
         .title(title)
@@ -570,184 +514,6 @@ pub fn render_local_mode_confirm(
         ),
         Alignment::Center,
         3,
-    );
-    crate::ui::seal_popup_background(frame, app, popup);
-    crate::ui::mark_art_rows_for_popup(frame, app, popup);
-}
-
-pub fn render_local_organize_confirm(
-    frame: &mut Frame,
-    app: &App,
-    area: Rect,
-    confirm: &LocalOrganizeConfirm,
-) {
-    let popup = centered_fixed(area, 72, 11);
-    crate::ui::render_modal_background(frame, app, popup);
-
-    let block = Block::default()
-        .title(confirm.title())
-        .borders(Borders::ALL)
-        .border_style(crate::ui::confirm_border_style(app))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
-
-    let rows = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(3),
-        Constraint::Min(0),
-    ])
-    .split(inner);
-    frame.render_widget(
-        Paragraph::new(confirm.prompt())
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
-        rows[1],
-    );
-    frame.render_widget(
-        Paragraph::new(confirm.detail())
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
-        rows[2],
-    );
-
-    let segs = [
-        buttons::Seg::button(MouseTarget::ConfirmLocalOrganize, " Commit (Enter) "),
-        buttons::Seg::label("    "),
-        buttons::Seg::button(MouseTarget::CancelLocalOrganize, " Cancel (Esc) "),
-    ];
-    buttons::render_segments_with_hit_height(
-        frame,
-        app,
-        rows[4],
-        &segs,
-        (
-            crate::ui::confirm_button_style(app),
-            crate::ui::confirm_gap_style(app),
-        ),
-        Alignment::Center,
-        3,
-    );
-    crate::ui::seal_popup_background(frame, app, popup);
-    crate::ui::mark_art_rows_for_popup(frame, app, popup);
-}
-
-pub fn render_local_accept_all_confirm(
-    frame: &mut Frame,
-    app: &App,
-    area: Rect,
-    confirm: &LocalImportAcceptAllConfirm,
-) {
-    let popup = centered_fixed(area, 72, 9);
-    crate::ui::render_modal_background(frame, app, popup);
-
-    let block = Block::default()
-        .title(confirm.title())
-        .borders(Borders::ALL)
-        .border_style(crate::ui::confirm_border_style(app))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
-
-    let rows = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Min(1),
-    ])
-    .split(inner);
-    frame.render_widget(
-        Paragraph::new(confirm.prompt())
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextPrimary)),
-        rows[1],
-    );
-    frame.render_widget(
-        Paragraph::new(confirm.detail())
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
-        rows[2],
-    );
-
-    let segs = [
-        buttons::Seg::button(MouseTarget::ConfirmLocalAcceptAll, " Mark Ready (Enter) "),
-        buttons::Seg::label("    "),
-        buttons::Seg::button(MouseTarget::CancelLocalAcceptAll, " Cancel (Esc) "),
-    ];
-    buttons::render_segments(
-        frame,
-        app,
-        rows[4],
-        &segs,
-        crate::ui::confirm_button_style(app),
-        crate::ui::confirm_gap_style(app),
-        Alignment::Center,
-    );
-    crate::ui::seal_popup_background(frame, app, popup);
-    crate::ui::mark_art_rows_for_popup(frame, app, popup);
-}
-
-/// Confirm removal of transfer/session history only. Imported tracks and destination playlists
-/// are deliberately outside this operation and remain available after the record disappears.
-pub fn render_local_import_delete_confirm(
-    frame: &mut Frame,
-    app: &App,
-    area: Rect,
-    session_id: &str,
-) {
-    let popup = centered_fixed(area, 72, 9);
-    crate::ui::render_modal_background(frame, app, popup);
-    let block = Block::default()
-        .title(" ⚠ Delete import record ")
-        .borders(Borders::ALL)
-        .border_style(crate::ui::popup_style(app, R::Error).add_modifier(Modifier::BOLD))
-        .style(crate::ui::popup_style(app, R::TextPrimary));
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
-    let rows = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Min(1),
-    ])
-    .split(inner);
-    let prompt = format!("Delete the saved record for import session {session_id}?");
-    frame.render_widget(
-        Paragraph::new(crate::ui::text::truncate_owned_to_width(
-            prompt,
-            inner.width as usize,
-        ))
-        .alignment(Alignment::Center)
-        .style(crate::ui::popup_style(app, R::TextPrimary)),
-        rows[1],
-    );
-    frame.render_widget(
-        Paragraph::new("Imported songs, audio files, and playlists are not deleted.")
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::TextMuted)),
-        rows[2],
-    );
-    let segs = [
-        buttons::Seg::button(
-            MouseTarget::ConfirmLocalImportDelete,
-            " Delete record (Enter) ",
-        ),
-        buttons::Seg::label("    "),
-        buttons::Seg::button(MouseTarget::CancelLocalImportDelete, " Cancel (Esc) "),
-    ];
-    buttons::render_segments(
-        frame,
-        app,
-        rows[4],
-        &segs,
-        crate::ui::popup_style(app, R::Error).add_modifier(Modifier::BOLD),
-        crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD),
-        Alignment::Center,
     );
     crate::ui::seal_popup_background(frame, app, popup);
     crate::ui::mark_art_rows_for_popup(frame, app, popup);

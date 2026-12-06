@@ -142,7 +142,7 @@ pub struct Song {
     /// Pre-formatted duration string (e.g. "3:45").
     pub duration: String,
     /// Album name, when the provider exposes it (YT Music search does). Feeds scrobble
-    /// metadata and Spotify↔YTM matching; old persisted JSON omits it.
+    /// metadata and download tags; old persisted JSON omits it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub album: Option<String>,
     /// Album artist from the source catalog, when available. Local Deck uses this for
@@ -169,17 +169,13 @@ pub struct Song {
     pub explicit: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub isrc: Option<String>,
-    /// Source catalog key/URI that produced this playable song, such as a Spotify URI.
+    /// Source catalog key/URI that produced this playable song. Kept for songs saved by
+    /// earlier versions; old persisted JSON may carry it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin_key: Option<String>,
-    /// Human-openable source URL, when the import source provides one.
+    /// Human-openable source URL, when the source catalog provided one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin_url: Option<String>,
-    /// Transfer/import session that produced this row, if it came through the import flow.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub import_session_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub import_source_order: Option<u32>,
     /// Numeric duration in seconds, when known exactly (search results, imports). Display
     /// still uses `duration`; consumers needing seconds fall back to parsing that string.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -201,18 +197,6 @@ pub struct Song {
     /// `RadioStation` becomes a queueable `Song`; absent for ordinary tracks and unknown stations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radio_country_code: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SongImportMetadata {
-    pub artists: Vec<String>,
-    pub album_artists: Vec<String>,
-    pub album_release_date: Option<String>,
-    pub album_release_date_precision: Option<String>,
-    pub album_total_tracks: Option<u32>,
-    pub album_type: Option<String>,
-    pub album_art_url: Option<String>,
-    pub explicit: Option<bool>,
 }
 
 /// How a non-local track should be handed to mpv/yt-dlp.
@@ -272,8 +256,6 @@ impl Song {
             isrc: None,
             origin_key: None,
             origin_url: None,
-            import_session_id: None,
-            import_source_order: None,
             duration_secs: None,
             source: SearchSource::Youtube,
             playable: None,
@@ -340,8 +322,6 @@ impl Song {
             isrc: None,
             origin_key: None,
             origin_url: None,
-            import_session_id: None,
-            import_source_order: None,
             duration_secs: None,
             source,
             playable: Some(playable),
@@ -419,8 +399,6 @@ impl Song {
             isrc: None,
             origin_key: None,
             origin_url: None,
-            import_session_id: None,
-            import_source_order: None,
             duration_secs: None,
             source: SearchSource::Youtube,
             playable: None,
@@ -469,8 +447,6 @@ impl Song {
             isrc: self.isrc.clone(),
             origin_key: self.origin_key.clone(),
             origin_url: self.origin_url.clone(),
-            import_session_id: self.import_session_id.clone(),
-            import_source_order: self.import_source_order,
             duration_secs: self.duration_secs,
             source: self.source,
             playable: self.playable.clone(),
@@ -503,31 +479,6 @@ impl Song {
         self.isrc = sanitize_optional_metadata(isrc, MAX_PROVIDER_ID_CHARS);
         self.origin_key = sanitize_optional_metadata(origin_key, MAX_PROVIDER_ID_CHARS);
         self.origin_url = sanitize_optional_metadata(origin_url, MAX_ORIGIN_URL_CHARS);
-        self
-    }
-
-    pub fn with_import_metadata(mut self, metadata: SongImportMetadata) -> Self {
-        self.artists = sanitize_metadata_vec(metadata.artists, MAX_ARTIST_CHARS);
-        self.album_artists = sanitize_metadata_vec(metadata.album_artists, MAX_ARTIST_CHARS);
-        self.album_release_date =
-            sanitize_optional_metadata(metadata.album_release_date, MAX_DURATION_CHARS);
-        self.album_release_date_precision =
-            sanitize_optional_metadata(metadata.album_release_date_precision, MAX_DURATION_CHARS);
-        self.album_total_tracks = metadata.album_total_tracks.filter(|number| *number > 0);
-        self.album_type = sanitize_optional_metadata(metadata.album_type, MAX_PROVIDER_ID_CHARS);
-        self.album_art_url =
-            sanitize_optional_metadata(metadata.album_art_url, MAX_ORIGIN_URL_CHARS);
-        self.explicit = metadata.explicit;
-        self
-    }
-
-    pub fn with_import_session(
-        mut self,
-        session_id: Option<String>,
-        source_order: Option<u32>,
-    ) -> Self {
-        self.import_session_id = sanitize_optional_metadata(session_id, MAX_PROVIDER_ID_CHARS);
-        self.import_source_order = source_order.filter(|order| *order > 0);
         self
     }
 

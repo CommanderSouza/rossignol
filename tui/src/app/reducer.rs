@@ -543,25 +543,15 @@ impl App {
             DownloadMsg::Progress { video_id, percent } => {
                 self.apply_download_progress(video_id, percent);
             }
-            DownloadMsg::ImportProgress { context, percent } => {
-                self.apply_download_progress(context.tracking_key(), percent);
-            }
             DownloadMsg::Done { video_id, path } => {
                 return self.apply_download_done(video_id, path);
-            }
-            DownloadMsg::ImportDone { context, path } => {
-                return self.apply_download_done(context.tracking_key(), path);
             }
             DownloadMsg::Error { video_id, error } => {
                 return self.apply_download_error(video_id, error);
             }
-            DownloadMsg::ImportError { context, error } => {
-                return self.apply_download_error(context.tracking_key(), error);
+            DownloadMsg::Rejected { video_id, error } => {
+                return self.apply_download_error(video_id, error);
             }
-            DownloadMsg::Rejected {
-                tracking_key,
-                error,
-            } => return self.apply_download_error(tracking_key, error),
             DownloadMsg::DirError { error } => {
                 self.status.kind = StatusKind::Error;
                 self.status.text = format!("{}: {error}", "Download directory update failed");
@@ -1161,19 +1151,6 @@ impl App {
             Msg::Ai(am) => return self.handle_ai(am),
             Msg::Scrobble(event) => return self.on_scrobble_event(event),
             Msg::Tools(event) => return self.handle_tools(event),
-            Msg::Transfer(event) => return self.on_transfer_event(event),
-            Msg::Data(DataMsg::TransferPlaylistPersisted(result)) => {
-                let TransferPlaylistPersistence {
-                    commit,
-                    persistence,
-                    personal_state,
-                } = *result;
-                return self.on_transfer_playlist_persisted_with_personal_state(
-                    *commit,
-                    persistence,
-                    personal_state,
-                );
-            }
         }
         Vec::new()
     }

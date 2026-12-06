@@ -157,9 +157,6 @@ mod listening_playback;
 mod local;
 mod local_find;
 mod local_format;
-mod local_import;
-mod local_import_helpers;
-mod local_import_search;
 mod lyrics_control;
 pub(in crate::app) use lyrics_control::LyricsDelayDirection;
 mod lyrics_mouse;
@@ -197,13 +194,12 @@ mod settings_audio;
 mod settings_color_picker;
 mod settings_mouse;
 mod settings_reducer;
-mod spotify_import_reducer;
 mod station_taste;
 mod stream_metadata;
 mod streaming_reducer;
 mod sync_activation;
 mod sync_ui;
-pub(in crate::app) use clipboard::{copy_to_clipboard, spotify_auth_url_status};
+pub(in crate::app) use clipboard::copy_to_clipboard;
 pub use streaming_reducer::StreamingMsg;
 pub use sync_activation::{SyncActivationCommit, SyncActivationPersisted};
 pub(crate) use sync_activation::{
@@ -327,12 +323,9 @@ pub struct App {
     /// Local Deck UI state and pending enter/leave confirmation.
     pub local_mode: LocalMode,
     /// All transient modal/overlay state — help/mouse-help/about/Why DJAI toggles, the
-    /// key-conflict + settings confirmations, the Spotify picker, and the identify overlay with
-    /// its cache/epoch. See [`Overlays`].
-    /// `transfer_running` below stays flat (a job guard, not overlay state).
+    /// key-conflict + settings confirmations, and the identify overlay with its cache/epoch.
+    /// See [`Overlays`].
     pub overlays: Overlays,
-    /// A transfer job is running (guards double-starts; progress rides the status line).
-    pub transfer_running: bool,
     /// Portable personal-data export state shared by Settings and authenticated remote requests.
     pub(crate) personal_export: PersonalDataExportState,
     /// Canonical mergeable state plus its enrolled device and manual-sync coordination.

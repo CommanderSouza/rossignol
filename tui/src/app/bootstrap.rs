@@ -29,7 +29,6 @@ impl App {
             local_dedicated_mode: false,
             local_mode: LocalMode::default(),
             overlays: Overlays::default(),
-            transfer_running: false,
             personal_export: PersonalDataExportState::default(),
             personal_state: PersonalStateRuntime {
                 ledger: personal_state,

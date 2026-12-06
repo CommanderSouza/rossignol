@@ -82,7 +82,7 @@ pub fn config_dir() -> Option<PathBuf> {
 }
 
 /// The per-user **data** directory (library, playlists, signals, station, downloads,
-/// romanized-title cache, AI usage log, transfers, managed tools). `None` when unresolvable.
+/// romanized-title cache, AI usage log, managed tools). `None` when unresolvable.
 pub fn data_dir() -> Option<PathBuf> {
     if let Some(dir) = env_dir("YTM_DATA_DIR") {
         return Some(dir);

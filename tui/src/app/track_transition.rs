@@ -178,15 +178,6 @@ impl App {
         {
             self.local_mode.pending_intent_token = None;
         }
-        if let Some(token) = mode_switch.local_import_search_confirmation_token()
-            && self
-                .local_mode
-                .pending_import_search
-                .as_ref()
-                .is_some_and(|pending| pending.confirmation_token == token)
-        {
-            self.local_mode.pending_import_search = None;
-        }
     }
 
     /// Move forward without recording an outgoing preference signal. Playback-error and

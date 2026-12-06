@@ -15,13 +15,11 @@ impl App {
             || self.overlays.listening.is_some()
             || self.overlays.key_conflict.is_some()
             || self.overlays.pending_settings_confirm.is_some()
-            || self.overlays.spotify_picker.is_some()
             || self.radio_mode.pending_radio_mode_confirm.is_some()
             || self.local_mode.pending_confirm.is_some()
             || self.local_mode.find.pending_bulk_confirm.is_some()
             || self.local_mode.find.pending_rebuild_confirm
             || self.local_mode.find.refine_popup.open
-            || self.local_import_confirmation_open()
             || self.server.library.playlist_modal_open()
             || self.library_ui.confirm_delete.is_some()
             || self.library_ui.confirm_playlist_delete.is_some()
@@ -181,9 +179,6 @@ impl App {
                 }
             }
         }
-        if let Some(cmds) = self.intercept_local_import_modal_mouse_click(col, row) {
-            return cmds;
-        }
         // The "what's playing" identify overlay is modal: only its own buttons act; a
         // click anywhere else closes it (no click-through to the player/seekbar).
         if self.overlays.now_playing_overlay.is_some() {
@@ -271,18 +266,6 @@ impl App {
                 }
                 _ => {
                     self.playlist_picker = None;
-                    self.dirty = true;
-                    return Vec::new();
-                }
-            }
-        }
-        // The "Import from Spotify" picker is modal like the add-to-playlist picker: its rows
-        // pick, and a click anywhere else closes it without importing.
-        if self.overlays.spotify_picker.is_some() {
-            match self.mouse_target_at(col, row) {
-                Some(t @ MouseTarget::SpotifyPickRow(_)) => return self.on_mouse_target(t),
-                _ => {
-                    self.overlays.spotify_picker = None;
                     self.dirty = true;
                     return Vec::new();
                 }
@@ -430,15 +413,10 @@ impl App {
         if self.dropdowns.eq_open
             || self.dropdowns.streaming_open
             || self.dropdowns.search_source_open
-            || self
-                .settings
-                .as_ref()
-                .is_some_and(|st| st.spotify_import_mode_dropdown.is_some())
         {
             self.dropdowns.eq_open = false;
             self.dropdowns.streaming_open = false;
             self.dropdowns.search_source_open = false;
-            self.settings_close_spotify_import_mode_dropdown();
             self.dirty = true;
             return Vec::new();
         }
@@ -715,12 +693,6 @@ impl App {
             | MouseTarget::CancelLocalFindBulk
             | MouseTarget::ConfirmLocalFindRebuild
             | MouseTarget::CancelLocalFindRebuild) => self.on_local_find_mouse_target(target),
-            MouseTarget::LocalImportDel(session_id)
-                if self.mode == Mode::Library && self.local_dedicated_mode =>
-            {
-                self.request_local_import_record_delete_id(session_id)
-            }
-            MouseTarget::LocalImportDel(_) => Vec::new(),
             MouseTarget::MouseHelp => {
                 self.overlays.help_visible = false;
                 self.overlays.mouse_help_visible = true;
@@ -785,17 +757,11 @@ impl App {
                 }
             }
             MouseTarget::SettingsChange { row, delta } if self.mode == Mode::Settings => {
-                if self.settings_close_spotify_import_mode_dropdown() {
-                    return Vec::new();
-                }
                 self.settings_focus_row(row);
                 self.settings_change(delta)
             }
             MouseTarget::SettingsChange { .. } => Vec::new(),
             MouseTarget::SettingsActivate(row) if self.mode == Mode::Settings => {
-                if self.settings_close_spotify_import_mode_dropdown() {
-                    return Vec::new();
-                }
                 self.settings_focus_row(row);
                 self.settings_activate()
             }
@@ -804,24 +770,6 @@ impl App {
             MouseTarget::SettingsColorPickerSurface
             | MouseTarget::SettingsColorPickerCurrent
             | MouseTarget::SettingsColorPickerChoice(_) => Vec::new(),
-            MouseTarget::SettingsSpotifyImportModeMenu if self.mode == Mode::Settings => {
-                if self
-                    .settings
-                    .as_ref()
-                    .is_some_and(|st| st.spotify_import_mode_dropdown.is_some())
-                {
-                    self.settings_close_spotify_import_mode_dropdown();
-                } else {
-                    self.settings_open_spotify_import_mode_dropdown();
-                }
-                Vec::new()
-            }
-            MouseTarget::SettingsSpotifyImportModeMenu => Vec::new(),
-            MouseTarget::SettingsSpotifyImportModeSelect(mode) if self.mode == Mode::Settings => {
-                self.settings_select_spotify_import_mode(mode);
-                Vec::new()
-            }
-            MouseTarget::SettingsSpotifyImportModeSelect(_) => Vec::new(),
             // Single-click a list row: select it (double-click plays — see double-click path).
             MouseTarget::ListRow(i) => self.on_list_row_click(i),
             // Artist-screen rows: single-click lands the cursor (and section focus) there.
@@ -918,25 +866,6 @@ impl App {
                 self.picker_choose(i)
             }
             MouseTarget::PlaylistPickRow(_) => Vec::new(),
-            // First click on a Spotify picker row selects it; clicking the already-selected row
-            // (or a double-click, routed here as a click) starts the import.
-            MouseTarget::SpotifyPickRow(i) if self.overlays.spotify_picker.is_some() => {
-                let confirm = self.overlays.spotify_picker.as_mut().is_some_and(|p| {
-                    let valid = i < p.items.len();
-                    let already = valid && p.selected == i;
-                    if valid {
-                        p.selected = i;
-                    }
-                    already
-                });
-                self.dirty = true;
-                if confirm {
-                    self.spotify_picker_confirm()
-                } else {
-                    Vec::new()
-                }
-            }
-            MouseTarget::SpotifyPickRow(_) => Vec::new(),
             MouseTarget::ConfirmPickerCreate => self.picker_create_commit(),
             MouseTarget::CancelPickerCreate => {
                 if let Some(picker) = self.playlist_picker.as_mut() {
@@ -1025,39 +954,6 @@ impl App {
             }
             MouseTarget::CancelLocalMode => {
                 self.cancel_local_mode_switch();
-                Vec::new()
-            }
-            MouseTarget::ConfirmLocalOrganize => {
-                let Some(confirm) = self.local_mode.pending_organize_confirm.take() else {
-                    return Vec::new();
-                };
-                self.apply_local_import_organize_confirm(confirm)
-            }
-            MouseTarget::CancelLocalOrganize => {
-                self.local_mode.pending_organize_confirm = None;
-                self.dirty = true;
-                Vec::new()
-            }
-            MouseTarget::ConfirmLocalAcceptAll => {
-                let Some(confirm) = self.local_mode.pending_accept_all_confirm.take() else {
-                    return Vec::new();
-                };
-                self.apply_local_import_accept_all_confirm(confirm)
-            }
-            MouseTarget::CancelLocalAcceptAll => {
-                self.local_mode.pending_accept_all_confirm = None;
-                self.dirty = true;
-                Vec::new()
-            }
-            MouseTarget::ConfirmLocalImportDelete => {
-                let Some(session_id) = self.local_mode.pending_import_record_delete.take() else {
-                    return Vec::new();
-                };
-                self.apply_local_import_record_delete(session_id)
-            }
-            MouseTarget::CancelLocalImportDelete => {
-                self.local_mode.pending_import_record_delete = None;
-                self.dirty = true;
                 Vec::new()
             }
             MouseTarget::NowPlayingFavorite => self.now_playing_favorite(),

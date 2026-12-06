@@ -612,8 +612,7 @@ impl App {
                 };
                 let row = self.local_visible_rows().get(index)?.clone();
                 let song_ids = Self::context_song_ids(self.local_songs_for_row(&row));
-                let download_ids =
-                    Self::context_song_ids(self.local_downloadable_songs_for_row(&row));
+                let download_ids = Self::context_song_ids(self.local_songs_for_row(&row));
                 Some(ContextTarget::Local {
                     index,
                     row,
@@ -1345,8 +1344,7 @@ impl App {
         command: ContextCommand,
     ) -> Vec<Cmd> {
         let current_song_ids = Self::context_song_ids(self.local_songs_for_row(&row));
-        let current_download_ids =
-            Self::context_song_ids(self.local_downloadable_songs_for_row(&row));
+        let current_download_ids = Self::context_song_ids(self.local_songs_for_row(&row));
         if self.local_visible_rows().get(index) != Some(&row)
             || current_song_ids != song_ids
             || current_download_ids != download_ids

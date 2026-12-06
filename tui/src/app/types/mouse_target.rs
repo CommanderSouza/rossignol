@@ -121,9 +121,6 @@ pub enum MouseTarget {
     CancelLocalFindBulk,
     ConfirmLocalFindRebuild,
     CancelLocalFindRebuild,
-    /// The trailing `✗` on a saved Local Deck import-session row. Carries the exact persisted
-    /// job id so a re-sort between render and click can never redirect the destructive action.
-    LocalImportDel(String),
     /// The footer mouse-help icon. Mouse-only: no keybinding maps to this overlay.
     MouseHelp,
     /// A Settings tab header, by index into [`SettingsTab::ALL`].
@@ -166,10 +163,6 @@ pub enum MouseTarget {
     SettingsColorPickerCurrent,
     /// A picker-grid choice: transparent at zero, then the 240 xterm colors.
     SettingsColorPickerChoice(usize),
-    /// Open/close the Settings Spotify import-mode dropdown.
-    SettingsSpotifyImportModeMenu,
-    /// Pick a Settings Spotify import-mode dropdown option.
-    SettingsSpotifyImportModeSelect(crate::config::SpotifyImportMode),
     /// A row in the Settings audio-output picker.
     AudioOutputRow(usize),
     /// A list row, by absolute item index (interpreted per the active screen). Single-click
@@ -219,9 +212,6 @@ pub enum MouseTarget {
     ConfirmPickerCreate,
     /// Back button on the picker's inline new-playlist name entry (returns to the list).
     CancelPickerCreate,
-    /// A row in the "Import from Spotify" picker, by item index. Single-click selects;
-    /// clicking the already-selected row (or double-click) starts the import.
-    SpotifyPickRow(usize),
     /// Confirm button on the "delete downloaded files" modal.
     ConfirmDelete,
     /// Cancel button on the "delete downloaded files" modal.
@@ -254,17 +244,6 @@ pub enum MouseTarget {
     ConfirmLocalMode,
     /// Cancel button on the local-player confirmation modal.
     CancelLocalMode,
-    /// Confirm button on the local import organize modal.
-    ConfirmLocalOrganize,
-    /// Cancel button on the local import organize modal.
-    CancelLocalOrganize,
-    /// Confirm button on the local import accept-all modal.
-    ConfirmLocalAcceptAll,
-    /// Cancel button on the local import accept-all modal.
-    CancelLocalAcceptAll,
-    /// Buttons on the local import-history delete confirmation.
-    ConfirmLocalImportDelete,
-    CancelLocalImportDelete,
     /// "Save to favorites" on the "what's playing" overlay (resolves a real YT track first).
     NowPlayingFavorite,
     /// "Tell me more" on the "what's playing" overlay — hands off to the DJAI view.

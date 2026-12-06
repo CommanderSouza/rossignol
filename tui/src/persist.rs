@@ -218,7 +218,7 @@ enum PersistMsg {
     },
 }
 
-/// Exact persistence acceptance identity used by owner-mediated transfer commits.
+/// Exact persistence acceptance identity used by owner-mediated targeted commits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PersistTarget {
     kind: StoreKind,

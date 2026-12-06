@@ -1,4 +1,4 @@
-//! Runtime dispatch for search, assistant, streaming, scrobble, and transfer actors.
+//! Runtime dispatch for search, assistant, streaming, and scrobble actors.
 
 use super::super::*;
 
@@ -228,35 +228,5 @@ impl RuntimeHandles {
             sink(self.worker_tx.clone(), RuntimeEvent::Ai),
         );
         app.ai.available = assistant_enabled && self.ai_handle.is_some();
-    }
-
-    pub(super) fn dispatch_transfer(
-        &mut self,
-        app: &mut App,
-        cmd: crate::transfer::actor::TransferCmd,
-    ) {
-        let recovery = match &cmd {
-            crate::transfer::actor::TransferCmd::StartJob(_)
-            | crate::transfer::actor::TransferCmd::WriteReviewedLocal { .. } => {
-                Some(ActorRejectionRecovery::TransferStart)
-            }
-            crate::transfer::actor::TransferCmd::CancelJob => {
-                Some(ActorRejectionRecovery::TransferCancel)
-            }
-            crate::transfer::actor::TransferCmd::AuthStart { .. }
-            | crate::transfer::actor::TransferCmd::Disconnect
-            | crate::transfer::actor::TransferCmd::ListSpotifyPlaylists => None,
-        };
-        let transfer_tx = self.worker_tx.clone();
-        let handle = self.transfer_handle.get_or_insert_with(|| {
-            crate::transfer::actor::spawn(move |event| {
-                emit(&transfer_tx, RuntimeEvent::Transfer(event))
-            })
-        });
-        if !report_actor_delivery(app, "transfer", handle.send(cmd))
-            && let Some(recovery) = recovery
-        {
-            recover_actor_rejection(app, recovery);
-        }
     }
 }

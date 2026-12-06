@@ -287,73 +287,10 @@ fn observational_cli_does_not_create_persistence_roots_or_writer_locks() {
 }
 
 #[test]
-fn read_only_transfer_views_and_missing_tools_args_do_not_create_persistence_roots() {
+fn missing_tools_args_and_help_do_not_create_persistence_roots() {
     for (name, args, expected) in [
-        (
-            "download-view",
-            &[
-                "transfer",
-                "download",
-                "missing-session",
-                "--accepted",
-                "--dry-run",
-            ][..],
-            1,
-        ),
-        (
-            "review-view",
-            &["transfer", "review", "missing-session", "--all"][..],
-            1,
-        ),
-        (
-            "organize-view",
-            &[
-                "transfer",
-                "organize",
-                "missing-session",
-                "--root",
-                "/tmp/library",
-                "--dry-run",
-            ][..],
-            1,
-        ),
-        (
-            "organize-consumed-apply-value",
-            &[
-                "transfer",
-                "organize",
-                "missing-session",
-                "--root",
-                "--apply",
-                "--dry-run",
-            ][..],
-            1,
-        ),
-        (
-            "review-filter-ignores-action-looking-suffix",
-            &[
-                "transfer",
-                "review",
-                "missing-session",
-                "--all",
-                "accept",
-                "1",
-            ][..],
-            1,
-        ),
         ("tools-use-missing", &["tools", "use"][..], 2),
         ("tools-reset-missing", &["tools", "reset"][..], 2),
-        ("spotify-help", &["auth", "spotify", "--help"][..], 0),
-        (
-            "spotify-help-after-client-id",
-            &["auth", "spotify", "--client-id", "client", "--help"][..],
-            0,
-        ),
-        (
-            "spotify-client-id-missing",
-            &["auth", "spotify", "--client-id"][..],
-            2,
-        ),
         (
             "doctor-privacy-help",
             &["doctor", "privacy", "--help"][..],
@@ -390,136 +327,14 @@ fn read_only_transfer_views_and_missing_tools_args_do_not_create_persistence_roo
 }
 
 #[test]
-fn organize_dry_run_with_existing_state_preserves_config_and_session_tree() {
-    let root = isolated_root("organize-existing-read-only");
-    let _ = std::fs::remove_dir_all(&root);
-    let config = root.join("config");
-    let data = root.join("data");
-    let cache = root.join("cache");
-    let sessions = data.join("transfers/sessions");
-    std::fs::create_dir_all(&config).expect("config directory");
-    std::fs::create_dir_all(&sessions).expect("session directory");
-
-    let config_path = config.join("config.json");
-    std::fs::write(
-        &config_path,
-        br#"{"local":{"import_path_template":"{artist}/{title}"}}"#,
-    )
-    .expect("write existing config");
-    let session_id = "sp2yt-organize-read-only";
-    let session_path = sessions.join(format!("{session_id}.json"));
-    std::fs::write(
-        &session_path,
-        format!(
-            r#"{{"schema_version":1,"session_id":"{session_id}","job_id":"{session_id}","stage":"writing","rows":[]}}"#
-        ),
-    )
-    .expect("write existing import session");
-    let library_root = root.join("library");
-    let library_arg = library_root.to_string_lossy().into_owned();
-    let config_before = snapshot_tree(&config);
-    let data_before = snapshot_tree(&data);
-
-    let output = isolated_command(
-        &root,
-        &[
-            "transfer",
-            "organize",
-            session_id,
-            "--root",
-            &library_arg,
-            "--dry-run",
-        ],
-    )
-    .env("YTM_DATA_DIR", &data)
-    .output()
-    .expect("organize dry-run should run");
-
-    assert!(
-        output.status.success(),
-        "stdout={}, stderr={}",
-        stdout(&output),
-        stderr(&output)
-    );
-    assert!(
-        stdout(&output).contains("Organize preview: sp2yt-organize-read-only"),
-        "stdout={}",
-        stdout(&output)
-    );
-    assert_eq!(snapshot_tree(&config), config_before);
-    assert_eq!(snapshot_tree(&data), data_before);
-    assert!(!cache.exists(), "dry-run created cache state");
-    assert!(!library_root.exists(), "dry-run created the target root");
-
-    let consumed_apply = isolated_command(
-        &root,
-        &[
-            "transfer",
-            "organize",
-            session_id,
-            "--template",
-            "--apply",
-            "--root",
-            &library_arg,
-            "--dry-run",
-        ],
-    )
-    .env("YTM_DATA_DIR", &data)
-    .output()
-    .expect("organize dry-run with a flag-looking template should run");
-    assert!(
-        consumed_apply.status.success(),
-        "stdout={}, stderr={}",
-        stdout(&consumed_apply),
-        stderr(&consumed_apply)
-    );
-    assert!(
-        stdout(&consumed_apply).contains("Template: --apply"),
-        "stdout={}",
-        stdout(&consumed_apply)
-    );
-    assert!(
-        !stdout(&consumed_apply).contains("Applied:"),
-        "flag-looking template was parsed as apply mode: stdout={}",
-        stdout(&consumed_apply)
-    );
-    assert_eq!(snapshot_tree(&config), config_before);
-    assert_eq!(snapshot_tree(&data), data_before);
-    assert!(!cache.exists(), "consumed --apply created cache state");
-    assert!(
-        !library_root.exists(),
-        "consumed --apply created the target root"
-    );
-
-    let review_filter = isolated_command(
-        &root,
-        &["transfer", "review", session_id, "--all", "accept", "1"],
-    )
-    .env("YTM_DATA_DIR", &data)
-    .output()
-    .expect("review filter with an action-looking suffix should run");
-    assert!(
-        review_filter.status.success(),
-        "stdout={}, stderr={}",
-        stdout(&review_filter),
-        stderr(&review_filter)
-    );
-    assert_eq!(snapshot_tree(&config), config_before);
-    assert_eq!(snapshot_tree(&data), data_before);
-    assert!(!cache.exists(), "review filter created cache state");
-}
-
-#[test]
 fn one_shot_subcommands_handle_help_and_parse_errors_without_launching_tui() {
     for args in [
         &["doctor", "--help"][..],
         &["doctor", "privacy", "--help"][..],
         &["tools", "--help"][..],
         &["tools", "status", "--help"][..],
-        &["transfer", "--help"][..],
         &["data", "--help"][..],
         &["data", "export", "--help"][..],
-        &["auth", "--help"][..],
         &["daemon", "--help"][..],
         &["-r", "--help"][..],
     ] {
@@ -542,13 +357,9 @@ fn one_shot_subcommands_handle_help_and_parse_errors_without_launching_tui() {
     for args in [
         &["tools", "use"][..],
         &["tools", "reset"][..],
-        &["transfer"][..],
-        &["transfer", "unknown"][..],
         &["data"][..],
         &["data", "unknown"][..],
         &["data", "export", "--to"][..],
-        &["auth"][..],
-        &["auth", "unknown"][..],
         &["daemon", "unknown"][..],
         &["-r", "not-a-command"][..],
     ] {
@@ -796,7 +607,6 @@ fn doctor_privacy_reports_secret_files_without_tui_startup() {
     let out = stdout(&output);
     assert!(out.contains("Privacy-sensitive files"), "{out}");
     assert!(out.contains("config.json"), "{out}");
-    assert!(out.contains("spotify_token.json"), "{out}");
     assert!(out.contains("recovery backups:"), "{out}");
 
     let cleanup = isolated_command(&root, &["doctor", "privacy", "--cleanup"])
@@ -1024,111 +834,6 @@ fn tools_status_diagnose_unpin_and_reset_use_only_isolated_state() {
         "{reset_out}"
     );
     assert!(reset_out.contains("yt-dlp update lock:"), "{reset_out}");
-}
-
-#[test]
-fn transfer_and_auth_one_shots_report_setup_failures_without_tui_startup() {
-    let root = isolated_root("transfer-auth");
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).expect("isolated root should be creatable");
-
-    let jobs = isolated_command(&root, &["transfer", "jobs"])
-        .output()
-        .expect("ytt transfer jobs should run");
-    assert!(jobs.status.success(), "stderr={}", stderr(&jobs));
-    assert_eq!(stdout(&jobs).trim(), "No transfer jobs.");
-
-    let list_ytm = isolated_command(&root, &["transfer", "list", "ytm"])
-        .output()
-        .expect("ytt transfer list ytm should run");
-    assert_eq!(list_ytm.status.code(), Some(1));
-    assert!(
-        stderr(&list_ytm).contains("YouTube Music cookie"),
-        "stderr={}",
-        stderr(&list_ytm)
-    );
-
-    let backup_dir = root.join("backup");
-    let backup_dir_arg = backup_dir.to_string_lossy().into_owned();
-    let backup = isolated_command(&root, &["transfer", "backup", "--dir", &backup_dir_arg])
-        .output()
-        .expect("ytt transfer backup should run");
-    assert_eq!(backup.status.code(), Some(1));
-    assert!(
-        stderr(&backup).contains("YouTube Music cookie"),
-        "stderr={}",
-        stderr(&backup)
-    );
-    assert!(
-        !backup_dir.exists(),
-        "backup should fail before creating a destination without YTM auth"
-    );
-
-    let import = isolated_command(
-        &root,
-        &[
-            "transfer",
-            "import",
-            "liked",
-            "--dry-run",
-            "--yes",
-            "--min-score",
-            "0.55",
-            "--take-best",
-        ],
-    )
-    .output()
-    .expect("ytt transfer import should run");
-    assert_eq!(import.status.code(), Some(1));
-    assert!(
-        stderr(&import).contains("Spotify"),
-        "stderr={}",
-        stderr(&import)
-    );
-
-    let resume = isolated_command(&root, &["transfer", "resume", "missing-job", "--yes"])
-        .output()
-        .expect("ytt transfer resume should run");
-    assert_eq!(resume.status.code(), Some(1));
-    assert!(
-        stderr(&resume).contains("missing-job"),
-        "stderr={}",
-        stderr(&resume)
-    );
-
-    let spotify_status = isolated_command(&root, &["auth", "spotify", "--status"])
-        .output()
-        .expect("ytt auth spotify --status should run");
-    assert_eq!(spotify_status.status.code(), Some(1));
-    assert!(
-        stderr(&spotify_status).contains("Spotify"),
-        "stderr={}",
-        stderr(&spotify_status)
-    );
-
-    let spotify_blank_client = isolated_command(&root, &["auth", "spotify", "--client-id", "   "])
-        .output()
-        .expect("ytt auth spotify blank client should run");
-    assert_eq!(spotify_blank_client.status.code(), Some(1));
-    assert!(
-        stderr(&spotify_blank_client).contains("no Client ID configured"),
-        "stderr={}",
-        stderr(&spotify_blank_client)
-    );
-
-    let spotify_logout = isolated_command(&root, &["auth", "spotify", "--logout"])
-        .output()
-        .expect("ytt auth spotify logout should run");
-    assert!(
-        spotify_logout.status.success(),
-        "stderr={}",
-        stderr(&spotify_logout)
-    );
-    assert!(
-        stdout(&spotify_logout).contains("Spotify disconnected"),
-        "stdout={}",
-        stdout(&spotify_logout)
-    );
 }
 
 #[test]

@@ -10,9 +10,6 @@ pub(super) fn admit(handle: &PersistHandle, app: &mut App, command: PersistCmd) 
         | PersistCmd::StationProfile => admit_personal_state(handle, app),
         PersistCmd::Downloads => handle.save(Snapshot::Downloads(app.download_store.clone())),
         PersistCmd::Config(config) => handle.save(Snapshot::Config(config)),
-        PersistCmd::TransferPlaylistCommit(_) => {
-            unreachable!("targeted transfer persistence is dispatched before snapshot markers")
-        }
         PersistCmd::PersonalSyncCommit(_) => {
             unreachable!("targeted sync persistence is dispatched before snapshot markers")
         }

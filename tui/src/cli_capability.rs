@@ -35,8 +35,6 @@ impl CliPersistenceCapability {
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OneShotCommand {
-    Auth,
-    Transfer,
     Doctor,
     Tools,
 }
@@ -44,8 +42,6 @@ pub enum OneShotCommand {
 impl OneShotCommand {
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Auth => "auth",
-            Self::Transfer => "transfer",
             Self::Doctor => "doctor",
             Self::Tools => "tools",
         }
@@ -53,8 +49,6 @@ impl OneShotCommand {
 
     pub fn persistence_capability(self, args: &[String]) -> CliPersistenceCapability {
         match self {
-            Self::Auth => auth_persistence(args),
-            Self::Transfer => transfer_persistence(args),
             Self::Doctor => doctor_persistence(args),
             Self::Tools => tools_persistence(args),
         }
@@ -75,103 +69,6 @@ pub fn collect_lossy_cli_args(args: impl IntoIterator<Item = OsString>) -> Vec<S
     args.into_iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect()
-}
-
-fn auth_persistence(args: &[String]) -> CliPersistenceCapability {
-    match args.first().map(String::as_str) {
-        Some("spotify") => spotify_auth_persistence(&args[1..]),
-        _ => CliPersistenceCapability::NotRequired,
-    }
-}
-
-fn spotify_auth_persistence(args: &[String]) -> CliPersistenceCapability {
-    let mut it = args.iter().map(String::as_str);
-    while let Some(arg) = it.next() {
-        match arg {
-            // The command parser consumes the next token even when it looks like a flag.
-            "--client-id" if it.next().is_some() => {}
-            "--client-id" => return CliPersistenceCapability::NotRequired,
-            "--status" | "--logout" => {}
-            "--help" | "-h" => return CliPersistenceCapability::NotRequired,
-            // Unknown flags are rejected before Config/token access.
-            _ => return CliPersistenceCapability::NotRequired,
-        }
-    }
-    // Status can refresh credentials, logout removes them, and the default connect path may save
-    // both config and token state. Those valid or otherwise ambiguous forms require the writer.
-    CliPersistenceCapability::Writer
-}
-
-fn transfer_persistence(args: &[String]) -> CliPersistenceCapability {
-    match args.first().map(String::as_str) {
-        Some("list" | "jobs" | "sessions" | "session" | "report") => {
-            CliPersistenceCapability::ReadOnly
-        }
-        Some("review") => review_persistence(&args[1..]),
-        // This surface only builds and prints a plan; the parser requires `--dry-run` and has no
-        // apply path. Keeping even malformed invocations observational also preserves usage exits
-        // when another process owns the writer lease.
-        Some("download") => CliPersistenceCapability::ReadOnly,
-        Some("organize") => organize_persistence(&args[1..]),
-        Some("import" | "export" | "backup" | "resume") => CliPersistenceCapability::Writer,
-        None | Some("--help" | "-h" | "help") => CliPersistenceCapability::NotRequired,
-        Some(_) => CliPersistenceCapability::NotRequired,
-    }
-}
-
-fn review_persistence(args: &[String]) -> CliPersistenceCapability {
-    let Some(_) = args.first() else {
-        return CliPersistenceCapability::NotRequired;
-    };
-    match args.get(1).map(String::as_str) {
-        None
-        | Some("--all" | "--review" | "--accepted" | "--rejected" | "--skipped" | "--undecided") => {
-            CliPersistenceCapability::ReadOnly
-        }
-        // Known actions mutate, and an unrecognized second token enters the action parser. Keep
-        // that ambiguous path fail-closed under the writer lease rather than guessing from flags.
-        Some(_) => CliPersistenceCapability::Writer,
-    }
-}
-
-fn organize_persistence(args: &[String]) -> CliPersistenceCapability {
-    let mut dry_run = false;
-    let mut apply = false;
-    let mut has_session_id = false;
-    let mut has_root = false;
-    let mut invalid = false;
-    let mut it = args.iter().map(String::as_str);
-    while let Some(arg) = it.next() {
-        match arg {
-            "--dry-run" => dry_run = true,
-            "--apply" => apply = true,
-            "--yes" => {}
-            "--root" => {
-                if it.next().is_some() {
-                    has_root = true;
-                } else {
-                    invalid = true;
-                }
-            }
-            "--template" => {
-                if it.next().is_none() {
-                    invalid = true;
-                }
-            }
-            "--help" | "-h" => invalid = true,
-            other if other.starts_with('-') => invalid = true,
-            _ if has_session_id => invalid = true,
-            _ => has_session_id = true,
-        }
-    }
-
-    if !invalid && has_session_id && has_root && dry_run && !apply {
-        CliPersistenceCapability::ReadOnly
-    } else {
-        // `--apply` is mutating. Malformed or otherwise ambiguous forms retain the conservative
-        // writer classification instead of duplicating the command parser's full validation here.
-        CliPersistenceCapability::Writer
-    }
 }
 
 fn tools_persistence(args: &[String]) -> CliPersistenceCapability {

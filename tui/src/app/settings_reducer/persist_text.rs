@@ -71,14 +71,6 @@ impl App {
                 mpv.set_cache_back(settings::blank_to_none(&value));
                 self.status.text = "Settings saved".to_owned();
             }
-            Field::SpotifyClientId => {
-                self.config.spotify.client_id = settings::blank_to_none(&value);
-                self.status.text = "Settings saved".to_owned();
-            }
-            Field::SpotifyRedirectPort => {
-                self.config.spotify.redirect_port = value.trim().parse::<u16>().ok();
-                self.status.text = "Settings saved".to_owned();
-            }
             Field::ThemeColor(_) => return Vec::new(),
             // Non-text fields never reach here (only Field::kind()==Text enters edit mode).
             _ => return Vec::new(),

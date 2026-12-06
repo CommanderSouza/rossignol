@@ -69,14 +69,6 @@ impl SessionCache {
         }
     }
 
-    pub fn from_radio_mode(radio_mode: bool) -> Self {
-        Self::from_last_mode(if radio_mode {
-            LastMode::Radio
-        } else {
-            LastMode::Normal
-        })
-    }
-
     pub fn was_radio_mode(&self) -> bool {
         self.last_mode == LastMode::Radio
     }
@@ -162,19 +154,6 @@ mod tests {
             shuffle: false,
             repeat: crate::queue::Repeat::Off,
         }
-    }
-
-    #[test]
-    fn from_radio_mode_records_last_mode() {
-        assert_eq!(
-            SessionCache::from_radio_mode(false).last_mode,
-            LastMode::Normal
-        );
-        assert_eq!(
-            SessionCache::from_radio_mode(true).last_mode,
-            LastMode::Radio
-        );
-        assert!(SessionCache::from_radio_mode(true).was_radio_mode());
     }
 
     #[test]

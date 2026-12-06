@@ -766,8 +766,6 @@ pub async fn run(
     // is rebuilt below whenever the user changes the rate in Settings.
     let mut anim_fps = app.animation_tick_fps();
     let mut anim_tick = anim_interval(anim_fps);
-    let mut spectrum = None;
-    let mut spectrum_attempted = false;
     // Every actor is up and the reducer loop is one statement away from draining `worker_rx`:
     // now start the control server and publish the instance descriptor. Doing it here (rather
     // than during setup) means a `ytt -r` that discovers the descriptor is guaranteed something
@@ -825,21 +823,6 @@ pub async fn run(
         if shutdown.is_triggered() {
             handles.begin_player_shutdown(&mut app);
             break;
-        }
-        if super::spectrum::active(&app) {
-            if !spectrum_attempted {
-                spectrum_attempted = true;
-                match super::spectrum::Spectrum::start() {
-                    Ok(reader) => spectrum = Some(reader),
-                    Err(error) => tracing::warn!(%error, "could not start the audio spectrum"),
-                }
-            }
-        } else {
-            spectrum = None;
-            spectrum_attempted = false;
-            if app.bridges.spectrum.take().is_some() {
-                app.dirty = true;
-            }
         }
         if app.dirty {
             draw_or_break!('owner);
@@ -989,22 +972,6 @@ pub async fn run(
                     lyrics_deadline.unwrap_or(now)
                 )), if lyrics_deadline.is_some() => OwnerTurnInput::Local(Msg::LyricsTick),
                 _ = anim_tick.tick(), if app.animation_active() => OwnerTurnInput::Local(Msg::AnimTick),
-                frame = async { spectrum.as_mut().expect("enabled spectrum").next_frame().await }, if spectrum.is_some() => {
-                    match frame {
-                        Ok(Some(frame)) => {
-                            if app.bridges.spectrum != Some(frame) {
-                                app.bridges.spectrum = Some(frame);
-                                app.dirty = true;
-                            }
-                        }
-                        _ => {
-                            spectrum = None;
-                            app.bridges.spectrum = None;
-                            app.dirty = true;
-                        }
-                    }
-                    continue;
-                },
                 _ = sleep_tick.tick(), if app.sleep_timer_active() => OwnerTurnInput::Local(Msg::SleepTick),
                 _ = scrobble_retry_tick.tick(), if handles.scrobble_retry_needed() => {
                     let snapshot = app.media_snapshot();

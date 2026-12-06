@@ -944,7 +944,7 @@ impl App {
         }
 
         // 8. Popular animation toggles (in-memory live preview, Esc reverts, Enter persists).
-        let anim_fields = [Field::AnimMaster, Field::AnimSeekbar, Field::AnimVisualizer];
+        let anim_fields = [Field::AnimMaster, Field::AnimSeekbar];
         for field in anim_fields {
             // `animations()` resolves Radio's `radio_master`, so the on/off subtitle matches
             // the switch the preview and the renderer actually use.

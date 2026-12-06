@@ -33,7 +33,6 @@ pub(super) fn graphics_sections() -> Vec<(&'static str, usize)> {
         ("Event feedback", 7),
         ("Interface motion", 7),
         ("Now playing", 11),
-        ("Audio spectrum", 1),
     ]
 }
 

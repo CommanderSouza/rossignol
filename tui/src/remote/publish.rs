@@ -671,7 +671,6 @@ pub(crate) fn settings_model(view: &CoreView<'_>, rev: u64) -> super::proto::Set
             border_chase: anim.border_chase,
             pause_flash: anim.pause_flash,
             error_shake: anim.error_shake,
-            visualizer: anim.visualizer,
         },
         theme: ThemeSettingsModel {
             preset: c.theme.preset.clone(),

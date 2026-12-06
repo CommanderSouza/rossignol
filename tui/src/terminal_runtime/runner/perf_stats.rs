@@ -68,7 +68,6 @@ impl PerfStats {
             a.time_glow,
             a.progress_sparkle,
             a.border_chase,
-            a.visualizer,
         ]
         .into_iter()
         .filter(|on| *on)

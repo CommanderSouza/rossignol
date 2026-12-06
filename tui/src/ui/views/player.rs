@@ -263,12 +263,6 @@ fn render_filler(frame: &mut Frame, app: &App, mut area: Rect) {
         super::player_lyrics::render(frame, app, area);
         return;
     }
-    if let Some(bands) = app.bridges.spectrum.as_ref() {
-        let height = (area.height / 2).min(5);
-        let spectrum = Rect::new(area.x, area.bottom() - height, area.width, height);
-        render_spectrum(frame, app, spectrum, bands);
-        area.height -= height;
-    }
     if app.radio_dedicated_mode && app.config.effective_album_art() {
         render_radio_filler(frame, app, area);
         return;
@@ -279,29 +273,6 @@ fn render_filler(frame: &mut Frame, app: &App, mut area: Rect) {
     }
     if app.queue.current().is_none() && layout.art.is_none() {
         render_idle_card(frame, app, area);
-    }
-}
-
-fn render_spectrum(frame: &mut Frame, app: &App, area: Rect, bands: &[u8; 32]) {
-    let columns = usize::from(area.width / 2).min(bands.len());
-    let x_offset = area.x + (area.width - (columns as u16 * 2)) / 2;
-    let blocks = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-    let color = app.theme.color(R::Accent);
-    for column in 0..columns {
-        let start = column * bands.len() / columns;
-        let end = (column + 1) * bands.len() / columns;
-        let level = bands[start..end].iter().copied().max().unwrap_or(0);
-        let eighths = u16::from(level) * area.height * 8 / 255;
-        for row in 0..area.height {
-            let fill = eighths.saturating_sub(row * 8).min(8);
-            if fill > 0 {
-                let y = area.bottom() - row - 1;
-                let x = x_offset + column as u16 * 2;
-                frame.buffer_mut()[(x, y)]
-                    .set_char(blocks[usize::from(fill)])
-                    .set_fg(color);
-            }
-        }
     }
 }
 

@@ -73,8 +73,6 @@ pub struct AnimationsConfig {
     pub pause_flash: bool,
     /// Error status messages shake side-to-side with a decaying oscillation.
     pub error_shake: bool,
-    /// Live spectrum display on Now Playing.
-    pub visualizer: bool,
     /// Park the animation tick while the terminal is unfocused (minimized or behind another
     /// window). Defaults to `true`; opt out to keep animating off-screen. No-op on terminals that
     /// don't report focus (DECSET ?1004). See [`crate::app::App::animation_active`].
@@ -125,7 +123,6 @@ impl Default for AnimationsConfig {
             border_chase: false,
             pause_flash: false,
             error_shake: false,
-            visualizer: false,
             pause_unfocused: true,
             fps: FPS_DEFAULT,
         }

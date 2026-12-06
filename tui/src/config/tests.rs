@@ -275,7 +275,6 @@ fn json_round_trips() {
         animations: AnimationsConfig {
             master: true,
             radio_master: Some(false),
-            visualizer: true,
             ..Default::default()
         },
 

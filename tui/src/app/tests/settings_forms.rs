@@ -431,6 +431,4 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
     assert!(app.settings.as_ref().unwrap().draft.animations.master);
     change_stored!(SettingsTab::Graphics, Field::AnimTitle);
     assert!(app.settings.as_ref().unwrap().draft.animations.title);
-    change_stored!(SettingsTab::Graphics, Field::AnimVisualizer);
-    assert!(app.settings.as_ref().unwrap().draft.animations.visualizer);
 }

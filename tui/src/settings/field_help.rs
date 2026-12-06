@@ -33,7 +33,6 @@ pub fn anim_cost(field: Field) -> Option<u8> {
         | Field::AnimLyrics
         | Field::AnimBorderChase
         | Field::AnimBorder => 3,
-        Field::AnimVisualizer => return None,
         _ => return None,
     })
 }
@@ -108,7 +107,7 @@ impl Field {
                 "Click the swatch for the palette, or press Enter to type #RRGGBB. none is transparent."
             }
             Field::AnimMaster => {
-                "Turns interface animations on or off. The audio spectrum has its own switch."
+                "Turns interface animations on or off."
             }
             Field::AnimFps => "Animation frame rate. Above 30 fps uses noticeably more CPU.",
             Field::AnimPauseUnfocused => {
@@ -141,7 +140,6 @@ impl Field {
             | Field::AnimLyrics
             | Field::AnimBorderChase
             | Field::AnimBorder => "Runs on the player while a track plays.",
-            Field::AnimVisualizer => "Show a live spectrum of desktop audio on Now Playing (Cava).",
         }
     }
 }

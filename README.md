@@ -6,7 +6,7 @@ Rossignol is an audio-only terminal player in the Noctalia app family. It brings
 
 ## Build and run
 
-Install Rust, OpenSSL development headers, mpv, yt-dlp, FFmpeg, and Cava through your distro. The desktop launcher uses Kitty with the `local.rossignol.Player` app ID for its own app entry and dock icon.
+Install Rust, OpenSSL development headers, mpv, yt-dlp, and FFmpeg through your distro. The desktop launcher uses Kitty with the `local.rossignol.Player` app ID for its own app entry and dock icon.
 
 ```sh
 cargo build --locked --release --manifest-path tui/Cargo.toml --bin rossignol
@@ -17,7 +17,6 @@ cargo build --locked --release --manifest-path tui/Cargo.toml --bin rossignol
 - **Music Server:** Configure an OpenSubsonic-compatible server in **Settings → Music Server**. The main tab appears once a server is saved. Jellyfin requires a Subsonic-compatible bridge.
 - **Local Library:** Opens on Tracks and refreshes its index automatically. Browse albums, artists, genres, folders and smart lists, or use Filters for collection-wide search. Press `F8` for scan errors. The defaults are `~/Music` for the library, `~/Music/_downloads/` for downloads, and `~/.config/rossignol/cookies.txt` for cookies (under `$XDG_CONFIG_HOME` if set). Explicit paths in Settings take precedence. `rossignol -- track.flac music-folder` opens audio files or recursively finds tracks in a folder in a separate player.
 - **Lyrics:** Open the tab after Now Playing or press `Shift+L` on the player. Rossignol checks for a sibling `.lrc` file first, then looks for synced lyrics on LRCLIB.
-- **Audio spectrum:** Turn it on in **Settings → Graphics → Audio spectrum**. Cava reads the default desktop playback monitor while Now Playing is visible and a track is playing. The spectrum can include audio from other apps using the same output.
 
 | Key | Action |
 | --- | --- |
@@ -59,6 +58,5 @@ Thanks to these open source projects:
 - [Yututui](https://github.com/Ochichan/Yututui) by Ochichan (MIT): Rossignol is a fork of it. The Rust sources were imported from [Yututui `3f7423e`](https://github.com/Ochichan/Yututui/tree/3f7423ed2c012cfa410c42a412e7d10e384d4a30). See the upstream [manual](https://github.com/Ochichan/Yututui/blob/3f7423ed2c012cfa410c42a412e7d10e384d4a30/MANUAL.md) for additional controls and features. Its MIT notice is in [`tui/LICENSE`](tui/LICENSE).
 - [crossterm](https://github.com/crossterm-rs/crossterm) and [ratatui-image](https://github.com/ratatui/ratatui-image) (MIT): vendored in `tui/crates/`.
 - [mpv](https://mpv.io) (GPL-2.0-or-later) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense): playback and streaming.
-- [Cava](https://github.com/karlstav/cava) (MIT): the audio spectrum.
 - [LRCLIB](https://lrclib.net): the synced lyrics database. Noctalia's Lyrics plugin was the reference for the lyrics lookup order.
 - [Radio Browser](https://www.radio-browser.info): the internet radio station directory.

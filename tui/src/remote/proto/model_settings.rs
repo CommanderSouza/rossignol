@@ -184,7 +184,6 @@ pub struct AnimationsModel {
     pub border_chase: bool,
     pub pause_flash: bool,
     pub error_shake: bool,
-    pub visualizer: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

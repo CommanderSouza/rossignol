@@ -127,7 +127,7 @@ fn graphics_tab_groups_theme_colors_and_animations() {
             .map(|(title, _)| *title)
             .collect::<Vec<_>>()
             .join(","),
-        "Theme,Colors,Animation controls,Event feedback,Interface motion,Now playing,Audio spectrum"
+        "Theme,Colors,Animation controls,Event feedback,Interface motion,Now playing"
     );
     let order = f[anim_start..]
         .iter()
@@ -139,24 +139,18 @@ fn graphics_tab_groups_theme_colors_and_animations() {
         "AnimMaster,AnimPauseUnfocused,AnimFps,\
          AnimErrorShake,AnimLikeBurst,AnimTrackIntro,AnimSeekFlash,AnimPauseFlash,AnimVolumeFlash,AnimToast,\
          AnimAboutFx,AnimPopupFade,AnimTabs,AnimStagger,AnimActivity,AnimCaret,AnimSelection,\
-         AnimTimeGlow,AnimHeart,AnimSpinner,AnimControls,AnimEqBars,AnimSeekbar,AnimProgressSparkle,AnimTitle,AnimLyrics,AnimBorderChase,AnimBorder,\
-         AnimVisualizer"
+         AnimTimeGlow,AnimHeart,AnimSpinner,AnimControls,AnimEqBars,AnimSeekbar,AnimProgressSparkle,AnimTitle,AnimLyrics,AnimBorderChase,AnimBorder"
     );
 
     let mut draft = base_draft();
     assert_eq!(draft.value_display(Field::AnimMaster), "[ ]");
     // Flipping a couple through the shared mapping shows + persists.
     *Field::AnimMaster.anim_flag(&mut draft.animations).unwrap() = true;
-    *Field::AnimVisualizer
-        .anim_flag(&mut draft.animations)
-        .unwrap() = true;
     assert_eq!(draft.value_display(Field::AnimMaster), "[x]");
-    assert_eq!(draft.value_display(Field::AnimVisualizer), "[x]");
 
     let mut cfg = Config::default();
     draft.apply_to(&mut cfg);
     assert!(cfg.animations.master);
-    assert!(cfg.animations.visualizer);
 
     // Non-animation fields map to no flag.
     assert!(

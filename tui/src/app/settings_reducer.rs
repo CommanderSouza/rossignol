@@ -525,8 +525,7 @@ impl App {
             | Field::AnimAboutFx
             | Field::AnimTimeGlow
             | Field::AnimProgressSparkle
-            | Field::AnimBorderChase
-            | Field::AnimVisualizer => {
+            | Field::AnimBorderChase => {
                 let s = self.settings_mut();
                 if let Some(flag) = field.anim_flag(&mut s.draft.animations) {
                     *flag = !*flag;

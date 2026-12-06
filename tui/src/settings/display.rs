@@ -72,8 +72,7 @@ impl SettingsDraft {
             | Field::AnimAboutFx
             | Field::AnimTimeGlow
             | Field::AnimProgressSparkle
-            | Field::AnimBorderChase
-            | Field::AnimVisualizer => self.value_display_graphics(field),
+            | Field::AnimBorderChase => self.value_display_graphics(field),
         }
     }
 
@@ -214,8 +213,7 @@ impl SettingsDraft {
             | Field::AnimAboutFx
             | Field::AnimTimeGlow
             | Field::AnimProgressSparkle
-            | Field::AnimBorderChase
-            | Field::AnimVisualizer => {
+            | Field::AnimBorderChase => {
                 let mut a = self.animations;
                 toggle_str(field.anim_flag(&mut a).map(|b| *b).unwrap_or(false))
             }

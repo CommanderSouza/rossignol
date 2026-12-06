@@ -226,9 +226,9 @@ fn radio_palette_animation_writes_radio_master_not_music_master() {
         "radio master is off even while the music master is on"
     );
 
-    type_str(&mut app, "audio spectrum");
+    type_str(&mut app, "seekbar glow");
     select_palette(&mut app, |target| {
-        matches!(target, PaletteTarget::Animation(Field::AnimVisualizer))
+        matches!(target, PaletteTarget::Animation(Field::AnimSeekbar))
     });
     assert!(
         app.overlays
@@ -387,13 +387,13 @@ fn palette_commits_update_open_settings_draft() {
     assert_eq!(app.settings.as_ref().unwrap().draft.animations.fps, 12);
 
     app.update(Msg::Key(ctrl_k()));
-    type_str(&mut app, "audio spectrum");
+    type_str(&mut app, "seekbar glow");
     select_palette(&mut app, |target| {
-        matches!(target, PaletteTarget::Animation(Field::AnimVisualizer))
+        matches!(target, PaletteTarget::Animation(Field::AnimSeekbar))
     });
     app.update(Msg::Key(key(KeyCode::Enter)));
     let draft = &app.settings.as_ref().unwrap().draft.animations;
-    assert!(draft.visualizer);
+    assert!(draft.seekbar);
     assert!(draft.master);
     assert_eq!(draft.fps, 12);
 

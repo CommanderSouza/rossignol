@@ -111,7 +111,6 @@ fn all_animations_on_render_every_view_without_panic() {
     a.border_chase = true;
     a.pause_flash = true;
     a.error_shake = true;
-    a.visualizer = true;
     assert!(app.config.animations.active());
 
     // Content for every effect to chew on.

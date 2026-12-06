@@ -172,7 +172,6 @@ impl SettingsTab {
                     Field::AnimLyrics,
                     Field::AnimBorderChase,
                     Field::AnimBorder,
-                    Field::AnimVisualizer,
                 ]);
                 f
             }
@@ -304,8 +303,6 @@ pub enum Field {
     AnimTimeGlow,
     AnimProgressSparkle,
     AnimBorderChase,
-    // Audio spectrum.
-    AnimVisualizer,
 }
 
 /// Settings actions that require an explicit confirmation before mutating state.

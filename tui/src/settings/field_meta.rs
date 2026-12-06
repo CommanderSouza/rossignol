@@ -57,8 +57,7 @@ impl Field {
             | Field::AnimErrorShake
             | Field::AnimTimeGlow
             | Field::AnimProgressSparkle
-            | Field::AnimBorderChase
-            | Field::AnimVisualizer => FieldKind::Toggle,
+            | Field::AnimBorderChase => FieldKind::Toggle,
             Field::StreamingSource
             | Field::EqPreset
             | Field::ThemePreset
@@ -113,7 +112,6 @@ impl Field {
             Field::AnimTimeGlow => &mut a.time_glow,
             Field::AnimProgressSparkle => &mut a.progress_sparkle,
             Field::AnimBorderChase => &mut a.border_chase,
-            Field::AnimVisualizer => &mut a.visualizer,
             _ => return None,
         })
     }
@@ -189,7 +187,6 @@ impl Field {
             Field::AnimTimeGlow => "Second-tick glow".to_owned(),
             Field::AnimProgressSparkle => "Playhead sparkles".to_owned(),
             Field::AnimBorderChase => "Border comet".to_owned(),
-            Field::AnimVisualizer => "Audio spectrum".to_owned(),
         }
     }
 }

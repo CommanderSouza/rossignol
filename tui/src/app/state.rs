@@ -138,7 +138,6 @@ pub struct RenderBridges {
     pub marquee_origin: Cell<u64>,
     pub marquee_ran: Cell<bool>,
     pub marquee_cache: RefCell<crate::ui::marquee::MarqueeCache>,
-    pub spectrum: Option<[u8; 32]>,
 }
 
 impl RenderBridges {

@@ -8,7 +8,6 @@ mod persistence_shutdown;
 mod persistent_startup;
 mod runner;
 mod signals;
-mod spectrum;
 mod startup;
 
 pub use crate::terminal_policy::STARTUP_OUTPUT_TIMEOUT;

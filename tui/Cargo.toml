@@ -1,12 +1,12 @@
 [package]
 name = "rossignol"
-version = "0.7.0"
+version = "0.7.1"
 edition = "2024"
 # Releases are repository-built binaries. The application depends on a private workspace core,
 # so make the existing non-crates.io distribution contract explicit and fail closed on publish.
 publish = false
 description = "Rossignol, a Noctalia terminal player for YouTube Music and local audio."
-license = "MIT"
+license = "GPL-3.0-or-later"
 repository = "https://git.disroot.org/souzaricardo/rossignol"
 authors = ["Ochichan <ohstar94@gmail.com>"]
 keywords = ["youtube-music", "tui", "music", "mpv", "yt-dlp"]

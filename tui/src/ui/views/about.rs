@@ -1,5 +1,5 @@
 //! The About card: a small, centered overlay showing the app icon, a one-line description,
-//! the MIT license, and a link to the source repo. Opened by clicking the Rossignol
+//! the license, and a link to the source repo. Opened by clicking the Rossignol
 //! brand in the nav bar or pressing F2 ([`crate::keymap::Action::ToggleAbout`]); dismissed by
 //! Esc / F2 / any click that isn't the link. Laid out like the `?` cheat-sheet and styled with
 //! the same theme roles so it matches whatever preset/overrides are active.
@@ -244,7 +244,7 @@ fn push_row(constraints: &mut Vec<Constraint>, c: Constraint) -> usize {
 fn kv_left_pad(inner_w: u16) -> usize {
     let widest = [
         "rossignol",
-        "MIT · © 2026 Ochichan",
+        "GPL-3.0-or-later",
         "Ochichan",
         "Rust · ratatui",
         GITHUB_LABEL,
@@ -303,8 +303,8 @@ fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
 
     // Description.
     let desc = vec![
-        Line::from("A YouTube Music player that lives"),
-        Line::from("inside your terminal."),
+        Line::from("Music, radio and local audio"),
+        Line::from("in your terminal."),
     ];
     frame.render_widget(
         Paragraph::new(desc)
@@ -318,7 +318,7 @@ fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
     let block_pad = " ".repeat(kv_left_pad(area.width));
     let info = [
         ("Command", "rossignol"),
-        ("License", "MIT · © 2026 Ochichan"),
+        ("License", "GPL-3.0-or-later"),
         ("Based on", "Yututui by Ochichan"),
         ("Built", "Rust · ratatui"),
     ];

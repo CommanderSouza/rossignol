@@ -46,17 +46,21 @@ Rossignol plays audio only, including tracks from YouTube Music.
 ## Arch package
 
 ```sh
-tar -czf packaging/arch/rossignol-0.7.0.tar.gz \
-  --transform='s,^,rossignol-0.7.0/,' --exclude=tui/target \
+tar -czf packaging/arch/rossignol-0.7.1.tar.gz \
+  --transform='s,^,rossignol-0.7.1/,' --exclude=tui/target \
   tui assets/local.rossignol.Player.desktop.in assets/local.rossignol.Player.svg LICENSE README.md
 PKGDEST="$PWD/dist" makepkg -D packaging/arch -Cf
 ```
+
+## License
+
+Rossignol is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE). The Yututui sources keep their MIT notice in [`tui/LICENSE`](tui/LICENSE), and the vendored crates keep theirs in `tui/crates/`. Code from other projects keeps its original license; see Credits.
 
 ## Credits
 
 Thanks to these open source projects:
 
-- [Yututui](https://github.com/Ochichan/Yututui) by Ochichan (MIT): Rossignol is a fork of it. The Rust sources were imported from [Yututui `3f7423e`](https://github.com/Ochichan/Yututui/tree/3f7423ed2c012cfa410c42a412e7d10e384d4a30). See the upstream [manual](https://github.com/Ochichan/Yututui/blob/3f7423ed2c012cfa410c42a412e7d10e384d4a30/MANUAL.md) for additional controls and features. Its MIT notice is in [`tui/LICENSE`](tui/LICENSE); the original Rossignol notice is in [`LICENSE`](LICENSE).
+- [Yututui](https://github.com/Ochichan/Yututui) by Ochichan (MIT): Rossignol is a fork of it. The Rust sources were imported from [Yututui `3f7423e`](https://github.com/Ochichan/Yututui/tree/3f7423ed2c012cfa410c42a412e7d10e384d4a30). See the upstream [manual](https://github.com/Ochichan/Yututui/blob/3f7423ed2c012cfa410c42a412e7d10e384d4a30/MANUAL.md) for additional controls and features. Its MIT notice is in [`tui/LICENSE`](tui/LICENSE).
 - [crossterm](https://github.com/crossterm-rs/crossterm) and [ratatui-image](https://github.com/ratatui/ratatui-image) (MIT): vendored in `tui/crates/`.
 - [mpv](https://mpv.io) (GPL-2.0-or-later) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense): playback and streaming.
 - [Cava](https://github.com/karlstav/cava) (MIT): the audio spectrum.

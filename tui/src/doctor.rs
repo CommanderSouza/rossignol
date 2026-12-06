@@ -854,7 +854,7 @@ mod tests {
             );
             assert_eq!(
                 terminal_image_protocol(Some("linux"), None, false, None),
-                "halfblocks_or_retro"
+                "halfblocks"
             );
             assert_eq!(
                 terminal_image_protocol(Some("dumb"), None, false, None),

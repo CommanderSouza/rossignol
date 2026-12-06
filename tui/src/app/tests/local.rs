@@ -1310,8 +1310,6 @@ fn local_deck_switch_busy_and_closed_preserve_state_until_retry() {
     }
 }
 
-
-
 #[test]
 fn local_deck_session_snapshot_and_restore_use_local_queue() {
     let mut app = app_playing(2, 1);

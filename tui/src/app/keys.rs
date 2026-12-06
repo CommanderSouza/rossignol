@@ -65,14 +65,6 @@ impl App {
         if self.server.library.playlist_preview.is_some() {
             return self.on_key_server_playlist_preview(k);
         }
-        // Beginner Mode's F6 focus bridge runs before ordinary surface routing, while every
-        // established overlay keeps precedence. Unowned keys continue through unchanged.
-        if !self.beginner_higher_overlay_open()
-            && let Some(cmds) = self.on_key_beginner(k)
-        {
-            return cmds;
-        }
-
         // The Settings color picker is a mode-owned modal (also rendered in Mini). Capture every
         // key before global shortcuts or the hidden Settings form can act on it.
         if self.settings_color_picker_is_open() {
@@ -562,11 +554,10 @@ impl App {
     /// to the screen's own handler (see the mini guard in [`Self::on_key`]).
     fn mini_mode_owns_modal(&self) -> bool {
         match self.mode {
-            Mode::Settings => {
-                self.settings
-                    .as_ref()
-                    .is_some_and(|s| s.color_picker.is_some())
-            }
+            Mode::Settings => self
+                .settings
+                .as_ref()
+                .is_some_and(|s| s.color_picker.is_some()),
             Mode::Library => !self.local_dedicated_mode && self.library_ui.create_input.is_some(),
             _ => false,
         }

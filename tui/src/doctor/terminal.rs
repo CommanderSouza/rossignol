@@ -151,7 +151,7 @@ pub(super) fn run_json() -> i32 {
         );
     }
     if native_image_hint
-        && matches!(image_protocol, "unknown" | "halfblocks_or_retro")
+        && matches!(image_protocol, "unknown" | "halfblocks")
         && !image_protocol_override_suggestions.is_empty()
     {
         warnings.push(format!(
@@ -449,7 +449,7 @@ pub(super) fn terminal_image_protocol(
     } else if term_program.contains("ghostty") || term.contains("ghostty") {
         "kitty"
     } else if term.contains("linux") {
-        "halfblocks_or_retro"
+        "halfblocks"
     } else {
         "unknown"
     }

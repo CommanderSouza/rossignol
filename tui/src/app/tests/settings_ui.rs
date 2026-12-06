@@ -696,8 +696,6 @@ fn reset_all_button_confirms_then_restores_defaults() {
     assert!((d.seek_seconds - 10.0).abs() < 1e-9);
 
     assert_eq!(d.album_art_quality, crate::config::AlbumArtQuality::High);
-    assert!(d.beginner_mode);
-    assert!(d.restart_beginner_tutorial);
 }
 
 #[test]

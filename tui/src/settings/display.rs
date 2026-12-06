@@ -4,8 +4,7 @@ impl SettingsDraft {
     /// Render the current value of `field` for display.
     pub fn value_display(&self, field: Field) -> String {
         match field {
-            Field::BeginnerMode
-            | Field::Language
+            Field::Language
             | Field::CookiesFile
             | Field::DownloadDir
             | Field::LocalIncludeDownloadDir
@@ -81,7 +80,6 @@ impl SettingsDraft {
 
     fn value_display_general(&self, field: Field) -> String {
         match field {
-            Field::BeginnerMode => toggle_str(self.beginner_mode),
             // Each language names itself, so this value is the same regardless of the active
             // UI language (English / 한국어 / 日本語).
             Field::Language => self.language.native_name().to_owned(),

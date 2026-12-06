@@ -19,11 +19,9 @@ use crate::theme::ThemeRole as R;
 use crate::ui::buttons::{self, Seg};
 use crate::util::format;
 
-mod beginner;
-use beginner::StatusLabelTier;
 mod status_glyphs;
 mod status_line;
-use status_line::status_line_parts_with_labels_reusing;
+use status_line::status_line_parts_reusing;
 #[cfg(test)]
 mod taste_chip_tests;
 #[cfg(test)]
@@ -92,8 +90,6 @@ pub fn render_docked(frame: &mut Frame, app: &App, area: Rect) {
         Constraint::Length(1), // status line
     ])
     .split(area);
-    // The rule is drawn from single-cell glyphs chosen at the source (not left to the retro
-    // scrubber), like every other retro stand-in.
     let rule = "─";
     frame.render_widget(
         Paragraph::new(
@@ -175,11 +171,9 @@ pub(in crate::ui) fn render_title_row(
             None => {
                 // The search key respects rebinds (the chord bound to `OpenSearch`, not a
                 // hardcoded letter).
-                let key = app.keymap.label_for_display(
-                    KeyContext::Player,
-                    Action::OpenSearch,
-                    false,
-                );
+                let key = app
+                    .keymap
+                    .label_for_display(KeyContext::Player, Action::OpenSearch);
                 format!("Nothing playing — press {key} to search")
             }
         };
@@ -286,12 +280,7 @@ pub(in crate::ui) fn render_status_line(frame: &mut Frame, app: &App, area: Rect
         })
         .collect();
     let label_style = app.theme.style(R::PlayerLabel);
-    let button_style = if app.beginner_labels_enabled() {
-        app.theme.style(R::Accent).add_modifier(Modifier::BOLD)
-    } else {
-        // Beginner mode off preserves the legacy status-line styling exactly.
-        label_style
-    };
+    let button_style = label_style;
     buttons::render_segments(
         frame,
         app,
@@ -314,41 +303,10 @@ fn fitted_status_line_parts(app: &App, width: u16, animated: bool) -> (u16, Stat
             .sum::<u16>()
             <= width
     };
-    if app.beginner_labels_enabled() {
-        // Shed keycaps and decoration before names, then use compact labels only when necessary.
-        let mut parts = StatusLineParts::with_capacity(16);
-        for (gap, minimal, labels) in [
-            ("    ", false, StatusLabelTier::BeginnerKeys),
-            ("  ", false, StatusLabelTier::BeginnerKeys),
-            (" ", false, StatusLabelTier::BeginnerKeys),
-            (" ", true, StatusLabelTier::BeginnerKeys),
-            ("  ", false, StatusLabelTier::BeginnerNames),
-            (" ", false, StatusLabelTier::BeginnerNames),
-            (" ", true, StatusLabelTier::BeginnerNames),
-            (" ", true, StatusLabelTier::Compact),
-        ] {
-            parts =
-                status_line_parts_with_labels_reusing(app, gap, minimal, animated, labels, parts);
-            if fits(&parts) {
-                return (buttons::text_width(gap), parts);
-            }
-            parts = without_optional_why_djai(parts);
-            if fits(&parts) {
-                return (buttons::text_width(gap), parts);
-            }
-        }
-        (1, parts)
-    } else {
+    {
         let mut parts = StatusLineParts::with_capacity(16);
         for (gap, minimal) in [("    ", false), ("  ", false), (" ", false), (" ", true)] {
-            parts = status_line_parts_with_labels_reusing(
-                app,
-                gap,
-                minimal,
-                animated,
-                StatusLabelTier::Compact,
-                parts,
-            );
+            parts = status_line_parts_reusing(app, gap, minimal, animated, parts);
             if fits(&parts) {
                 return (buttons::text_width(gap), parts);
             }
@@ -393,26 +351,14 @@ fn status_line_parts(
     minimal: bool,
     animated: bool,
 ) -> StatusLineParts {
-    status_line_parts_with_labels(app, gap, minimal, animated, StatusLabelTier::Compact)
-}
-#[cfg(test)]
-fn status_line_parts_with_labels(
-    app: &App,
-    gap: &'static str,
-    minimal: bool,
-    animated: bool,
-    labels: StatusLabelTier,
-) -> StatusLineParts {
-    status_line_parts_with_labels_reusing(
+    status_line_parts_reusing(
         app,
         gap,
         minimal,
         animated,
-        labels,
         StatusLineParts::with_capacity(16),
     )
 }
-
 /// The transport strip under the seekbar: skip-back / play-pause / skip-forward, then a
 /// volume nudge cluster (`- 50% +`). No boxes — the glyphs *are* the buttons, so it
 /// reads like a real now-playing bar rather than a row of GUI buttons. Each control is
@@ -438,40 +384,17 @@ pub(in crate::ui) fn render_controls(frame: &mut Frame, app: &App, area: Rect, a
         format!("{}%", app.playback.volume)
     };
     // Roomy gaps normally; tighter ones when the strip wouldn't fit (a narrow terminal or
-    // text zoom shrinking the virtual grid). Beginner mode first shortens Volume to `vol`,
-    // then sheds its keycaps, while the legacy path retains exactly the old segment bytes.
-    let compact_volume_label = "vol ";
-    let beginner_volume_label = "Volume ";
-    let plain_down = " - ";
-    let plain_up = " + ";
-    // Resolving display keycaps allocates two strings. The legacy/non-beginner path never
-    // displays them, so do not build them on every animated frame just to discard them.
-    let beginner_buttons = app
-        .beginner_labels_enabled()
-        .then(|| beginner::volume_buttons(app));
+    // text zoom shrinking the virtual grid).
+    let volume_label = "vol ";
+    let volume_down = " - ";
+    let volume_up = " + ";
     // Three four-cell buttons, then the gaps between them and before volume.
-    const TIGHT_TRANSPORT_WIDTH: u16 = 16;
     const ROOMY_TRANSPORT_WIDTH: u16 = 24;
-    let cluster_width = |label: &str, down: &str, up: &str| {
-        buttons::text_width(label)
-            .saturating_add(buttons::text_width(down))
-            .saturating_add(buttons::text_width(&vol))
-            .saturating_add(buttons::text_width(up))
-    };
-    let fits_tight = |label: &str, down: &str, up: &str| {
-        TIGHT_TRANSPORT_WIDTH.saturating_add(cluster_width(label, down, up)) <= area.width
-    };
-    let (volume_label, volume_down, volume_up) = match beginner_buttons.as_ref() {
-        Some((down, up)) if fits_tight(beginner_volume_label, down, up) => {
-            (beginner_volume_label, down.as_str(), up.as_str())
-        }
-        Some((down, up)) if fits_tight(compact_volume_label, down, up) => {
-            (compact_volume_label, down.as_str(), up.as_str())
-        }
-        _ => (compact_volume_label, plain_down, plain_up),
-    };
-    let full =
-        ROOMY_TRANSPORT_WIDTH.saturating_add(cluster_width(volume_label, volume_down, volume_up));
+    let cluster_width = buttons::text_width(volume_label)
+        .saturating_add(buttons::text_width(volume_down))
+        .saturating_add(buttons::text_width(&vol))
+        .saturating_add(buttons::text_width(volume_up));
+    let full = ROOMY_TRANSPORT_WIDTH.saturating_add(cluster_width);
     let (gap, vol_gap) = if full <= area.width {
         ("   ", "      ")
     } else {
@@ -703,92 +626,38 @@ mod tests {
     }
 
     #[test]
-    fn toggle_glyphs_share_one_width_per_mode() {
+    fn toggle_glyphs_share_one_width() {
         // The status line is centered, so a width change in any always-present segment
         // shifts the whole line. Every state of shuffle / repeat / rating must therefore
-        // measure the same in its mode — including retro, where the old post-pass scrub
-        // rewrote enabled/disabled glyphs to unequal widths and nudged the line on every toggle.
+        // measure the same.
         let w = UnicodeWidthStr::width;
-        for retro in [false, true] {
-            assert_eq!(
-                w(shuffle_glyph(true, retro)),
-                w(shuffle_glyph(false, retro))
-            );
-            assert_eq!(
-                w(repeat_glyph(Repeat::All, retro)),
-                w(repeat_glyph(Repeat::One, retro))
-            );
-            assert_eq!(
-                w(repeat_glyph(Repeat::All, retro)),
-                w(repeat_glyph(Repeat::Off, retro))
-            );
-            assert_eq!(
-                w(rating_glyph(true, false, retro)),
-                w(rating_glyph(false, true, retro))
-            );
-            assert_eq!(
-                w(rating_glyph(true, false, retro)),
-                w(rating_glyph(false, false, retro))
-            );
-        }
-    }
-
-    #[test]
-    fn retro_toggle_glyphs_are_distinct_single_cp437_cells() {
-        // Repeat-all and repeat-one must stay tellable apart on a basic console (the old
-        // scrub mapped both 🔁 and 🔂 to the same letter), and every retro state glyph must be a plain
-        // single-cell symbol so the scrubber has nothing left to rewrite.
-        let states = [
-            shuffle_glyph(true, true),
-            shuffle_glyph(false, true),
-            repeat_glyph(Repeat::Off, true),
-            repeat_glyph(Repeat::All, true),
-            repeat_glyph(Repeat::One, true),
-            rating_glyph(true, false, true),
-            rating_glyph(false, true, true),
-            rating_glyph(false, false, true),
-        ];
-        for s in states {
-            assert_eq!(UnicodeWidthStr::width(s), 1, "{s:?} must be one cell");
-        }
-        assert_ne!(
-            repeat_glyph(Repeat::All, true),
-            repeat_glyph(Repeat::One, true)
-        );
-        assert_ne!(
-            repeat_glyph(Repeat::All, true),
-            repeat_glyph(Repeat::Off, true)
-        );
-        assert_ne!(
-            repeat_glyph(Repeat::One, true),
-            repeat_glyph(Repeat::Off, true)
-        );
-        assert_ne!(shuffle_glyph(true, true), shuffle_glyph(false, true));
+        assert_eq!(w(shuffle_glyph(true)), w(shuffle_glyph(false)));
+        assert_eq!(w(repeat_glyph(Repeat::All)), w(repeat_glyph(Repeat::One)));
+        assert_eq!(w(repeat_glyph(Repeat::All)), w(repeat_glyph(Repeat::Off)));
+        assert_eq!(w(rating_glyph(true, false)), w(rating_glyph(false, true)));
+        assert_eq!(w(rating_glyph(true, false)), w(rating_glyph(false, false)));
     }
 
     #[test]
     fn status_line_width_is_invariant_across_shuffle_and_repeat_states() {
         let mut app = App::new(100);
         app.queue.set(vec![Song::remote("a", "A", "x", "1:00")], 0);
-        for retro in [false, true] {
-            
-            let mut widths = Vec::new();
-            for shuffle in [false, true] {
-                for repeat in [Repeat::Off, Repeat::All, Repeat::One] {
-                    app.queue.shuffle = shuffle;
-                    app.queue.repeat = repeat;
-                    let total: usize = status_line_parts(&app, "    ", false, true)
-                        .iter()
-                        .map(|(_, s)| UnicodeWidthStr::width(s.as_ref()))
-                        .sum();
-                    widths.push(total);
-                }
+        let mut widths = Vec::new();
+        for shuffle in [false, true] {
+            for repeat in [Repeat::Off, Repeat::All, Repeat::One] {
+                app.queue.shuffle = shuffle;
+                app.queue.repeat = repeat;
+                let total: usize = status_line_parts(&app, "    ", false, true)
+                    .iter()
+                    .map(|(_, s)| UnicodeWidthStr::width(s.as_ref()))
+                    .sum();
+                widths.push(total);
             }
-            assert!(
-                widths.windows(2).all(|w| w[0] == w[1]),
-                "retro={retro}: line width changed across toggle states: {widths:?}"
-            );
         }
+        assert!(
+            widths.windows(2).all(|w| w[0] == w[1]),
+            "line width changed across toggle states: {widths:?}"
+        );
     }
 
     fn radio_song() -> Song {
@@ -837,20 +706,6 @@ mod tests {
             t,
             MouseTarget::Player(Action::CycleRepeat)
         )));
-
-        let beginner =
-            status_line_parts_with_labels(&app, " ", true, false, StatusLabelTier::BeginnerNames);
-        assert!(
-            text_for(&beginner, &MouseTarget::Player(Action::ToggleShuffle)).starts_with("Live: ")
-        );
-        assert_eq!(
-            text_for(&beginner, &MouseTarget::Player(Action::CycleRepeat)),
-            "Resync"
-        );
-        assert_eq!(
-            text_for(&beginner, &MouseTarget::Player(Action::IdentifyNowPlaying)),
-            "Identify"
-        );
     }
 
     #[test]
@@ -885,71 +740,46 @@ mod tests {
     }
 
     #[test]
-    fn live_transport_glyphs_share_one_width_per_mode() {
+    fn live_transport_glyphs_share_one_width() {
         let w = UnicodeWidthStr::width;
-        for retro in [false, true] {
-            let widths: Vec<usize> = [Some(true), Some(false), None]
-                .iter()
-                .map(|s| w(live_sync_glyph(*s, retro)))
-                .collect();
-            assert!(
-                widths.windows(2).all(|p| p[0] == p[1]),
-                "retro={retro}: live-sync widths differ: {widths:?}"
-            );
-            // The stand-ins must occupy their slot's exact cells so swapping the labels
-            // in radio mode is the only width change (LIVE:/SYNC: vs key labels).
-            assert_eq!(
-                w(live_sync_glyph(Some(true), retro)),
-                w(shuffle_glyph(true, retro))
-            );
-            assert_eq!(w(resync_glyph(retro)), w(repeat_glyph(Repeat::All, retro)));
-        }
-        // Retro stand-ins are single-cell CP437 glyphs, distinct per state.
-        assert_eq!(UnicodeWidthStr::width(resync_glyph(true)), 1);
-        for s in [Some(true), Some(false), None] {
-            assert_eq!(UnicodeWidthStr::width(live_sync_glyph(s, true)), 1);
-        }
-        assert_ne!(
-            live_sync_glyph(Some(true), true),
-            live_sync_glyph(Some(false), true)
+        let widths: Vec<usize> = [Some(true), Some(false), None]
+            .iter()
+            .map(|s| w(live_sync_glyph(*s)))
+            .collect();
+        assert!(
+            widths.windows(2).all(|p| p[0] == p[1]),
+            "live-sync widths differ: {widths:?}"
         );
-        assert_ne!(
-            live_sync_glyph(Some(true), true),
-            live_sync_glyph(None, true)
-        );
-        assert_ne!(
-            live_sync_glyph(Some(false), true),
-            live_sync_glyph(None, true)
-        );
+        // The stand-ins must occupy their slot's exact cells so swapping the labels
+        // in radio mode is the only width change (LIVE:/SYNC: vs key labels).
+        assert_eq!(w(live_sync_glyph(Some(true))), w(shuffle_glyph(true)));
+        assert_eq!(w(resync_glyph()), w(repeat_glyph(Repeat::All)));
     }
 
     #[test]
     fn status_line_width_is_invariant_across_radio_sync_states() {
         let mut app = App::new(100);
         app.queue.set(vec![radio_song()], 0);
-        for retro in [false, true] {
-            
-            let mut widths = Vec::new();
-            // Synced, behind, and unknown must all measure the same.
-            for (pos, edge) in [
-                (Some(100.0), Some(103.0)),
-                (Some(100.0), Some(300.0)),
-                (None, None),
-            ] {
-                app.playback.time_pos = pos;
-                app.playback.cache_time = edge;
-                app.playback.cache_time_at = edge.map(|_| std::time::Instant::now());
-                let total: usize = status_line_parts(&app, "    ", false, true)
-                    .iter()
-                    .map(|(_, s)| UnicodeWidthStr::width(s.as_ref()))
-                    .sum();
-                widths.push(total);
-            }
-            assert!(
-                widths.windows(2).all(|w| w[0] == w[1]),
-                "retro={retro}: line width changed across sync states: {widths:?}"
-            );
+        let mut widths = Vec::new();
+        // Synced, behind, and unknown must all measure the same.
+        for (pos, edge) in [
+            (Some(100.0), Some(103.0)),
+            (Some(100.0), Some(300.0)),
+            (None, None),
+        ] {
+            app.playback.time_pos = pos;
+            app.playback.cache_time = edge;
+            app.playback.cache_time_at = edge.map(|_| std::time::Instant::now());
+            let total: usize = status_line_parts(&app, "    ", false, true)
+                .iter()
+                .map(|(_, s)| UnicodeWidthStr::width(s.as_ref()))
+                .sum();
+            widths.push(total);
         }
+        assert!(
+            widths.windows(2).all(|w| w[0] == w[1]),
+            "line width changed across sync states: {widths:?}"
+        );
     }
 
     #[test]
@@ -979,38 +809,7 @@ mod tests {
     }
 
     #[test]
-    fn beginner_status_labels_expand_then_fall_back_by_width() {
-        let _guard = crate::i18n::lock_for_test();
-        let mut app = App::new(100);
-        app.config.beginner_mode = true;
-        app.queue.set(vec![Song::remote("a", "A", "x", "1:00")], 0);
-
-        let (_, roomy) = fitted_status_line_parts(&app, 100, false);
-        assert_eq!(
-            text_for(&roomy, &MouseTarget::Player(Action::ToggleShuffle)).trim_end(),
-            "[x] Shuffle: Off"
-        );
-        assert_eq!(
-            text_for(&roomy, &MouseTarget::Player(Action::CycleRepeat)).trim_end(),
-            "[r] Repeat: Off"
-        );
-        assert_eq!(
-            text_for(&roomy, &MouseTarget::EqMenu).trim_end(),
-            "[e] Equalizer: Flat"
-        );
-
-        let (_, standard) = fitted_status_line_parts(&app, 80, false);
-        let shuffle = text_for(&standard, &MouseTarget::Player(Action::ToggleShuffle));
-        assert!(shuffle.starts_with("Shuffle: "), "got {shuffle:?}");
-        assert!(!shuffle.contains('['), "keycaps should shed before names");
-
-        let (_, narrow) = fitted_status_line_parts(&app, 32, false);
-        assert!(text_for(&narrow, &MouseTarget::Player(Action::ToggleShuffle)).starts_with("x:"));
-        assert!(text_for(&narrow, &MouseTarget::EqMenu).starts_with("EQ:"));
-    }
-
-    #[test]
-    fn beginner_off_uses_live_default_key_labels() {
+    fn status_line_uses_live_default_key_labels() {
         let _guard = crate::i18n::lock_for_test();
         let mut app = App::new(100);
         app.queue.set(vec![Song::remote("a", "A", "x", "1:00")], 0);
@@ -1054,32 +853,5 @@ mod tests {
             text_for(&parts, &MouseTarget::Player(Action::CycleRepeat)),
             "—:✗ "
         );
-    }
-
-    #[test]
-    fn beginner_toggle_states_keep_the_status_line_width_stable() {
-        let _guard = crate::i18n::lock_for_test();
-        let mut app = App::new(100);
-        app.queue.set(vec![Song::remote("a", "A", "x", "1:00")], 0);
-        let mut widths = Vec::new();
-        for shuffle in [false, true] {
-            for repeat in [Repeat::Off, Repeat::All, Repeat::One] {
-                app.queue.shuffle = shuffle;
-                app.queue.repeat = repeat;
-                widths.push(
-                    status_line_parts_with_labels(
-                        &app,
-                        " ",
-                        true,
-                        false,
-                        StatusLabelTier::BeginnerNames,
-                    )
-                    .iter()
-                    .map(|(_, text)| UnicodeWidthStr::width(text.as_ref()))
-                    .sum::<usize>(),
-                );
-            }
-        }
-        assert!(widths.windows(2).all(|pair| pair[0] == pair[1]));
     }
 }

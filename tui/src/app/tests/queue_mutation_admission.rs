@@ -114,8 +114,6 @@ fn idle_enqueue_busy_and_closed_leave_append_retryable_and_commit_once() {
     }
 }
 
-
-
 #[test]
 fn idle_enqueue_selects_the_same_shuffled_append_and_installs_advanced_rng() {
     let mut app = App::new(100);

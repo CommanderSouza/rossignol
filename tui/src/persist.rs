@@ -351,7 +351,6 @@ impl CompletionLedger {
             exact.pop_front();
         }
     }
-
 }
 
 fn lock(pending: &SharedPending) -> std::sync::MutexGuard<'_, PendingQueue> {

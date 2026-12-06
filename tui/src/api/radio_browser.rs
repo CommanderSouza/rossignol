@@ -237,5 +237,4 @@ mod tests {
             RadioStation::parse(&json).map(RadioStation::into_song)
         );
     }
-
 }

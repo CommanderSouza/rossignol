@@ -830,7 +830,10 @@ mod tests {
         let stale_generation = app.server.library.generation;
         assert_eq!(app.server.library.busy, Some(ServerLibraryBusy::Page));
 
-        assert!(app.select_library_source(LibrarySource::Collection).is_empty());
+        assert!(
+            app.select_library_source(LibrarySource::Collection)
+                .is_empty()
+        );
         assert!(app.server.library.busy.is_none());
         let fresh = app.select_library_source(LibrarySource::OpenSubsonic);
         assert_eq!(fresh.len(), 1);

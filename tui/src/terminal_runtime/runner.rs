@@ -64,16 +64,6 @@ fn owner_exit_requested(app: &App, shutdown: &player::lifetime::ShutdownLatch) -
     app.should_quit || shutdown.is_triggered()
 }
 
-/// The walkthrough changes persisted config on every transition, so a writer lease alone is not
-/// sufficient: platforms without a resolvable config destination must keep it dormant too.
-#[cfg(test)]
-fn beginner_profile_persistable(
-    persistence_read_only: bool,
-    config_destination_available: bool,
-) -> bool {
-    !persistence_read_only && config_destination_available
-}
-
 /// Rebuild the long-lived interval only when the configured logical FPS changes. Animation
 /// activation and draw-cadence changes deliberately do not call this path, preserving the
 /// existing timer grid and reducer draw credit across a guarded (inactive) period.
@@ -341,14 +331,13 @@ pub async fn run(
     zoom: zoom::ZoomHandle,
 ) -> Result<()> {
     let TerminalStartupState {
-        config: mut cfg,
+        config: cfg,
         persistent,
         persistence_access,
         keyboard_input_mode,
         shutdown,
         files,
     } = startup_state;
-    cfg.beginner_mode = false;
     if shutdown.is_triggered() {
         return Ok(());
     }

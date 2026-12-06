@@ -2,14 +2,6 @@ use crossterm::event::{KeyCode, KeyModifiers, MediaKeyCode, ModifierKeyCode};
 
 use super::Chord;
 
-pub fn format_chord_for_display(chord: Chord, retro: bool) -> String {
-    if retro {
-        format_chord_retro(chord)
-    } else {
-        format_chord(chord)
-    }
-}
-
 /// Render a chord as a compact human-readable label for footers / cheat-sheet:
 /// `␣`, `←/→/↑/↓`, `Enter`, `Esc`, `Tab`, `^r`, `M-x`, etc.
 pub fn format_chord(chord: Chord) -> String {
@@ -61,80 +53,6 @@ pub fn format_chord(chord: Chord) -> String {
         KeyCode::Modifier(modifier) => s.push_str(modifier_label(modifier)),
     }
     s
-}
-
-/// Retro-mode key labels avoid glyphs outside the 256-cell console set. This keeps the
-/// key editor and help sheet readable after the final retro frame scrubber runs.
-pub fn format_chord_retro(chord: Chord) -> String {
-    let mut parts = Vec::new();
-    if chord.mods.contains(KeyModifiers::CONTROL) {
-        parts.push("Ctrl".to_owned());
-    }
-    if chord.mods.contains(KeyModifiers::ALT) {
-        parts.push("Alt".to_owned());
-    }
-    if chord.mods.contains(KeyModifiers::SHIFT) {
-        parts.push("Shift".to_owned());
-    }
-    if matches!(chord.code, KeyCode::Char(c) if c.is_ascii_uppercase())
-        && !chord
-            .mods
-            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SHIFT)
-    {
-        parts.push("Shift".to_owned());
-    }
-    if chord.code == KeyCode::BackTab {
-        if !chord.mods.contains(KeyModifiers::SHIFT) {
-            parts.push("Shift".to_owned());
-        }
-        parts.push("Tab".to_owned());
-    } else {
-        parts.push(retro_key_label(
-            chord.code,
-            chord.mods.contains(KeyModifiers::SHIFT)
-                || chord
-                    .mods
-                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT),
-        ));
-    }
-    parts.join("+")
-}
-
-fn retro_key_label(code: KeyCode, shifted: bool) -> String {
-    match code {
-        KeyCode::Char(' ') => "Space".to_owned(),
-        KeyCode::Char('+') => "Plus".to_owned(),
-        KeyCode::Char(c) if shifted && c.is_ascii_alphabetic() => {
-            c.to_ascii_uppercase().to_string()
-        }
-        KeyCode::Char(c) => c.to_string(),
-        KeyCode::Left => "Left".to_owned(),
-        KeyCode::Right => "Right".to_owned(),
-        KeyCode::Up => "Up".to_owned(),
-        KeyCode::Down => "Down".to_owned(),
-        KeyCode::Enter => "Enter".to_owned(),
-        KeyCode::Esc => "Esc".to_owned(),
-        KeyCode::Tab => "Tab".to_owned(),
-        KeyCode::BackTab => "Shift+Tab".to_owned(),
-        KeyCode::Backspace => "Backspace".to_owned(),
-        KeyCode::Delete => "Delete".to_owned(),
-        KeyCode::Insert => "Insert".to_owned(),
-        KeyCode::Home => "Home".to_owned(),
-        KeyCode::End => "End".to_owned(),
-        KeyCode::PageUp => "PageUp".to_owned(),
-        KeyCode::PageDown => "PageDown".to_owned(),
-        KeyCode::F(n) => format!("F{n}"),
-        KeyCode::Null => "Null".to_owned(),
-        KeyCode::CapsLock => "CapsLock".to_owned(),
-        KeyCode::ScrollLock => "ScrollLock".to_owned(),
-        KeyCode::NumLock => "NumLock".to_owned(),
-        KeyCode::PrintScreen => "PrintScreen".to_owned(),
-        KeyCode::Pause => "Pause".to_owned(),
-        KeyCode::Menu => "Menu".to_owned(),
-        KeyCode::KeypadBegin => "KeypadBegin".to_owned(),
-        KeyCode::Media(media) => media_label(media).replace(' ', ""),
-        KeyCode::Modifier(modifier) => modifier_label(modifier).replace(' ', ""),
-    }
 }
 
 fn media_label(media: MediaKeyCode) -> &'static str {

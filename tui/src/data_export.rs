@@ -452,31 +452,30 @@ pub fn export_from_disk_with_schema(
                 detail: error.to_string(),
             }
         })?;
-        let mut state =
-            match loaded {
-                Some(state) => {
-                    let local_device: Option<crate::personal_state::DeviceId> = None;
-                    reconcile_v2_sources(
-                        &state,
-                        local_device.as_ref(),
-                        &sources.library,
-                        &sources.playlists,
-                        &sources.signals,
-                        &sources.station,
-                    )
-                }
-                None => crate::personal_state::legacy_state(
+        let mut state = match loaded {
+            Some(state) => {
+                let local_device: Option<crate::personal_state::DeviceId> = None;
+                reconcile_v2_sources(
+                    &state,
+                    local_device.as_ref(),
                     &sources.library,
                     &sources.playlists,
                     &sources.signals,
                     &sources.station,
-                ),
+                )
             }
-            .and_then(crate::personal_state::PersonalStateCommit::prepare)
-            .map_err(|error| ExportError::SourceStore {
-                store: "personal state",
-                detail: error.to_string(),
-            })?;
+            None => crate::personal_state::legacy_state(
+                &sources.library,
+                &sources.playlists,
+                &sources.signals,
+                &sources.station,
+            ),
+        }
+        .and_then(crate::personal_state::PersonalStateCommit::prepare)
+        .map_err(|error| ExportError::SourceStore {
+            store: "personal state",
+            detail: error.to_string(),
+        })?;
         if schema == ExportSchema::V2
             && state.state().schema_version != crate::personal_state::PERSONAL_STATE_SCHEMA_VERSION
         {

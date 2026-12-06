@@ -51,7 +51,12 @@ mod tests {
     fn asset_lines_match_dimensions() {
         for asset in generated::all_assets() {
             for frame in asset.frames {
-                assert_eq!(frame.lines.len(), usize::from(asset.height), "{}", asset.name);
+                assert_eq!(
+                    frame.lines.len(),
+                    usize::from(asset.height),
+                    "{}",
+                    asset.name
+                );
                 for line in frame.lines {
                     assert_eq!(
                         UnicodeWidthStr::width(*line),
@@ -89,7 +94,10 @@ mod tests {
             assert_eq!((idle.width, idle.height), (think.width, think.height));
             assert_eq!(idle.frames.len(), 1);
             assert!(dance.frames.len() > 1 && think.frames.len() > 1);
-            assert_eq!(idle.frames[0].lines, dance.frames[0].lines, "idle is the rest pose");
+            assert_eq!(
+                idle.frames[0].lines, dance.frames[0].lines,
+                "idle is the rest pose"
+            );
         }
     }
 

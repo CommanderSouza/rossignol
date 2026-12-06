@@ -1,7 +1,7 @@
 //! Second-wave element effects for the Now Playing surface: the seekbar's second-tick glow,
 //! sparkles riding the playhead, a comet chasing the Player border, and the play/pause light
 //! wave. All follow the parent module's contract — flag-gated one-liners at the call site,
-//! identity/no-op when off, phase from [`App::anim_frame`], retro-safe glyphs.
+//! identity/no-op when off, phase from [`App::anim_frame`].
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -62,7 +62,6 @@ pub fn time_glow_label(app: &App, label: String) -> Span<'static> {
 }
 
 const SPARKLE_GLYPHS: [char; 3] = ['✦', '·', '*'];
-const SPARKLE_GLYPHS_RETRO: [char; 3] = ['*', '.', '+'];
 
 /// Tiny sparks dancing around the seekbar head while playback runs: up to three glyphs in the
 /// ±2 cells around the head, each twinkling on its own hashed phase. Foreground-only writes,

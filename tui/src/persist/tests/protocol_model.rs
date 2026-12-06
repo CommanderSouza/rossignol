@@ -685,7 +685,6 @@ fn assert_replayable(path: &Path, state: &ProtocolState) {
         Some(OperationView::Delete) => TinyState::default(),
         None => TinyState { value: 0xfe },
     };
-    
 }
 
 fn assert_referenced_sidecar_available(path: &Path, state: &ProtocolState) {
@@ -916,8 +915,6 @@ fn assert_failed_base_write_remains_pending(
     drop(acquire_intent_lock(path).expect("failed full transaction released its lock"));
 }
 
-
-
 fn assert_failed_delete_remains_pending(
     path: &Path,
     order: JournalOrder,
@@ -948,7 +945,7 @@ fn assert_failed_delete_remains_pending(
                 .expect("simulate crash rollback restoring the unlinked base name");
         }
     }
-    
+
     drop(acquire_intent_lock(path).expect("failed delete transaction released its lock"));
 }
 

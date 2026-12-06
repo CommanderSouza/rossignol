@@ -224,7 +224,6 @@ fn fitted_preferred_art(app: &App, available_width: u16, available_height: u16) 
         .then_some(Size::new(fitted.width, fitted.height))
 }
 
-
 fn centered_rect(area: Rect, size: Size) -> Rect {
     Rect::new(
         area.x + area.width.saturating_sub(size.width) / 2,
@@ -269,7 +268,10 @@ mod tests {
             ((160, 90), Rect::new(42, 12, 75, 21)),
         ] {
             let app = app_with_art(dimensions);
-            assert_eq!(layout(&app, Rect::new(1, 2, 158, 41), true, false).art, Some(expected));
+            assert_eq!(
+                layout(&app, Rect::new(1, 2, 158, 41), true, false).art,
+                Some(expected)
+            );
         }
     }
 
@@ -288,7 +290,6 @@ mod tests {
         assert_eq!(bottom_large, Rect::new(28, 4, 42, 21));
         assert_eq!(bottom_exact, Rect::new(0, 0, 42, 21));
         assert_eq!(bottom_shrunk, Rect::new(0, 0, 40, 20));
-
     }
 
     #[test]
@@ -388,5 +389,4 @@ mod tests {
             PlayerFillerLayout::empty()
         );
     }
-
 }

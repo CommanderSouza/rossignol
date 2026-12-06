@@ -57,13 +57,11 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
         Msg::TrackResolved { .. } => EventPolicy::DropIfStale {
             stale_key: Key::ResolverVideo,
         },
-        Msg::Noop
-        | Msg::StatusTick
-        | Msg::LyricsTick
-        | Msg::AnimTick
-        | Msg::SleepTick => EventPolicy::BestEffort {
-            reason: "loop-owned ticks and inert messages are redraw/status hints",
-        },
+        Msg::Noop | Msg::StatusTick | Msg::LyricsTick | Msg::AnimTick | Msg::SleepTick => {
+            EventPolicy::BestEffort {
+                reason: "loop-owned ticks and inert messages are redraw/status hints",
+            }
+        }
         Msg::MouseMove { .. } => EventPolicy::CoalesceLatest {
             lane: Lane::Telemetry,
             key: Key::MouseMove,

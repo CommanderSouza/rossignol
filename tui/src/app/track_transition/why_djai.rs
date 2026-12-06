@@ -27,7 +27,9 @@ impl App {
             mutation,
             TrackPostCommit {
                 player_mode: true,
-                why_djai: Some(crate::app::why_djai::WhyDjAiCommit::Forget(manual_video_ids)),
+                why_djai: Some(crate::app::why_djai::WhyDjAiCommit::Forget(
+                    manual_video_ids,
+                )),
                 ..TrackPostCommit::default()
             },
             None,

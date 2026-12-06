@@ -200,7 +200,10 @@ impl App {
         }
         // Horizontal navigation enters the configured-server source selector. Local Library
         // otherwise has no left/right list action, so this is additive and remapping-safe.
-        if self.server.settings.summary.configured && !self.local_dedicated_mode && k.code == KeyCode::Right {
+        if self.server.settings.summary.configured
+            && !self.local_dedicated_mode
+            && k.code == KeyCode::Right
+        {
             return self.select_library_source(LibrarySource::OpenSubsonic);
         }
         // Esc isn't a Library keybinding, but with a filter applied it should clear it — the

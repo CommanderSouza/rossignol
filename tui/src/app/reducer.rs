@@ -19,7 +19,6 @@ impl App {
         // without a terminal resize). Apply the bridged tier before routing this event so a
         // hidden Search/DJ input cannot consume the first global key after entering Mini.
         self.sync_ui_tier();
-        let beginner_before = self.onboarding_observation();
         let admitted_seek = matches!(
             &msg,
             Msg::Player(PlayerMsg::IntentAdmitted(commit)) if commit.is_seek()
@@ -54,7 +53,6 @@ impl App {
         {
             cmds.extend(self.ensure_local_find_corpus());
         }
-        cmds.extend(self.observe_beginner_tutorial(beginner_before));
         let status_changed = self.status.text != status_before;
         if status_changed {
             self.status.set_at = if self.status.text.is_empty() {

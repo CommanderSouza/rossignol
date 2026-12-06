@@ -87,7 +87,7 @@ impl App {
         format!(
             "{}  {}",
             self.keymap
-                .label_for_display(KeyContext::Global, Action::ToggleHelp, false),
+                .label_for_display(KeyContext::Global, Action::ToggleHelp),
             "keybindings"
         )
     }

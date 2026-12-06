@@ -188,7 +188,8 @@ impl Library {
     pub(crate) fn remove_history_by_ids(&mut self, ids: &HashSet<&str>) -> usize {
         self.touch();
         let before = self.history.len();
-        self.history.retain(|song| !ids.contains(song.video_id.as_str()));
+        self.history
+            .retain(|song| !ids.contains(song.video_id.as_str()));
         before - self.history.len()
     }
 

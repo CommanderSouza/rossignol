@@ -313,10 +313,7 @@ mod tests {
 
         // Corrupt JSON must not be renamed aside by read-only lookup.
         std::fs::write(&cache_file, b"{not valid json").unwrap();
-        assert_eq!(
-            lookup_flag_at(&cache_file, &stamp, "--example-flag="),
-            None
-        );
+        assert_eq!(lookup_flag_at(&cache_file, &stamp, "--example-flag="), None);
         assert_eq!(lookup_lifeline_at(&cache_file, &stamp), None);
         assert!(cache_file.exists(), "lookup must not move aside cache file");
         let entries: Vec<_> = std::fs::read_dir(&dir)
@@ -331,10 +328,7 @@ mod tests {
             br#"{"entries":[{"path":"/usr/bin/mpv","mtime_unix":100,"len":4096,"flags":{"--example-flag=":true},"lifeline":true}]}"#,
         )
         .unwrap();
-        assert_eq!(
-            lookup_flag_at(&cache_file, &stamp, "--example-flag="),
-            None
-        );
+        assert_eq!(lookup_flag_at(&cache_file, &stamp, "--example-flag="), None);
         assert_eq!(lookup_lifeline_at(&cache_file, &stamp), None);
 
         let _ = std::fs::remove_dir_all(dir);

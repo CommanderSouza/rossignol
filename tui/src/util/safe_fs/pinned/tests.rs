@@ -6,9 +6,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::PinnedDir;
-use crate::util::safe_fs::{
-    clear_process_mutation_revoke_for_test, revoke_process_mutations,
-};
+use crate::util::safe_fs::{clear_process_mutation_revoke_for_test, revoke_process_mutations};
 
 struct MutationRevokeReset;
 

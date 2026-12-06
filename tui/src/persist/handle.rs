@@ -31,7 +31,6 @@ impl PersistHandle {
         })
     }
 
-
     /// Atomically close ordinary admission and publish the owner's final snapshots.
     ///
     /// A concurrent save either lands before this boundary and is superseded by the final

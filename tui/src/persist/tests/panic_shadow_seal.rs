@@ -62,7 +62,7 @@ async fn paused_panic_hook_snapshot_rejects_every_late_admission_without_partial
         Err(crate::util::delivery::DeliveryError::Closed),
         "normal save must report rejection after the panic boundary"
     );
-    
+
     assert_eq!(
         handle.seal_with_snapshots([
             snapshot(StoreKind::Downloads, "late downloads", &writes),
@@ -85,7 +85,7 @@ async fn paused_panic_hook_snapshot_rejects_every_late_admission_without_partial
     );
     assert!(pending.contains_key(&StoreKind::Config));
     assert!(!pending.contains_key(&StoreKind::Library));
-    
+
     assert!(!pending.contains_key(&StoreKind::Downloads));
     assert!(!pending.contains_key(&StoreKind::Signals));
     assert!(!pending.contains_key(&StoreKind::Station));

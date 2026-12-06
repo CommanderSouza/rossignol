@@ -113,8 +113,6 @@ pub(in crate::app) use helpers::{fetch_lyrics_cmd, rect_contains, song_label};
 pub(crate) use personal_state_runtime::PersonalStateRuntime;
 mod mode_switch;
 mod navigation;
-mod onboarding;
-pub use onboarding::{BeginnerStep, OnboardingState};
 mod reducer;
 mod scrub;
 mod session_restore;
@@ -355,8 +353,7 @@ pub struct App {
     pub search_filter: SearchFilterPopup,
     /// The persisted config, kept so the settings screen can save the full file.
     pub config: Config,
-    /// First-run Search coaching and the modal external-tool setup card.
-    pub onboarding: OnboardingState,
+    /// The modal external-tool setup card.
     pub tool_setup: Option<ToolSetupPrompt>,
     pub(crate) runtime_tool_checks: bool,
     /// The settings screen state, present only while `Mode::Settings` is active.

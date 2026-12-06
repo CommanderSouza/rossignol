@@ -409,8 +409,7 @@ fn control_key(app: &App, control: ListeningControl) -> String {
         ListeningControl::Confirm => return "Enter".to_owned(),
         _ => return "Esc".to_owned(),
     };
-    app.keymap
-        .label_for_display(KeyContext::Listening, action, false)
+    app.keymap.label_for_display(KeyContext::Listening, action)
 }
 
 fn wrapped(text: &str, width: u16) -> Vec<Line<'static>> {

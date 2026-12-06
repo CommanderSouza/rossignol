@@ -213,9 +213,7 @@ impl App {
                         name: "pause".to_owned(),
                         value: serde_json::Value::Bool(true),
                     },
-                    PlayerCommit::Pause {
-                        paused: true,
-                    },
+                    PlayerCommit::Pause { paused: true },
                 ));
                 self.set_status_info("Sleep timer done — playback paused");
                 self.dirty = true;

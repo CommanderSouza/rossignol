@@ -13,30 +13,30 @@ emulator, OS session, font, shell, and ytm-tui configuration.
 - `Yes`: supported and verified in ytm-tui.
 - `Expected`: the terminal documents the required capability, but ytm-tui still
   needs a recorded smoke run.
-- `Fallback`: ytm-tui has a degraded path such as halfblocks or retro ASCII.
+- `Fallback`: ytm-tui has a degraded path such as halfblocks.
 - `No`: unsupported by the terminal or not meaningful in that environment.
 - `Unknown`: not verified; README and release copy must not claim support.
 - `Versioned`: support depends on the documented terminal version.
 
 ## Matrix
 
-| Terminal | Album Art | Mouse | CJK / IME | Retro | Text Zoom | ytm-tui Notes |
-|---|---|---|---|---|---|---|
-| Kitty | Expected via Kitty graphics | Expected | Expected; ytm-tui avoids all-keys enhancement to preserve IME | Yes | Versioned: OSC 66 on kitty >= 0.40 | Best target for full protocol path. |
-| iTerm2 | Expected via iTerm2 graphics | Expected | Expected | Yes | Unknown until a ytm-tui probe run records OSC 66 or DECDHL behavior | Strong environment hint: `TERM_PROGRAM=iTerm.app`. |
-| WezTerm | Expected via iTerm2, Kitty, or Sixel | Expected | Expected | Yes | Unknown until a ytm-tui probe run records OSC 66 or DECDHL behavior | WezTerm documents iTerm2, Kitty, and Sixel image protocols. |
-| Windows Terminal | Versioned: Sixel in v1.22+ | Expected | Versioned: v1.22 added grapheme cluster work and improved IME paths | Yes | Expected through the `WT_SESSION` DECDHL path; needs smoke evidence | Use Microsoft release notes, not stale Sixel trackers. |
-| cmd.exe inside Windows Terminal | Same as Windows Terminal | Same as Windows Terminal | Same as Windows Terminal | Yes | Same as Windows Terminal | Shell is `cmd`; terminal capability is Windows Terminal. |
-| Legacy conhost / bare cmd.exe | Unknown / Versioned | Expected partial | Version-dependent | Yes | Unknown | Do not promise without a Windows build and terminal version. |
-| Ghostty | Expected via Kitty graphics | Expected | Expected; grapheme clustering is documented | Yes | Unknown unless OSC 66 lands or DECDHL probe passes | Windows support must be verified separately. Ghostty 1.3.1 (GTK) crashed on tmux attach during the 2026-08-25 capture session (unimplemented `.cell_size` action); direct TTY runs unaffected. |
-| foot | Expected via Sixel | Expected | Expected; package descriptions document IME through text-input-v3 | Yes | Unknown | Wayland-only in normal use; verify on the target compositor. |
-| Konsole / Yakuake | Versioned: < 26.04 defaults to halfblocks; >= 26.04 is best-effort via capability-gated Sixel | Expected | Expected | Yes | Unknown | Yakuake inherits KonsolePart's terminal behavior. Sixel is selected only when DA1 advertises it and a real cell size is obtained; Kitty is not recommended. |
-| mintty | Expected via Sixel | Expected | Expected | Yes | Unknown | Probe longer, but Sixel is the first override to try. |
-| mlterm | Expected via Sixel | Expected | Expected | Yes | Unknown | Probe longer, but Sixel is the first override to try. |
-| VS Code integrated terminal | Fallback: halfblocks | Expected | Expected | Yes | Unknown | Keep conservative fallback unless a specific VS Code build is verified. |
-| Apple Terminal | Fallback: halfblocks | Expected | Expected | Yes | Unknown / likely No | No native image protocol is expected. |
-| Bare Linux TTY | Fallback: retro ASCII or halfblocks | No for crossterm mouse capture | Limited by console font/input method | Yes | No | Recommend retro mode. |
-| Alacritty | Fallback: halfblocks; no native Sixel baseline | Expected | Expected | Yes | Unknown / likely No | Alacritty is a daily-driver beta model, but graphics support is deliberately conservative here. |
+| Terminal | Album Art | Mouse | CJK / IME | Text Zoom | ytm-tui Notes |
+|---|---|---|---|---|---|
+| Kitty | Expected via Kitty graphics | Expected | Expected; ytm-tui avoids all-keys enhancement to preserve IME | Versioned: OSC 66 on kitty >= 0.40 | Best target for full protocol path. |
+| iTerm2 | Expected via iTerm2 graphics | Expected | Expected | Unknown until a ytm-tui probe run records OSC 66 or DECDHL behavior | Strong environment hint: `TERM_PROGRAM=iTerm.app`. |
+| WezTerm | Expected via iTerm2, Kitty, or Sixel | Expected | Expected | Unknown until a ytm-tui probe run records OSC 66 or DECDHL behavior | WezTerm documents iTerm2, Kitty, and Sixel image protocols. |
+| Windows Terminal | Versioned: Sixel in v1.22+ | Expected | Versioned: v1.22 added grapheme cluster work and improved IME paths | Expected through the `WT_SESSION` DECDHL path; needs smoke evidence | Use Microsoft release notes, not stale Sixel trackers. |
+| cmd.exe inside Windows Terminal | Same as Windows Terminal | Same as Windows Terminal | Same as Windows Terminal | Same as Windows Terminal | Shell is `cmd`; terminal capability is Windows Terminal. |
+| Legacy conhost / bare cmd.exe | Unknown / Versioned | Expected partial | Version-dependent | Unknown | Do not promise without a Windows build and terminal version. |
+| Ghostty | Expected via Kitty graphics | Expected | Expected; grapheme clustering is documented | Unknown unless OSC 66 lands or DECDHL probe passes | Windows support must be verified separately. Ghostty 1.3.1 (GTK) crashed on tmux attach during the 2026-08-25 capture session (unimplemented `.cell_size` action); direct TTY runs unaffected. |
+| foot | Expected via Sixel | Expected | Expected; package descriptions document IME through text-input-v3 | Unknown | Wayland-only in normal use; verify on the target compositor. |
+| Konsole / Yakuake | Versioned: < 26.04 defaults to halfblocks; >= 26.04 is best-effort via capability-gated Sixel | Expected | Expected | Unknown | Yakuake inherits KonsolePart's terminal behavior. Sixel is selected only when DA1 advertises it and a real cell size is obtained; Kitty is not recommended. |
+| mintty | Expected via Sixel | Expected | Expected | Unknown | Probe longer, but Sixel is the first override to try. |
+| mlterm | Expected via Sixel | Expected | Expected | Unknown | Probe longer, but Sixel is the first override to try. |
+| VS Code integrated terminal | Fallback: halfblocks | Expected | Expected | Unknown | Keep conservative fallback unless a specific VS Code build is verified. |
+| Apple Terminal | Fallback: halfblocks | Expected | Expected | Unknown / likely No | No native image protocol is expected. |
+| Bare Linux TTY | Fallback: halfblocks | No for crossterm mouse capture | Limited by console font/input method | No | Expect halfblocks only. |
+| Alacritty | Fallback: halfblocks; no native Sixel baseline | Expected | Expected | Unknown / likely No | Alacritty is a daily-driver beta model, but graphics support is deliberately conservative here. |
 
 ## ytm-tui Detection Path
 
@@ -213,8 +213,7 @@ evidence.
 4. In Search, type `alpha beta`; verify `Ctrl+Backspace` leaves `alpha ` without
    changing screens and `Ctrl+H` opens Player on an exact direct-terminal path.
 5. Type Korean/Hangul and a CJK-width sample into search and verify composition.
-6. Toggle retro mode and confirm CP437-safe rendering.
-7. Test text zoom in and out and verify mouse hit targets under zoom.
+6. Test text zoom in and out and verify mouse hit targets under zoom.
 
 ## Verification Log
 

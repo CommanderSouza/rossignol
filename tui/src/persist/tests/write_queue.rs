@@ -294,14 +294,6 @@ async fn first_high_value_failure_emits_one_status_event() {
     assert!(error.contains("permission denied"));
 }
 
-
-
-
-
-
-
-
-
 #[tokio::test]
 async fn flush_acknowledges_when_there_is_no_pending_work() {
     let handle = spawn();

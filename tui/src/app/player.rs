@@ -952,11 +952,9 @@ impl App {
         self.status.text = match self.radio_behind_secs() {
             Some(b) if b <= LIVE_SYNC_THRESHOLD_SECS => "Live: at the live edge".to_owned(),
             Some(b) => {
-                let key = self.keymap.label_for_display(
-                    crate::keymap::KeyContext::Player,
-                    Action::CycleRepeat,
-                    false,
-                );
+                let key = self
+                    .keymap
+                    .label_for_display(crate::keymap::KeyContext::Player, Action::CycleRepeat);
                 format!("Live: {}s behind — press {key} to re-sync", b as i64)
             }
             None => "Live: sync state unknown".to_owned(),

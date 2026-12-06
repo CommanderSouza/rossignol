@@ -71,7 +71,6 @@ pub async fn handle_already_running(shutdown: &crate::player::lifetime::Shutdown
     let instance = remote::endpoint::read_current_instance().ok();
     // The chooser renders before Config::load may run, so peek the saved language with a
     // read-only probe; failures fall back to English.
-    crate::i18n::set_language(crate::config::peek_saved_language());
 
     use std::io::IsTerminal;
     let ux = classify(

@@ -1,53 +1,44 @@
 //! Status-line segment assembly: builds the transport status line as `(target, text)`
 //! parts, one helper per control cluster (queue position, rating, shuffle/repeat or the
 //! live-radio transport, EQ, streaming mode, download tag). Split from `control_box.rs`
-//! so each control's beginner/compact labelling reads on its own; the push order is the
-//! render order and must not change — every later segment's hit rect depends on it.
+//! so each control reads on its own; the push order is the render order and must not
+//! change — every later segment's hit rect depends on it.
 
 use std::borrow::Cow;
 use std::time::Instant;
 
 use super::StatusLineParts;
-use super::beginner::{
-    StatusLabelTier, control_label as beginner_control_label, pad_display_state,
-};
 use super::status_glyphs::*;
 use crate::app::{App, DownloadState, MouseTarget};
-use crate::keymap::{Action, KeyContext};
-use crate::queue::Repeat;
+use crate::keymap::Action;
 
-pub(super) fn status_line_parts_with_labels_reusing(
+pub(super) fn status_line_parts_reusing(
     app: &App,
     gap: &'static str,
     minimal: bool,
     animated: bool,
-    labels: StatusLabelTier,
     mut parts: StatusLineParts,
 ) -> StatusLineParts {
-    let retro = false;
     parts.clear();
     // A braille throbber leads the line when the spinner animation is on (no-op otherwise). It's a
     // plain label, so `render_segments` keeps every later hit rect aligned to its rendered text.
-    if (!minimal || !labels.beginner())
-        && animated
-        && let Some(spin) = crate::ui::anim::spinner_prefix(app)
-    {
+    if animated && let Some(spin) = crate::ui::anim::spinner_prefix(app) {
         parts.push((None, Cow::Owned(format!("{spin} "))));
     }
-    push_playback_state(&mut parts, app, labels, minimal, retro);
-    push_queue_position(&mut parts, app, labels, gap, retro);
-    push_rating(&mut parts, app, labels, gap, retro);
-    push_why_djai(&mut parts, app, labels, gap, retro);
+    push_playback_state(&mut parts, app, minimal);
+    push_queue_position(&mut parts, app, gap);
+    push_rating(&mut parts, app, gap);
+    push_why_djai(&mut parts, app, gap);
     // Shuffle and repeat are both always shown as click toggles, and every state of each keeps
     // one display width, so the line's layout never shifts as they toggle or appear. Each
     // carries its media glyph — `<key>:🔀` shuffle, `<key>:🔁`/`<key>:🔂` repeat — or a padded cross when
-    // off, so they read the same in every UI language.
+    // off.
     // On a live radio stream the same two slots (and the same actions/keys behind them)
     // read as the live transport instead: `LIVE:` sync verdict, `SYNC:` re-sync.
     if app.current_is_radio_stream() {
-        push_live_transport(&mut parts, app, labels, gap, retro);
+        push_live_transport(&mut parts, app, gap);
     } else {
-        push_shuffle_repeat(&mut parts, app, labels, gap, retro);
+        push_shuffle_repeat(&mut parts, app, gap);
     }
     if !minimal && (app.playback.speed - 1.0).abs() > f64::EPSILON {
         parts.push((None, Cow::Owned(format!("{gap}{:.1}x", app.playback.speed))));
@@ -55,7 +46,7 @@ pub(super) fn status_line_parts_with_labels_reusing(
     if !minimal && let Some(fade) = app.crossfade_chip() {
         parts.push((None, Cow::Owned(format!("{gap}xfade {fade}"))));
     }
-    push_eq(&mut parts, app, labels, gap, retro);
+    push_eq(&mut parts, app, gap);
     // Faux VU bars trail the EQ label when the EQ-bars animation is on (no-op otherwise).
     if !minimal
         && animated
@@ -68,8 +59,8 @@ pub(super) fn status_line_parts_with_labels_reusing(
         bars.insert_str(0, gap);
         parts.push((None, Cow::Owned(bars)));
     }
-    push_streaming_mode(&mut parts, app, labels, gap, retro);
-    push_taste_counts(&mut parts, app, labels, gap, minimal, retro);
+    push_streaming_mode(&mut parts, app, gap);
+    push_taste_counts(&mut parts, app, gap, minimal);
     push_download_tag(&mut parts, app, gap, minimal);
     push_chapter_tag(&mut parts, app, gap, minimal);
     push_sleep_timer(&mut parts, app, gap, minimal);
@@ -80,13 +71,7 @@ pub(super) fn status_line_parts_with_labels_reusing(
 
 /// Per-track provenance for the current queue item. The compact chip is deliberately ASCII:
 /// ambiguous-width symbols would move every click target that follows it on CJK terminals.
-fn push_why_djai(
-    parts: &mut StatusLineParts,
-    app: &App,
-    labels: StatusLabelTier,
-    gap: &'static str,
-    retro: bool,
-) {
+fn push_why_djai(parts: &mut StatusLineParts, app: &App, gap: &'static str) {
     let Some(song) = app.queue.current() else {
         return;
     };
@@ -95,82 +80,40 @@ fn push_why_djai(
     }
 
     parts.push((None, Cow::Borrowed(gap)));
-    let text = if labels.beginner() {
-        beginner_control_label(
-            app,
-            labels,
-            KeyContext::Global,
-            Action::WhyAi,
-            if retro {
-                "Why"
-            } else {
-                crate::i18n::why_djai::title()
-            },
-            None,
-        )
-    } else {
-        "WHY?".to_owned()
-    };
-    parts.push((Some(MouseTarget::Global(Action::WhyAi)), Cow::Owned(text)));
+    parts.push((
+        Some(MouseTarget::Global(Action::WhyAi)),
+        Cow::Borrowed("WHY?"),
+    ));
 }
 
 /// The playback state (`▸ playing` / `‖ paused`), shrunk to its one-cell glyph in the
 /// minimal tier.
-fn push_playback_state(
-    parts: &mut StatusLineParts,
-    app: &App,
-    labels: StatusLabelTier,
-    minimal: bool,
-    retro: bool,
-) {
+fn push_playback_state(parts: &mut StatusLineParts, app: &App, minimal: bool) {
     // EAW-neutral glyphs (one cell everywhere) — the ⏸/▶ media emoji widen to two
-    // cells on some terminals (Windows), which drifts every later segment's hit rect
+    // cells on some terminals, which drifts every later segment's hit rect
     // off its rendered text and makes `R:`/`EQ:` unclickable. See `render_controls`.
-    if !(minimal && labels.beginner()) {
-        // Nothing loaded is its own state: "playing" beside "Nothing playing" contradicted
-        // the title line. `■` is one cell and in the console font, like `▸`/`‖`.
-        let idle = app.queue.current().is_none();
-        let state = match (minimal, app.playback.paused, labels.beginner() && retro) {
-            (true, _, _) if idle => "■",
-            (false, _, true) if idle => "■ stopped",
-            (false, _, false) if idle => "■ stopped",
-            (true, true, _) => "‖",
-            (true, false, _) => "▸",
-            (false, true, true) => "‖ paused",
-            (false, false, true) => "▸ playing",
-            (false, true, false) => "‖ paused",
-            (false, false, false) => "▸ playing",
-        };
-        parts.push((None, Cow::Borrowed(state)));
-    }
+    // Nothing loaded is its own state: "playing" beside "Nothing playing" contradicted
+    // the title line. `■` is one cell and in the console font, like `▸`/`‖`.
+    let idle = app.queue.current().is_none();
+    let state = match (minimal, app.playback.paused) {
+        (true, _) if idle => "■",
+        (false, _) if idle => "■ stopped",
+        (true, true) => "‖",
+        (true, false) => "▸",
+        (false, true) => "‖ paused",
+        (false, false) => "▸ playing",
+    };
+    parts.push((None, Cow::Borrowed(state)));
 }
 
 /// The `pos/len` queue position, shown while the queue is non-empty.
-fn push_queue_position(
-    parts: &mut StatusLineParts,
-    app: &App,
-    labels: StatusLabelTier,
-    gap: &'static str,
-    retro: bool,
-) {
+fn push_queue_position(parts: &mut StatusLineParts, app: &App, gap: &'static str) {
     if !app.queue.is_empty() {
         let (pos, _) = app.queue.position();
         // Clickable (opens the queue window) but styled exactly like the labels around it,
         // so the line looks unchanged — same as the shuffle/repeat toggles next to it.
         parts.push((None, Cow::Borrowed(gap)));
-        let value = format!("{pos}/{}", app.queue.len());
-        let text = if labels.beginner() {
-            beginner_control_label(
-                app,
-                labels,
-                KeyContext::Player,
-                Action::OpenQueue,
-                if retro { "Queue" } else { "Queue" },
-                Some(value),
-            )
-        } else {
-            value
-        };
+        let text = format!("{pos}/{}", app.queue.len());
         parts.push((Some(MouseTarget::QueuePos), Cow::Owned(text)));
     }
 }
@@ -178,118 +121,29 @@ fn push_queue_position(
 /// The current track's rating: one tri-state glyph (🤔/👍/👎) that replaces the old separate
 /// ♥ favorite + ✗ dislike columns. Same `PlayerLabel` style and 4-space gap as the toggles next
 /// to it; click and the `f` key hit the same Action, so it mirrors the keyboard exactly.
-fn push_rating(
-    parts: &mut StatusLineParts,
-    app: &App,
-    labels: StatusLabelTier,
-    gap: &'static str,
-    retro: bool,
-) {
+fn push_rating(parts: &mut StatusLineParts, app: &App, gap: &'static str) {
     if let Some(cur) = app.queue.current() {
         let liked = app.library.is_favorite(&cur.video_id);
         let disliked = app.signals.is_disliked(&cur.video_id);
         parts.push((None, Cow::Borrowed(gap)));
-        let text = if labels.beginner() {
-            let (state, states) = if retro {
-                (
-                    if liked {
-                        "Like"
-                    } else if disliked {
-                        "Dislike"
-                    } else {
-                        "None"
-                    },
-                    ["Like", "Dislike", "None"],
-                )
-            } else {
-                (
-                    if liked {
-                        "Like"
-                    } else if disliked {
-                        "Dislike"
-                    } else {
-                        "None"
-                    },
-                    ["Like", "Dislike", "None"],
-                )
-            };
-            beginner_control_label(
-                app,
-                labels,
-                KeyContext::Player,
-                Action::CycleRating,
-                if retro { "Rating" } else { "Rating" },
-                Some(pad_display_state(state, &states)),
-            )
-        } else {
-            rating_glyph(liked, disliked, retro).to_owned()
-        };
         parts.push((
             Some(MouseTarget::Player(Action::CycleRating)),
-            Cow::Owned(text),
+            Cow::Borrowed(rating_glyph(liked, disliked)),
         ));
     }
 }
 
 /// The live-radio transport occupying the shuffle/repeat slots (and the same actions/keys):
 /// `LIVE:` sync verdict, `SYNC:` re-sync, and the `ID?` identify card.
-fn push_live_transport(
-    parts: &mut StatusLineParts,
-    app: &App,
-    labels: StatusLabelTier,
-    gap: &'static str,
-    retro: bool,
-) {
+fn push_live_transport(parts: &mut StatusLineParts, app: &App, gap: &'static str) {
     parts.push((None, Cow::Borrowed(gap)));
-    let live = if labels.beginner() {
-        let synced = app.radio_live_synced();
-        let (state, states) = if retro {
-            (
-                match synced {
-                    Some(true) => "Synced",
-                    Some(false) => "Behind",
-                    None => "Unknown",
-                },
-                ["Synced", "Behind", "Unknown"],
-            )
-        } else {
-            (
-                match synced {
-                    Some(true) => "Synced",
-                    Some(false) => "Behind",
-                    None => "Unknown",
-                },
-                ["Synced", "Behind", "Unknown"],
-            )
-        };
-        beginner_control_label(
-            app,
-            labels,
-            KeyContext::Player,
-            Action::ToggleShuffle,
-            if retro { "Live" } else { "Live" },
-            Some(pad_display_state(state, &states)),
-        )
-    } else {
-        format!("LIVE:{}", live_sync_glyph(app.radio_live_synced(), retro))
-    };
+    let live = format!("LIVE:{}", live_sync_glyph(app.radio_live_synced()));
     parts.push((
         Some(MouseTarget::Player(Action::ToggleShuffle)),
         Cow::Owned(live),
     ));
     parts.push((None, Cow::Borrowed(gap)));
-    let resync = if labels.beginner() {
-        beginner_control_label(
-            app,
-            labels,
-            KeyContext::Player,
-            Action::CycleRepeat,
-            if retro { "Resync" } else { "Resync" },
-            None,
-        )
-    } else {
-        format!("SYNC:{}", resync_glyph(retro))
-    };
+    let resync = format!("SYNC:{}", resync_glyph());
     parts.push((
         Some(MouseTarget::Player(Action::CycleRepeat)),
         Cow::Owned(resync),
@@ -298,94 +152,30 @@ fn push_live_transport(
     // radio stream, DJAI or not. A text label, not a glyph: EAW-ambiguous symbols
     // (♪ …) render wide on some CJK terminals and would drift every later hit rect.
     parts.push((None, Cow::Borrowed(gap)));
-    let identify = if labels.beginner() {
-        beginner_control_label(
-            app,
-            labels,
-            KeyContext::Player,
-            Action::IdentifyNowPlaying,
-            if retro { "Identify" } else { "Identify" },
-            None,
-        )
-    } else {
-        "ID?".to_owned()
-    };
     parts.push((
         Some(MouseTarget::Player(Action::IdentifyNowPlaying)),
-        Cow::Owned(identify),
+        Cow::Borrowed("ID?"),
     ));
 }
 
 /// The shuffle and repeat click toggles (the non-radio form of the two transport slots).
-fn push_shuffle_repeat(
-    parts: &mut StatusLineParts,
-    app: &App,
-    labels: StatusLabelTier,
-    gap: &'static str,
-    retro: bool,
-) {
+fn push_shuffle_repeat(parts: &mut StatusLineParts, app: &App, gap: &'static str) {
     parts.push((None, Cow::Borrowed(gap)));
-    let shuffle = if labels.beginner() {
-        let (state, states) = if retro {
-            (if app.queue.shuffle { "On" } else { "Off" }, ["On", "Off"])
-        } else {
-            (if app.queue.shuffle { "On" } else { "Off" }, ["On", "Off"])
-        };
-        beginner_control_label(
-            app,
-            labels,
-            KeyContext::Player,
-            Action::ToggleShuffle,
-            if retro { "Shuffle" } else { "Shuffle" },
-            Some(pad_display_state(state, &states)),
-        )
-    } else {
-        format!(
-            "{}:{}",
-            player_action_key_label(app, Action::ToggleShuffle, retro),
-            shuffle_glyph(app.queue.shuffle, retro)
-        )
-    };
+    let shuffle = format!(
+        "{}:{}",
+        player_action_key_label(app, Action::ToggleShuffle),
+        shuffle_glyph(app.queue.shuffle)
+    );
     parts.push((
         Some(MouseTarget::Player(Action::ToggleShuffle)),
         Cow::Owned(shuffle),
     ));
     parts.push((None, Cow::Borrowed(gap)));
-    let repeat = if labels.beginner() {
-        let (state, states) = if retro {
-            (
-                match app.queue.repeat {
-                    Repeat::Off => "Off",
-                    Repeat::All => "All",
-                    Repeat::One => "One",
-                },
-                ["Off", "All", "One"],
-            )
-        } else {
-            (
-                match app.queue.repeat {
-                    Repeat::Off => "Off",
-                    Repeat::All => "All",
-                    Repeat::One => "One",
-                },
-                ["Off", "All", "One"],
-            )
-        };
-        beginner_control_label(
-            app,
-            labels,
-            KeyContext::Player,
-            Action::CycleRepeat,
-            if retro { "Repeat" } else { "Repeat" },
-            Some(pad_display_state(state, &states)),
-        )
-    } else {
-        format!(
-            "{}:{}",
-            player_action_key_label(app, Action::CycleRepeat, retro),
-            repeat_glyph(app.queue.repeat, retro)
-        )
-    };
+    let repeat = format!(
+        "{}:{}",
+        player_action_key_label(app, Action::CycleRepeat),
+        repeat_glyph(app.queue.repeat)
+    );
     parts.push((
         Some(MouseTarget::Player(Action::CycleRepeat)),
         Cow::Owned(repeat),
@@ -393,141 +183,43 @@ fn push_shuffle_repeat(
 }
 
 /// The `EQ:` preset label — a click target that opens the EQ menu.
-fn push_eq(
-    parts: &mut StatusLineParts,
-    app: &App,
-    labels: StatusLabelTier,
-    gap: &'static str,
-    retro: bool,
-) {
+fn push_eq(parts: &mut StatusLineParts, app: &App, gap: &'static str) {
     parts.push((None, Cow::Borrowed(gap)));
-    let eq = if labels.beginner() {
-        beginner_control_label(
-            app,
-            labels,
-            KeyContext::Player,
-            Action::CycleEq,
-            if retro { "Equalizer" } else { "Equalizer" },
-            Some(pad_display_state(
-                app.audio.preset.label(),
-                &["Flat", "Bass", "Treble", "Vocal", "Rock", "Jazz", "Custom"],
-            )),
-        )
-    } else {
-        format!("EQ:{}", app.audio.preset.label())
-    };
+    let eq = format!("EQ:{}", app.audio.preset.label());
     parts.push((Some(MouseTarget::EqMenu), Cow::Owned(eq)));
 }
 
 /// The streaming-autoplay mode label while a station is active — or, in Local Deck, the
 /// `off(saved:on)` form that keeps the suppressed preference visible.
-fn push_streaming_mode(
-    parts: &mut StatusLineParts,
-    app: &App,
-    labels: StatusLabelTier,
-    gap: &'static str,
-    retro: bool,
-) {
+fn push_streaming_mode(parts: &mut StatusLineParts, app: &App, gap: &'static str) {
     if app.streaming_active() {
         // Show the station's mode (Focused/Balanced/Discovery) as a click target that opens the
         // mode dropdown — same affordance as the `EQ:` label next to it.
         parts.push((None, Cow::Borrowed(gap)));
-        let streaming = if labels.beginner() {
-            let states = if retro {
-                ["Focused", "Balanced", "Discovery"]
-            } else {
-                crate::streaming::StreamingMode::CYCLE.map(|mode| mode.label())
-            };
-            let mode = if retro {
-                match app.config.streaming.mode {
-                    crate::streaming::StreamingMode::Focused => "Focused",
-                    crate::streaming::StreamingMode::Balanced => "Balanced",
-                    crate::streaming::StreamingMode::Discovery => "Discovery",
-                }
-            } else {
-                app.config.streaming.mode.label()
-            };
-            beginner_control_label(
-                app,
-                labels,
-                KeyContext::Global,
-                Action::ToggleStreaming,
-                if retro {
-                    "Streaming autoplay"
-                } else {
-                    "Streaming autoplay"
-                },
-                Some(format!(
-                    "{} · {}",
-                    if retro { "On" } else { "On" },
-                    pad_display_state(mode, &states)
-                )),
-            )
-        } else {
-            format!(
-                "streaming:{}",
-                app.config.streaming.mode.label().to_lowercase()
-            )
-        };
+        let streaming = format!(
+            "streaming:{}",
+            app.config.streaming.mode.label().to_lowercase()
+        );
         parts.push((Some(MouseTarget::StreamingMenu), Cow::Owned(streaming)));
     } else if app.local_dedicated_mode && app.autoplay_streaming {
         // Local Deck suppresses the effective online top-up without rewriting the user's normal
         // preference. Keep that distinction visible instead of making the control disappear and
         // leaving a saved `On` setting looking like it was lost.
         parts.push((None, Cow::Borrowed(gap)));
-        let streaming = if labels.beginner() {
-            beginner_control_label(
-                app,
-                labels,
-                KeyContext::Global,
-                Action::ToggleStreaming,
-                if retro {
-                    "Streaming autoplay"
-                } else {
-                    "Streaming autoplay"
-                },
-                Some(if retro {
-                    "Off (saved On)".to_owned()
-                } else {
-                    "Off (saved On)".to_owned()
-                }),
-            )
-        } else {
-            "streaming:off(saved:on)".to_owned()
-        };
-        parts.push((Some(MouseTarget::StreamingMenu), Cow::Owned(streaming)));
+        parts.push((
+            Some(MouseTarget::StreamingMenu),
+            Cow::Borrowed("streaming:off(saved:on)"),
+        ));
     }
 }
 
-fn push_taste_counts(
-    parts: &mut StatusLineParts,
-    app: &App,
-    labels: StatusLabelTier,
-    gap: &'static str,
-    minimal: bool,
-    retro: bool,
-) {
+fn push_taste_counts(parts: &mut StatusLineParts, app: &App, gap: &'static str, minimal: bool) {
     let counts = app.streaming.taste.counts();
     if !app.streaming_active() || (minimal && counts.is_empty()) {
         return;
     }
     parts.push((None, Cow::Borrowed(gap)));
-    let text = if labels.beginner() {
-        beginner_control_label(
-            app,
-            labels,
-            KeyContext::Station,
-            Action::OpenStationCard,
-            if retro {
-                "Bans & seeds"
-            } else {
-                "Bans & seeds"
-            },
-            Some(format!("{} · {}", counts.banned, counts.seeds)),
-        )
-    } else {
-        format!("banned {} · seeds {}", counts.banned, counts.seeds)
-    };
+    let text = format!("banned {} · seeds {}", counts.banned, counts.seeds);
     parts.push((Some(MouseTarget::StationCard), Cow::Owned(text)));
 }
 
@@ -566,7 +258,7 @@ fn push_chapter_tag(parts: &mut StatusLineParts, app: &App, gap: &'static str, m
 }
 
 /// The sleep-timer countdown while a timer is armed. Plain text (no ambiguous-width
-/// symbols): retro mode spells the label out, every other mode uses the sleep glyph.
+/// symbols).
 fn push_sleep_timer(parts: &mut StatusLineParts, app: &App, gap: &'static str, minimal: bool) {
     if minimal {
         return;
@@ -586,25 +278,16 @@ fn push_ab_loop_tag(parts: &mut StatusLineParts, app: &App, gap: &'static str, m
     if minimal {
         return;
     }
-    let retro = false;
     let label = match app.ab_loop() {
         yututui_core::ab_loop::AbLoopState::Off => return,
         yututui_core::ab_loop::AbLoopState::PointA { a_secs } => {
             let a = crate::util::format::time(a_secs);
-            if retro {
-                format!("A {a}-..")
-            } else {
-                format!("A {a}–…")
-            }
+            format!("A {a}–…")
         }
         yututui_core::ab_loop::AbLoopState::Active { a_secs, b_secs } => {
             let a = crate::util::format::time(a_secs);
             let b = crate::util::format::time(b_secs);
-            if retro {
-                format!("A-B {a}-{b}")
-            } else {
-                format!("A-B {a}–{b}")
-            }
+            format!("A-B {a}–{b}")
         }
     };
     parts.push((None, Cow::Owned(format!("{gap}{label}"))));

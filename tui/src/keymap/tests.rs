@@ -35,40 +35,14 @@ fn ctrl_and_arrow_formatting() {
 fn inherent_uppercase_chords_display_as_shifted_without_changing_config() {
     let chord = parse_chord("L").unwrap();
     assert_eq!(format_chord(chord), "⇧L");
-    assert_eq!(format_chord_retro(chord), "Shift+L");
     assert_eq!(chord_to_config(chord), "L");
     assert_eq!(format_chord(parse_chord("?").unwrap()), "?");
     assert_eq!(format_chord(parse_chord("ctrl+shift+x").unwrap()), "^⇧x");
 }
 
 #[test]
-fn retro_key_labels_use_words_and_plus_separators() {
-    assert_eq!(format_chord_retro(parse_chord("space").unwrap()), "Space");
-    assert_eq!(format_chord_retro(parse_chord("ctrl+r").unwrap()), "Ctrl+R");
-    assert_eq!(
-        format_chord_retro(parse_chord("ctrl+shift+x").unwrap()),
-        "Ctrl+Shift+X"
-    );
-    assert_eq!(
-        format_chord_retro(parse_chord("alt+shift+r").unwrap()),
-        "Alt+Shift+R"
-    );
-    assert_eq!(format_chord_retro(parse_chord("left").unwrap()), "Left");
-    assert_eq!(format_chord_retro(parse_chord("right").unwrap()), "Right");
-    assert_eq!(format_chord_retro(parse_chord("up").unwrap()), "Up");
-    assert_eq!(format_chord_retro(parse_chord("down").unwrap()), "Down");
-    assert_eq!(
-        format_chord_retro(parse_chord("backtab").unwrap()),
-        "Shift+Tab"
-    );
-    assert_eq!(
-        format_chord_for_display(parse_chord("space").unwrap(), true),
-        "Space"
-    );
-    assert_eq!(
-        format_chord_for_display(parse_chord("space").unwrap(), false),
-        "␣"
-    );
+fn space_displays_as_a_symbol() {
+    assert_eq!(format_chord(parse_chord("space").unwrap()), "␣");
 }
 
 #[test]

@@ -1,6 +1,5 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MediaKeyCode, ModifierKeyCode};
 
-
 /// A normalized key combination: a [`KeyCode`] plus the ctrl/alt/shift modifiers.
 ///
 /// Equality is normalized so terminal quirks don't cause misses: 2-beolsik Korean IME
@@ -251,8 +250,6 @@ pub fn chord_to_config(chord: Chord) -> String {
     }
     s
 }
-
-
 
 fn code_token(code: KeyCode) -> &'static str {
     match code {

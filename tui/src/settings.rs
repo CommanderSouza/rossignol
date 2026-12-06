@@ -10,9 +10,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::config::{
-    AlbumArtQuality, AnimationsConfig, BeginnerTutorialProgress, Config, LocalRootConfig,
-    LongFormSeekOptimization, MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT,
-    default_cookies_file, default_download_dir,
+    AlbumArtQuality, AnimationsConfig, Config, LocalRootConfig, LongFormSeekOptimization,
+    MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT, default_cookies_file, default_download_dir,
 };
 use crate::eq::{self, EqPreset};
 use crate::i18n::Language;
@@ -29,13 +28,13 @@ mod display;
 mod field_help;
 mod field_meta;
 mod sections;
-pub use field_help::anim_cost;
-use sections::{ai_sections, general_sections, graphics_sections, playback_sections};
 pub use actions::{FieldKind, PersonalDataExportStatus};
 pub use color_picker::{
     COLOR_PICKER_CHOICE_COUNT, ColorPickerChoice, ColorPickerSelection, ColorPickerState,
     color_picker_choice,
 };
+pub use field_help::anim_cost;
+use sections::{ai_sections, general_sections, graphics_sections, playback_sections};
 
 /// Per-band gain keyboard step (dB) for the EQ sliders. The gain limits and the clamp
 /// live in [`crate::eq`] (re-exported below) so band semantics have a single home.
@@ -203,8 +202,6 @@ impl SettingsTab {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
     // General
-    /// Explanatory labels plus the interactive walkthrough on the next writable launch.
-    BeginnerMode,
     /// The UI language (English / 한국어), cycled like any other Select field.
     Language,
     /// Source used for autoplay/DJAI streaming candidate search.
@@ -360,10 +357,6 @@ pub fn freq_label(i: usize) -> String {
 // No `Debug`: legacy account details can be sensitive.
 #[derive(Clone)]
 pub struct SettingsDraft {
-    pub beginner_mode: bool,
-    /// Internal save intent: re-enabling Beginner Mode and Reset All restart the walkthrough at
-    /// Welcome on the next launch. This is projected into `Config`, but is not itself persisted.
-    pub restart_beginner_tutorial: bool,
     pub cookies_file: String,
     pub download_dir: String,
     pub local_include_download_dir: bool,
@@ -402,13 +395,8 @@ pub struct SettingsDraft {
     pub normalize: bool,
     /// Whether the DJAI assistant is enabled. Lets the user keep the key saved but turn DJAI off.
     pub ai_enabled: bool,
-    /// Whether CJK track names should be shown as Latin-script display overlays.
-    /// The language DJAI replies in, independent of `language`. Holds the *raw* choice
-    /// (including `Auto`); retro's English override is applied at read time in
-    /// [`Config::effective_dj_ai_language`], so toggling retro never discards the pick.
     /// Color theme preset plus role overrides.
     pub theme: ThemeConfig,
-    /// Linux basic TTY compatibility: English UI + Retro theme + ASCII-safe rendering.
     /// UI language. Applied live (via [`crate::i18n::set_language`]) as the user cycles the
     /// dropdown, and persisted on close.
     pub language: Language,
@@ -441,10 +429,6 @@ impl SettingsDraft {
     /// Merge the draft's persisted fields into `cfg` (called on save). Live audio fields
     /// are also written so they survive a restart.
     pub fn apply_to(&self, cfg: &mut Config) {
-        cfg.beginner_mode = self.beginner_mode;
-        if self.beginner_mode && self.restart_beginner_tutorial {
-            cfg.beginner_tutorial = BeginnerTutorialProgress::start();
-        }
         cfg.cookies_file = blank_to_none(&self.cookies_file).map(PathBuf::from);
         cfg.download_dir = blank_to_none(&self.download_dir).map(PathBuf::from);
         cfg.local.include_download_dir = Some(self.local_include_download_dir);
@@ -534,8 +518,7 @@ impl SettingsState {
     /// Section headers whose counts partition [`Self::fields`] exactly, after applying the
     /// same visibility rules. `render_fields` and the mouse scroll-length math walk these in
     /// lockstep with `fields()`, so both MUST go through this (not `self.tab.sections()`) — a
-    /// hidden field otherwise desyncs the counts and `fields[i]` panics. This also fixes the
-    /// pre-existing Ai+retro desync (Assistant count) for free.
+    /// hidden field otherwise desyncs the counts and `fields[i]` panics.
     pub fn sections(&self) -> Vec<(&'static str, usize)> {
         self.tab.sections()
     }

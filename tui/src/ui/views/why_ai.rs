@@ -132,7 +132,12 @@ fn draw_details(
     lines.push(Line::from(Span::styled(title.to_owned(), heading)));
     lines.push(Line::from(Span::styled(artist.to_owned(), label)));
     lines.push(Line::default());
-    lines.push(labelled_line(why_djai::origin_label(), origin, label, value));
+    lines.push(labelled_line(
+        why_djai::origin_label(),
+        origin,
+        label,
+        value,
+    ));
     if let Some(role) = role {
         lines.push(labelled_line(why_djai::role_label(), role, label, value));
     }
@@ -191,9 +196,9 @@ fn safe_reasons(codes: &[String]) -> Vec<&'static str> {
 }
 
 fn draw_close_hint(frame: &mut Frame, app: &App, area: Rect) {
-    let close_key =
-        app.keymap
-            .label_for_display(KeyContext::Global, Action::WhyAi, false);
+    let close_key = app
+        .keymap
+        .label_for_display(KeyContext::Global, Action::WhyAi);
     let text = format!("{close_key} / Esc to close");
     frame.render_widget(
         Paragraph::new(text)

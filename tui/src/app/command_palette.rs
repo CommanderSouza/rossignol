@@ -661,7 +661,6 @@ impl App {
 
     fn build_palette_entries(&self) -> Vec<PaletteEntry> {
         let mut entries = Vec::with_capacity(192);
-        let retro = false;
 
         // 1. Current track chapters (top priority on empty query when present).
         let chapters = self.loaded_chapters();
@@ -788,7 +787,7 @@ impl App {
                 let shortcut = self
                     .keymap
                     .chord(ctx, action)
-                    .map(|chord| crate::keymap::format_chord_for_display(chord, retro));
+                    .map(|chord| crate::keymap::format_chord(chord));
                 let availability = self.palette_action_availability(ctx, action, active_ctx);
                 let (enabled, disabled_reason) = match availability {
                     Ok(()) => (true, None),

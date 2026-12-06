@@ -39,7 +39,6 @@ pub struct Part {
     pub function_call: Option<FunctionCall>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub function_response: Option<FunctionResponse>,
-
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -111,5 +110,7 @@ impl std::fmt::Display for DjAiError {
 }
 
 impl DjAiError {
-    pub fn user_message(self) -> String { self.0 }
+    pub fn user_message(self) -> String {
+        self.0
+    }
 }

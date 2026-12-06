@@ -23,9 +23,7 @@ struct Reply {
     calls: Vec<FunctionCall>,
 }
 
-pub(super) async fn generate(
-    request: &GenerateContentRequest,
-) -> Result<Content, DjAiError> {
+pub(super) async fn generate(request: &GenerateContentRequest) -> Result<Content, DjAiError> {
     let failed = || {
         DjAiError(format!(
             "Claude couldn't complete the request. {SIGN_IN} Check your connection and plan limits."
@@ -125,5 +123,8 @@ fn parse_reply(text: &str, request: &GenerateContentRequest) -> Option<Content> 
         function_call: Some(call),
         ..Part::default()
     }));
-    Some(Content { role: Some("assistant".into()), parts })
+    Some(Content {
+        role: Some("assistant".into()),
+        parts,
+    })
 }

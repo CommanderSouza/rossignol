@@ -194,11 +194,6 @@ fn art_overlay_mask_bits_are_unique_and_fit_u32() {
     use super::artwork::ART_OVERLAY_BITS;
 
     assert_eq!(
-        super::artwork::ART_OVERLAY_BEGINNER_BIT,
-        1 << 19,
-        "Beginner Mode owns the reserved bit 19"
-    );
-    assert_eq!(
         super::artwork::ART_OVERLAY_AUDIO_OUTPUT_BIT,
         1 << 20,
         "audio output picker owns bit 20"
@@ -220,7 +215,7 @@ fn art_overlay_mask_bits_are_unique_and_fit_u32() {
     }
     assert_eq!(
         ART_OVERLAY_BITS.len(),
-        23,
+        22,
         "all assigned u32 overlay bits are inventoried"
     );
     assert!(

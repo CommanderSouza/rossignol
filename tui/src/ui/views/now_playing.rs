@@ -57,13 +57,12 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     // Action row: only the actions the state supports, plus Close. Labels carry the live
     // chord (respecting rebinds — the actions are remappable under
     // `KeyContext::NowPlaying`) so the keyboard path is always discoverable.
-    let retro = false;
-    let fav_key =
-        app.keymap
-            .label_for_display(KeyContext::NowPlaying, Action::NowPlayingFavorite, retro);
-    let ask_key =
-        app.keymap
-            .label_for_display(KeyContext::NowPlaying, Action::NowPlayingAskAi, retro);
+    let fav_key = app
+        .keymap
+        .label_for_display(KeyContext::NowPlaying, Action::NowPlayingFavorite);
+    let ask_key = app
+        .keymap
+        .label_for_display(KeyContext::NowPlaying, Action::NowPlayingAskAi);
     // Empty heart until it's actually in the favorites; filled once saved. The fill is driven by
     // real library state (not merely a resolved YouTube match), so pressing favorite flips ♡ → ♥.
     let fav_label = if overlay.resolving {
@@ -94,9 +93,9 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         Alignment::Center,
     );
 
-    let close_key =
-        app.keymap
-            .label_for_display(KeyContext::Player, Action::IdentifyNowPlaying, retro);
+    let close_key = app
+        .keymap
+        .label_for_display(KeyContext::Player, Action::IdentifyNowPlaying);
     let hint = format!("{close_key} / Esc to close");
     frame.render_widget(
         Paragraph::new(Line::from(hint))

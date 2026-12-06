@@ -111,12 +111,10 @@ async fn v7_one_shot_rejects_additive_v8_commands_before_owner_admission() {
         sink_emits.fetch_add(1, Ordering::Relaxed);
         true
     });
-    for command in [
-        RemoteCommand::ExportPersonalData {
-            directory: std::env::temp_dir().to_string_lossy().into_owned(),
-            schema: None,
-        },
-    ] {
+    for command in [RemoteCommand::ExportPersonalData {
+        directory: std::env::temp_dir().to_string_lossy().into_owned(),
+        schema: None,
+    }] {
         let request = RemoteRequest {
             version: PROTOCOL_VERSION_V7,
             token: "secret".to_owned(),

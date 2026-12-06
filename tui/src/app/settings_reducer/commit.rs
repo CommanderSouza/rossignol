@@ -148,7 +148,6 @@ impl App {
         // This is the post-admission commit boundary only: do not reset the streaming failure
         // counter or start a refill from here.
         self.autoplay_streaming = d.autoplay_streaming;
-        let old_beginner_mode = self.config.beginner_mode;
         let old_ai_enabled = self.config.effective_ai_enabled();
         let old_album_art_quality = self.config.album_art_quality;
         let old_download_dir = self.config.effective_download_dir();
@@ -218,12 +217,6 @@ impl App {
         self.config.volume = self.playback.volume;
         self.sync_playback_modes_to_config();
         self.status.text = "Settings saved".to_owned();
-        // The transition owns tutorial completion/restart and its user-facing toast. Keep it
-        // after the generic save message but before cloning the one persisted Config snapshot.
-        self.apply_beginner_mode_settings_transition(
-            old_beginner_mode,
-            d.restart_beginner_tutorial,
-        );
         let mut cmds = vec![Cmd::Persist(PersistCmd::Config(Box::new(
             self.config.clone(),
         )))];

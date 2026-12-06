@@ -23,7 +23,7 @@
 //! All phase comes from [`App::anim_frame`] (a frame counter frozen while paused, except while a
 //! one-shot keeps the clock briefly awake), so the effects are deterministic and resume cleanly.
 //! Canvas/overlay glyphs are all display-width 1, so direct cell writes never drift the layout;
-//! everything degrades in retro mode either at the source or through the CP437 scrubber.
+//! everything is plain single-cell glyphs.
 
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -341,8 +341,7 @@ pub fn controls_style(app: &App, base: Style) -> Style {
 }
 
 /// A short spinner glyph for the front of the status line, or `None` when the `spinner` flag is
-/// off. Frames come from the well-known `throbber-widgets-tui` braille set — or its classic
-/// `|/-\` ASCII set in retro mode, where a console font rarely covers braille.
+/// off. Frames come from the well-known `throbber-widgets-tui` braille set.
 pub fn spinner_prefix(app: &App) -> Option<&'static str> {
     let a = app.animations();
     if !(a.master && a.spinner) {
@@ -353,9 +352,7 @@ pub fn spinner_prefix(app: &App) -> Option<&'static str> {
     Some(syms[i])
 }
 
-/// One-cell bar levels: eighth-blocks normally; a CP437 shade ramp in retro mode, where the
-/// eighth-blocks (all but ▄/█) are outside a 256-glyph console font — level reads as density
-/// instead of height, which is how DOS-era meters drew it anyway.
+/// One-cell bar levels: eighth-blocks.
 const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const EQ_BAR_COUNT: usize = 5;
 const EQ_SEPARATOR_MAX_BYTES: usize = 4;
@@ -370,7 +367,7 @@ pub fn eq_bars(app: &App) -> Option<String> {
     }
     let blocks = &BLOCKS;
     let f = app.anim_frame();
-    // Every normal/retro bar glyph is at most three UTF-8 bytes. Reserving columns (`5`) made
+    // Every bar glyph is at most three UTF-8 bytes. Reserving columns (`5`) made
     // the normal five-glyph string grow twice (5 -> 10 -> 20); reserve its byte ceiling plus the
     // widest separator that `control_box` prefixes in place after this returns.
     let mut s = String::with_capacity(EQ_BARS_UTF8_CAPACITY);
@@ -525,7 +522,7 @@ pub fn seek_flash_overlay(frame: &mut Frame, app: &App, area: Rect, ratio: f64) 
 /// computes it for the `VolumeArea` hit rect anyway) and the gauge spans it exactly, so it
 /// reads as the controls momentarily morphing into a level meter. Paint only: the -/+ hit
 /// rects registered underneath are untouched, so the buttons keep taking clicks while
-/// covered. `█`/`░` cells only, so retro mode shows it verbatim.
+/// covered. `█`/`░` cells only.
 pub fn volume_flash_overlay(frame: &mut Frame, app: &App, area: Rect) {
     let a = app.animations();
     if !(a.master && a.volume_flash) || area.width == 0 || area.height == 0 {
@@ -1194,15 +1191,6 @@ mod tests {
         let base = Style::default().fg(Color::Rgb(1, 2, 3));
         assert_ne!(border_style(&app, base).fg, base.fg);
         assert_ne!(controls_style(&app, base).fg, base.fg);
-
-        
-        assert!(matches!(spinner_prefix(&app), Some("|" | "/" | "-" | "\\")));
-        assert!(
-            eq_bars(&app)
-                .expect("retro bars")
-                .chars()
-                .all(|ch| ['.', ':', '░', '▒', '▓', '█'].contains(&ch))
-        );
     }
 
     #[test]
@@ -1291,24 +1279,20 @@ mod tests {
         let mut app = App::new(100);
         app.config.animations.master = true;
         app.config.animations.eq_bars = true;
-        for retro in [false, true] {
-            
-            for _ in 0..80 {
-                let blocks = &BLOCKS;
-                let f = app.anim_frame();
-                let expected: String = (0..EQ_BAR_COUNT as u64)
-                    .map(|i| {
-                        let t =
-                            wave(f + i * 7, 16 + i * 3) * 0.6 + wave(f * 2 + i * 5, 9 + i) * 0.4;
-                        let idx = (t * (blocks.len() - 1) as f64).round() as usize;
-                        blocks[idx.min(blocks.len() - 1)]
-                    })
-                    .collect();
-                let actual = eq_bars(&app).expect("enabled EQ bars");
-                assert_eq!(actual, expected);
-                assert!(actual.capacity() >= actual.len() + EQ_SEPARATOR_MAX_BYTES);
-                advance_frames(&mut app, 1);
-            }
+        for _ in 0..80 {
+            let blocks = &BLOCKS;
+            let f = app.anim_frame();
+            let expected: String = (0..EQ_BAR_COUNT as u64)
+                .map(|i| {
+                    let t = wave(f + i * 7, 16 + i * 3) * 0.6 + wave(f * 2 + i * 5, 9 + i) * 0.4;
+                    let idx = (t * (blocks.len() - 1) as f64).round() as usize;
+                    blocks[idx.min(blocks.len() - 1)]
+                })
+                .collect();
+            let actual = eq_bars(&app).expect("enabled EQ bars");
+            assert_eq!(actual, expected);
+            assert!(actual.capacity() >= actual.len() + EQ_SEPARATOR_MAX_BYTES);
+            advance_frames(&mut app, 1);
         }
     }
 
@@ -1398,8 +1382,6 @@ mod tests {
         advance_frames(&mut app, target.saturating_sub(current));
         assert_eq!(caret_char(&app), ' ');
     }
-
-
 
     #[test]
     fn smooth_seek_ratio_guards_paused_missing_and_nonfinite_state() {

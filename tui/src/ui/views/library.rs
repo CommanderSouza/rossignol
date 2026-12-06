@@ -205,12 +205,10 @@ fn empty_list_message(app: &App) -> String {
         let add = app.keymap.label_for_display(
             crate::keymap::KeyContext::Library,
             crate::keymap::Action::AddToPlaylist,
-            false,
         );
         let gem = app.keymap.label_for_display(
             crate::keymap::KeyContext::Playlists,
             crate::keymap::Action::OpenAi,
-            false,
         );
         format!(
             "This playlist is empty — press {add} on any song to add it here, or ask DJAI ({gem})."
@@ -425,7 +423,6 @@ fn render_playlist_list(frame: &mut Frame, app: &App, area: Rect) {
             let key = app.keymap.label_for_display(
                 crate::keymap::KeyContext::Playlists,
                 crate::keymap::Action::PlaylistCreate,
-                false,
             );
             format!("No playlists yet — press {key} to create one.")
         };
@@ -551,7 +548,6 @@ fn render_playlist_breadcrumb(frame: &mut Frame, app: &App, area: Rect) {
     let back_key = app.keymap.label_for_display(
         crate::keymap::KeyContext::Playlists,
         crate::keymap::Action::Back,
-        false,
     );
     let count = playlist.songs.len();
     let text = {

@@ -34,10 +34,7 @@ fn load_from_preserves_unloadable_config_before_defaulting() {
     );
     std::fs::write(&path, &big).unwrap();
     let recovered = Config::load_from(&path);
-    assert!(
-        !recovered.beginner_mode,
-        "recovering an existing oversized config must not look like a fresh install"
-    );
+    assert_eq!(recovered.volume, Config::default().volume);
     let too_large = path.with_extension("too-large.bak");
     assert!(
         too_large.exists(),
@@ -55,10 +52,7 @@ fn load_from_preserves_unloadable_config_before_defaulting() {
     // (2) Invalid UTF-8 → moved to *.corrupt.bak, original bytes preserved.
     std::fs::write(&path, [0xff, 0xfe, 0xfd, 0xfc]).unwrap();
     let recovered = Config::load_from(&path);
-    assert!(
-        !recovered.beginner_mode,
-        "recovering an existing corrupt config must not opt into onboarding"
-    );
+    assert_eq!(recovered.volume, Config::default().volume);
     let corrupt = path.with_extension("corrupt.bak");
     assert!(corrupt.exists(), "invalid-UTF-8 config must be preserved");
     assert_eq!(
@@ -70,12 +64,10 @@ fn load_from_preserves_unloadable_config_before_defaulting() {
     // (3) First run (missing) → defaults written, no backup created.
     std::fs::remove_file(&path).unwrap();
     let fresh = recovery::load_from_path_with_legacy(&path, None);
-    assert!(!fresh.beginner_mode);
-    assert_eq!(fresh.beginner_tutorial, BeginnerTutorialProgress::start());
+    assert_eq!(fresh.volume, Config::default().volume);
     assert!(path.exists());
     let installed: Config = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    assert!(!installed.beginner_mode);
-    assert_eq!(installed.beginner_tutorial, fresh.beginner_tutorial);
+    assert_eq!(installed.volume, fresh.volume);
     assert!(!path.with_extension("too-large.bak").exists());
     assert!(!path.with_extension("corrupt.bak").exists());
 
@@ -240,11 +232,6 @@ fn json_round_trips() {
         .set_override(crate::theme::ThemeRole::Accent, "#ABCDEF")
         .unwrap();
     let c = Config {
-        beginner_mode: true,
-        beginner_tutorial: BeginnerTutorialProgress {
-            content_version: BEGINNER_TUTORIAL_VERSION,
-            next_step: "settings".to_owned(),
-        },
         cookie: Some("SID=abc".to_owned()),
         cookies_file: Some(PathBuf::from("/tmp/cookies.txt")),
         volume: 70,
@@ -325,8 +312,6 @@ fn json_round_trips() {
     };
     let s = serde_json::to_string(&c).unwrap();
     let back: Config = serde_json::from_str(&s).unwrap();
-    assert!(back.beginner_mode);
-    assert_eq!(back.beginner_tutorial.next_step, "settings");
     assert_eq!(back.volume, 70);
     assert_eq!(back.streaming.skip_non_music, Some(true));
     assert_eq!(back.cookie.as_deref(), Some("SID=abc"));
@@ -459,69 +444,16 @@ fn custom_theme_palettes_round_trip_independently() {
 }
 
 #[test]
-fn beginner_mode_is_off_for_fresh_and_legacy_profiles() {
-    let defaults = Config::default();
-    assert!(!defaults.beginner_mode);
-    assert_eq!(
-        defaults.beginner_tutorial,
-        BeginnerTutorialProgress::start()
-    );
-
-    for marker in [None, Some(true), Some(false)] {
-        let mut value = serde_json::json!({"volume": 42});
-        if let Some(seen) = marker {
-            value["search_onboarding_seen"] = serde_json::json!(seen);
-        }
-        let legacy: Config = serde_json::from_value(value).unwrap();
-        assert!(
-            !legacy.beginner_mode,
-            "an existing config must stay off for legacy marker {marker:?}"
-        );
-        let rewritten = serde_json::to_value(&legacy).unwrap();
-        assert!(rewritten.get("search_onboarding_seen").is_none());
-    }
-
-    assert!(!config_for_missing_profile(None).beginner_mode);
-
-    let dir = std::env::temp_dir().join(format!(
-        "ytm-existing-legacy-beginner-{}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    let legacy_path = dir.join("config.json");
-    fs::write(&legacy_path, "{}").unwrap();
-    assert!(
-        !config_for_missing_profile(Some(&legacy_path)).beginner_mode,
-        "a present legacy profile keeps onboarding off"
-    );
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn beginner_progress_round_trips_unknown_future_step_without_resetting_it() {
-    let original = Config {
-        beginner_mode: true,
-        beginner_tutorial: BeginnerTutorialProgress {
-            content_version: BEGINNER_TUTORIAL_VERSION + 1,
-            next_step: "future_spatial_mixer".to_owned(),
-        },
-        ..Config::default()
-    };
-    let json = serde_json::to_string(&original).unwrap();
-    let decoded: Config = serde_json::from_str(&json).unwrap();
-    assert!(decoded.beginner_mode);
-    assert_eq!(decoded.beginner_tutorial, original.beginner_tutorial);
-
-    let partial: Config = serde_json::from_str(
-        r#"{"beginner_mode":true,"beginner_tutorial":{"next_step":"library"}}"#,
+fn removed_beginner_and_retro_fields_in_old_configs_are_ignored_and_dropped() {
+    let legacy: Config = serde_json::from_str(
+        r#"{"volume":42,"beginner_mode":true,"beginner_tutorial":{"next_step":"library"},"retro_mode":true}"#,
     )
     .unwrap();
-    assert_eq!(
-        partial.beginner_tutorial.content_version,
-        BEGINNER_TUTORIAL_VERSION
-    );
-    assert_eq!(partial.beginner_tutorial.next_step, "library");
+    assert_eq!(legacy.volume, 42);
+    let rewritten = serde_json::to_value(&legacy).unwrap();
+    for key in ["beginner_mode", "beginner_tutorial", "retro_mode"] {
+        assert!(rewritten.get(key).is_none(), "{key} must not be rewritten");
+    }
 }
 
 #[test]
@@ -917,35 +849,4 @@ fn imports_old_volume_and_cookie() {
     assert_eq!(cfg.volume, 42);
     assert_eq!(cfg.cookie.as_deref(), Some("SID=fromold"));
     let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn peek_saved_language_never_writes_and_mirrors_effective_language() {
-    let dir = std::env::temp_dir().join(format!("ytm-lang-peek-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("config.json");
-    let peek = storage::peek_saved_language_at;
-
-    // Missing file → English, and the peek must not create it.
-    assert_eq!(peek(&path), Language::English);
-    assert!(!path.exists(), "a peek must never write a config file");
-
-    // Saved Korean → Korean.
-    std::fs::write(&path, r#"{"language":"korean"}"#).unwrap();
-    assert_eq!(peek(&path), Language::Korean);
-
-    // Retro mode forces English, mirroring `Config::effective_language`.
-    std::fs::write(&path, r#"{"language":"korean","retro_mode":true}"#).unwrap();
-    assert_eq!(peek(&path), Language::English);
-
-    // Corrupt JSON and oversize files degrade to English without touching the file
-    // (unlike `Config::load`, which would set the file aside and rewrite it).
-    std::fs::write(&path, "{not json").unwrap();
-    assert_eq!(peek(&path), Language::English);
-    std::fs::write(&path, "x".repeat(2 * 1024 * 1024)).unwrap();
-    assert_eq!(peek(&path), Language::English);
-    assert_eq!(std::fs::read(&path).unwrap().len(), 2 * 1024 * 1024);
-
-    let _ = std::fs::remove_dir_all(&dir);
 }

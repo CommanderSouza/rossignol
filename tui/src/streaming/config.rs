@@ -532,8 +532,6 @@ mod tests {
         assert_eq!(StreamingConfig::default().mode, StreamingMode::Balanced);
     }
 
-
-
     #[test]
     fn mode_cycles_through_all_three_both_ways() {
         let _guard = crate::i18n::lock_for_test();

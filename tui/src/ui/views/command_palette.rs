@@ -93,10 +93,7 @@ fn render_input_row(
             text,
             crate::ui::popup_style(app, R::TextPrimary),
         ));
-        spans.push(Span::styled(
-            "▏",
-            crate::ui::popup_style(app, R::Accent),
-        ));
+        spans.push(Span::styled("▏", crate::ui::popup_style(app, R::Accent)));
         if query_budget > used + 1 {
             spans.push(Span::raw(" ".repeat(query_budget - used - 1)));
         }
@@ -197,11 +194,7 @@ fn render_results(
             .unwrap_or_default();
         let shortcut_w = unicode_width::UnicodeWidthStr::width(shortcut_text.as_str());
 
-        let prefix = if is_selected {
-            "▸ "
-        } else {
-            "  "
-        };
+        let prefix = if is_selected { "▸ " } else { "  " };
         let prefix_w = 2usize;
         let middle_budget = usize::from(list_w).saturating_sub(prefix_w + badge_w + 1 + shortcut_w);
 

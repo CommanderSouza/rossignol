@@ -246,7 +246,7 @@ fn radio_palette_animation_writes_radio_master_not_music_master() {
     let mut app = App::new(100);
     app.config.animations.master = true;
     app.config.animations.radio_master = Some(false);
-    
+
     app.radio_dedicated_mode = true;
 
     app.update(Msg::Key(ctrl_k()));
@@ -282,13 +282,13 @@ fn radio_palette_animation_writes_radio_master_not_music_master() {
         "preview must not touch music master"
     );
     assert_eq!(app.config.animations.radio_master, Some(true));
-    
+
     assert!(app.animations().master);
 
     let esc = app.update(Msg::Key(key(KeyCode::Esc)));
     assert!(esc.is_empty());
     assert_eq!(app.config.animations.radio_master, Some(false));
-    
+
     assert!(!app.animations().master);
 
     app.update(Msg::Key(ctrl_k()));
@@ -446,13 +446,13 @@ fn palette_commits_update_open_settings_draft() {
     assert!(draft.visualizer);
     assert!(draft.master);
     assert_eq!(draft.fps, 12);
-    
+
     assert!(app.config.animations.master);
 
     let mut cmds = app.close_settings();
     admit_player_transition(&mut app, &mut cmds);
     assert_eq!(app.config.theme.preset_enum(), ThemePreset::Dracula);
-    
+
     assert!(app.config.animations.master);
     assert_eq!(app.config.animations.fps, 12);
 }

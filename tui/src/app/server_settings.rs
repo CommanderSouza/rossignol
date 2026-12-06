@@ -383,7 +383,9 @@ impl App {
                 Some(Vec::new())
             }
             Some(Action::ChangeDecrease | Action::ChangeIncrease) => Some(Vec::new()),
-            Some(Action::Confirm) => Some(self.activate_music_server_row(self.server.settings.selected)),
+            Some(Action::Confirm) => {
+                Some(self.activate_music_server_row(self.server.settings.selected))
+            }
             _ => None,
         }
     }

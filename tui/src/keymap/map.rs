@@ -6,8 +6,7 @@ use super::compat;
 use super::defaults::default_chord;
 use super::metadata::all_contexts;
 use super::{
-    Action, Chord, KeyContext, chord_to_config, default_bindings, format_chord_for_display,
-    parse_chord,
+    Action, Chord, KeyContext, chord_to_config, default_bindings, format_chord, parse_chord,
 };
 
 /// Why a rebind was rejected: `chord` is already bound to `existing` in context `ctx`
@@ -190,17 +189,14 @@ impl KeyMap {
     }
 
     /// The chord bound to `action` in `ctx`, formatted for the current display mode.
-    pub fn label_for_display(&self, ctx: KeyContext, action: Action, retro: bool) -> String {
+    pub fn label_for_display(&self, ctx: KeyContext, action: Action) -> String {
         let chord = self
             .labels
             .get(&(ctx, action))
             .or_else(|| self.labels.get(&(KeyContext::Common, action)))
             .or_else(|| self.labels.get(&(KeyContext::Global, action)))
             .copied();
-        chord.map_or_else(
-            || "?".to_owned(),
-            |chord| format_chord_for_display(chord, retro),
-        )
+        chord.map_or_else(|| "?".to_owned(), format_chord)
     }
 
     /// The chord currently bound to `(ctx, action)`, if any (for the editor).

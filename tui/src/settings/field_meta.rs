@@ -15,8 +15,7 @@ impl Field {
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
             | Field::ThemeColor(_) => FieldKind::Text,
-            Field::BeginnerMode
-            | Field::Mouse
+            Field::Mouse
             | Field::AlbumArt
             | Field::LocalIncludeDownloadDir
             | Field::LocalMusicRootRecursive
@@ -122,7 +121,6 @@ impl Field {
 
     pub fn label(self) -> String {
         match self {
-            Field::BeginnerMode => "Beginner Mode".to_owned(),
             Field::Language => "Language".to_owned(),
             Field::StreamingSource => "Streaming source".to_owned(),
             Field::SearchYoutube => "YouTube".to_owned(),

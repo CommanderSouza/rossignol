@@ -1,11 +1,6 @@
 use super::*;
 
 impl Config {
-    /// Defaults written for a genuinely new profile.
-    pub(crate) fn fresh_install() -> Self {
-        Self::default()
-    }
-
     pub(crate) fn preflight_persistence_recovery()
     -> Result<(), crate::persist::StartupRecoveryError> {
         let Some(path) = config_path() else {
@@ -24,7 +19,7 @@ impl Config {
         let Some(path) = config_path() else {
             // No config dir on this platform: migrate from the old app but don't persist.
             let old = old_config_path();
-            let mut cfg = config_for_missing_profile(old.as_deref());
+            let mut cfg = Self::default();
             if let Some(old) = old {
                 import_old_from(&old, &mut cfg);
             }
@@ -165,37 +160,6 @@ pub(crate) fn config_path() -> Option<PathBuf> {
     crate::paths::config_dir().map(|d| d.join("config.json"))
 }
 
-/// Read-only peek at the saved UI language for pre-persistence surfaces.
-///
-/// The second-launch chooser renders before the writer lease exists, so it must not go
-/// through `Config::load` (which can migrate, repair, and write). A 2-field serde read of
-/// the current config is enough: `retro_mode` forces English exactly like
-/// `Config::effective_language`. Any failure — missing file, oversize, corrupt JSON —
-/// falls back to English. Saves are atomic temp+rename, so a torn read cannot happen.
-pub fn peek_saved_language() -> crate::i18n::Language {
-    crate::i18n::Language::English
-}
-
-#[cfg(test)]
-pub(super) fn peek_saved_language_at(path: &std::path::Path) -> crate::i18n::Language {
-    #[derive(Default, serde::Deserialize)]
-    struct Peek {
-        #[serde(default)]
-        language: crate::i18n::Language,
-        #[serde(default)]
-        retro_mode: bool,
-    }
-    let Ok(bytes) = crate::util::safe_fs::read_no_symlink_limited(path, MAX_CONFIG_BYTES) else {
-        return crate::i18n::Language::English;
-    };
-    let peek: Peek = serde_json::from_slice(&bytes).unwrap_or_default();
-    if peek.retro_mode {
-        crate::i18n::Language::English
-    } else {
-        peek.language
-    }
-}
-
 pub(super) fn old_config_path() -> Option<PathBuf> {
     // Never import the original app's config while a config-dir override is active (a non-blank
     // env override — mirroring `paths::config_dir`'s blank-is-unset rule — or the test sandbox):
@@ -205,22 +169,6 @@ pub(super) fn old_config_path() -> Option<PathBuf> {
         return None;
     }
     directories::BaseDirs::new().map(|d| d.home_dir().join(".youtube-music-cli/config.json"))
-}
-
-/// Pick the base for a missing current config. A legacy path that cannot be inspected counts as
-/// present: surprising an existing user with onboarding is worse than conservatively leaving it
-/// off, and the import itself will still use the hardened bounded/no-symlink reader below.
-pub(super) fn config_for_missing_profile(old: Option<&Path>) -> Config {
-    let legacy_present = old.is_some_and(|path| match fs::symlink_metadata(path) {
-        Ok(_) => true,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-        Err(_) => true,
-    });
-    if legacy_present {
-        Config::default()
-    } else {
-        Config::fresh_install()
-    }
 }
 
 /// Pull whatever we can reuse out of the old TypeScript app's config. Favorites,

@@ -98,13 +98,6 @@ impl App {
         self.hits.region_at(col, row)
     }
 
-    fn beginner_coach_hit(&self, col: u16, row: u16) -> bool {
-        matches!(
-            self.mouse_target_at(col, row),
-            Some(MouseTarget::Onboarding(_))
-        )
-    }
-
     /// Dispatch a hit-tested left click; `multi` only modifies Search/Library list rows.
     pub(in crate::app) fn on_mouse_click(&mut self, col: u16, row: u16, multi: bool) -> Vec<Cmd> {
         self.route_mouse_click(col, row, multi)
@@ -127,9 +120,6 @@ impl App {
     pub(in crate::app) fn on_mouse_double_click(&mut self, col: u16, row: u16) -> Vec<Cmd> {
         if self.interaction.why_djai_click.take() == Some((col, row)) {
             self.dirty = true;
-            return Vec::new();
-        }
-        if self.beginner_coach_hit(col, row) {
             return Vec::new();
         }
         if self.overlays.audio_output_picker.is_some() {
@@ -214,9 +204,6 @@ impl App {
         // gesture. Keep consuming its subsequent drag events so the newly exposed queue/list
         // cannot move underneath the dismissed modal before button-up.
         if self.overlay_blocks_pointer_drag() || self.interaction.why_djai_click.is_some() {
-            return Vec::new();
-        }
-        if self.beginner_coach_hit(col, row) {
             return Vec::new();
         }
         if self.interaction.context_menu_press {
@@ -411,9 +398,6 @@ impl App {
         }
         if self.overlays.context_menu.is_some() {
             self.move_context_menu_selection(up);
-            return Vec::new();
-        }
-        if self.beginner_coach_hit(col, row) {
             return Vec::new();
         }
         // While the wheel-zoom lock is on, Ctrl+wheel degrades to a plain wheel scroll

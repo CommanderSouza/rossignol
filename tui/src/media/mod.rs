@@ -601,7 +601,8 @@ impl MediaSession {
         if track.duration == previous.duration {
             return;
         }
-        if matches!((previous.duration, track.duration), (Some(a), Some(b)) if (a - b).abs() < 1.0) {
+        if matches!((previous.duration, track.duration), (Some(a), Some(b)) if (a - b).abs() < 1.0)
+        {
             track.duration = previous.duration;
         } else if let Some(changed_at) = self.duration_changed_at {
             let deadline = changed_at + MEDIA_DURATION_UPDATE_INTERVAL;

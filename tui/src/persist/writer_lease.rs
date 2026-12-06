@@ -460,7 +460,6 @@ pub(crate) fn writer_lease_allows_mutation() -> std::io::Result<()> {
     }
 }
 
-
 #[cfg(test)]
 #[path = "writer_lease/tests.rs"]
 mod tests;

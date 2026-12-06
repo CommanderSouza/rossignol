@@ -128,21 +128,19 @@ fn docked_art_rect_tracks_art_visibility() {
     let mut app = app_playing(1, 0);
     app.playback.paused = false;
     app.config.animations.master = true;
-    
+
     make_test_art_active(&mut app, ProtocolType::Halfblocks);
 
     let _ = render_app_buffer(&app, 100, 30);
-    
+
     assert!(
         app.art.rect.get().is_some(),
         "Bottom art is actually visible"
     );
-    
 
     app.config.album_art = Some(false);
     let _ = render_app_buffer(&app, 100, 30);
     assert!(app.art.rect.get().is_none(), "art-off publishes no mask");
-    
 
     app.config.album_art = Some(true);
     app.art.loading = true;
@@ -152,7 +150,6 @@ fn docked_art_rect_tracks_art_visibility() {
         app.art.rect.get().is_none(),
         "loading art publishes no mask"
     );
-    
 
     app.art
         .picker
@@ -168,14 +165,7 @@ fn docked_art_rect_tracks_art_visibility() {
         app.art.rect.get().is_some(),
         "Kitty art participates in the supported OSC 66 zoom grid"
     );
-    
 }
-
-
-
-
-
-
 
 #[test]
 fn animations_off_frames_are_stable_across_animation_phase_changes() {
@@ -202,7 +192,7 @@ fn bottom_field_animations_never_paint_the_docked_bar_or_footer() {
         let mut app = app_playing(1, 0);
         app.config.album_art = Some(false);
         app.config.animations.master = animations;
-        
+
         app.playback.paused = false;
         app.anim.anim_frame = 37;
         app
@@ -212,7 +202,6 @@ fn bottom_field_animations_never_paint_the_docked_bar_or_footer() {
     let animated = make_app(true);
     let plain_buffer = render_app_buffer(&plain, 80, 24);
     let animated_buffer = render_app_buffer(&animated, 80, 24);
-    
 
     let inner = Rect::new(1, 1, 78, 22);
     let rows = Layout::vertical([
@@ -243,4 +232,3 @@ fn bottom_field_animations_never_paint_the_docked_bar_or_footer() {
         }
     }
 }
-

@@ -66,7 +66,6 @@ impl PendingOperation {
         }
     }
 
-
     pub(super) fn kind(&self) -> StoreKind {
         self.kind
     }

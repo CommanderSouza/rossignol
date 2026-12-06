@@ -2,9 +2,7 @@
 
 use crate::open_subsonic::PlaylistCreateAttention;
 
-use super::{
-    MusicServerBusy, MusicServerCredentialMode, MusicServerFailure, MusicServerWizard,
-};
+use super::{MusicServerBusy, MusicServerCredentialMode, MusicServerFailure, MusicServerWizard};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MusicServerHealth {

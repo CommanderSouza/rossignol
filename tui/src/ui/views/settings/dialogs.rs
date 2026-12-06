@@ -28,7 +28,7 @@ pub fn render_conflict(frame: &mut Frame, app: &App, area: Rect, conflict: &Conf
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
-    let chord = keymap::format_chord_for_display(conflict.chord, false);
+    let chord = keymap::format_chord(conflict.chord);
     let where_line = format!("in {}", conflict.ctx.title());
     let lines = vec![
         Line::from(""),

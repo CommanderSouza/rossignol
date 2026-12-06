@@ -91,11 +91,9 @@ impl DaemonEvent {
             DaemonEvent::TransportRecoveryRetry { .. } => EventPolicy::MustDeliver {
                 lane: Lane::Control,
             },
-            DaemonEvent::PersonalExportFinished(_) => {
-                EventPolicy::MustDeliver {
-                    lane: Lane::WorkResult,
-                }
-            }
+            DaemonEvent::PersonalExportFinished(_) => EventPolicy::MustDeliver {
+                lane: Lane::WorkResult,
+            },
             DaemonEvent::Signal => EventPolicy::MustDeliver {
                 lane: Lane::Control,
             },

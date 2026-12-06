@@ -611,25 +611,31 @@ impl App {
                 let tracks: Vec<_> = crate::personal_state::legacy::history_deletion_keys(targets)
                     .into_iter()
                     .collect();
-                let state = self.reconcile_personal_state(&self.playlists).and_then(|state| {
-                    let now = crate::signals::unix_now();
-                    tracks.chunks(crate::library::HISTORY_MAX).try_fold(state, |state, tracks| {
-                        crate::personal_state::append_local_operation(
-                            &state,
-                            self.personal_state.device_id.as_ref(),
-                            crate::personal_state::Operation::ForgetHistory {
-                                tracks: tracks.iter().cloned().collect(),
+                let state = self
+                    .reconcile_personal_state(&self.playlists)
+                    .and_then(|state| {
+                        let now = crate::signals::unix_now();
+                        tracks.chunks(crate::library::HISTORY_MAX).try_fold(
+                            state,
+                            |state, tracks| {
+                                crate::personal_state::append_local_operation(
+                                    &state,
+                                    self.personal_state.device_id.as_ref(),
+                                    crate::personal_state::Operation::ForgetHistory {
+                                        tracks: tracks.iter().cloned().collect(),
+                                    },
+                                    now,
+                                )
                             },
-                            now,
                         )
-                    })
-                });
+                    });
                 let Ok(state) = state else {
                     self.set_status_error("Could not remove tracks from history".to_owned());
                     return Vec::new();
                 };
                 self.personal_state.replace_ledger(state);
-                let ids: HashSet<&str> = targets.iter().map(|song| song.video_id.as_str()).collect();
+                let ids: HashSet<&str> =
+                    targets.iter().map(|song| song.video_id.as_str()).collect();
                 let removed = self.library_mut().remove_history_by_ids(&ids);
                 if removed == 0 {
                     return Vec::new();

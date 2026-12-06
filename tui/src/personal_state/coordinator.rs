@@ -706,9 +706,11 @@ fn reconcile_engagement(
         // winning if both exist. Do not emit its old play count as a fresh catalog play.
         let before = super::legacy::legacy_local_placeholder_id(&key)
             .and_then(|id| {
-                base.signals.tracks.get(&PortableTrackKey::LocalPlaceholder {
-                    portable_placeholder_id: id.to_owned(),
-                })
+                base.signals
+                    .tracks
+                    .get(&PortableTrackKey::LocalPlaceholder {
+                        portable_placeholder_id: id.to_owned(),
+                    })
             })
             .or_else(|| base.signals.tracks.get(&key));
         let Some(after) = current.signals.tracks.get(&key) else {

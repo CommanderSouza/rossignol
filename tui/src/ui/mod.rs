@@ -1,7 +1,6 @@
 //! Top-level rendering: owns the screen layout and dispatches to the active view.
 
 pub mod anim;
-pub mod ascii_art;
 pub mod buttons;
 pub mod control_box;
 pub mod layout;
@@ -180,7 +179,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         views::context_menu::render(frame, app, area);
     }
     if app.tool_setup.is_some() {
-        views::onboarding::render_tool_setup(frame, app, area);
+        views::tool_setup::render_tool_setup(frame, app, area);
     }
     // The sleep-timer popup captures input wherever it opens.
     if app.sleep.popup.is_some() {
@@ -287,8 +286,7 @@ pub fn render_popup_background(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 /// Dim the underlying terminal surface outside `area` to visually separate a centered modal
-/// from background views, then paint the modal's opaque background. Retro mode skips the scrim
-/// to keep its flat high-contrast palette untouched.
+/// from background views, then paint the modal's opaque background.
 pub fn render_modal_background(frame: &mut Frame, app: &App, area: Rect) {
     {
         let full = frame.area();

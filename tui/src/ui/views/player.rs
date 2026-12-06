@@ -297,7 +297,9 @@ fn render_spectrum(frame: &mut Frame, app: &App, area: Rect, bands: &[u8; 32]) {
             if fill > 0 {
                 let y = area.bottom() - row - 1;
                 let x = x_offset + column as u16 * 2;
-                frame.buffer_mut()[(x, y)].set_char(blocks[usize::from(fill)]).set_fg(color);
+                frame.buffer_mut()[(x, y)]
+                    .set_char(blocks[usize::from(fill)])
+                    .set_fg(color);
             }
         }
     }

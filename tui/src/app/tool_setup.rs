@@ -94,7 +94,6 @@ impl App {
                 if missing.is_empty() {
                     self.tool_setup = None;
                     self.set_status_info("Playback tools are ready");
-                    self.arm_beginner_onboarding();
                     if prompt.context == ToolSetupContext::Downloads {
                         return self.pump_downloads();
                     }
@@ -118,7 +117,6 @@ impl App {
                     self.downloads.pending.clear();
                 }
                 self.tool_setup = None;
-                self.arm_beginner_onboarding();
                 self.dirty = true;
             }
             _ => return Vec::new(),

@@ -9,9 +9,6 @@ pub enum MouseTarget {
     ToolSetupGuide,
     ToolSetupRetry,
     ToolSetupLater,
-    /// A control on the Beginner Mode coach card. `Noop` seals the card body against
-    /// click-through; the remaining actions are rendered as explicit buttons on top.
-    Onboarding(OnboardingAction),
     Global(Action),
     Player(Action),
     /// Inert coverage for the open per-track WhyDjAi card; outside clicks close it while clicks

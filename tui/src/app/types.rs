@@ -447,19 +447,6 @@ pub enum LocalMsg {
     },
 }
 
-/// A button or blocker on the interactive Beginner Mode coach card.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OnboardingAction {
-    Noop,
-    Primary,
-    Back,
-    Skip,
-    ConfirmSkip,
-    CancelSkip,
-    /// Commit a UI language from the tour's Language step (one button per language).
-    ChooseLanguage(crate::i18n::Language),
-}
-
 /// Exact Local Find view rendered into a pointer hit map. A result snapshot and its drill-down
 /// share the same query generation, so the drill owner is part of the identity rather than only
 /// relying on a numeric generation.

@@ -277,10 +277,9 @@ fn help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
                     )
             })
             .map(|action| {
-                let key = keymap.chord(ctx, action).map_or_else(
-                    || "—".to_owned(),
-                    |chord| keymap::format_chord_for_display(chord, false),
-                );
+                let key = keymap
+                    .chord(ctx, action)
+                    .map_or_else(|| "—".to_owned(), |chord| keymap::format_chord(chord));
                 (key, action.human_label_for(ctx).to_owned())
             })
             .collect();
@@ -299,10 +298,9 @@ fn help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
     }
     if server_library_active {
         let mapped = |action| {
-            keymap.chord(KeyContext::Common, action).map_or_else(
-                || "—".to_owned(),
-                |chord| keymap::format_chord_for_display(chord, false),
-            )
+            keymap
+                .chord(KeyContext::Common, action)
+                .map_or_else(|| "—".to_owned(), |chord| keymap::format_chord(chord))
         };
         out.push((
             "Music server library".to_owned(),
@@ -348,10 +346,7 @@ fn fixed_enter_row(label: &str) -> (String, String) {
 fn mouse_help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
     let context_menu_key = visible_keymap(app)
         .chord(KeyContext::Global, Action::OpenContextMenu)
-        .map_or_else(
-            || "—".to_owned(),
-            |chord| keymap::format_chord_for_display(chord, false),
-        );
+        .map_or_else(|| "—".to_owned(), |chord| keymap::format_chord(chord));
     let context_menu_fallback = (
         format!(
             "{} · {context_menu_key}",
@@ -750,8 +745,6 @@ mod tests {
         assert!(library.contains(&("p".to_owned(), "Add to playlist".to_owned())));
     }
 
-
-
     #[test]
     fn library_lists_play_add_to_queue_and_play_whole_tab() {
         let _guard = crate::i18n::lock_for_test();
@@ -948,7 +941,6 @@ mod tests {
             );
         }
     }
-
 
     #[test]
     fn context_menu_fallback_is_editable_and_draft_live_in_both_cheat_sheets() {

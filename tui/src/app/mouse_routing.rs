@@ -78,11 +78,6 @@ impl App {
                 .mouse_target_at(col, row)
                 .map_or_else(Vec::new, |target| self.activate_tool_setup(target));
         }
-        if !self.beginner_higher_overlay_open()
-            && let Some(MouseTarget::Onboarding(action)) = self.mouse_target_at(col, row)
-        {
-            return self.activate_onboarding(action);
-        }
         // Every fresh press cancels a prior scrub whose button-up was lost.
         self.cancel_seekbar_scrub();
         self.interaction.context_menu_press = false;
@@ -435,7 +430,6 @@ impl App {
             | MouseTarget::ToolSetupGuide
             | MouseTarget::ToolSetupRetry
             | MouseTarget::ToolSetupLater) => self.activate_tool_setup(target),
-            MouseTarget::Onboarding(action) => self.activate_onboarding(action),
             MouseTarget::WhyDjAiCard => Vec::new(),
             MouseTarget::StationCard => self.open_station_card(),
             MouseTarget::Listening(action) => self.listening_mouse(action),

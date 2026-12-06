@@ -132,7 +132,7 @@ impl App {
                     .chord(KeyContext::Player, Action::AbLoopCycle)
                     .map_or_else(
                         || "b".to_owned(),
-                        |chord| crate::keymap::format_chord_for_display(chord, false),
+                        |chord| crate::keymap::format_chord(chord),
                     );
                 { format!("A–B loop: A set at {a} (press {key} again for B)") }
             }

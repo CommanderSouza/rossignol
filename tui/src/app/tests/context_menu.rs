@@ -117,35 +117,62 @@ fn history_context_menu_removes_and_persists_the_clicked_track() {
     for song in songs(3) {
         app.library_mut().record_play(&song);
     }
-    app.personal_state.replace_ledger(crate::personal_state::legacy_state(
-        &app.library, &app.playlists, &app.signals, &app.station,
-    ).unwrap());
+    app.personal_state.replace_ledger(
+        crate::personal_state::legacy_state(
+            &app.library,
+            &app.playlists,
+            &app.signals,
+            &app.station,
+        )
+        .unwrap(),
+    );
     render_app(&app);
     let (col, row) = button_center(&app, MouseTarget::ListRow(1));
     app.update(Msg::MouseRightClick { col, row });
     let menu = app.overlays.context_menu.as_ref().expect("history menu");
-    let remove = menu.items.iter().position(|item| item.label(1) == "Remove").unwrap();
+    let remove = menu
+        .items
+        .iter()
+        .position(|item| item.label(1) == "Remove")
+        .unwrap();
     render_app(&app);
     let (col, row) = button_center(&app, MouseTarget::ContextMenuItem(remove));
-    let commands = app.update(Msg::MouseClick { col, row, multi: false });
-    assert!(commands.iter().any(|cmd| matches!(cmd, Cmd::Persist(PersistCmd::Library))));
+    let commands = app.update(Msg::MouseClick {
+        col,
+        row,
+        multi: false,
+    });
+    assert!(
+        commands
+            .iter()
+            .any(|cmd| matches!(cmd, Cmd::Persist(PersistCmd::Library)))
+    );
     let state = app.reconcile_personal_state(&app.playlists).unwrap();
     let projected = crate::personal_state::PersonalStateCommit::prepare_for_runtime(
-        state, app.playlists.revision(),
-    ).unwrap();
+        state,
+        app.playlists.revision(),
+    )
+    .unwrap();
     let (library, ..) = projected.runtime_stores();
     assert_eq!(
-        library.history.iter().map(|song| song.video_id.as_str()).collect::<Vec<_>>(),
+        library
+            .history
+            .iter()
+            .map(|song| song.video_id.as_str())
+            .collect::<Vec<_>>(),
         vec!["id2", "id0"],
     );
 
     let replayed = songs(3).remove(1);
     app.library_mut().record_play(&replayed);
-    app.signals_mut().record_play(&replayed.video_id, "a", 0.0, crate::signals::unix_now());
+    app.signals_mut()
+        .record_play(&replayed.video_id, "a", 0.0, crate::signals::unix_now());
     let state = app.reconcile_personal_state(&app.playlists).unwrap();
     let notice = crate::personal_state::PersonalStateCommit::prepare_for_runtime(
-        state, app.playlists.revision(),
-    ).unwrap();
+        state,
+        app.playlists.revision(),
+    )
+    .unwrap();
     assert_eq!(notice.runtime_stores().0.history[0].video_id, "id1");
 }
 
@@ -163,7 +190,8 @@ fn history_removes_a_projected_local_track_with_an_old_catalog_alias() {
     let now = crate::signals::unix_now();
     app.library_mut().record_play(&local);
     for _ in 0..2 {
-        app.signals_mut().record_play(&local.video_id, "local", 0.0, now);
+        app.signals_mut()
+            .record_play(&local.video_id, "local", 0.0, now);
     }
     for song in songs(2) {
         app.library_mut().record_play(&song);
@@ -202,12 +230,19 @@ fn history_removes_a_projected_local_track_with_an_old_catalog_alias() {
     assert_eq!(app.library.history[2].video_id, path_free.video_id);
 
     let cmds = app.library_delete_indices(&[2]);
-    assert!(matches!(cmds.as_slice(), [Cmd::Persist(PersistCmd::Library)]));
+    assert!(matches!(
+        cmds.as_slice(),
+        [Cmd::Persist(PersistCmd::Library)]
+    ));
     for _ in 0..2 {
         let state = app.reconcile_personal_state(&app.playlists).unwrap();
         let commit = PersonalStateCommit::prepare(state).unwrap();
         let (library, _, signals, _) = commit.runtime_stores();
-        let ids: Vec<_> = library.history.iter().map(|song| song.video_id.as_str()).collect();
+        let ids: Vec<_> = library
+            .history
+            .iter()
+            .map(|song| song.video_id.as_str())
+            .collect();
         assert_eq!(ids, ["id1", "id0"]);
         app.library = Arc::new(library);
         app.signals = Arc::new(signals);

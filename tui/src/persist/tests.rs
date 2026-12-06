@@ -105,7 +105,7 @@ fn debounce_windows_match_store_durability_policy() {
     assert_eq!(debounce(StoreKind::Config), Duration::from_millis(500));
     assert_eq!(debounce(StoreKind::Playlists), Duration::from_millis(500));
     assert_eq!(debounce(StoreKind::Station), Duration::from_millis(500));
-    
+
     assert_eq!(debounce(StoreKind::Session), Duration::ZERO);
 }
 
@@ -219,10 +219,9 @@ fn journaled_delete_supersedes_an_older_save_and_a_newer_save_supersedes_delete(
         path: path.clone(),
     })
     .unwrap();
-    
 
     write_journal_intent(&replace(9)).unwrap();
-    
+
     clear_store_journal(&path);
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -428,7 +427,6 @@ fn stale_journal_completion_cannot_replace_newer_delete_or_save() {
         path: path.clone(),
     })
     .unwrap();
-    
 
     clear_store_journal(&path);
     let old_delete_order = journal_order(30, 3);
@@ -467,7 +465,7 @@ fn stale_journal_completion_cannot_replace_newer_delete_or_save() {
         bytes: serde_json::to_vec_pretty(&Tiny { value: 9 }).unwrap(),
     })
     .unwrap();
-    
+
     clear_store_journal(&path);
     let _ = std::fs::remove_dir_all(dir);
 }

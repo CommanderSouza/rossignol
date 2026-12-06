@@ -235,9 +235,9 @@ impl App {
     /// bound to [`Action::PlaylistCreate`] (so a rebind updates the message in lock-step),
     /// riding the shared status line, which auto-expires after `STATUS_TTL`.
     pub(in crate::app) fn hint_playlist_create(&mut self) {
-        let key =
-            self.keymap
-                .label_for_display(KeyContext::Playlists, Action::PlaylistCreate, false);
+        let key = self
+            .keymap
+            .label_for_display(KeyContext::Playlists, Action::PlaylistCreate);
         self.status.kind = StatusKind::Info;
         self.status.text = format!("Press {key} to create a new playlist");
         self.dirty = true;

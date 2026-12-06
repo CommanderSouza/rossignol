@@ -169,11 +169,9 @@ fn entry_label(entry: TasteEntry<'_>) -> String {
 }
 
 fn draw_close_hint(frame: &mut Frame, app: &App, area: Rect) {
-    let forget_key = app.keymap.label_for_display(
-        KeyContext::StationCard,
-        Action::StationForget,
-        false,
-    );
+    let forget_key = app
+        .keymap
+        .label_for_display(KeyContext::StationCard, Action::StationForget);
     let text = format!("Enter add · {forget_key} forget · Esc to close");
     frame.render_widget(
         Paragraph::new(text)

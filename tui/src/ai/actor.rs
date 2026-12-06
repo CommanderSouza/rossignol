@@ -1,8 +1,6 @@
 //! DJAI conversation and playback actions.
 
-use super::client::{
-    self, Content, GenerateContentRequest, Part, Tool,
-};
+use super::client::{self, Content, GenerateContentRequest, Part, Tool};
 use super::context::context_summary;
 use super::dto::AiContext;
 use super::protocol::{AiCmd, AiEvent, EventSink};
@@ -87,14 +85,10 @@ impl AiHandle {
     pub fn summarize_feedback(&self, digest: String) -> DeliveryResult {
         self.send(AiCmd::SummarizeFeedback { digest })
     }
-
 }
 
 /// Start DJAI when it is enabled.
-pub fn spawn<F>(
-    assistant_enabled: bool,
-    emit: F,
-) -> Option<AiHandle>
+pub fn spawn<F>(assistant_enabled: bool, emit: F) -> Option<AiHandle>
 where
     F: Fn(AiEvent) + Send + Sync + 'static,
 {
@@ -275,7 +269,12 @@ impl AiActor {
     }
 
     fn rerank(&self, request_id: u64, seed_video_id: String) {
-        self.emit(AiEvent::StreamingPicks { request_id, seed_video_id, picks: Vec::new(), conf: None });
+        self.emit(AiEvent::StreamingPicks {
+            request_id,
+            seed_video_id,
+            picks: Vec::new(),
+            conf: None,
+        });
     }
 }
 

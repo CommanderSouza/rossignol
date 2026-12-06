@@ -896,9 +896,10 @@ fn prompt_identity_intent() -> Result<SetupIdentityIntent, String> {
 
 fn set_server_search_enabled(enabled: bool) -> Result<(), String> {
     let mut config = rossignol::config::Config::load();
-    config
-        .search
-        .set_enabled(rossignol::search_source::SearchSource::OpenSubsonic, enabled);
+    config.search.set_enabled(
+        rossignol::search_source::SearchSource::OpenSubsonic,
+        enabled,
+    );
     config.search = config.search.normalized();
     config
         .save()

@@ -1,4 +1,4 @@
-use super::storage::{config_for_missing_profile, import_old_from, old_config_path};
+use super::storage::{import_old_from, old_config_path};
 use super::*;
 
 pub(super) fn load_from_path(path: &std::path::Path) -> Config {
@@ -32,28 +32,24 @@ fn load_from_path_with_legacy_after_read(
     legacy_path: Option<&std::path::Path>,
     base: std::io::Result<Vec<u8>>,
 ) -> Config {
-    let (can_persist_default, source_was_missing) = match base {
+    let can_persist_default = match base {
         Ok(bytes) => match String::from_utf8(bytes) {
             Ok(text) => {
                 if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
                     return recover_value(recovery, value, InstallPolicy::IfChanged);
                 }
-                (safe_fs::backup_aside_secret(path).is_ok(), false)
+                safe_fs::backup_aside_secret(path).is_ok()
             }
-            Err(_) => (safe_fs::backup_aside_secret(path).is_ok(), false),
+            Err(_) => safe_fs::backup_aside_secret(path).is_ok(),
         },
         Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
-            (safe_fs::backup_too_large_secret(path).is_ok(), false)
+            safe_fs::backup_too_large_secret(path).is_ok()
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (true, true),
-        Err(_) => (safe_fs::backup_unreadable_secret(path).is_ok(), false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Err(_) => safe_fs::backup_unreadable_secret(path).is_ok(),
     };
 
-    let mut cfg = if source_was_missing {
-        config_for_missing_profile(legacy_path)
-    } else {
-        Config::default()
-    };
+    let mut cfg = Config::default();
     if let Some(old) = legacy_path {
         import_old_from(old, &mut cfg);
     }
@@ -495,7 +491,7 @@ mod tests {
         });
 
         assert!(observed_lock.load(Ordering::SeqCst));
-        assert_eq!(loaded.volume, Config::fresh_install().volume);
+        assert_eq!(loaded.volume, Config::default().volume);
         let installed: Config = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(installed.volume, 88, "the later direct save must win");
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();

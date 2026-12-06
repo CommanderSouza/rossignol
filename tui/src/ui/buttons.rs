@@ -296,8 +296,10 @@ pub fn render_nav(frame: &mut Frame, app: &App, area: Rect) -> u16 {
     };
     let items: Vec<_> = NAV_ITEMS
         .into_iter()
-        .filter(|(_, _, target)| app.server.settings.summary.configured
-            || *target != MouseTarget::MusicSource(MusicSource::Server))
+        .filter(|(_, _, target)| {
+            app.server.settings.summary.configured
+                || *target != MouseTarget::MusicSource(MusicSource::Server)
+        })
         .collect();
 
     // Measure the full strip; when it can't fit, hand over to the paged variant instead
@@ -575,22 +577,19 @@ pub fn render_list_scrollbar(
 /// status-bar hints, not boxed buttons. Shared by every screen's footer.
 pub fn render_help_button(frame: &mut Frame, app: &App, area: Rect) {
     let key_label = app.help_footer();
-    // CP437 has no mouse glyph, and a `?` icon reads as a second help hint — retro mode
-    // drops the icon and keeps the plain word.
-    let mouse_label = format!("🖱 {}", "mouse");
+    let mouse_label = "🖱 mouse";
     let mut segs = vec![
         Seg::button(MouseTarget::Global(Action::ToggleHelp), key_label.as_str()),
         Seg::label("   "),
-        Seg::button(MouseTarget::MouseHelp, mouse_label.as_str()),
+        Seg::button(MouseTarget::MouseHelp, mouse_label),
     ];
     // The docked-bar collapse/expand toggle, right of the mouse hint — only where it can
     // act: off the Player screen.
     if app.mode != Mode::Player {
-        let glyph = match (app.config.control_box_collapsed(), false) {
-            (false, false) => "▼",
-            (true, false) => "▲",
-            (false, true) => "v",
-            (true, true) => "^",
+        let glyph = if app.config.control_box_collapsed() {
+            "▲"
+        } else {
+            "▼"
         };
         segs.push(Seg::label("   "));
         segs.push(Seg::button(
@@ -619,7 +618,7 @@ pub fn render_help_button(frame: &mut Frame, app: &App, area: Rect) {
         )
         .map_or_else(
             || "Ctrl+K".to_owned(),
-            |chord| crate::keymap::format_chord_for_display(chord, false),
+            |chord| crate::keymap::format_chord(chord),
         );
     let palette_label = format!("{palette_key} {}", "commands");
     let used: u16 = segs.iter().map(|segment| text_width(segment.text)).sum();

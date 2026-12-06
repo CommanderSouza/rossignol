@@ -23,8 +23,7 @@ pub(in crate::app) const ART_OVERLAY_SEARCH_FILTER_BIT: u32 = 1 << 15;
 pub(in crate::app) const ART_OVERLAY_CONTEXT_MENU_BIT: u32 = 1 << 16;
 pub(in crate::app) const ART_OVERLAY_TOOL_SETUP_BIT: u32 = 1 << 17;
 // Bit 18 belongs to the search-source popup in `fx_popup_mask`; keep it free here so the two
-// masks can be ORed without making an onboarding transition indistinguishable from that popup.
-pub(in crate::app) const ART_OVERLAY_BEGINNER_BIT: u32 = 1 << 19;
+// masks can be ORed without making a transition indistinguishable from that popup.
 pub(in crate::app) const ART_OVERLAY_AUDIO_OUTPUT_BIT: u32 = 1 << 20;
 pub(in crate::app) const ART_OVERLAY_STATION_CARD_BIT: u32 = 1 << 21;
 pub(in crate::app) const ART_OVERLAY_LISTENING_BIT: u32 = 1 << 22;
@@ -52,7 +51,6 @@ pub(in crate::app) const ART_OVERLAY_BITS: &[(&str, u32)] = &[
     ("search_filter", ART_OVERLAY_SEARCH_FILTER_BIT),
     ("context_menu", ART_OVERLAY_CONTEXT_MENU_BIT),
     ("tool_setup", ART_OVERLAY_TOOL_SETUP_BIT),
-    ("beginner", ART_OVERLAY_BEGINNER_BIT),
     ("audio_output", ART_OVERLAY_AUDIO_OUTPUT_BIT),
     ("station_card", ART_OVERLAY_STATION_CARD_BIT),
     ("listening", ART_OVERLAY_LISTENING_BIT),
@@ -80,7 +78,7 @@ impl App {
 
     /// Native art participates in zoom only when its placement protocol matches the terminal's
     /// grid-scaling mechanism. Other pixel protocols remain hidden rather than drawing at stale
-    /// geometry. Halfblocks and retro ASCII art are text, so they keep rendering (and scale).
+    /// geometry. Halfblocks are text, so they keep rendering (and scale).
     fn zoom_suppresses_native_art(&self) -> bool {
         self.zoom.scale() > 1
             && self.native_image_protocol_selected()
@@ -147,23 +145,11 @@ impl App {
         }
     }
 
-    /// Whether rendering will actually ship a native terminal image this frame. Retro mode
-    /// always draws text (ASCII art), so no native-image clear/resync work is ever needed
-    /// there, even when a native protocol was detected at startup.
+    /// Whether rendering will actually ship a native terminal image this frame.
     fn native_image_protocol_selected(&self) -> bool {
-        !false
-            && self.art.picker.as_ref().is_some_and(|picker| {
-                picker.protocol_type() != ratatui_image::picker::ProtocolType::Halfblocks
-            })
-    }
-
-    /// The held decoded art and its owning track id, for renderers that draw the image
-    /// themselves (retro ASCII art) instead of through the terminal-graphics protocol.
-    pub fn art_source_image(&self) -> Option<(&str, &DynamicImage)> {
-        match (self.art.video_id.as_deref(), self.art.source.as_ref()) {
-            (Some(id), Some(img)) => Some((id, img.as_ref())),
-            _ => None,
-        }
+        self.art.picker.as_ref().is_some_and(|picker| {
+            picker.protocol_type() != ratatui_image::picker::ProtocolType::Halfblocks
+        })
     }
 
     pub(in crate::app) fn native_art_active(&self) -> bool {
@@ -712,7 +698,6 @@ impl App {
                 ART_OVERLAY_CONTEXT_MENU_BIT,
             )
             | flag(self.tool_setup.is_some(), ART_OVERLAY_TOOL_SETUP_BIT)
-            | flag(self.onboarding.visible(), ART_OVERLAY_BEGINNER_BIT)
             | flag(
                 self.overlays.audio_output_picker.is_some(),
                 ART_OVERLAY_AUDIO_OUTPUT_BIT,

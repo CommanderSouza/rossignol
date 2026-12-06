@@ -52,7 +52,6 @@ impl App {
             queue_popup: QueuePopup::default(),
             search_filter: SearchFilterPopup::default(),
             config: Config::default(),
-            onboarding: OnboardingState::default(),
             tool_setup: None,
             runtime_tool_checks: false,
             settings: None,
@@ -174,7 +173,6 @@ impl App {
         self.search.source = search.normalized_source(search.source);
         // Keep the full config so the settings screen can persist the whole file.
         self.config = cfg.clone();
-        self.config.beginner_mode = false;
         self.ensure_radio_mode_constraints();
         if animations_were_on && !self.animations().master {
             self.fx.cancel();
@@ -202,21 +200,6 @@ impl App {
             search.radio_browser = true;
         }
         search.normalized()
-    }
-
-    /// Live Beginner Mode flag. Settings previews the explanatory labels immediately, while the
-    /// persisted value controls whether a walkthrough is eligible on the next writable launch.
-    pub fn beginner_mode(&self) -> bool {
-        self.settings
-            .as_ref()
-            .map_or(self.config.beginner_mode, |settings| {
-                settings.draft.beginner_mode
-            })
-    }
-
-    /// Whether expanded, explanatory control labels should render on the current frame.
-    pub fn beginner_labels_enabled(&self) -> bool {
-        self.beginner_mode()
     }
 
     /// The docked controls always occupy the bottom of Now Playing. Other screens can

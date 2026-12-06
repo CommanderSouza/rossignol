@@ -169,25 +169,25 @@ fn all_animations_on_render_every_view_without_panic() {
     app.library_ui.create_cursor = TextCursor::at_end("new list");
 
     for mode in [
-            Mode::Player,
-            Mode::Search,
-            Mode::Library,
-            Mode::Settings,
-            Mode::Ai,
-        ] {
-            app.mode = mode;
-            if mode == Mode::Settings && app.settings.is_none() {
-                app.open_settings();
-            }
-            // Also point the cascade at this view so its stagger path runs.
-            app.fx.list = Some((0, mode));
-            for _ in 0..4 {
-                // A few frames into every window (advances anim_frame via the real tick).
-                app.update(Msg::AnimTick);
-                let _ = render_app_buffer(&app, 80, 24);
-                let _ = render_app_buffer(&app, 34, 10);
-                let _ = render_app_buffer(&app, 12, 4);
-            }
+        Mode::Player,
+        Mode::Search,
+        Mode::Library,
+        Mode::Settings,
+        Mode::Ai,
+    ] {
+        app.mode = mode;
+        if mode == Mode::Settings && app.settings.is_none() {
+            app.open_settings();
+        }
+        // Also point the cascade at this view so its stagger path runs.
+        app.fx.list = Some((0, mode));
+        for _ in 0..4 {
+            // A few frames into every window (advances anim_frame via the real tick).
+            app.update(Msg::AnimTick);
+            let _ = render_app_buffer(&app, 80, 24);
+            let _ = render_app_buffer(&app, 34, 10);
+            let _ = render_app_buffer(&app, 12, 4);
+        }
     }
 }
 
@@ -591,8 +591,6 @@ fn ambient_effects_draw_at_a_lower_cadence_than_one_shots() {
     assert_eq!(app.animation_draw_fps(), app.animation_tick_fps());
 }
 
-
-
 #[test]
 fn animation_tick_fast_path_skips_unrelated_fx_anchor_scans() {
     let mut app = app_playing(1, 0);
@@ -697,8 +695,6 @@ fn inactive_to_active_transition_retains_fractional_draw_credit() {
     assert_eq!(app.anim.anim_draw_credit, 6);
     assert!(app.dirty, "the retained 24/30 credit makes tick three draw");
 }
-
-
 
 #[test]
 fn toggling_animations_while_settings_open_survives_close() {

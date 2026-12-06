@@ -9,14 +9,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rustix::fd::OwnedFd;
-use rustix::fs::{CWD, Mode, OFlags, fcntl_getfl, fcntl_setfl, openat};
-use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
-use rustix::termios::{LocalModes, Winsize, tcgetattr, tcsetwinsize};
 use rossignol::terminal_runtime::{
     InteractiveSignals, STARTUP_OUTPUT_TIMEOUT, build_art_picker_with_access_until_bounded,
 };
 use rossignol::{tui, zoom::ZoomHandle};
+use rustix::fd::OwnedFd;
+use rustix::fs::{CWD, Mode, OFlags, fcntl_getfl, fcntl_setfl, openat};
+use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+use rustix::termios::{LocalModes, Winsize, tcgetattr, tcsetwinsize};
 
 const CHILD_MARKER: &str = "YUTUTUI_TEST_STARTUP_SIGNAL_PTY_CHILD";
 const SUPERVISOR_MARKER: &str = "YUTUTUI_TEST_PTY_SESSION_SUPERVISOR";

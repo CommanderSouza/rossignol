@@ -564,10 +564,7 @@ fn render_targets_stay_visible_osd_wins_and_art_never_overlaps() {
                     .iter()
                     .filter(|region| matches!(region.target, MouseTarget::LyricsLine { .. }))
                     .collect::<Vec<_>>();
-                assert!(
-                    !lyric_rows.is_empty(),
-                    "art={with_art} {width}x{height}"
-                );
+                assert!(!lyric_rows.is_empty(), "art={with_art} {width}x{height}");
                 assert!(
                     lyric_rows.len() < times.len(),
                     "only visible rows are registered"

@@ -4,8 +4,6 @@ use crate::search_source::SearchSource;
 /// A neutral draft the value/apply tests can tweak one field at a time.
 fn base_draft() -> SettingsDraft {
     SettingsDraft {
-        beginner_mode: false,
-        restart_beginner_tutorial: false,
         cookies_file: String::new(),
         download_dir: String::new(),
         local_include_download_dir: true,
@@ -47,8 +45,8 @@ fn base_draft() -> SettingsDraft {
 }
 
 /// A `SettingsState` on the given tab for partition tests.
-fn state_on(tab: SettingsTab, retro: bool) -> SettingsState {
-    let mut draft = base_draft();
+fn state_on(tab: SettingsTab) -> SettingsState {
+    let draft = base_draft();
 
     SettingsState {
         tab,
@@ -67,7 +65,7 @@ fn state_on(tab: SettingsTab, retro: bool) -> SettingsState {
 #[test]
 fn playback_sections_partition_the_fields() {
     let _guard = crate::i18n::lock_for_test();
-    let st = state_on(SettingsTab::Playback, false);
+    let st = state_on(SettingsTab::Playback);
     let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
     assert_eq!(sum, st.fields().len());
 }
@@ -75,7 +73,7 @@ fn playback_sections_partition_the_fields() {
 #[test]
 fn general_sections_partition_the_field_list() {
     let _guard = crate::i18n::lock_for_test();
-    let st = state_on(SettingsTab::General, false);
+    let st = state_on(SettingsTab::General);
     let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
     assert_eq!(sum, st.fields().len());
 }
@@ -83,11 +81,9 @@ fn general_sections_partition_the_field_list() {
 #[test]
 fn ai_sections_partition_the_fields() {
     let _guard = crate::i18n::lock_for_test();
-    for retro in [false, true] {
-        let st = state_on(SettingsTab::Ai, retro);
-        let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
-        assert_eq!(sum, st.fields().len(), "retro={retro}");
-    }
+    let st = state_on(SettingsTab::Ai);
+    let sum: usize = st.sections().iter().map(|(_, n)| n).sum();
+    assert_eq!(sum, st.fields().len());
 }
 
 #[test]
@@ -98,7 +94,10 @@ fn tabs_step_and_wrap() {
     assert_eq!(SettingsTab::Graphics.stepped(true), SettingsTab::Ai);
     assert_eq!(SettingsTab::Ai.stepped(true), SettingsTab::MusicServer);
     assert_eq!(SettingsTab::MusicServer.stepped(true), SettingsTab::General); // wraps
-    assert_eq!(SettingsTab::General.stepped(false), SettingsTab::MusicServer); // wraps back
+    assert_eq!(
+        SettingsTab::General.stepped(false),
+        SettingsTab::MusicServer
+    ); // wraps back
 }
 
 #[test]
@@ -295,27 +294,6 @@ fn general_tab_has_file_options_and_about() {
 }
 
 #[test]
-fn beginner_mode_projection_restarts_only_when_requested() {
-    let mut cfg = Config {
-        beginner_mode: true,
-        beginner_tutorial: BeginnerTutorialProgress {
-            content_version: crate::config::BEGINNER_TUTORIAL_VERSION,
-            next_step: "finish".to_owned(),
-        },
-        ..Config::default()
-    };
-
-    let mut draft = base_draft();
-    draft.beginner_mode = true;
-    draft.apply_to(&mut cfg);
-    assert_eq!(cfg.beginner_tutorial.next_step, "finish");
-
-    draft.restart_beginner_tutorial = true;
-    draft.apply_to(&mut cfg);
-    assert_eq!(cfg.beginner_tutorial, BeginnerTutorialProgress::start());
-}
-
-#[test]
 fn ai_tab_sections_cover_every_field() {
     let _guard = crate::i18n::lock_for_test();
     // Section header counts must partition the fields exactly, or the renderer drops the tail.
@@ -374,8 +352,6 @@ fn apply_to_persists_every_settings_field() {
         .unwrap();
 
     let draft = SettingsDraft {
-        beginner_mode: true,
-        restart_beginner_tutorial: true,
         cookies_file: "/tmp/cookies.txt".to_owned(),
         download_dir: "/tmp/downloads".to_owned(),
         local_include_download_dir: false,
@@ -426,13 +402,8 @@ fn apply_to_persists_every_settings_field() {
     };
 
     let mut cfg = Config::default();
-    cfg.beginner_tutorial.next_step = "finish".to_owned();
     draft.apply_to(&mut cfg);
-    assert!(cfg.beginner_mode);
-    assert_eq!(cfg.beginner_tutorial, BeginnerTutorialProgress::start());
     assert_eq!(cfg.language, Language::Korean);
-    // The raw pick round-trips (not retro-forced here); `Auto` would too.
-
     assert_eq!(cfg.ai_enabled, Some(false));
 
     assert!(cfg.animations.master);

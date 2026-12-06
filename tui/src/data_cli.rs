@@ -313,7 +313,9 @@ fn export_offline_after_stale_descriptor(
 }
 
 fn offline_export_error_message(error: rossignol::data_export::ExportError) -> String {
-    rossignol::util::sanitize::sanitize_error_text(format!("could not export personal data: {error}"))
+    rossignol::util::sanitize::sanitize_error_text(format!(
+        "could not export personal data: {error}"
+    ))
 }
 
 fn export_through_owner(

@@ -37,10 +37,7 @@ fn hint(text: String, essential: bool) -> Hint {
 /// operates the screen until the edits are saved. `overflowing` adds the page-scroll hint for
 /// a list or pane that runs past the screen.
 pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> Vec<Hint> {
-    let k = |a| {
-        app.keymap
-            .label_for_display(KeyContext::Settings, a, false)
-    };
+    let k = |a| app.keymap.label_for_display(KeyContext::Settings, a);
     let save_quit = || {
         hint(
             format!("{} {}", k(Action::SettingsCancel), "save + quit"),
@@ -266,7 +263,7 @@ pub(super) fn help_hint(app: &App) -> String {
     format!(
         "{} {}",
         app.keymap
-            .label_for_display(KeyContext::Global, Action::ToggleHelp, false),
+            .label_for_display(KeyContext::Global, Action::ToggleHelp),
         "all keys"
     )
 }

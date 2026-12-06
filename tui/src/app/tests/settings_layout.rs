@@ -217,7 +217,6 @@ fn short_music_server_pane_reaches_every_message_and_action_by_keyboard_and_whee
                 }
             }
         }
-
     }
     crate::i18n::set_language(crate::i18n::Language::English);
 }
@@ -342,10 +341,6 @@ fn tab_switch_and_resize_after_scrolling_keep_the_view_sane() {
     assert!(text.contains("NowPlaying"), "{text}");
     assert!(targets.contains(&MouseTarget::SettingsChange { row: 0, delta: -1 }));
 }
-
-
-
-
 
 #[test]
 fn short_music_server_setup_keeps_every_field_and_save_reachable_and_masks_the_secret() {

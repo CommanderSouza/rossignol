@@ -43,9 +43,6 @@ impl Field {
     /// row; the label and value stay on the row itself.
     pub fn description(self) -> &'static str {
         match self {
-            Field::BeginnerMode => {
-                "Adds plain-language labels and runs the guided tour on the next launch."
-            }
             Field::Language => {
                 "Language for menus and messages. DJAI's reply language is set separately."
             }

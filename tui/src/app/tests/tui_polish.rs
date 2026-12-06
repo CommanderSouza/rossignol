@@ -101,8 +101,6 @@ fn queue_rows_show_each_track_duration() {
     assert!(row.contains("0:10"), "{row}");
 }
 
-
-
 #[test]
 fn a_clipped_cursor_row_marks_the_cut_then_crawls_to_its_end_keeping_the_duration() {
     let _guard = crate::i18n::lock_for_test();
@@ -171,7 +169,6 @@ fn local_deck_home_states_the_empty_index_once() {
     ));
     assert!(!buffer_contains(&buffer, "No local downloads indexed yet"));
 }
-
 
 #[test]
 fn why_this_pick_meters_confidence() {
@@ -271,7 +268,6 @@ fn clipped_local_deck_rows_end_in_an_ellipsis() {
     let row = row_text(&buffer, "Fixture track 2").expect("non-cursor row");
     assert!(row.contains('…'), "{row}");
 }
-
 
 /// The foreground of the first cell on `row` holding `symbol` at or after `from_x`.
 fn cell_fg(
@@ -584,5 +580,3 @@ fn cjk_chapter_tag_truncates_by_display_width_not_char_count() {
     );
     crate::i18n::set_language(crate::i18n::Language::English);
 }
-
-

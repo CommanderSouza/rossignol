@@ -15,7 +15,6 @@ use crate::theme::ThemeRole as R;
 /// its current key and clickable. Drawn only when it fits whole.
 pub(super) fn render_idle_card(frame: &mut Frame, app: &App, area: Rect) {
     use crate::keymap::{Action, KeyContext};
-    let retro = false;
     let rows: Vec<(Action, String, &str)> = [
         (Action::OpenSearch, "Search for music"),
         (Action::OpenLibrary, "Open your library"),
@@ -23,9 +22,7 @@ pub(super) fn render_idle_card(frame: &mut Frame, app: &App, area: Rect) {
     ]
     .into_iter()
     .map(|(action, label)| {
-        let key = app
-            .keymap
-            .label_for_display(KeyContext::Player, action, retro);
+        let key = app.keymap.label_for_display(KeyContext::Player, action);
         (action, key, label)
     })
     .collect();

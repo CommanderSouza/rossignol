@@ -18,7 +18,7 @@ mod metadata;
 
 pub use chord::{Chord, chord_to_config, parse_chord};
 pub use defaults::{WireAction, default_bindings, editable_entries, groups, wire_actions};
-pub use display::{format_chord, format_chord_for_display, format_chord_retro};
+pub use display::format_chord;
 pub use map::{Conflict, KeyMap, PRE_GLOBAL_CONTEXTS};
 pub use metadata::{Action, KeyContext};
 

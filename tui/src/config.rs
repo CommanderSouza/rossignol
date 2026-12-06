@@ -34,14 +34,12 @@ pub use audio::{
     MpvAudioRuntimeConfig,
 };
 pub use sleep_timer::SleepTimerConfig;
-pub use storage::{
-    default_cookies_file, default_download_dir, default_music_dir, peek_saved_language,
-};
+pub use storage::{default_cookies_file, default_download_dir, default_music_dir};
 pub use visual::AlbumArtQuality;
 
 pub(crate) use storage::config_path;
 #[cfg(test)]
-use storage::{config_for_missing_profile, import_old_from};
+use storage::import_old_from;
 use storage::{
     external_cookies_warning, import_external_cookies_file, normalize_user_dir,
     parse_netscape_cookies, validate_external_cookies_file,
@@ -50,37 +48,6 @@ use storage::{
 /// Clamp range for playback speed (matches the `>`/`<` controls and the settings slider).
 pub const SPEED_MIN: f64 = 0.5;
 pub const SPEED_MAX: f64 = 2.0;
-
-/// Version of the interactive Beginner Mode walkthrough shipped by this build. Bump this only
-/// when the ordered steps or their completion contracts change; copy-only edits must not make a
-/// user repeat the tour.
-pub const BEGINNER_TUTORIAL_VERSION: u16 = 3;
-
-/// Persisted Beginner Mode walkthrough cursor. The step stays a string deliberately: a newer
-/// build may write a step this build does not know, and retaining that value lets the app decline
-/// to run an incompatible future tour without destroying its progress on the next settings save.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default)]
-pub struct BeginnerTutorialProgress {
-    pub content_version: u16,
-    pub next_step: String,
-}
-
-impl BeginnerTutorialProgress {
-    /// The reset/initial cursor: the first ordered step of the current tour version.
-    pub fn start() -> Self {
-        Self::default()
-    }
-}
-
-impl Default for BeginnerTutorialProgress {
-    fn default() -> Self {
-        Self {
-            content_version: BEGINNER_TUTORIAL_VERSION,
-            next_step: "language".to_owned(),
-        }
-    }
-}
 
 /// Upper bound on `config.json` when loading. The config holds a handful of settings and EQ
 /// bands — nothing legitimate approaches this — so a larger file (corrupt or hostile) is
@@ -190,12 +157,6 @@ impl ToolsConfig {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// Show explanatory control labels and, on a writable launch, the interactive beginner tour.
-    /// The ordinary/default value is false so pre-feature, recovered, and programmatic configs do
-    /// not unexpectedly enter onboarding. [`Self::fresh_install`] is the sole opt-in constructor.
-    pub beginner_mode: bool,
-    /// Versioned cursor for the last incomplete beginner-tour step.
-    pub beginner_tutorial: BeginnerTutorialProgress,
     /// Raw `Cookie:` header for music.youtube.com (takes precedence over the file).
     pub cookie: Option<String>,
     /// Path to a Netscape `cookies.txt` exported from the browser.
@@ -288,8 +249,6 @@ pub struct Config {
     /// appearance cannot overwrite the normal theme. `None` → Local Launch on Local entry,
     /// including for configs written before this field existed.
     pub local_theme: Option<ThemeConfig>,
-    /// Linux basic TTY compatibility mode: English UI, Retro theme, ASCII-safe rendering.
-
     /// UI language. `English` is the default; switching it re-renders every label, button,
     /// hint, and message in the chosen language (see [`crate::i18n`]).
     pub language: Language,
@@ -389,8 +348,6 @@ pub struct AiRuntimeConfig {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            beginner_mode: false,
-            beginner_tutorial: BeginnerTutorialProgress::default(),
             cookie: None,
             cookies_file: None,
             volume: 100,

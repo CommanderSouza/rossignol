@@ -93,8 +93,6 @@ impl App {
         };
         let local_root = self.config.local.first_root();
         let draft = SettingsDraft {
-            beginner_mode: self.config.beginner_mode,
-            restart_beginner_tutorial: false,
             cookies_file: path_str(&self.config.cookies_file),
             download_dir: path_str(&self.config.download_dir),
             local_include_download_dir: self.config.local.include_download_dir(),
@@ -289,14 +287,13 @@ impl App {
             return Vec::new();
         }
         let chord = Chord::from(k);
-        let retro = false;
         let Some(st) = self.settings.as_mut() else {
             return Vec::new();
         };
         match st.keymap.rebind(ctx, action, chord) {
             Ok(()) => {
                 let label = action.human_label();
-                let chord = crate::keymap::format_chord_for_display(chord, retro);
+                let chord = crate::keymap::format_chord(chord);
                 self.status.text = format!("Bound {label} to {chord}");
             }
             Err(conflict) => {
@@ -361,15 +358,6 @@ impl App {
         };
         self.dirty = true;
         match field {
-            Field::BeginnerMode => {
-                let s = self.settings_mut();
-                let was_enabled = s.draft.beginner_mode;
-                s.draft.beginner_mode = !was_enabled;
-                if !was_enabled {
-                    s.draft.restart_beginner_tutorial = true;
-                }
-                Vec::new()
-            }
             Field::Mouse
             | Field::AlbumArt
             | Field::MediaControls

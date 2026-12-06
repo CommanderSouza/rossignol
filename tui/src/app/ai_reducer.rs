@@ -193,7 +193,8 @@ impl App {
             self.ai.select_all = false;
             self.push_ai_message(
                 AiRole::Error,
-                "Open Settings → DJAI → Sign in, or run `claude auth login` in a terminal.".to_owned(),
+                "Open Settings → DJAI → Sign in, or run `claude auth login` in a terminal."
+                    .to_owned(),
             );
             self.dirty = true;
             return Vec::new();

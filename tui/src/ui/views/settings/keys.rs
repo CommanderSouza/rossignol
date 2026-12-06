@@ -138,7 +138,7 @@ pub(super) fn render_keys(frame: &mut Frame, app: &App, st: &SettingsState, area
             col
         };
         let (items, display_to_binding, selected) =
-            build_keys_column(st, theme, slice, false, label_width, col.width);
+            build_keys_column(st, theme, slice, label_width, col.width);
         let len = items.len();
         let list = List::new(items)
             .style(theme.style(R::TextPrimary))
@@ -172,7 +172,6 @@ fn build_keys_column(
     st: &SettingsState,
     theme: &ThemeConfig,
     groups: &[BindingGroup],
-    retro: bool,
     label_width: usize,
     width: u16,
 ) -> (Vec<ListItem<'static>>, Vec<Option<usize>>, Option<usize>) {
@@ -217,10 +216,9 @@ fn build_keys_column(
                     let value = if st.capturing == Some((context, action)) {
                         "<press a key…>".to_owned()
                     } else {
-                        st.keymap.chord(context, action).map_or_else(
-                            || "—".to_owned(),
-                            |chord| keymap::format_chord_for_display(chord, retro),
-                        )
+                        st.keymap
+                            .chord(context, action)
+                            .map_or_else(|| "—".to_owned(), |chord| keymap::format_chord(chord))
                     };
                     (action.human_label_for(context), value)
                 }

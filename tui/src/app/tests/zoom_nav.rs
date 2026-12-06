@@ -256,8 +256,6 @@ fn mismatched_native_album_art_stays_hidden_until_scale_one() {
     assert!(app.art_active(), "art returns at scale 1");
 }
 
-
-
 /// Render the UI into a TestBackend of the given size and return the registered mouse
 /// targets plus the first screen row as text (the nav strip).
 
@@ -371,7 +369,6 @@ fn nav_arrows_hollow_at_first_and_last_tab() {
     );
     assert!(top.contains('◀'), "left arrow stays filled: {top:?}");
 }
-
 
 #[test]
 fn search_rows_keep_alignment_when_selection_scrolls_off() {

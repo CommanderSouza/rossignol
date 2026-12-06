@@ -552,8 +552,6 @@ fn radio_art_hidden_when_album_art_disabled() {
     );
 }
 
-
-
 #[test]
 fn toggle_animations_in_radio_mode_flips_radio_master_not_master() {
     let mut app = App::new(100);

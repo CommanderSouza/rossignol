@@ -278,8 +278,6 @@ fn ai_submit_button_matches_enter_submit() {
     assert!(app.ai.input.is_empty());
 }
 
-
-
 #[test]
 fn ai_suggestion_rows_are_clickable_choices() {
     let mut app = App::new(100);
@@ -568,10 +566,6 @@ fn empty_station_patch_clears_inflight_without_persisting() {
     );
 }
 
-
-
-
-
 #[test]
 fn streaming_ai_picks_enqueue_validated_ids_and_top_up_from_local() {
     let mut app = app_playing(2, 0); // queue id0 (current), id1
@@ -624,10 +618,7 @@ fn streaming_ai_picks_enqueue_validated_ids_and_top_up_from_local() {
 
     assert!(!app.ai.thinking, "rerank finished");
     assert!(app.streaming.pending_rerank.is_none(), "pending consumed");
-    assert!(
-        app.queue.contains_video_id("s1"),
-        "valid DJAI id enqueued"
-    );
+    assert!(app.queue.contains_video_id("s1"), "valid DJAI id enqueued");
     assert!(
         app.queue.contains_video_id("s2"),
         "topped up from local pick"

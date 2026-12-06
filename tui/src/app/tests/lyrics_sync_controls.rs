@@ -279,7 +279,9 @@ fn paused_surface_return_reconciles_the_highlight_without_a_clock_tick() {
         Some(0),
         "off-screen state stays parked"
     );
+    // Going home hides the lyrics view; `L` brings it back.
     app.update(Msg::Key(ctrl(KeyCode::Char('h'))));
+    app.update(Msg::Key(key(KeyCode::Char('L'))));
     assert_eq!(app.mode, Mode::Player);
     assert_eq!(app.lyrics.active_index, Some(1));
 
@@ -327,6 +329,7 @@ fn initial_osd_waits_until_lyrics_can_really_be_shown() {
         "wall time cannot consume a pending first exposure"
     );
     offscreen.update(Msg::Key(ctrl(KeyCode::Char('h'))));
+    offscreen.update(Msg::Key(key(KeyCode::Char('L'))));
     assert!(!offscreen.lyrics.initial_osd_pending);
     assert!(offscreen.lyrics.delay_osd_until.is_some());
 

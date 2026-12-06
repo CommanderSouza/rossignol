@@ -377,20 +377,13 @@ pub struct Prefetch {
     pub source_file_generation: u64,
 }
 
-/// Playback self-heal driven by extraction-shaped errors (the stale-yt-dlp signature):
-/// update yt-dlp in the background, then retry the failed track exactly once via a
-/// resolver-resolved direct URL (the session mpv keeps its spawn-time `ytdl_path`, so a
-/// watch-URL reload through mpv would still use the old binary). A watch-URL load that mpv
-/// reports only as `loading failed` reuses the same in-flight latch for a direct-URL retry
-/// without the update step.
+/// Direct-URL retry of a watch-URL load that mpv reports only as `loading failed`: the failed
+/// track is resolved once through the resolver and reloaded from the direct URL.
 #[derive(Default)]
 pub struct YtdlpHeal {
-    /// The track a heal is in flight for; cleared when its retry lands or fails, or when an
+    /// The track a retry is in flight for; cleared when its retry lands or fails, or when an
     /// ordinary track load supersedes it.
     pub pending_video_id: Option<String>,
-    /// Whether the pending heal is a plain load retry rather than an update heal, so a failed
-    /// resolve does not blame a yt-dlp update that never ran.
-    pub pending_is_load_retry: bool,
     /// yt-dlp reported rejected cookies and that notice is not yet on an admitted heal
     /// result. The resolver reports it once per session, ahead of either a failed resolve
     /// or the anonymous-client fallback that still returns a URL.
@@ -399,13 +392,9 @@ pub struct YtdlpHeal {
     /// rejected cookies only while resolving, so the first YouTube load resolves once even when
     /// there is no next track to prefetch.
     pub cookie_check_pending: bool,
-    /// Tracks that already got their one update-heal retry this session — no retry loops.
-    pub attempted: HashSet<String>,
     /// Tracks whose failed watch-URL load already got its direct-URL retry. A track leaves the
     /// set once it plays, so a later transient failure gets a fresh retry.
     pub load_retry_attempted: HashSet<String>,
-    /// When the last heal-triggered update check ran ([`crate::tools::HEAL_COOLDOWN`]).
-    pub last_check: Option<Instant>,
 }
 
 /// Download state, keyed by `video_id`: the in-flight/finished progress map shown in the UI, plus the original catalog metadata held while

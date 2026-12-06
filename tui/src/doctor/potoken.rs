@@ -49,20 +49,17 @@ pub(super) fn parse_plugin_dirs(debug_header: &str) -> PluginDirs {
     }
 }
 
-/// Ask the selected yt-dlp, built the way app-owned calls build it. Those calls ignore the
+/// Ask the system yt-dlp, built the way app-owned calls build it. Those calls ignore the
 /// user's yt-dlp config, while mpv's ytdl_hook reads it, so a `--plugin-dirs` or
 /// `--no-plugin-dirs` set there applies to playback and is not reflected here.
 pub(super) fn probe_plugin_dirs() -> PluginDirs {
-    let Some(selection) = crate::tools::ytdlp_selection() else {
-        return PluginDirs::Unknown;
-    };
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
     else {
         return PluginDirs::Unknown;
     };
-    let mut cmd = crate::tools::ytdlp_command_for(&selection.path.to_string_lossy());
+    let mut cmd = crate::tools::ytdlp_command();
     cmd.arg("-v");
     // Without a URL yt-dlp prints the header and exits with a usage error, so the exit status
     // carries no information here.

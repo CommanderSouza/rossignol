@@ -88,14 +88,14 @@ pub fn run_with_args(args: &[String]) -> i32 {
     run_inner(verbose)
 }
 
-fn init_tools_sync(cfg: &config::Config) {
-    // Resolve the yt-dlp/mpv selection exactly as the app would (doctor runs in the
-    // synchronous main path, so block on a throwaway current-thread runtime).
+fn init_tools_sync() {
+    // Probe yt-dlp exactly as the app does at startup (doctor runs in the synchronous main
+    // path, so block on a throwaway current-thread runtime).
     if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
     {
-        rt.block_on(crate::tools::init(&cfg.tools));
+        rt.block_on(crate::tools::init());
     }
 }
 
@@ -262,10 +262,9 @@ fn privacy_path(path: &Path) -> String {
 }
 
 fn run_inner(verbose: bool) -> i32 {
-    // Localize using the saved UI language, exactly as the TUI does at startup.
     let cfg = config::Config::load();
 
-    init_tools_sync(&cfg);
+    init_tools_sync();
 
     // `ok` flips to false only on a problem that actually stops the app working
     // (a Core tool missing, or a required directory not writable).
@@ -279,37 +278,12 @@ fn run_inner(verbose: bool) -> i32 {
     for &(bin, need) in deps::TOOLS {
         let role = tool_role(bin);
         match bin {
-            // yt-dlp reports the *selection* (managed/system/override), not bare PATH
-            // presence — the managed binary lives outside PATH by design.
-            "yt-dlp" => {
-                if let Some(sel) = crate::tools::ytdlp_selection() {
-                    println!(
-                        "  ✓ {bin:<8} ({role}) — {} {} · {}",
-                        sel.source.label(),
-                        sel.version.as_deref().unwrap_or("?"),
-                        sel.path.display()
-                    );
-                } else if let Some(error) = crate::tools::ytdlp_selection_error() {
-                    println!("  ✗ {bin:<8} ({role}) — {error}");
-                    ok = false;
-                } else {
-                    println!("  ✗ {bin:<8} ({role}) — {}", deps::install_hint(&[bin]));
-                    ok = false;
-                }
-            }
-            // mpv honors the YTM_MPV / tools.mpv_path override.
             "mpv" => {
-                let program = crate::tools::mpv_program();
-                if deps::on_path(&program) {
+                if deps::on_path(crate::tools::MPV_PROGRAM) {
                     match crate::player::mpv::ensure_lifeline_supported() {
                         Ok(()) => {
-                            let selected = if program == "mpv" {
-                                String::new()
-                            } else {
-                                format!(" · {program}")
-                            };
                             println!(
-                                "  ✓ {bin:<8} ({role}) — {}{selected}",
+                                "  ✓ {bin:<8} ({role}) — {}",
                                 mpv_lifetime_report(true, None)
                             );
                         }
@@ -340,10 +314,8 @@ fn run_inner(verbose: bool) -> i32 {
     }
     println!();
 
-    // 1b) Managed yt-dlp status (the auto-updated copy in <data>/tools).
-    print_managed_ytdlp(&cfg);
     if verbose {
-        print_ytdlp_verbose(&cfg);
+        print_ytdlp_verbose();
     }
 
     // 1c) Modern yt-dlp needs a supported JS runtime for YouTube nsig solving (deno is auto-used;
@@ -568,138 +540,28 @@ fn print_potoken_readiness(cfg: &config::Config) {
     );
 }
 
-/// The "Managed yt-dlp" section: whether the app-managed copy is enabled/installed,
-/// its channel, and how fresh the last update check is.
-fn print_managed_ytdlp(cfg: &config::Config) {
-    use crate::tools::ytdlp;
-
-    println!("Managed yt-dlp");
-    if !cfg.tools.managed_enabled() {
-        println!("  - disabled (tools.ytdlp_managed = false)");
-        println!();
-        return;
-    }
-    if ytdlp::asset_name().is_none() {
-        println!("  - no official standalone build for this platform; the system yt-dlp is used");
-        println!();
-        return;
-    }
-
-    let state = ytdlp::load_state();
-    let channel = state.channel.unwrap_or_else(|| cfg.tools.channel());
-    match ytdlp::installed_managed_path() {
-        Some(path) => println!(
-            "  ✓ {} {} · {}",
-            channel.label(),
-            state.version.as_deref().unwrap_or("?"),
-            path.display()
-        ),
-        None => println!(
-            "  - not installed — fetch with `rossignol tools update` (the app also fetches it automatically)"
-        ),
-    }
-    let checked = "last check";
-    match state.last_check_unix {
-        Some(at) => {
-            let age_h = ytdlp::now_unix().saturating_sub(at) / 3600;
-            println!("  - {checked}: {age_h}h");
-        }
-        None => println!("  - {checked}: never"),
-    }
-    println!();
-}
-
-fn print_ytdlp_verbose(cfg: &config::Config) {
-    use crate::tools::ytdlp;
-
+/// Every `yt-dlp` found on `PATH`, in lookup order, with its version.
+fn print_ytdlp_verbose() {
     println!("yt-dlp details");
-    if let Some(error) = crate::tools::ytdlp_selection_error() {
-        println!("  selection error: {error}");
-    }
-    match crate::tools::ytdlp_selection() {
-        Some(sel) => {
-            println!("  selected source: {}", sel.source.label());
-            println!("  selected path: {}", sel.path.display());
-            println!(
-                "  selected version: {}",
-                sel.version.as_deref().unwrap_or("?")
-            );
-            if let Some(actual) = inspect_sync(&sel.path) {
-                println!("  selected actual version: {}", actual.version);
-                println!("  selected sha256: {}", actual.sha256);
-                println!(
-                    "  selected file: mtime={} len={}",
-                    actual.mtime_unix, actual.len
-                );
-            }
-            if let Some(pin) = sel.pin_for_mpv() {
-                println!("  mpv ytdl_path: {}", pin.display());
-            }
-        }
-        None => println!("  selected: none"),
-    }
-
-    let state = ytdlp::load_state();
-    println!("  managed enabled: {}", cfg.tools.managed_enabled());
-    println!("  managed metadata channel: {:?}", state.channel);
-    println!(
-        "  managed metadata version: {}",
-        state.version.as_deref().unwrap_or("?")
-    );
-    println!(
-        "  managed metadata sha256: {}",
-        state.sha256.as_deref().unwrap_or("?")
-    );
-    println!(
-        "  managed metadata file: mtime={} len={}",
-        state
-            .installed_mtime_unix
-            .map(|v| v.to_string())
-            .unwrap_or_else(|| "?".to_owned()),
-        state
-            .installed_len
-            .map(|v| v.to_string())
-            .unwrap_or_else(|| "?".to_owned())
-    );
-    match ytdlp::installed_managed_path() {
-        Some(path) => {
-            println!("  managed path: {}", path.display());
-            match inspect_sync(&path) {
-                Some(actual) => {
-                    println!("  managed actual version: {}", actual.version);
-                    println!("  managed actual sha256: {}", actual.sha256);
-                    println!(
-                        "  managed actual file: mtime={} len={}",
-                        actual.mtime_unix, actual.len
-                    );
-                }
-                None => println!("  managed actual: probe failed"),
-            }
-        }
-        None => println!("  managed path: not installed"),
-    }
-
     let candidates = deps::resolve_all_on_path("yt-dlp");
     if candidates.is_empty() {
         println!("  PATH candidates: none");
     } else {
         println!("  PATH candidates:");
         for (idx, path) in candidates.iter().enumerate() {
-            let version = inspect_sync(path)
-                .map(|actual| actual.version)
-                .unwrap_or_else(|| "?".to_owned());
+            let version = version_sync(path).unwrap_or_else(|| "?".to_owned());
             println!("    {}. {} · {}", idx + 1, version, path.display());
         }
     }
     println!();
 }
 
-fn inspect_sync(path: &Path) -> Option<crate::tools::ytdlp::BinaryInspection> {
+fn version_sync(path: &Path) -> Option<String> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .ok()
-        .and_then(|rt| rt.block_on(crate::tools::ytdlp::inspect_binary(path)).ok())
+        .and_then(|rt| rt.block_on(crate::tools::probe_version(&path.to_string_lossy())))
 }
 
 /// A short description of what a tool is for.

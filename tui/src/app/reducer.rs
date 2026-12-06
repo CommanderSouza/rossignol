@@ -295,42 +295,6 @@ impl App {
         Vec::new()
     }
 
-    fn handle_ytdlp_heal_result(&mut self, video_id: String, updated: bool) -> Vec<Cmd> {
-        if self.heal.pending_video_id.as_deref() != Some(video_id.as_str()) {
-            return Vec::new(); // stale: the user already moved on
-        }
-        let still_current = self.queue.current().is_some_and(|s| s.video_id == video_id);
-        if updated && still_current {
-            // A fresh binary landed. Resolve a direct URL with it (StreamingMsg::Resolved
-            // below finishes the retry); Msg::ResolveFailed ends the heal.
-            let watch_url = self.queue.current().and_then(Song::prefetch_target);
-            if let Some(watch_url) = watch_url {
-                return vec![Cmd::ResolveForSelfHeal {
-                    video_id,
-                    watch_url,
-                }];
-            }
-        }
-        // No update available / track changed — give up on this heal and skip
-        // like the plain error path would have.
-        self.heal.pending_video_id = None;
-        if !still_current {
-            return Vec::new();
-        }
-        self.consecutive_play_errors = self.consecutive_play_errors.saturating_add(1);
-        let mut cmds = if self.queue.peek_next().is_some() {
-            self.advance(false)
-        } else {
-            Vec::new()
-        };
-        self.status.kind = StatusKind::Error;
-        self.status.text =
-            "⚠ Couldn't resolve the stream (yt-dlp may be outdated) — skipped".to_owned();
-        Self::attach_track_commit_status(&mut cmds, StatusKind::Error, self.status.text.clone());
-        self.dirty = true;
-        cmds
-    }
-
     fn handle_resolve_failed(&mut self, video_id: String) -> Vec<Cmd> {
         // Only meaningful while a self-heal retry waits on this exact resolve;
         // ordinary prefetch failures were already logged by the resolver.
@@ -338,7 +302,6 @@ impl App {
             return Vec::new();
         }
         self.heal.pending_video_id = None;
-        let load_retry = std::mem::take(&mut self.heal.pending_is_load_retry);
         if self.queue.current().is_none_or(|s| s.video_id != video_id) {
             return Vec::new();
         }
@@ -346,11 +309,9 @@ impl App {
         self.status.kind = StatusKind::Error;
         self.dirty = true;
         if self.consecutive_play_errors > MAX_CONSECUTIVE_PLAY_ERRORS {
-            self.status.text = playback_error::breaker_status_for_failure(if load_retry {
-                crate::tools::PlaybackFailureClass::Unknown
-            } else {
-                crate::tools::PlaybackFailureClass::Extraction
-            });
+            self.status.text = playback_error::breaker_status_for_failure(
+                crate::tools::PlaybackFailureClass::Unknown,
+            );
             return Vec::new();
         }
         let mut cmds = if self.queue.peek_next().is_some() {
@@ -360,10 +321,8 @@ impl App {
         };
         self.status.text = if std::mem::take(&mut self.heal.cookies_rejected_unshown) {
             Self::cookies_rejected_status()
-        } else if load_retry {
-            "⚠ Couldn't load the stream — skipped"
         } else {
-            "⚠ Couldn't resolve the stream (yt-dlp may be outdated) — skipped"
+            "⚠ Couldn't load the stream — skipped"
         }
         .to_owned();
         Self::attach_track_commit_status(&mut cmds, StatusKind::Error, self.status.text.clone());
@@ -837,36 +796,6 @@ impl App {
         Vec::new()
     }
 
-    fn handle_tools(&mut self, event: crate::tools::ToolsEvent) -> Vec<Cmd> {
-        match event {
-            crate::tools::ToolsEvent::Progress { channel, percent } => {
-                self.status.kind = StatusKind::Info;
-                let label = channel.label();
-                let head = "Downloading yt-dlp";
-                self.status.text = match percent {
-                    Some(p) => format!("{head} ({label})… {p}%"),
-                    None => format!("{head} ({label})…"),
-                };
-                self.dirty = true;
-            }
-            crate::tools::ToolsEvent::Installed { version } => {
-                self.status.kind = StatusKind::Info;
-                self.status.text = format!("yt-dlp {version} ready");
-                self.dirty = true;
-            }
-            crate::tools::ToolsEvent::Failed { error } => {
-                // A failed background refresh of a *working* setup stays log-only
-                // (check_and_update already traced it); only an app with no usable
-                // yt-dlp at all needs the user's attention.
-                if crate::tools::ytdlp_selection().is_none() {
-                    tracing::warn!(%error, "yt-dlp setup requires attention");
-                    self.show_tool_setup(ToolSetupContext::Startup, vec!["yt-dlp"]);
-                }
-            }
-        }
-        Vec::new()
-    }
-
     fn dispatch(&mut self, msg: Msg) -> Vec<Cmd> {
         if self.tool_setup.is_some()
             && matches!(
@@ -997,9 +926,6 @@ impl App {
                 self.status.text = format!("{title}: {error}");
                 self.dirty = true;
             }
-            Msg::YtdlpHealResult { video_id, updated } => {
-                return self.handle_ytdlp_heal_result(video_id, updated);
-            }
             Msg::ResolveFailed { video_id } => return self.handle_resolve_failed(video_id),
             Msg::Search(SearchMsg::Results {
                 request_id,
@@ -1037,7 +963,6 @@ impl App {
             Msg::PersonalStatePersisted { .. } => {}
             Msg::Streaming(sm) => return self.handle_streaming(sm),
             Msg::Ai(am) => return self.handle_ai(am),
-            Msg::Tools(event) => return self.handle_tools(event),
         }
         Vec::new()
     }

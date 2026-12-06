@@ -89,67 +89,6 @@ pub const DOWNLOAD_CONCURRENCY_MIN: usize = 1;
 pub const DOWNLOAD_CONCURRENCY_MAX: usize = 3;
 pub const DOWNLOAD_CONCURRENCY_DEFAULT: usize = 2;
 
-/// External-tool management (the managed yt-dlp and binary-path overrides), grouped
-/// under one JSON key (`"tools"`), every field `#[serde(default)]` so older config
-/// files forward-migrate cleanly. See [`crate::tools`] for the selection policy this
-/// feeds.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default)]
-pub struct ToolsConfig {
-    /// Let the app download/update its own yt-dlp standalone binary (the fix for
-    /// distro-frozen yt-dlp breaking playback). `None` uses the system executable.
-    pub ytdlp_managed: Option<bool>,
-    /// Release channel for the managed binary. `None` → nightly (upstream's own
-    /// recommendation for YouTube users — extractor fixes land there within a day).
-    pub ytdlp_channel: Option<crate::tools::YtdlpChannel>,
-    /// Absolute path to a specific yt-dlp to use **unconditionally** (no version
-    /// compare). The `YTM_YTDLP` env var overrides even this.
-    pub ytdlp_path: Option<PathBuf>,
-    /// Absolute path to the mpv binary. `YTM_MPV` env var wins; `None` → `mpv` on
-    /// PATH. For old distros where a newer mpv lives outside PATH (flatpak, etc.).
-    pub mpv_path: Option<PathBuf>,
-}
-
-impl ToolsConfig {
-    /// Whether to allow downloads of a managed yt-dlp instead of using the system executable.
-    pub fn managed_enabled(&self) -> bool {
-        self.ytdlp_managed.unwrap_or(false)
-    }
-
-    /// The managed binary's release channel (default nightly).
-    pub fn channel(&self) -> crate::tools::YtdlpChannel {
-        self.ytdlp_channel.unwrap_or_default()
-    }
-
-    /// The unconditional yt-dlp override: `YTM_YTDLP` env var, else `ytdlp_path`.
-    pub fn ytdlp_override(&self) -> Option<PathBuf> {
-        if let Ok(env) = std::env::var("YTM_YTDLP")
-            && !env.trim().is_empty()
-        {
-            return Some(PathBuf::from(env.trim()));
-        }
-        self.ytdlp_path.clone()
-    }
-
-    /// The unconditional mpv override: `YTM_MPV` env var, else `mpv_path`.
-    pub fn mpv_override(&self) -> Option<PathBuf> {
-        if let Ok(env) = std::env::var("YTM_MPV")
-            && !env.trim().is_empty()
-        {
-            return Some(PathBuf::from(env.trim()));
-        }
-        self.mpv_path.clone()
-    }
-
-    /// The mpv program to spawn: `YTM_MPV` env var, else `mpv_path`, else `"mpv"`.
-    pub fn mpv_program(&self) -> String {
-        match self.mpv_override() {
-            Some(p) => p.to_string_lossy().into_owned(),
-            None => "mpv".to_owned(),
-        }
-    }
-}
-
 // No `Debug`: this holds secrets (the `cookie` raw header), so a stray `{:?}` must not be
 // able to leak them — same reason `config should never be logged.
 #[derive(Clone, Serialize, Deserialize)]
@@ -252,9 +191,6 @@ pub struct Config {
     /// Publish playback to the OS media session (MPRIS) and accept media keys / widget
     /// control. `None` → on.
     pub media_controls: Option<bool>,
-
-    /// Managed yt-dlp + binary-path overrides. See [`ToolsConfig`] and [`crate::tools`].
-    pub tools: ToolsConfig,
 
     /// First-class audio backend settings. The only supported backend is mpv; this group
     /// makes its output/device/cache policy explicit instead of relying only on escape hatches.
@@ -370,7 +306,6 @@ impl Default for Config {
             keybindings: std::collections::BTreeMap::new(),
             mouse_bindings: std::collections::BTreeMap::new(),
             media_controls: None,
-            tools: ToolsConfig::default(),
             audio: AudioConfig::default(),
             sleep_timer: SleepTimerConfig::default(),
         }

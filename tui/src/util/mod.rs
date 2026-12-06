@@ -23,7 +23,6 @@ pub mod browser;
 pub mod delivery;
 pub mod event_policy;
 pub mod format;
-pub mod github;
 pub mod http;
 pub mod io;
 pub mod process;

@@ -81,35 +81,6 @@ impl RuntimeHandles {
                     self.dispatch(app, follow_up);
                 }
             }
-            Cmd::YtdlpSelfHeal { video_id, tools } => {
-                // Off-loop: an update check downloads up to ~40 MiB. Progress rides the
-                // same Tools status-line events as the maintainer; the verdict returns
-                // as Msg::YtdlpHealResult for the reducer's retry-or-skip decision.
-                let emitter = self.background_tasks.emitter(self.worker_tx.clone());
-                self.background_tasks
-                    .spawn_cancellable("ytdlp_self_heal", async move {
-                        let progress_emitter = emitter.clone();
-                        crate::tools::ytdlp::clear_probe_cache();
-                        let outcome = crate::tools::ytdlp::rollback_or_check_and_update(
-                            &tools,
-                            &move |event| {
-                                progress_emitter.emit(RuntimeEvent::Tools(event));
-                            },
-                            "playback self-heal",
-                        )
-                        .await;
-                        let updated = matches!(
-                            outcome,
-                            crate::tools::ytdlp::UpdateOutcome::Installed { .. }
-                        );
-                        emitter
-                            .emit_terminal(RuntimeEvent::App(Msg::YtdlpHealResult {
-                                video_id,
-                                updated,
-                            }))
-                            .await;
-                    });
-            }
             Cmd::AskAi { prompt, context } => self.handle_ai_ask(app, prompt, context),
             Cmd::ResolveTrack { seq, query, config } => {
                 self.handle_track_resolve(app, seq, query, config);

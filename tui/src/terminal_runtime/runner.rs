@@ -259,16 +259,12 @@ fn capture_owner_io_result<T>(
 struct TerminalBackgroundTasks {
     terminal_events: TerminalEventWorker,
     art_resize: crate::util::background_task::BackgroundTask,
-    ytdlp_maintainer: crate::util::background_task::BackgroundTask,
 }
 
 impl TerminalBackgroundTasks {
     async fn shutdown(&mut self) -> Option<std::io::Error> {
-        let (terminal_error, _, _) = tokio::join!(
-            self.terminal_events.shutdown(),
-            self.art_resize.shutdown(),
-            self.ytdlp_maintainer.shutdown(),
-        );
+        let (terminal_error, _) =
+            tokio::join!(self.terminal_events.shutdown(), self.art_resize.shutdown(),);
         terminal_error
     }
 }
@@ -460,12 +456,11 @@ pub async fn run(
     let (worker_tx, mut worker_rx) = runtime::channel(crate::util::backpressure::OWNER_EVENT_QUEUE);
     persist.set_event_sink(runtime::sink(worker_tx.clone(), RuntimeEvent::Persist));
 
-    // Resolve which yt-dlp (managed vs system vs override) and mpv this process runs, overlapping
-    // the download directory scan with tool selection after first draw so large download folders
+    // Probe the system yt-dlp, overlapping the download directory scan with it after first draw so large download folders
     // never delay the initial paint.
     let download_dir = download_runtime.dir.clone();
     let (_, scanned_downloads) = tokio::join!(
-        tools::init(&cfg.tools),
+        tools::init(),
         tokio::task::spawn_blocking(move || library::scan_downloads(&download_dir)),
     );
     if let Ok(scanned) = scanned_downloads {
@@ -493,25 +488,16 @@ pub async fn run(
         return finish_interrupted_startup(&app, &persist, terminal_error).await;
     }
 
-    // Probe after `tools::init` so it hits the selected mpv. Warm the optional flag probe off
+    // Warm the optional flag probe off
     // the async worker; warm starts hit the disk probe cache with zero subprocess spawns.
     let _ = tokio::task::spawn_blocking(player::mpv::media_controls_flag_supported).await;
 
     // Preflight the external tools. If mpv/yt-dlp are missing, show an install hint up
     // front rather than surfacing an opaque spawn failure later.
-    let mut missing = deps::missing();
+    let missing = deps::missing();
     app.enable_runtime_tool_checks();
     if !missing.is_empty() {
         tracing::warn!(missing = ?missing, "required external tools not found on PATH");
-        // A missing yt-dlp is about to be fetched by the maintainer spawned below -
-        // its "Downloading yt-dlp..." status supersedes the install nag. mpv stays a
-        // hard nag; there is no managed download for it.
-        if !persistence_read_only
-            && cfg.tools.managed_enabled()
-            && tools::ytdlp::asset_name().is_some()
-        {
-            missing.retain(|bin| *bin != "yt-dlp");
-        }
     }
     if !missing.is_empty() {
         app.show_tool_setup(app::ToolSetupContext::Startup, missing);
@@ -544,24 +530,9 @@ pub async fn run(
             }
         });
 
-    // Keep the managed yt-dlp present and fresh in the background (the fix for
-    // distro-frozen yt-dlp breaking playback). Never blocks startup or playback;
-    // download progress and outcomes surface on the status line via Msg::Tools.
-    let ytdlp_maintainer = if persistence_read_only {
-        crate::util::background_task::BackgroundTask::disabled(
-            "managed yt-dlp maintainer (read-only)",
-        )
-    } else {
-        tools::ytdlp::spawn_maintainer(
-            cfg.tools.clone(),
-            runtime::sink(worker_tx.clone(), RuntimeEvent::Tools),
-        )
-    };
-
     let mut terminal_background = TerminalBackgroundTasks {
         terminal_events: terminal_event_worker,
         art_resize: art_resize_task,
-        ytdlp_maintainer,
     };
 
     if shutdown.is_triggered() {

@@ -457,7 +457,7 @@ where
         dir,
         cookies,
         max_concurrent,
-        crate::tools::ytdlp_program(),
+        crate::tools::YTDLP_PROGRAM.to_owned(),
     )
 }
 

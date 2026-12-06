@@ -39,49 +39,8 @@ fn capability_policy_truth_table_is_explicit_and_write_implies_persistence() {
 }
 
 #[test]
-fn obvious_parse_errors_do_not_initialize_persistence() {
-    let tools = |values: &[&str]| OneShotCommand::Tools.persistence_capability(&args(values));
-    assert_eq!(tools(&["use"]), CliPersistenceCapability::NotRequired);
-    assert_eq!(tools(&["reset"]), CliPersistenceCapability::NotRequired);
-    assert_eq!(tools(&["use", "system"]), CliPersistenceCapability::Writer);
-    assert_eq!(
-        tools(&["use", "system", "extra"]),
-        CliPersistenceCapability::Writer
-    );
-    assert_eq!(
-        tools(&["reset", "--not-playback"]),
-        CliPersistenceCapability::Writer
-    );
-}
-
-#[test]
 fn compatibility_corpus_preserves_parser_precedence() {
     let cases: &[(OneShotCommand, &[&str], CliPersistenceCapability)] = &[
-        (
-            OneShotCommand::Tools,
-            &[],
-            CliPersistenceCapability::ReadOnly,
-        ),
-        (
-            OneShotCommand::Tools,
-            &["status", "--unknown", "ignored"],
-            CliPersistenceCapability::ReadOnly,
-        ),
-        (
-            OneShotCommand::Tools,
-            &["use"],
-            CliPersistenceCapability::NotRequired,
-        ),
-        (
-            OneShotCommand::Tools,
-            &["use", "--help"],
-            CliPersistenceCapability::Writer,
-        ),
-        (
-            OneShotCommand::Tools,
-            &["unknown"],
-            CliPersistenceCapability::NotRequired,
-        ),
         (
             OneShotCommand::Doctor,
             &[],
@@ -205,20 +164,12 @@ fn model(command: OneShotCommand, args: &[String]) -> CliPersistenceCapability {
                 CliPersistenceCapability::ReadOnly
             }
         }
-        OneShotCommand::Tools => match args.first().map(String::as_str) {
-            None | Some("status") => CliPersistenceCapability::ReadOnly,
-            Some("use" | "reset") if args.len() == 1 => CliPersistenceCapability::NotRequired,
-            Some("use" | "unpin" | "update" | "reset" | "diagnose") => {
-                CliPersistenceCapability::Writer
-            }
-            Some(_) => CliPersistenceCapability::NotRequired,
-        },
     }
 }
 
 #[test]
 fn classifier_matches_reference_model_across_deterministic_fuzz_corpus() {
-    const COMMANDS: [OneShotCommand; 2] = [OneShotCommand::Doctor, OneShotCommand::Tools];
+    const COMMANDS: [OneShotCommand; 1] = [OneShotCommand::Doctor];
     let mut fuzz = DeterministicFuzz(0x6a09_e667_f3bc_c909);
     for case in 0..25_000 {
         let args = fuzz.argv();
@@ -255,11 +206,4 @@ fn non_unicode_unix_arguments_are_normalized_without_panicking() {
         .find(|arg| arg.contains('\u{fffd}'))
         .expect("invalid bytes must be replaced");
     assert_ne!(replaced, "--cleanup");
-
-    let invalid_action =
-        collect_lossy_cli_args([OsString::from("use"), OsString::from_vec(vec![b'a', 0xff])]);
-    assert_eq!(
-        OneShotCommand::Tools.persistence_capability(&invalid_action),
-        CliPersistenceCapability::Writer
-    );
 }

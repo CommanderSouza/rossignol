@@ -260,15 +260,6 @@ pub(super) fn ask_ai_prompt(cmds: &[Cmd]) -> Option<&str> {
     })
 }
 
-pub(super) const EXTRACTION_ERR: &str = "mpv could not play this track (unrecognized file format)";
-
-pub(super) fn heal_cmd_id(cmds: &[Cmd]) -> Option<&str> {
-    cmds.iter().find_map(|c| match c {
-        Cmd::YtdlpSelfHeal { video_id, .. } => Some(video_id.as_str()),
-        _ => None,
-    })
-}
-
 pub(super) fn resolve_cmd_id(cmds: &[Cmd]) -> Option<&str> {
     cmds.iter().find_map(|c| match c {
         Cmd::Resolve { video_id, .. } | Cmd::ResolveForSelfHeal { video_id, .. } => {

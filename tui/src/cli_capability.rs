@@ -36,21 +36,18 @@ impl CliPersistenceCapability {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OneShotCommand {
     Doctor,
-    Tools,
 }
 
 impl OneShotCommand {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Doctor => "doctor",
-            Self::Tools => "tools",
         }
     }
 
     pub fn persistence_capability(self, args: &[String]) -> CliPersistenceCapability {
         match self {
             Self::Doctor => doctor_persistence(args),
-            Self::Tools => tools_persistence(args),
         }
     }
 }
@@ -69,17 +66,6 @@ pub fn collect_lossy_cli_args(args: impl IntoIterator<Item = OsString>) -> Vec<S
     args.into_iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect()
-}
-
-fn tools_persistence(args: &[String]) -> CliPersistenceCapability {
-    match args.first().map(String::as_str) {
-        None | Some("status") => CliPersistenceCapability::ReadOnly,
-        // These two parsers reject the missing-argument form before loading or saving state. Do
-        // not let writer-lease contention turn their stable usage exit (2) into an I/O exit (1).
-        Some("use" | "reset") if args.len() == 1 => CliPersistenceCapability::NotRequired,
-        Some("use" | "unpin" | "update" | "reset" | "diagnose") => CliPersistenceCapability::Writer,
-        Some(_) => CliPersistenceCapability::NotRequired,
-    }
 }
 
 fn doctor_persistence(args: &[String]) -> CliPersistenceCapability {

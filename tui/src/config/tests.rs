@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_util::env::{with_var, with_vars};
+use crate::test_util::env::with_var;
 
 #[test]
 fn defaults_have_full_volume() {
@@ -278,12 +278,6 @@ fn json_round_trips() {
         keybindings: std::collections::BTreeMap::new(),
         mouse_bindings: std::collections::BTreeMap::new(),
         media_controls: Some(false),
-        tools: ToolsConfig {
-            ytdlp_managed: Some(false),
-            ytdlp_channel: Some(crate::tools::YtdlpChannel::Stable),
-            ytdlp_path: Some(PathBuf::from("/opt/yt-dlp")),
-            mpv_path: Some(PathBuf::from("/opt/mpv")),
-        },
         audio: AudioConfig {
             backend: AudioBackend::Mpv,
             mpv: MpvAudioConfig {
@@ -331,13 +325,6 @@ fn json_round_trips() {
     assert!(back.animations.master);
 
     assert_eq!(back.media_controls, Some(false));
-    assert_eq!(back.tools.ytdlp_managed, Some(false));
-    assert_eq!(
-        back.tools.ytdlp_channel,
-        Some(crate::tools::YtdlpChannel::Stable)
-    );
-    assert_eq!(back.tools.ytdlp_path, Some(PathBuf::from("/opt/yt-dlp")));
-    assert_eq!(back.tools.mpv_path, Some(PathBuf::from("/opt/mpv")));
     assert_eq!(back.audio.backend, AudioBackend::Mpv);
     assert_eq!(back.audio.mpv.output.as_deref(), Some("pipewire"));
     assert_eq!(back.audio.mpv.device.as_deref(), Some("alsa/default"));
@@ -563,43 +550,6 @@ fn retired_player_bar_position_is_ignored_in_legacy_config() {
 fn missing_fields_use_defaults() {
     let back: Config = serde_json::from_str("{}").unwrap();
     assert_eq!(back.volume, 100);
-}
-
-#[test]
-fn tools_config_defaults_and_overrides() {
-    // A profile without a tools section uses system tools.
-    let back: Config = serde_json::from_str("{}").unwrap();
-    assert!(!back.tools.managed_enabled());
-    assert_eq!(back.tools.channel(), crate::tools::YtdlpChannel::Nightly);
-    assert_eq!(back.tools.mpv_program(), "mpv");
-
-    let on = ToolsConfig {
-        ytdlp_managed: Some(true),
-        ..Default::default()
-    };
-    assert!(on.managed_enabled());
-
-    let pinned = ToolsConfig {
-        ytdlp_path: Some(PathBuf::from("/pin/yt-dlp")),
-        mpv_path: Some(PathBuf::from("/pin/mpv")),
-        ..Default::default()
-    };
-    with_vars(&[("YTM_YTDLP", None), ("YTM_MPV", None)], || {
-        assert_eq!(pinned.ytdlp_override(), Some(PathBuf::from("/pin/yt-dlp")));
-        assert_eq!(pinned.mpv_program(), "/pin/mpv");
-    });
-
-    // Env vars beat the config paths.
-    with_vars(
-        &[
-            ("YTM_YTDLP", Some("/env/yt-dlp")),
-            ("YTM_MPV", Some("/env/mpv")),
-        ],
-        || {
-            assert_eq!(pinned.ytdlp_override(), Some(PathBuf::from("/env/yt-dlp")));
-            assert_eq!(pinned.mpv_program(), "/env/mpv");
-        },
-    );
 }
 
 #[test]

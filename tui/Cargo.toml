@@ -99,8 +99,6 @@ unicode-normalization = "0.1"
 # indices, but movement/deletion must never split combining sequences or emoji clusters.
 unicode-segmentation = "1.13"
 yututui-core = { path = "crates/yututui-core" }
-# Wipe temporary credential/key buffers. `derive` is compile-time only.
-zeroize = { version = "1.9", features = ["derive"] }
 # Unix process groups, Linux parent-death signals/pidfds, and non-reaping child observation power
 # the guardian lifetime boundary and collateral-safe recovery. Out-of-band teardown sends a
 # cooperative SIGTERM only to the still-owned guardian pid; next-start recovery never signals a

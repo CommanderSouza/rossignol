@@ -60,9 +60,7 @@ pub enum EventKey {
     SearchRequest,
     Signal,
     StreamingSeed,
-    ToolProgress,
     ToolResult,
-    YtdlpHealVideo,
 }
 
 impl EventPolicy {
@@ -136,9 +134,7 @@ impl EventKey {
             EventKey::SearchRequest => "search.request",
             EventKey::Signal => "signal",
             EventKey::StreamingSeed => "streaming.seed",
-            EventKey::ToolProgress => "tool.progress",
             EventKey::ToolResult => "tool.result",
-            EventKey::YtdlpHealVideo => "ytdlp.heal.video",
         }
     }
 }

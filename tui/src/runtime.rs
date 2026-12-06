@@ -6,8 +6,8 @@ use ratatui_image::thread::ResizeResponse;
 use std::sync::atomic::AtomicU64;
 
 use crate::app::{
-    AiMsg, App, Cmd, DataCmd, DownloadCmd, Msg, PlayerControl, PlayerMsg,
-    SearchCmd, SearchMsg, StreamingMsg,
+    AiMsg, App, Cmd, DataCmd, DownloadCmd, Msg, PlayerControl, PlayerMsg, SearchCmd, SearchMsg,
+    StreamingMsg,
 };
 use crate::owner_event_policy::{api_event_policy, download_event_policy, player_event_policy};
 #[cfg(test)]
@@ -59,8 +59,6 @@ pub enum RuntimeEvent {
     OpenFiles(Vec<crate::api::Song>),
     Resolver(crate::resolver::ResolverEvent),
     Signal(crate::player::lifetime::SignalEvent),
-    /// Managed yt-dlp maintenance progress (download %, installed, failed).
-    Tools(crate::tools::ToolsEvent),
     TelemetryWake,
 }
 
@@ -132,16 +130,6 @@ impl RuntimeEvent {
             RuntimeEvent::Signal(_) => EventPolicy::MustDeliver {
                 lane: Lane::Control,
             },
-            RuntimeEvent::Tools(event) => match event {
-                crate::tools::ToolsEvent::Progress { .. } => EventPolicy::CoalesceLatest {
-                    lane: Lane::Telemetry,
-                    key: Key::ToolProgress,
-                },
-                crate::tools::ToolsEvent::Installed { .. }
-                | crate::tools::ToolsEvent::Failed { .. } => EventPolicy::MustDeliver {
-                    lane: Lane::WorkResult,
-                },
-            },
             RuntimeEvent::TelemetryWake => EventPolicy::MustDeliver {
                 lane: Lane::Control,
             },
@@ -162,7 +150,6 @@ impl RuntimeEvent {
             RuntimeEvent::OpenFiles(_) => "open_files",
             RuntimeEvent::Resolver(_) => "resolver",
             RuntimeEvent::Signal(_) => "signal",
-            RuntimeEvent::Tools(_) => "tools",
             RuntimeEvent::TelemetryWake => "telemetry_wake",
         }
     }
@@ -438,7 +425,6 @@ impl From<RuntimeEvent> for Msg {
                 Msg::Streaming(StreamingMsg::CookiesRejected)
             }
             RuntimeEvent::Signal(crate::player::lifetime::SignalEvent::Quit) => Msg::Quit,
-            RuntimeEvent::Tools(event) => Msg::Tools(event),
             RuntimeEvent::TelemetryWake => {
                 unreachable!(
                     "TelemetryWake must be drained by the owner loop before Msg conversion"

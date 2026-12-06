@@ -34,7 +34,7 @@ pub fn flag_supported(flag: &str) -> bool {
     // prior panic while holding the lock can't leave it in a bad state worth propagating.
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = cache.get_or_insert_with(HashMap::new);
-    let program = crate::tools::mpv_program();
+    let program = crate::tools::MPV_PROGRAM.to_owned();
     let key = (program.clone(), flag.to_owned());
     if let Some(&supported) = cache.get(&key) {
         return supported;
@@ -83,7 +83,7 @@ pub fn flag_supported(flag: &str) -> bool {
 /// This uses mpv's `--input-ipc-client=fd://N` (introduced in 0.33).
 pub fn lifeline_supported() -> bool {
     static CACHE: Mutex<Option<(String, bool)>> = Mutex::new(None);
-    let program = crate::tools::mpv_program();
+    let program = crate::tools::MPV_PROGRAM.to_owned();
     let mut cached = CACHE.lock().unwrap_or_else(|error| error.into_inner());
     if let Some((cached_program, supported)) = cached.as_ref()
         && cached_program == &program
@@ -125,7 +125,7 @@ pub fn lifeline_supported() -> bool {
 
 /// Fail closed before playback when the required process-lifetime primitive is unavailable.
 pub fn ensure_lifeline_supported() -> Result<()> {
-    let program = crate::tools::mpv_program();
+    let program = crate::tools::MPV_PROGRAM.to_owned();
     if !crate::deps::on_path(&program) {
         bail!("mpv is not installed or not executable: {program}");
     }
@@ -188,7 +188,7 @@ pub fn deck_ipc_path(generation: u64) -> Result<String> {
 }
 
 pub fn second_deck_supported() -> bool {
-    crate::deps::on_path(&crate::tools::mpv_program()) && lifeline_supported()
+    crate::deps::on_path(crate::tools::MPV_PROGRAM) && lifeline_supported()
 }
 
 /// Spawn mpv listening on `ipc_path` behind the same-binary guardian. The guardian owns the
@@ -200,13 +200,7 @@ pub fn second_deck_supported() -> bool {
 /// streams resolve (age-gated / library tracks). yt-dlp owns stream resolution — PO
 /// tokens, signature deciphering, throttling — so we never touch those ourselves.
 ///
-/// The yt-dlp that ytdl_hook runs is pinned to [`crate::tools`]' exact selection via
-/// `--script-opts=ytdl_hook-ytdl_path=…`; even a system selection is passed as an
-/// absolute path so mpv does not redo PATH lookup differently. ytdl_hook reads that
-/// option once at spawn, so the TUI's
-/// long-lived mpv keeps its spawn-time binary until restart — the playback self-heal
-/// therefore feeds mpv *resolved* CDN URLs (via the resolver) instead of watch URLs
-/// when a fresher yt-dlp lands mid-session.
+/// mpv's ytdl_hook runs the system `yt-dlp` from `PATH`.
 pub(crate) fn spawn(
     ipc_path: &str,
     cookies_file: Option<&Path>,
@@ -226,7 +220,7 @@ pub(crate) fn spawn(
         environment_extra.as_deref(),
     );
 
-    super::guardian::spawn(&crate::tools::mpv_program(), args, false)
+    super::guardian::spawn(crate::tools::MPV_PROGRAM, args, false)
         .context("failed to spawn protected mpv")
 }
 
@@ -268,27 +262,6 @@ fn shared_spawn_args(
 
     for arg in crate::tools::mpv_ytdl_raw_option_args(cookies_file) {
         args.push(arg);
-    }
-
-    // Pin ytdl_hook to the selected yt-dlp. Ancient option, no probe needed;
-    // `--no-config` above means there are no user script-opts to clobber. Before
-    // YTM_MPV_EXTRA so last-option-wins keeps the user lever.
-    if let Some(sel) = crate::tools::ytdlp_selection()
-        && let Some(pin) = sel.pin_for_mpv()
-    {
-        let pin = pin.canonicalize().unwrap_or_else(|_| pin.to_path_buf());
-        tracing::info!(
-            source = sel.source.label(),
-            path = %pin.display(),
-            "mpv ytdl_hook pinned"
-        );
-        // `-append` (not `--script-opts=`) so a pin path containing a comma can't be misread as
-        // an option separator by mpv's script-opts parser. Under `--no-config` this is the only
-        // script-opt, so append is functionally identical in the normal case — just comma-safe.
-        args.push(format!(
-            "--script-opts-append=ytdl_hook-ytdl_path={}",
-            pin.display()
-        ));
     }
 
     // The OS media session is ours (`crate::media`), not mpv's — see the probe
@@ -336,7 +309,7 @@ pub(crate) fn spawn_standby(
         environment_extra.as_deref(),
     );
 
-    super::guardian::spawn(&crate::tools::mpv_program(), args, false)
+    super::guardian::spawn(crate::tools::MPV_PROGRAM, args, false)
         .context("failed to spawn protected standby mpv")
 }
 

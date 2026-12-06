@@ -4,11 +4,11 @@ use crate::config;
 
 pub(super) fn run(verbose: bool) -> i32 {
     let cfg = config::Config::load();
-    super::init_tools_sync(&cfg);
+    super::init_tools_sync();
 
     let status = crate::player::backend::runtime_status(&cfg);
     let backend = status.backend.id();
-    let ok = status.mpv_lifetime_supported && crate::tools::ytdlp_selection().is_some();
+    let ok = status.mpv_lifetime_supported && status.ytdlp_path.is_some();
 
     println!("Audio backend");
     println!("  backend: {backend}");
@@ -30,20 +30,9 @@ pub(super) fn run(verbose: bool) -> i32 {
             status.mpv_lifetime_error.as_deref(),
         )
     );
-    match (
-        &status.ytdlp_source,
-        &status.ytdlp_version,
-        &status.ytdlp_path,
-    ) {
-        (Some(source), version, Some(path)) => println!(
-            "  yt-dlp: {source} {} · {}",
-            version.as_deref().unwrap_or("?"),
-            path.display()
-        ),
-        _ => println!(
-            "  yt-dlp: {}",
-            crate::tools::ytdlp_selection_error().unwrap_or_else(|| "missing".to_owned())
-        ),
+    match &status.ytdlp_path {
+        Some(path) => println!("  yt-dlp: {}", path.display()),
+        None => println!("  yt-dlp: missing"),
     }
     println!("  output: {}", status.output.as_deref().unwrap_or("auto"));
     println!("  device: {}", status.device.as_deref().unwrap_or("auto"));

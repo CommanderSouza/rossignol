@@ -563,10 +563,7 @@ pub(crate) async fn resolve_url(
     watch_url: &str,
     cookies: Option<&std::path::Path>,
 ) -> ResolveOutcome {
-    // Looked up per invocation (not captured at actor spawn) so a managed yt-dlp
-    // installed mid-session — including by the playback self-heal — applies to the
-    // very next resolve.
-    resolve_url_with_program(&crate::tools::ytdlp_program(), watch_url, cookies).await
+    resolve_url_with_program(crate::tools::YTDLP_PROGRAM, watch_url, cookies).await
 }
 
 async fn resolve_url_with_program(

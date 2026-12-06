@@ -1,7 +1,6 @@
 //! Player/playback reducer methods.
 
 use super::*;
-use crate::tools::PlaybackFailureClass;
 use yututui_core::chapters::{self, ChapterDirection, ChapterJumpRefusal};
 
 /// Audio-engine property changes, end of track, and playback errors.
@@ -227,7 +226,6 @@ impl App {
             return commands;
         }
         let failure_class = crate::tools::classify_playback_failure(&e);
-        let extraction = failure_class == PlaybackFailureClass::Extraction;
         if !midtrack_recoverable
             && self.prefetch.last_load_prefetched
             && let Some(song) = self.queue.current()
@@ -240,8 +238,8 @@ impl App {
         // A watch-URL load that mpv reports only as `loading failed` is usually its ytdl_hook
         // getting no playable format from one YouTube response, which a fresh extraction often
         // does not repeat. Retry this track once through a resolver-resolved direct URL (whose
-        // last cookie stage also drops the client pin). Uses the self-heal in-flight latch so
-        // this retry and an update heal never run at once.
+        // last cookie stage also drops the client pin). Uses the in-flight latch so
+        // only one such retry runs at a time.
         if !midtrack_recoverable
             && !self.prefetch.last_load_prefetched
             && recoverable_source
@@ -257,7 +255,6 @@ impl App {
             }
             self.heal.load_retry_attempted.insert(video_id.clone());
             self.heal.pending_video_id = Some(video_id.clone());
-            self.heal.pending_is_load_retry = true;
             self.prefetch.resolved.remove(&video_id);
             self.status.kind = StatusKind::Info;
             self.status.text = "Stream failed to load — retrying this track".to_owned();
@@ -265,43 +262,6 @@ impl App {
             return vec![Cmd::ResolveForSelfHeal {
                 video_id,
                 watch_url,
-            }];
-        }
-        // Self-heal: an extraction-shaped failure on a yt-dlp-resolved track is
-        // the stale-yt-dlp signature. Update it in the background and retry this
-        // track ONCE — via a resolver-resolved direct URL, because the session
-        // mpv keeps its spawn-time ytdl_path (see player::mpv::spawn docs).
-        // Deliberately does not touch `consecutive_play_errors`: the heal is an
-        // extra chance, not a substitute for the circuit breaker.
-        if extraction
-            && self.heal.pending_video_id.is_none()
-            && let Some(song) = self.queue.current()
-            && song.prefetch_target().is_some()
-            && !self.heal.attempted.contains(&song.video_id)
-            && self
-                .heal
-                .last_check
-                .is_none_or(|at| at.elapsed() >= crate::tools::HEAL_COOLDOWN)
-        {
-            let video_id = song.video_id.clone();
-            // Bound the per-track guard set: after enough distinct healed tracks in one
-            // long session, reset it (a re-heal is at worst one wasted retry).
-            if self.heal.attempted.len() >= crate::playback_policy::HEAL_ATTEMPTED_MAX {
-                self.heal.attempted.clear();
-            }
-            self.heal.attempted.insert(video_id.clone());
-            self.heal.last_check = Some(Instant::now());
-            self.heal.pending_video_id = Some(video_id.clone());
-            self.heal.pending_is_load_retry = false;
-            // The failed load may itself have been a stale prefetched URL —
-            // drop it so the retry resolves fresh with the updated binary.
-            self.prefetch.resolved.remove(&video_id);
-            self.status.kind = StatusKind::Info;
-            self.status.text = "Stream resolution failed — updating yt-dlp…".to_owned();
-            self.dirty = true;
-            return vec![Cmd::YtdlpSelfHeal {
-                video_id,
-                tools: self.config.tools.clone(),
             }];
         }
         self.consecutive_play_errors = self.consecutive_play_errors.saturating_add(1);

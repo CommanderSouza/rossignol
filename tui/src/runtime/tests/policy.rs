@@ -189,24 +189,6 @@ fn runtime_event_policy_covers_leaf_event_classes() {
         },
     );
     assert_policy(
-        RuntimeEvent::Tools(crate::tools::ToolsEvent::Progress {
-            channel: crate::tools::YtdlpChannel::Nightly,
-            percent: Some(20),
-        }),
-        EventPolicy::CoalesceLatest {
-            lane: EventLane::Telemetry,
-            key: EventKey::ToolProgress,
-        },
-    );
-    assert_policy(
-        RuntimeEvent::Tools(crate::tools::ToolsEvent::Failed {
-            error: "offline".to_owned(),
-        }),
-        EventPolicy::MustDeliver {
-            lane: EventLane::WorkResult,
-        },
-    );
-    assert_policy(
         RuntimeEvent::TelemetryWake,
         EventPolicy::MustDeliver {
             lane: EventLane::Control,

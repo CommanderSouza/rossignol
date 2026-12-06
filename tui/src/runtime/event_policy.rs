@@ -26,10 +26,6 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
             lane: Lane::Telemetry,
             key: Key::LocalScanProgress,
         },
-        Msg::Tools(crate::tools::ToolsEvent::Progress { .. }) => EventPolicy::CoalesceLatest {
-            lane: Lane::Telemetry,
-            key: Key::ToolProgress,
-        },
         Msg::Search(SearchMsg::Results { .. } | SearchMsg::Error { .. }) => {
             EventPolicy::DropIfStale {
                 stale_key: Key::SearchRequest,
@@ -92,11 +88,7 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
         )
         | Msg::PersistFailed { .. }
         | Msg::PersonalStatePersisted { .. }
-        | Msg::Ai(_)
-        | Msg::Tools(
-            crate::tools::ToolsEvent::Installed { .. } | crate::tools::ToolsEvent::Failed { .. },
-        )
-        | Msg::YtdlpHealResult { .. } => EventPolicy::MustDeliver {
+        | Msg::Ai(_) => EventPolicy::MustDeliver {
             lane: Lane::WorkResult,
         },
     }

@@ -1,5 +1,4 @@
 use std::collections::VecDeque;
-use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -91,24 +90,6 @@ impl RuntimeTaskEmitter {
         }
     }
 
-    /// Async counterpart to [`Self::emit_terminal_blocking`], used by cancellable network/tool
-    /// work so a saturated owner never blocks the Tokio runtime thread.
-    pub(super) async fn emit_terminal(&self, mut event: RuntimeEvent) -> bool {
-        loop {
-            match self.try_emit_terminal(event) {
-                TerminalAttempt::Admitted => return true,
-                TerminalAttempt::Retry(returned) => {
-                    event = *returned;
-                    tokio::time::sleep(TERMINAL_RETRY_DELAY).await;
-                }
-                TerminalAttempt::Closed(returned) => {
-                    self.retain_for_shutdown(*returned);
-                    return true;
-                }
-            }
-        }
-    }
-
     fn try_emit_terminal(&self, event: RuntimeEvent) -> TerminalAttempt {
         let mut event = Some(event);
         let Some(result) = self.admission.while_open(|| {
@@ -183,28 +164,6 @@ impl RuntimeTaskSet {
             .while_open(|| {
                 self.blocking.spawn_blocking(move || {
                     work();
-                    label
-                });
-            })
-            .is_some();
-        if !admitted {
-            tracing::debug!(
-                task = label,
-                "runtime background task rejected after shutdown"
-            );
-        }
-        admitted
-    }
-
-    pub(super) fn spawn_cancellable<F>(&mut self, label: TaskLabel, work: F) -> bool
-    where
-        F: Future<Output = ()> + Send + 'static,
-    {
-        let admitted = self
-            .admission
-            .while_open(|| {
-                self.cancellable.spawn(async move {
-                    work.await;
                     label
                 });
             })

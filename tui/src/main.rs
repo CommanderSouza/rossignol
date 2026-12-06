@@ -2,7 +2,7 @@ use rossignol::{
     cli_capability::{OneShotCommand, collect_lossy_cli_args, interactive_persistence_capability},
     doctor, instance, local, persist, player,
     terminal_runtime::{self, StartupTrace},
-    tools, tui, zoom,
+    tui, zoom,
 };
 
 use anyhow::{Context, Result};
@@ -104,9 +104,6 @@ fn run() -> Result<()> {
                 println!("       {bin} doctor privacy [--cleanup]");
                 println!("       {bin} doctor terminal --json");
                 println!("                             Report terminal capability hints");
-                println!(
-                    "       {bin} tools <cmd>      Manage the app-managed yt-dlp (status, update)"
-                );
                 println!();
                 println!("Play YouTube Music, internet radio, and local audio.");
                 println!();
@@ -134,15 +131,6 @@ fn run() -> Result<()> {
                     std::process::exit(1);
                 }
                 std::process::exit(doctor::run_with_args(&rest));
-            }
-            // Managed yt-dlp maintenance (status / forced update) - same one-shot,
-            // no-terminal shape as `doctor`.
-            "tools" => {
-                let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
-                if !initialize_cli_persistence(OneShotCommand::Tools, &rest) {
-                    std::process::exit(1);
-                }
-                std::process::exit(tools::cli::run(&rest));
             }
             "--" => files.extend(std::env::args_os().skip(2).map(PathBuf::from)),
             option if option.starts_with('-') => anyhow::bail!("Unknown option: {option}"),

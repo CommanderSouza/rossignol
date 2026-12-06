@@ -36,8 +36,7 @@ use crate::playlists::Playlists;
 use crate::queue::Queue;
 use crate::search_source::{SearchConfig, SearchSource};
 use crate::settings::{
-    self, Field, FieldKind, SettingsConfirm, SettingsDraft,
-    SettingsState, SettingsTab,
+    self, Field, FieldKind, SettingsConfirm, SettingsDraft, SettingsState, SettingsTab,
 };
 use crate::signals::{self, Signals};
 use crate::station::StationStore;
@@ -276,7 +275,6 @@ pub struct App {
     /// key-conflict + settings confirmations, and the identify overlay with its cache/epoch.
     /// See [`Overlays`].
     pub overlays: Overlays,
-    /// Portable personal-data export state used by the Settings screen.
     /// Canonical mergeable state plus its enrolled device and manual-sync coordination.
     /// The legacy stores below remain runtime projections of this domain state.
     pub(crate) personal_state: PersonalStateRuntime,

@@ -230,21 +230,26 @@ fn successful_playback_resets_the_error_streak() {
     assert_eq!(current(&app), "id2");
 }
 
-/// The mpv `file_error` signature of a failed ytdl_hook resolution (stale yt-dlp),
-/// exactly as `player::ipc` wraps it.
+/// The mpv `file_error` signature of a failed ytdl_hook resolution, exactly as `player::ipc`
+/// wraps it.
+const EXTRACTION_ERR: &str = "mpv could not play this track (unrecognized file format)";
+
+/// Start a direct-URL load retry of the current track: a watch-URL load that mpv reports only
+/// as `loading failed` re-resolves through the resolver.
+fn start_load_retry(app: &mut App) -> Vec<Cmd> {
+    app.prefetch.last_load_prefetched = false;
+    app.update(PlayerMsg::Error(
+        crate::player::recovery::GENERIC_LOADING_FAILURE.to_owned(),
+    ))
+}
 
 #[test]
-fn extraction_error_triggers_ytdlp_self_heal_instead_of_skipping() {
+fn extraction_error_skips_to_the_next_track() {
     let mut app = app_playing(3, 0);
-    let cmds = app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
-    assert_eq!(
-        heal_cmd_id(&cmds),
-        Some("id0"),
-        "runs a yt-dlp update check"
-    );
-    assert_no_load(&cmds);
-    assert_eq!(current(&app), "id0", "cursor stays on the failed track");
-    assert!(app.status.text.contains("yt-dlp"));
+    let mut cmds = app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
+    admit_player_transition(&mut app, &mut cmds);
+    assert_loads_video(&cmds, "id1");
+    assert_eq!(current(&app), "id1");
 }
 
 #[test]
@@ -261,7 +266,6 @@ fn generic_watch_url_load_failure_retries_once_through_the_resolver() {
         )),
         "a failed watch-URL load re-resolves through the resolver"
     );
-    assert_eq!(heal_cmd_id(&cmds), None, "no yt-dlp update check");
     assert_no_load(&cmds);
     assert_eq!(current(&app), "id0", "cursor stays on the failed track");
     assert_eq!(app.heal.pending_video_id.as_deref(), Some("id0"));
@@ -405,29 +409,10 @@ fn generic_watch_url_load_failure_skips_when_resolver_also_fails() {
 }
 
 #[test]
-fn update_heal_resolve_failure_still_points_at_yt_dlp() {
+fn load_retry_resolves_and_reloads_the_same_track() {
     let mut app = app_playing(3, 0);
-    app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
-    app.update(Msg::YtdlpHealResult {
-        video_id: "id0".to_owned(),
-        updated: true,
-    });
-    app.update(Msg::ResolveFailed {
-        video_id: "id0".to_owned(),
-    });
-    assert!(app.status.text.contains("yt-dlp"));
-}
-
-#[test]
-fn heal_success_resolves_and_reloads_the_same_track() {
-    let mut app = app_playing(3, 0);
-    app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
-    // A new binary landed → the track re-resolves through the resolver (the session
-    // mpv keeps its stale spawn-time ytdl_hook, so a watch-URL reload wouldn't help).
-    let cmds = app.update(Msg::YtdlpHealResult {
-        video_id: "id0".to_owned(),
-        updated: true,
-    });
+    // The failed load re-resolves through the resolver.
+    let cmds = start_load_retry(&mut app);
     assert_eq!(resolve_cmd_id(&cmds), Some("id0"));
     assert!(
         cmds.iter().any(|cmd| matches!(
@@ -463,17 +448,13 @@ fn heal_success_resolves_and_reloads_the_same_track() {
 }
 
 #[test]
-fn rejected_heal_reload_preserves_pending_state_and_can_retry() {
+fn rejected_load_retry_reload_preserves_pending_state_and_can_retry() {
     for error in [
         crate::util::delivery::DeliveryError::Busy,
         crate::util::delivery::DeliveryError::Closed,
     ] {
         let mut app = app_playing(3, 0);
-        app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
-        app.update(Msg::YtdlpHealResult {
-            video_id: "id0".to_owned(),
-            updated: true,
-        });
+        start_load_retry(&mut app);
         let epoch = app.playback.position_epoch;
         let loaded = app.prefetch.loaded_video_id.clone();
         let history_len = app.library.history.len();
@@ -509,31 +490,10 @@ fn rejected_heal_reload_preserves_pending_state_and_can_retry() {
 }
 
 #[test]
-fn heal_without_update_falls_back_to_skip() {
+fn load_retry_resolve_failure_falls_back_to_skip() {
     let mut app = app_playing(3, 0);
-    app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
-    let mut cmds = app.update(Msg::YtdlpHealResult {
-        video_id: "id0".to_owned(),
-        updated: false,
-    });
-    admit_player_transition(&mut app, &mut cmds);
-    assert_loads_video(&cmds, "id1");
-    assert_eq!(current(&app), "id1");
-    assert!(
-        app.status.text.contains("yt-dlp"),
-        "message names the cause"
-    );
-}
-
-#[test]
-fn heal_resolve_failure_falls_back_to_skip() {
-    let mut app = app_playing(3, 0);
-    app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
-    app.update(Msg::YtdlpHealResult {
-        video_id: "id0".to_owned(),
-        updated: true,
-    });
-    // The updated binary STILL can't resolve it (region lock, deleted video…).
+    start_load_retry(&mut app);
+    // The resolver can't resolve it either (region lock, deleted video…).
     let mut cmds = app.update(Msg::ResolveFailed {
         video_id: "id0".to_owned(),
     });
@@ -543,55 +503,11 @@ fn heal_resolve_failure_falls_back_to_skip() {
 }
 
 #[test]
-fn heal_runs_once_per_track_then_plain_skip() {
-    let mut app = app_playing(3, 0);
-    app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
-    let mut cmds = app.update(Msg::YtdlpHealResult {
-        video_id: "id0".to_owned(),
-        updated: false,
-    });
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(current(&app), "id1");
-    // Back on the same track later: no second heal (and the 30-min cooldown also
-    // bars other tracks from re-checking) — the plain skip path runs instead.
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Char(','))));
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(current(&app), "id0");
-    let mut cmds = app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
-    admit_player_transition(&mut app, &mut cmds);
-    assert!(
-        heal_cmd_id(&cmds).is_none(),
-        "one heal per track per session"
-    );
-    assert_loads_video(&cmds, "id1");
-}
-
-#[test]
-fn stale_heal_result_is_ignored_after_user_moved_on() {
-    let mut app = app_playing(3, 0);
-    app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
-    // The user skips manually while the update check is still running.
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Char('.'))));
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(current(&app), "id1");
-    let cmds = app.update(Msg::YtdlpHealResult {
-        video_id: "id0".to_owned(),
-        updated: true,
-    });
-    assert!(cmds.is_empty(), "stale heal result is dropped");
-    assert_eq!(current(&app), "id1");
-}
-
-#[test]
-fn non_extraction_error_never_triggers_a_heal() {
+fn http_403_error_skips_to_the_next_track() {
     let mut app = app_playing(3, 0);
     let cmds = app.update(PlayerMsg::Error(
         "mpv could not play this track (HTTP error 403 Forbidden)".to_owned(),
     ));
-    assert!(
-        heal_cmd_id(&cmds).is_none(),
-        "network errors skip as before"
-    );
     assert_loads_video(&cmds, "id1");
 }
 

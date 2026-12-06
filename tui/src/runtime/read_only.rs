@@ -9,7 +9,6 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
         Cmd::Download(
             DownloadCmd::Start(_) | DownloadCmd::SetDir(_) | DownloadCmd::Delete { .. },
         ) => Some("downloads"),
-        Cmd::YtdlpSelfHeal { .. } => Some("managed yt-dlp"),
         Cmd::SummarizeFeedback { .. } | Cmd::AskAi { .. } | Cmd::AiRerank { .. } => {
             Some("AI usage")
         }

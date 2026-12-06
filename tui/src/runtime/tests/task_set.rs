@@ -1,9 +1,6 @@
-use std::future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
-
-use tokio::sync::oneshot;
 
 use crate::app::Msg;
 use crate::runtime::task_set::RuntimeTaskSet;
@@ -12,9 +9,8 @@ use crate::runtime::{BackgroundShutdown, RuntimeEvent, RuntimeSender};
 const WAIT: Duration = Duration::from_secs(2);
 
 fn terminal_event(video_id: &str) -> RuntimeEvent {
-    RuntimeEvent::App(Msg::YtdlpHealResult {
+    RuntimeEvent::App(Msg::ResolveFailed {
         video_id: video_id.to_owned(),
-        updated: false,
     })
 }
 
@@ -40,16 +36,6 @@ impl Drop for ReleaseOnDrop {
     }
 }
 
-struct NotifyOnDrop(Option<oneshot::Sender<()>>);
-
-impl Drop for NotifyOnDrop {
-    fn drop(&mut self) {
-        if let Some(tx) = self.0.take() {
-            let _ = tx.send(());
-        }
-    }
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn close_admission_is_monotonic_and_rejects_new_tasks() {
     let mut tasks = RuntimeTaskSet::new();
@@ -62,15 +48,8 @@ async fn close_admission_is_monotonic_and_rejects_new_tasks() {
         blocking_flag.store(true, Ordering::SeqCst);
     }));
 
-    let async_ran = Arc::new(AtomicBool::new(false));
-    let async_flag = Arc::clone(&async_ran);
-    assert!(!tasks.spawn_cancellable("rejected_async", async move {
-        async_flag.store(true, Ordering::SeqCst);
-    }));
-
     tokio::task::yield_now().await;
     assert!(!blocking_ran.load(Ordering::SeqCst));
-    assert!(!async_ran.load(Ordering::SeqCst));
     assert_eq!(tasks.pending_counts(), (0, 0));
 }
 
@@ -78,21 +57,16 @@ async fn close_admission_is_monotonic_and_rejects_new_tasks() {
 async fn dispatch_reap_removes_all_completed_task_handles() {
     let mut tasks = RuntimeTaskSet::new();
     let (blocking_done_tx, blocking_done_rx) = mpsc::channel();
-    let (async_done_tx, async_done_rx) = oneshot::channel();
 
     assert!(tasks.spawn_blocking("completed_blocking", move || {
         blocking_done_tx
             .send(())
             .expect("test receiver remains open");
     }));
-    assert!(tasks.spawn_cancellable("completed_async", async move {
-        async_done_tx.send(()).expect("test receiver remains open");
-    }));
 
     blocking_done_rx
         .recv_timeout(WAIT)
         .expect("blocking task completed");
-    async_done_rx.await.expect("async task completed");
     tokio::time::timeout(WAIT, async {
         while tasks.pending_counts() != (0, 0) {
             tasks.reap_finished();
@@ -104,12 +78,10 @@ async fn dispatch_reap_removes_all_completed_task_handles() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn shutdown_aborts_async_work_and_waits_for_blocking_work() {
+async fn shutdown_waits_for_blocking_work() {
     let mut tasks = RuntimeTaskSet::new();
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let (async_started_tx, async_started_rx) = oneshot::channel();
-    let (cancelled_tx, cancelled_rx) = oneshot::channel();
     let blocking_finished = Arc::new(AtomicBool::new(false));
     let finished = Arc::clone(&blocking_finished);
 
@@ -118,20 +90,9 @@ async fn shutdown_aborts_async_work_and_waits_for_blocking_work() {
         release_rx.recv().expect("test releases blocking task");
         finished.store(true, Ordering::SeqCst);
     }));
-    assert!(tasks.spawn_cancellable("aborted_async", async move {
-        let _notify = NotifyOnDrop(Some(cancelled_tx));
-        async_started_tx
-            .send(())
-            .expect("test waits for cancellable task startup");
-        future::pending::<()>().await;
-    }));
     started_rx
         .recv_timeout(WAIT)
         .expect("blocking task started");
-    tokio::time::timeout(WAIT, async_started_rx)
-        .await
-        .expect("cancellable task startup stayed within the test budget")
-        .expect("cancellable task reached its cancellation guard");
 
     let releaser = tokio::spawn(async move {
         tokio::task::yield_now().await;
@@ -139,9 +100,6 @@ async fn shutdown_aborts_async_work_and_waits_for_blocking_work() {
     });
     assert_eq!(tasks.shutdown(WAIT).await, BackgroundShutdown::Drained);
     releaser.await.expect("releaser task joined");
-    cancelled_rx
-        .await
-        .expect("async task was dropped before join");
     assert!(blocking_finished.load(Ordering::SeqCst));
 }
 
@@ -234,36 +192,7 @@ async fn blocking_terminal_completion_retries_saturation_without_losing_payload(
     assert!(done_rx.recv_timeout(WAIT).unwrap());
     assert!(matches!(
         runtime_rx.recv().await,
-        Some(RuntimeEvent::App(Msg::YtdlpHealResult { video_id, .. })) if video_id == "kept"
-    ));
-    assert_eq!(tasks.shutdown(WAIT).await, BackgroundShutdown::Drained);
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn async_terminal_completion_retries_without_blocking_owner_drain() {
-    let mut tasks = RuntimeTaskSet::new();
-    let (raw_tx, mut runtime_rx) = tokio::sync::mpsc::channel(1);
-    raw_tx.try_send(terminal_event("filler")).unwrap();
-    let emitter = tasks.emitter(RuntimeSender::with_deferred_capacity(raw_tx, 0));
-    let (started_tx, started_rx) = oneshot::channel();
-    let (done_tx, done_rx) = oneshot::channel();
-
-    assert!(tasks.spawn_cancellable("async_terminal_retry", async move {
-        started_tx.send(()).unwrap();
-        let admitted = emitter.emit_terminal(terminal_event("kept-async")).await;
-        done_tx.send(admitted).unwrap();
-    }));
-    started_rx.await.unwrap();
-    tokio::task::yield_now().await;
-
-    assert!(matches!(
-        runtime_rx.recv().await,
-        Some(RuntimeEvent::App(_))
-    ));
-    assert!(done_rx.await.unwrap());
-    assert!(matches!(
-        runtime_rx.recv().await,
-        Some(RuntimeEvent::App(Msg::YtdlpHealResult { video_id, .. })) if video_id == "kept-async"
+        Some(RuntimeEvent::App(Msg::ResolveFailed { video_id })) if video_id == "kept"
     ));
     assert_eq!(tasks.shutdown(WAIT).await, BackgroundShutdown::Drained);
 }
@@ -299,7 +228,7 @@ async fn owner_ingress_closes_before_task_fallback_and_prevents_late_overtaking(
     ));
     assert!(matches!(
         fallback.as_slice(),
-        [RuntimeEvent::App(Msg::YtdlpHealResult { video_id, .. })]
+        [RuntimeEvent::App(Msg::ResolveFailed { video_id })]
             if video_id == "fallback"
     ));
 }

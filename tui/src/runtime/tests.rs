@@ -775,14 +775,6 @@ fn runtime_event_to_msg_preserves_api_player_and_service_payloads() {
             _ => unreachable!(),
         }
     }
-
-    assert!(matches!(
-        Msg::from(RuntimeEvent::Tools(crate::tools::ToolsEvent::Installed {
-            version: "2026.07.07".to_owned(),
-        })),
-        Msg::Tools(crate::tools::ToolsEvent::Installed { version })
-            if version == "2026.07.07"
-    ));
 }
 
 #[tokio::test]
@@ -913,17 +905,9 @@ fn rejected_resolver_admission_reduces_failure_without_owner_requeue() {
     for error in [DeliveryError::Busy, DeliveryError::Closed] {
         let mut app = App::new(100);
         app.queue.set(vec![song("id0"), song("id1")], 0);
-        let heal = app.update(PlayerMsg::Error(
-            "mpv could not play this track (unrecognized file format)".to_owned(),
+        let resolve = app.update(PlayerMsg::Error(
+            crate::player::recovery::GENERIC_LOADING_FAILURE.to_owned(),
         ));
-        assert!(heal.iter().any(|cmd| matches!(
-            cmd,
-            Cmd::YtdlpSelfHeal { video_id, .. } if video_id == "id0"
-        )));
-        let resolve = app.update(Msg::YtdlpHealResult {
-            video_id: "id0".to_owned(),
-            updated: true,
-        });
         assert!(resolve.iter().any(|cmd| matches!(
             cmd,
             Cmd::ResolveForSelfHeal { video_id, .. } if video_id == "id0"

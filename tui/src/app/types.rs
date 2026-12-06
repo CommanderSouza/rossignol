@@ -134,7 +134,7 @@ pub enum Msg {
     SleepTick,
     /// Search results, playlist-track fetches, and artist-page fetches.
     Search(SearchMsg),
-    /// Local-data work completed: a download scan or portable personal-data export.
+    /// Local-data work completed: a download scan.
     Data(DataMsg),
     /// Local Deck index load/scan result.
     Local(LocalMsg),
@@ -191,16 +191,6 @@ pub enum Msg {
         seq: u64,
         result: Result<Vec<Song>, String>,
     },
-    /// Managed yt-dlp maintenance: download progress / installed / failed. Progress and
-    /// success are informational; a failure is an error only when no usable yt-dlp
-    /// exists at all (a failed background refresh of a working setup stays log-only).
-    Tools(crate::tools::ToolsEvent),
-    /// A [`Cmd::YtdlpSelfHeal`] update check finished. `updated` means a new binary was
-    /// installed (a retry is worth it); anything else falls through to the skip path.
-    YtdlpHealResult {
-        video_id: String,
-        updated: bool,
-    },
     /// The prefetch resolver failed to resolve `video_id`. Only meaningful while a
     /// self-heal retry is pending for that track (normal prefetch failures just mean
     /// a slower skip later and stay log-only).
@@ -241,7 +231,7 @@ pub enum Cmd {
     /// [`PersistCmd`] payload selects which store; for the marker variants the runtime clones
     /// the live snapshot from `App` at dispatch time (`Config` carries its own owned snapshot).
     Persist(PersistCmd),
-    /// Local-data work, including portable personal-data exports.
+    /// Local-data work such as the downloads scan.
     Data(DataCmd),
     /// Download actor and blocking download-store/file operations.
     Download(DownloadCmd),
@@ -253,16 +243,9 @@ pub enum Cmd {
     FetchArtwork { video_id: String, source: ArtSource },
     /// Prefetch a track's direct stream URL for instant skip.
     Resolve { video_id: String, watch_url: String },
-    /// Resolve the current self-healing track after yt-dlp was updated. Unlike ordinary
+    /// Resolve the current track again for a load retry. Unlike ordinary
     /// prefetch, an identical request already in flight must not satisfy this command.
     ResolveForSelfHeal { video_id: String, watch_url: String },
-    /// Playback self-heal: run a yt-dlp update check now (extraction-shaped failure on
-    /// `video_id`). Answered by [`Msg::YtdlpHealResult`]; carries the tools config so
-    /// the runtime needs no config plumbing of its own.
-    YtdlpSelfHeal {
-        video_id: String,
-        tools: crate::config::ToolsConfig,
-    },
     /// Off-path: ask the assistant to distill a recent-feedback digest into artists to avoid /
     /// re-allow for the active station. The result returns as [`AiMsg::StationPatch`].
     SummarizeFeedback { digest: String },

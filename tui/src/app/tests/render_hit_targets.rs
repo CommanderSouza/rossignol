@@ -181,7 +181,6 @@ fn rendering_settings_registers_clickable_controls() {
     );
 }
 
-
 #[test]
 fn settings_control_hit_rects_land_on_their_glyphs() {
     // The strongest guard against the per-control rect math drifting from what `field_row`

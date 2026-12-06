@@ -32,8 +32,6 @@ pub struct AudioRuntimeStatus {
     pub mpv_lifetime_supported: bool,
     pub mpv_lifetime_error: Option<String>,
     pub ytdlp_path: Option<PathBuf>,
-    pub ytdlp_source: Option<&'static str>,
-    pub ytdlp_version: Option<String>,
     pub output: Option<String>,
     pub device: Option<String>,
     pub cache_forward: String,
@@ -48,8 +46,7 @@ pub struct AudioRuntimeStatus {
 
 pub fn runtime_status(cfg: &Config) -> AudioRuntimeStatus {
     let audio = cfg.audio.runtime();
-    let ytdlp = crate::tools::ytdlp_selection();
-    let mpv_program = crate::tools::mpv_program();
+    let mpv_program = crate::tools::MPV_PROGRAM.to_owned();
     let mpv_available = crate::deps::on_path(&mpv_program);
     let mpv_lifetime_error = super::mpv::ensure_lifeline_supported()
         .err()
@@ -62,9 +59,7 @@ pub fn runtime_status(cfg: &Config) -> AudioRuntimeStatus {
         mpv_lifetime_supported: mpv_available && mpv_lifetime_error.is_none(),
         mpv_lifetime_error,
         mpv_program,
-        ytdlp_path: ytdlp.as_ref().map(|selection| selection.path.clone()),
-        ytdlp_source: ytdlp.as_ref().map(|selection| selection.source.label()),
-        ytdlp_version: ytdlp.and_then(|selection| selection.version),
+        ytdlp_path: crate::deps::resolve_on_path(crate::tools::YTDLP_PROGRAM),
         output: audio.mpv.output,
         device: audio.mpv.device,
         cache_forward: audio.mpv.cache_forward,

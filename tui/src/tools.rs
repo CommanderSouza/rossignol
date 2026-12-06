@@ -1,31 +1,9 @@
-//! External-tool selection: which `yt-dlp` (and `mpv`) binary this process runs.
+//! The system `yt-dlp` and `mpv`: how this process builds their command lines.
 //!
-//! Why this exists: the app delegates *all* stream resolution to yt-dlp (mpv's
-//! ytdl_hook, the prefetch resolver, search, downloads). YouTube churns weekly, so a
-//! distro-frozen yt-dlp (Debian stable ships one that is over a year old) eventually
-//! resolves **zero** audio formats and every track "fails to play" even though mpv
-//! itself is fine. The fix is a *managed* yt-dlp: the app downloads the official
-//! standalone binary into its data dir and keeps it fresh (see [`ytdlp`]), then runs
-//! whichever candidate is newest.
-//!
-//! Selection policy (computed once at startup by [`init`], re-computed by
-//! [`refresh_selection`] after a managed install):
-//! 1. An explicit override — `YTM_YTDLP` env var, then the `tools.ytdlp_path` config —
-//!    wins **unconditionally**. An override that could be out-voted by a version
-//!    compare would not be an override.
-//! 2. Otherwise the newest of {enabled managed binary, system `yt-dlp` on PATH} by
-//!    [`compare_versions`]; a tie prefers managed (it's the one we can update, and the
-//!    one mpv's ytdl_hook gets pointed at). macOS exception: a usable system binary
-//!    always wins, because the standalone build pays a ~10s malware scan per exec
-//!    there (see [`select`]) — the managed copy is only the last resort.
-//!
-//! The winner is published process-wide (an `RwLock`, not a `OnceLock` — the
-//! background maintainer re-selects after updating mid-session) and consumed through
-//! [`ytdlp_command`] by every exec site, and through [`ytdlp_selection`] by the mpv
-//! spawns (`--script-opts=ytdl_hook-ytdl_path=…`).
-
-pub mod cli;
-pub mod ytdlp;
+//! Rossignol runs the `yt-dlp` and `mpv` found on `PATH` (Arch packages, kept current by pacman).
+//! Every yt-dlp subprocess in the app is built here so the same environment profile, config
+//! policy, JavaScript runtime flag and cookie arguments apply everywhere, and mpv's ytdl_hook
+//! gets the matching raw options.
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
@@ -34,179 +12,36 @@ use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
-use serde::{Deserialize, Serialize};
 
-use crate::config::ToolsConfig;
 use crate::util::process;
 
-/// Which release channel the managed yt-dlp tracks. Nightly is the default on
-/// upstream's own recommendation: YouTube extractor fixes land there within a day,
-/// while stable releases can lag weeks behind a breakage.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum YtdlpChannel {
-    #[default]
-    Nightly,
-    Stable,
-}
-
-impl YtdlpChannel {
-    /// The GitHub repo whose releases this channel downloads from.
-    pub fn repo(self) -> &'static str {
-        match self {
-            Self::Nightly => "yt-dlp/yt-dlp-nightly-builds",
-            Self::Stable => "yt-dlp/yt-dlp",
-        }
-    }
-
-    /// How stale a successful check may get before the background maintainer looks
-    /// again. Nightly moves daily; stable every few weeks.
-    pub fn check_ttl(self) -> Duration {
-        match self {
-            Self::Nightly => Duration::from_secs(48 * 60 * 60),
-            Self::Stable => Duration::from_secs(7 * 24 * 60 * 60),
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Nightly => "nightly",
-            Self::Stable => "stable",
-        }
-    }
-}
-
-/// Progress notices from the managed-yt-dlp downloader, surfaced on the TUI status
-/// line (throttled to 10% steps) or the CLI log. The consumer decides display
-/// policy — e.g. the TUI warns on `Failed` only when *no* usable binary exists.
-#[derive(Debug, Clone)]
-pub enum ToolsEvent {
-    /// A download is running; `percent` is `None` until the size is known.
-    Progress {
-        channel: YtdlpChannel,
-        percent: Option<u8>,
-    },
-    /// A new managed binary was installed, verified, and selected.
-    Installed { version: String },
-    /// The check/download failed (network, checksum, unsupported platform…).
-    Failed { error: String },
-}
-
-/// Where the active yt-dlp came from (doctor/status display, and the source label
-/// for the exact path pinned into mpv's `ytdl_path`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum YtdlpSource {
-    /// `YTM_YTDLP` env var or `tools.ytdlp_path` config — used as-is.
-    Override,
-    /// The app-managed download in `<data dir>/tools/`.
-    Managed,
-    /// Whatever `yt-dlp` the system has on PATH.
-    System,
-}
-
-impl YtdlpSource {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Override => "override",
-            Self::Managed => "managed",
-            Self::System => "system",
-        }
-    }
-}
-
-/// The yt-dlp binary this process resolved to run.
-#[derive(Debug, Clone)]
-pub struct YtdlpSelection {
-    pub path: PathBuf,
-    /// Probed `--version` output (e.g. `2026.06.09`, nightly `2026.07.03.234421`).
-    /// `None` when the probe failed but the binary was chosen anyway (override, or a
-    /// PATH fallback we never verified).
-    pub version: Option<String>,
-    pub source: YtdlpSource,
-}
-
-impl YtdlpSelection {
-    /// The exact yt-dlp path mpv spawns should receive through
-    /// `--script-opts-append=ytdl_hook-ytdl_path=<path>`.
-    ///
-    /// Even a system selection is pinned. Leaving mpv to do its own PATH lookup can
-    /// diverge from the path this process probed when Scoop shims, Python Scripts,
-    /// or PATH ordering change between selection and player spawn.
-    pub fn pin_for_mpv(&self) -> Option<&Path> {
-        Some(&self.path)
-    }
-}
-
-/// Process-wide current selection. Written by [`init`]/[`refresh_selection`], read on
-/// every yt-dlp exec and mpv spawn. `None` until `init` runs (or when no binary
-/// exists anywhere), in which case exec sites fall back to the bare `"yt-dlp"`
-/// program name so the pre-existing "is it installed?" error path is preserved.
-static SELECTION: RwLock<Option<YtdlpSelection>> = RwLock::new(None);
-static SELECTION_ERROR: RwLock<Option<String>> = RwLock::new(None);
-
-/// The mpv program override (`YTM_MPV` env > `tools.mpv_path` config), captured at
-/// [`init`] so the player/probe call sites don't need config threading. `None` → "mpv".
-static MPV_PROGRAM: RwLock<Option<String>> = RwLock::new(None);
-
-/// Whether the currently selected yt-dlp understands `--js-runtimes`. Probed once per selection
-/// because an older yt-dlp rejects the flag *after* option parsing starts: `--version` still
-/// succeeds, so a version probe cannot see it, and every real search or download then dies with
-/// `no such option: --js-runtimes`. `None` until a selection is published.
+/// Whether the system yt-dlp understands `--js-runtimes`. Probed once at startup because an older
+/// yt-dlp rejects the flag *after* option parsing starts: `--version` still succeeds, so a version
+/// probe cannot see it, and every real search or download then dies with
+/// `no such option: --js-runtimes`. `None` until [`init`] has run.
 static JS_RUNTIMES_SUPPORTED: RwLock<Option<bool>> = RwLock::new(None);
 
-/// Resolve and publish the tool selection. Called once at startup (TUI `async_main`) *before* the player spawns; cheap on steady state because
-/// version probes are cached in the managed-state file keyed by (path, mtime, len).
-pub async fn init(cfg: &ToolsConfig) {
-    *MPV_PROGRAM.write().expect("tools mpv lock poisoned") =
-        cfg.mpv_override().and_then(normalize_mpv_override);
-    refresh_selection(cfg).await;
-}
-
-/// Re-run the selection (after the maintainer installs/updates the managed binary).
-pub async fn refresh_selection(cfg: &ToolsConfig) {
-    let (sel, err) = match select(cfg).await {
-        Ok(sel) => (sel, None),
-        Err(e) => (None, Some(e)),
-    };
-    match (&sel, &err) {
-        (Some(s), None) => {
-            tracing::info!(
-                path = %s.path.display(),
-                version = s.version.as_deref().unwrap_or("?"),
-                source = s.source.label(),
-                "yt-dlp selected"
-            );
-        }
-        (None, Some(e)) => {
-            tracing::warn!(error = %e, "no usable yt-dlp selected");
-        }
-        (None, None) => {
-            tracing::warn!("no usable yt-dlp found (managed, PATH, or override)");
-        }
-        (Some(_), Some(_)) => unreachable!("selection cannot have both value and error"),
+/// Probe the system yt-dlp once and publish whether it takes `--js-runtimes`. Called at startup
+/// (TUI `async_main`, `doctor`) before the player spawns.
+pub async fn init() {
+    let supported = probe_js_runtimes_option(YTDLP_PROGRAM)
+        .await
+        .unwrap_or(false);
+    if !supported {
+        tracing::warn!(
+            "yt-dlp does not support --js-runtimes (or is missing); YouTube nsig solving falls back to its own defaults"
+        );
     }
-    let supports_js_runtimes = match &sel {
-        Some(selection) => {
-            let supported = ytdlp::cached_js_runtimes_support(&selection.path).await;
-            if !supported {
-                tracing::warn!(
-                    path = %selection.path.display(),
-                    version = selection.version.as_deref().unwrap_or("?"),
-                    "yt-dlp does not support --js-runtimes; YouTube nsig solving falls back to its own defaults"
-                );
-            }
-            Some(supported)
-        }
-        None => None,
-    };
-    *SELECTION.write().expect("tools selection lock poisoned") = sel;
-    *SELECTION_ERROR
-        .write()
-        .expect("tools selection-error lock poisoned") = err;
     *JS_RUNTIMES_SUPPORTED
         .write()
-        .expect("tools js-runtimes support lock poisoned") = supports_js_runtimes;
+        .expect("tools js-runtimes support lock poisoned") = Some(supported);
 }
+
+/// The yt-dlp program, looked up on `PATH` by the OS at spawn time.
+pub const YTDLP_PROGRAM: &str = "yt-dlp";
+
+/// The mpv program, looked up on `PATH` by the OS at spawn time.
+pub const MPV_PROGRAM: &str = "mpv";
 
 /// Whether `--js-runtimes` may be passed to the selected yt-dlp.
 ///
@@ -241,32 +76,8 @@ pub(crate) async fn probe_js_runtimes_option(program: &str) -> Option<bool> {
 }
 
 /// The current selection, if any.
-pub fn ytdlp_selection() -> Option<YtdlpSelection> {
-    SELECTION
-        .read()
-        .expect("tools selection lock poisoned")
-        .clone()
-}
-
-pub fn ytdlp_selection_error() -> Option<String> {
-    SELECTION_ERROR
-        .read()
-        .expect("tools selection-error lock poisoned")
-        .clone()
-}
-
-/// Program string for exec sites. Falls back to the bare `"yt-dlp"` name so that
-/// with no selection the spawn error remains "is it installed and on PATH?".
-pub fn ytdlp_program() -> String {
-    ytdlp_selection()
-        .map(|s| s.path.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "yt-dlp".to_owned())
-}
-
-/// The one exec chokepoint: every yt-dlp subprocess in the app builds here so the
-/// selected binary (and the YtDlp env profile) applies uniformly.
 pub fn ytdlp_command() -> tokio::process::Command {
-    ytdlp_command_for(&ytdlp_program())
+    ytdlp_command_for(YTDLP_PROGRAM)
 }
 
 /// Build a yt-dlp subprocess for a specific program path/name. Test seams and
@@ -405,7 +216,7 @@ pub fn playback_failure_actionable_error(
 ) -> String {
     match class {
         PlaybackFailureClass::Extraction => format!(
-            "stream resolution failed; run `rossignol tools update`, then `rossignol doctor --verbose`: {player_error}"
+            "stream resolution failed; run `rossignol doctor --verbose` and update yt-dlp with your package manager: {player_error}"
         ),
         PlaybackFailureClass::Http403 | PlaybackFailureClass::RateLimited => format!(
             "YouTube rejected the stream; run `rossignol doctor --verbose` (a PO-token provider or fresh cookies often fixes this): {player_error}"
@@ -468,19 +279,52 @@ pub(crate) async fn run_ytdlp_json(
         .with_context(|| format!("could not parse yt-dlp {what} output"))
 }
 
-/// The mpv program to spawn (`YTM_MPV` env > `tools.mpv_path` config > `"mpv"`).
-/// Reads the value captured at [`init`]; before `init` (or in unit tests) it falls
-/// back to the env var so the capability probe can never pick the wrong binary.
-pub fn mpv_program() -> String {
-    if let Some(p) = MPV_PROGRAM.read().expect("tools mpv lock poisoned").clone() {
-        return p;
-    }
-    match std::env::var("YTM_MPV") {
-        Ok(v) if !v.trim().is_empty() => {
-            normalize_mpv_override(PathBuf::from(v.trim())).unwrap_or_else(|| "mpv".to_owned())
+/// Compare two yt-dlp version strings (`2025.04.30`, nightly `2026.07.03.234421`) by
+/// numeric segments. Missing segments count as 0, so a nightly built from a stable
+/// tag (one extra segment) compares newer than the bare tag. Unparseable segments
+/// count as 0 rather than failing — a garbage version loses to any real one.
+pub fn compare_versions(a: &str, b: &str) -> Ordering {
+    let seg = |s: &str| -> Vec<u64> {
+        s.trim()
+            .split('.')
+            .map(|p| p.trim().parse::<u64>().unwrap_or(0))
+            .collect()
+    };
+    let (va, vb) = (seg(a), seg(b));
+    for i in 0..va.len().max(vb.len()) {
+        let x = va.get(i).copied().unwrap_or(0);
+        let y = vb.get(i).copied().unwrap_or(0);
+        match x.cmp(&y) {
+            Ordering::Equal => {}
+            other => return other,
         }
-        _ => "mpv".to_owned(),
     }
+    Ordering::Equal
+}
+
+/// Probe `<program> --version` for the doctor report. Returns the first stdout line when it
+/// looks like a yt-dlp version (digits and dots only), so a shim that prints usage or an HTML
+/// error page is not mistaken for a working binary.
+pub(crate) async fn probe_version(program: &str) -> Option<String> {
+    let mut cmd = process::tokio_command(program, process::ProcessProfile::YtDlp);
+    cmd.arg("--ignore-config")
+        .arg("--version")
+        .stdin(Stdio::null());
+    let out = process::tokio_output_limited(
+        cmd,
+        process::ProcessProfile::YtDlp,
+        Duration::from_secs(30),
+        4096,
+    )
+    .await
+    .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let line = stdout.lines().next()?.trim().to_owned();
+    (!line.is_empty() && line.chars().all(|c| c.is_ascii_digit() || c == '.') && line.contains('.'))
+        .then_some(line)
 }
 
 /// A JavaScript runtime yt-dlp can use for YouTube nsig/sig deciphering. Modern yt-dlp needs one
@@ -823,201 +667,6 @@ pub fn mpv_ytdl_raw_option_args(cookies: Option<&Path>) -> Vec<String> {
     args
 }
 
-/// Compare two yt-dlp version strings (`2025.04.30`, nightly `2026.07.03.234421`) by
-/// numeric segments. Missing segments count as 0, so a nightly built from a stable
-/// tag (one extra segment) compares newer than the bare tag. Unparseable segments
-/// count as 0 rather than failing — a garbage version loses to any real one.
-pub fn compare_versions(a: &str, b: &str) -> Ordering {
-    let seg = |s: &str| -> Vec<u64> {
-        s.trim()
-            .split('.')
-            .map(|p| p.trim().parse::<u64>().unwrap_or(0))
-            .collect()
-    };
-    let (va, vb) = (seg(a), seg(b));
-    for i in 0..va.len().max(vb.len()) {
-        let x = va.get(i).copied().unwrap_or(0);
-        let y = vb.get(i).copied().unwrap_or(0);
-        match x.cmp(&y) {
-            Ordering::Equal => {}
-            other => return other,
-        }
-    }
-    Ordering::Equal
-}
-
-/// Minimum spacing between playback-failure-triggered update checks (the TUI self-heal). One broken video must not turn every skip into a network
-/// round-trip; the startup maintainer already covers routine freshness.
-pub const HEAL_COOLDOWN: Duration = Duration::from_secs(30 * 60);
-
-/// Whether an mpv playback error means "stream resolution failed" (ytdl_hook's
-/// yt-dlp call produced nothing, so mpv probed the raw watch page and gave up) as
-/// opposed to a network/HTTP error. This is the signature of a stale yt-dlp and
-/// gates the self-heal (update, then retry the same track once).
-pub fn looks_like_extraction_failure(player_error: &str) -> bool {
-    classify_playback_failure(player_error) == PlaybackFailureClass::Extraction
-}
-
-/// Probe `<program> --version`. Returns the first stdout line when it looks like a
-/// yt-dlp version (digits and dots only) — a shim that prints usage or an HTML error
-/// page must not be mistaken for a working binary. The timeout is generous because a
-/// PyInstaller onefile binary self-extracts on every run (seconds on slow disks, and
-/// macOS adds a per-exec Gatekeeper/XProtect scan of ~10s); the probe cache makes
-/// this a one-time cost per binary.
-pub(crate) async fn probe_version(program: &str) -> Option<String> {
-    let mut cmd = process::tokio_command(program, process::ProcessProfile::YtDlp);
-    cmd.arg("--ignore-config")
-        .arg("--version")
-        .stdin(Stdio::null());
-    let out = process::tokio_output_limited(
-        cmd,
-        process::ProcessProfile::YtDlp,
-        Duration::from_secs(30),
-        4096,
-    )
-    .await
-    .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let line = stdout.lines().next()?.trim().to_owned();
-    (!line.is_empty() && line.chars().all(|c| c.is_ascii_digit() || c == '.') && line.contains('.'))
-        .then_some(line)
-}
-
-/// Compute the selection per the policy in the module docs.
-async fn select(cfg: &ToolsConfig) -> Result<Option<YtdlpSelection>, String> {
-    // 1. Explicit override: wins over all candidates, but must be a real yt-dlp.
-    //    A broken override fails loudly instead of silently falling back.
-    if let Some(path) = cfg.ytdlp_override() {
-        let path = normalize_program_override("yt-dlp", path)?;
-        let version = ytdlp::cached_probe(&path)
-            .await
-            .ok_or_else(|| format!("yt-dlp override did not run: {}", path.display()))?;
-        return Ok(Some(YtdlpSelection {
-            path,
-            version: Some(version),
-            source: YtdlpSource::Override,
-        }));
-    }
-
-    let managed = managed_candidate(cfg);
-    let system = crate::deps::resolve_on_path("yt-dlp");
-
-    Ok(select_candidates(managed, system).await)
-}
-
-fn normalize_mpv_override(path: PathBuf) -> Option<String> {
-    match normalize_program_override("mpv", path) {
-        Ok(path) => Some(path.to_string_lossy().into_owned()),
-        Err(e) => {
-            tracing::warn!(error = %e, "mpv override ignored");
-            None
-        }
-    }
-}
-
-fn normalize_program_override(program: &str, path: PathBuf) -> Result<PathBuf, String> {
-    let raw = path.to_string_lossy();
-    if raw.chars().any(|c| c == '\0' || c == '\n' || c == '\r') {
-        return Err(format!(
-            "{program} override contains a line break or NUL byte"
-        ));
-    }
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(format!("{program} override is empty"));
-    }
-    let unquoted = trimmed
-        .strip_prefix('"')
-        .and_then(|s| s.strip_suffix('"'))
-        .or_else(|| {
-            trimmed
-                .strip_prefix('\'')
-                .and_then(|s| s.strip_suffix('\''))
-        })
-        .unwrap_or(trimmed);
-    let candidate = PathBuf::from(unquoted);
-    let resolved = if candidate.is_absolute() || candidate.components().count() > 1 {
-        candidate
-    } else {
-        crate::deps::resolve_on_path(unquoted)
-            .ok_or_else(|| format!("{program} override `{unquoted}` was not found on PATH"))?
-    };
-    let resolved_str = resolved.to_string_lossy();
-    if !crate::deps::on_path(resolved_str.as_ref()) {
-        return Err(format!(
-            "{program} override is not an executable file: {}",
-            resolved.display()
-        ));
-    }
-    Ok(resolved)
-}
-
-fn managed_candidate(cfg: &ToolsConfig) -> Option<PathBuf> {
-    if cfg.managed_enabled() {
-        ytdlp::installed_managed_path()
-    } else {
-        None
-    }
-}
-
-/// Newest-wins between the managed and system candidates. A candidate whose version
-/// probe fails is unusable and drops out (e.g. a managed glibc binary on a musl
-/// host); if both probes fail there is no selection.
-async fn select_candidates(
-    managed: Option<PathBuf>,
-    system: Option<PathBuf>,
-) -> Option<YtdlpSelection> {
-    let (managed_ver, system_ver) = tokio::join!(
-        async {
-            match &managed {
-                Some(p) => ytdlp::cached_probe(p).await,
-                None => None,
-            }
-        },
-        async {
-            match &system {
-                Some(p) => ytdlp::cached_probe(p).await,
-                None => None,
-            }
-        },
-    );
-
-    let managed = managed.zip(managed_ver);
-    let system = system.zip(system_ver);
-    match (managed, system) {
-        (Some((mp, mv)), Some((sp, sv))) => {
-            // Tie prefers managed: it's the copy we can keep fresh.
-            if compare_versions(&sv, &mv) == Ordering::Greater {
-                Some(YtdlpSelection {
-                    path: sp,
-                    version: Some(sv),
-                    source: YtdlpSource::System,
-                })
-            } else {
-                Some(YtdlpSelection {
-                    path: mp,
-                    version: Some(mv),
-                    source: YtdlpSource::Managed,
-                })
-            }
-        }
-        (Some((mp, mv)), None) => Some(YtdlpSelection {
-            path: mp,
-            version: Some(mv),
-            source: YtdlpSource::Managed,
-        }),
-        (None, Some((sp, sv))) => Some(YtdlpSelection {
-            path: sp,
-            version: Some(sv),
-            source: YtdlpSource::System,
-        }),
-        (None, None) => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1040,25 +689,6 @@ mod tests {
         for (a, b, want) in table {
             assert_eq!(compare_versions(a, b), want, "{a} vs {b}");
         }
-    }
-
-    #[test]
-    fn extraction_failure_classification() {
-        // What the reducer actually sees (ipc.rs wraps mpv's file_error).
-        assert!(looks_like_extraction_failure(
-            "mpv could not play this track (unrecognized file format)"
-        ));
-        assert!(looks_like_extraction_failure(
-            "Failed to recognize file format."
-        ));
-        // Network/HTTP/permission failures must NOT trigger a yt-dlp update.
-        assert!(!looks_like_extraction_failure(
-            "mpv could not play this track (HTTP error 403 Forbidden)"
-        ));
-        assert!(!looks_like_extraction_failure(
-            "mpv could not play this track"
-        ));
-        assert!(!looks_like_extraction_failure("connection refused"));
     }
 
     #[test]
@@ -1165,14 +795,6 @@ mod tests {
         let long = format!("ERROR: {}", "x".repeat(250));
         let detail = ytdlp_failure_detail(long.as_bytes());
         assert_eq!(detail.len(), " (".len() + 200 + ")".len());
-    }
-
-    #[test]
-    fn channel_defaults_and_repos() {
-        assert_eq!(YtdlpChannel::default(), YtdlpChannel::Nightly);
-        assert_eq!(YtdlpChannel::Nightly.repo(), "yt-dlp/yt-dlp-nightly-builds");
-        assert_eq!(YtdlpChannel::Stable.repo(), "yt-dlp/yt-dlp");
-        assert!(YtdlpChannel::Nightly.check_ttl() < YtdlpChannel::Stable.check_ttl());
     }
 
     #[test]
@@ -1325,165 +947,5 @@ mod tests {
             },
         ];
         assert_eq!(select_supported_js_runtime(&probes), Some(JsRuntime::Node));
-    }
-
-    #[test]
-    fn managed_disabled_excludes_managed_selection_candidate() {
-        let cfg = ToolsConfig {
-            ytdlp_managed: Some(false),
-            ..ToolsConfig::default()
-        };
-        assert_eq!(managed_candidate(&cfg), None);
-    }
-
-    mod selection {
-        use super::super::*;
-
-        /// Point the probe cache at a per-process temp dir exactly once — these tests
-        /// must never write into the user's real `<data>/tools/ytdlp.json`. Shared by
-        /// all selection tests (entries are keyed by absolute path, so no conflicts).
-        fn isolate_tools_dir() {
-            static ONCE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
-            ONCE.get_or_init(|| {
-                let dir =
-                    std::env::temp_dir().join(format!("ytt-tools-state-{}", std::process::id()));
-                std::fs::create_dir_all(&dir).unwrap();
-                crate::test_util::env::set_var("YTM_TOOLS_DIR", &dir);
-            });
-        }
-
-        /// A fake yt-dlp that prints `version` for `--version` (same trick as the
-        /// resolver's tests).
-        fn write_fake_ytdlp(dir: &std::path::Path, name: &str, version: &str) -> PathBuf {
-            use std::os::unix::fs::PermissionsExt;
-            let path = dir.join(name);
-            std::fs::write(&path, format!("#!/bin/sh\necho '{version}'\n")).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-            path
-        }
-
-        fn tmp_dir(tag: &str) -> PathBuf {
-            let dir = std::env::temp_dir().join(format!("ytt-tools-{tag}-{}", std::process::id()));
-            std::fs::create_dir_all(&dir).unwrap();
-            dir
-        }
-
-        #[tokio::test]
-        async fn newest_wins_between_managed_and_system() {
-            isolate_tools_dir();
-            let dir = tmp_dir("newest");
-            let managed = write_fake_ytdlp(&dir, "managed", "2026.07.01");
-            let system = write_fake_ytdlp(&dir, "system", "2025.04.30");
-
-            let sel = select_candidates(Some(managed.clone()), Some(system.clone()))
-                .await
-                .unwrap();
-            assert_eq!(sel.source, YtdlpSource::Managed);
-            assert_eq!(sel.path, managed);
-            assert_eq!(sel.version.as_deref(), Some("2026.07.01"));
-
-            // System newer (rolling distro / brew) → system wins, no forced managed.
-            let newer_system = write_fake_ytdlp(&dir, "system2", "2027.01.01");
-            let sel = select_candidates(Some(managed), Some(newer_system.clone()))
-                .await
-                .unwrap();
-            assert_eq!(sel.source, YtdlpSource::System);
-            assert_eq!(sel.path, newer_system);
-
-            let _ = std::fs::remove_dir_all(&dir);
-        }
-
-        #[tokio::test]
-        async fn equal_versions_prefer_managed() {
-            isolate_tools_dir();
-            let dir = tmp_dir("tie");
-            let managed = write_fake_ytdlp(&dir, "managed", "2026.07.01");
-            let system = write_fake_ytdlp(&dir, "system", "2026.07.01");
-            let sel = select_candidates(Some(managed.clone()), Some(system))
-                .await
-                .unwrap();
-            assert_eq!(sel.source, YtdlpSource::Managed);
-            assert_eq!(sel.path, managed);
-            let _ = std::fs::remove_dir_all(&dir);
-        }
-
-        #[tokio::test]
-        async fn broken_candidate_drops_out() {
-            isolate_tools_dir();
-            use std::os::unix::fs::PermissionsExt;
-            let dir = tmp_dir("broken");
-            // A managed binary that can't run (exec format error stand-in: exits 1).
-            let broken = dir.join("managed");
-            std::fs::write(&broken, "#!/bin/sh\nexit 1\n").unwrap();
-            std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o755)).unwrap();
-            let system = write_fake_ytdlp(&dir, "system", "2025.04.30");
-
-            let sel = select_candidates(Some(broken), Some(system.clone()))
-                .await
-                .unwrap();
-            assert_eq!(sel.source, YtdlpSource::System, "broken managed is skipped");
-            assert_eq!(sel.path, system);
-
-            // Nothing usable at all → no selection.
-            assert!(select_candidates(None, None).await.is_none());
-            let _ = std::fs::remove_dir_all(&dir);
-        }
-
-        #[tokio::test]
-        async fn version_probe_rejects_non_version_output() {
-            isolate_tools_dir();
-            let dir = tmp_dir("probe");
-            let chatty = write_fake_ytdlp(&dir, "chatty", "usage: yt-dlp [OPTIONS]");
-            assert_eq!(probe_version(&chatty.to_string_lossy()).await, None);
-            let real = write_fake_ytdlp(&dir, "real", "2026.07.03.234421");
-            assert_eq!(
-                probe_version(&real.to_string_lossy()).await.as_deref(),
-                Some("2026.07.03.234421")
-            );
-            let _ = std::fs::remove_dir_all(&dir);
-        }
-
-        #[test]
-        fn override_path_rejects_line_breaks_before_path_lookup() {
-            let err = normalize_program_override(
-                "yt-dlp",
-                PathBuf::from("C:\n\\Users\\zznn\\yt-dlp.exe"),
-            )
-            .expect_err("newline override must be rejected");
-            assert!(err.contains("line break"));
-
-            let err = normalize_program_override("mpv", PathBuf::from("/tmp/mpv\n"))
-                .expect_err("newline mpv override must be rejected");
-            assert!(err.contains("mpv override"));
-        }
-
-        #[test]
-        fn override_path_rejects_directories_and_non_executable_files() {
-            let dir = tmp_dir("override-bad");
-            let file = dir.join("plain-file");
-            std::fs::write(&file, "not executable").unwrap();
-
-            let dir_err = normalize_program_override("mpv", dir.clone())
-                .expect_err("directory must not be accepted as an executable override");
-            assert!(dir_err.contains("not an executable"));
-
-            let file_err = normalize_program_override("yt-dlp", file)
-                .expect_err("non-executable file must not be accepted as an override");
-            assert!(file_err.contains("not an executable"));
-
-            let _ = std::fs::remove_dir_all(dir);
-        }
-
-        #[test]
-        fn pin_for_mpv_uses_exact_selection_for_every_source() {
-            let sel = |source| YtdlpSelection {
-                path: PathBuf::from("/x/yt-dlp"),
-                version: None,
-                source,
-            };
-            assert!(sel(YtdlpSource::Managed).pin_for_mpv().is_some());
-            assert!(sel(YtdlpSource::Override).pin_for_mpv().is_some());
-            assert!(sel(YtdlpSource::System).pin_for_mpv().is_some());
-        }
     }
 }

@@ -15,7 +15,7 @@ pub(in crate::app) fn skipped_status_for_failure(class: PlaybackFailureClass) ->
 
 pub(in crate::app) fn breaker_status_for_failure(class: PlaybackFailureClass) -> String {
     match class {
-        PlaybackFailureClass::Extraction => "Several tracks failed — run `rossignol tools reset --playback`, `rossignol tools update`, then `rossignol doctor --verbose` if it continues."
+        PlaybackFailureClass::Extraction => "Several tracks failed — update yt-dlp with your package manager, then run `rossignol doctor --verbose` if it continues."
         .to_owned(),
         PlaybackFailureClass::Http403 | PlaybackFailureClass::RateLimited => "Several tracks failed — YouTube is rejecting streams. Run `rossignol doctor --verbose`; check cookies, JS runtime, and PO-token provider setup."
         .to_owned(),
@@ -31,7 +31,7 @@ pub(in crate::app) fn playback_error_status_for_failure(
     error: &str,
 ) -> String {
     match class {
-        PlaybackFailureClass::Extraction => "Playback error: stream resolution failed; run `rossignol tools update`, then `rossignol doctor --verbose`"
+        PlaybackFailureClass::Extraction => "Playback error: stream resolution failed; update yt-dlp with your package manager, then run `rossignol doctor --verbose`"
         .to_owned(),
         PlaybackFailureClass::Http403 | PlaybackFailureClass::RateLimited => "Playback error: YouTube rejected the stream; run `rossignol doctor --verbose` — a PO-token provider or fresh cookies often fixes this"
         .to_owned(),

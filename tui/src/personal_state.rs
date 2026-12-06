@@ -28,8 +28,8 @@ pub use model::{
 };
 pub(crate) use reducer::runtime_fingerprint;
 pub use reducer::{MergeSummary, PersonalProjection, merge, project};
-pub use transaction::{PersonalStateCommit, PersonalStatePaths, recover_pending_transactions};
 pub(crate) use transaction::load_ledger;
+pub use transaction::{PersonalStateCommit, PersonalStatePaths, recover_pending_transactions};
 
 #[cfg(test)]
 mod tests;

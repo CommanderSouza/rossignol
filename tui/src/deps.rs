@@ -42,8 +42,7 @@ pub(crate) fn on_path(bin: &str) -> bool {
 }
 
 /// The absolute path `bin` resolves to on `PATH`, if any — the same lookup the OS
-/// would do at spawn. Used by `crate::tools` to identify the system yt-dlp so its
-/// version can be probed (and probe-cached) against the managed copy.
+/// would do at spawn.
 pub(crate) fn resolve_on_path(bin: &str) -> Option<PathBuf> {
     resolve_all_on_path(bin).into_iter().next()
 }
@@ -91,22 +90,13 @@ fn is_executable_metadata(meta: &fs::Metadata) -> bool {
 }
 
 /// The playback-critical tools that aren't usable (the startup preflight subset; ffmpeg is
-/// download-only and intentionally excluded). Runs after `tools::init`, so a managed or
-/// override yt-dlp (not on `PATH`) and a configured mpv path both count as present; before
-/// init it degrades to the plain PATH check.
+/// download-only and intentionally excluded).
 pub fn missing() -> Vec<&'static str> {
     TOOLS
         .iter()
         .filter(|(_, need)| *need == Need::Core)
         .map(|(bin, _)| *bin)
-        .filter(|bin| match *bin {
-            "yt-dlp" => {
-                crate::tools::ytdlp_selection_error().is_some()
-                    || (crate::tools::ytdlp_selection().is_none() && !on_path(bin))
-            }
-            "mpv" => !on_path(&crate::tools::mpv_program()),
-            other => !on_path(other),
-        })
+        .filter(|bin| !on_path(bin))
         .collect()
 }
 
@@ -115,13 +105,7 @@ pub fn missing() -> Vec<&'static str> {
 pub fn missing_for_downloads() -> Vec<&'static str> {
     ["yt-dlp", "ffmpeg"]
         .into_iter()
-        .filter(|bin| match *bin {
-            "yt-dlp" => {
-                crate::tools::ytdlp_selection_error().is_some()
-                    || (crate::tools::ytdlp_selection().is_none() && !on_path(bin))
-            }
-            other => !on_path(other),
-        })
+        .filter(|bin| !on_path(bin))
         .collect()
 }
 
@@ -151,13 +135,7 @@ pub fn setup_guide_url() -> &'static str {
 /// A one-line, OS-appropriate install hint for the given missing tools.
 pub fn install_hint(missing: &[&str]) -> String {
     let tools = missing.join(" ");
-    // yt-dlp has a package-manager-free path: the app can fetch its own copy.
-    let ytdlp_alt = missing.contains(&"yt-dlp");
-    let mut hint = format!("Missing {tools} — install via your package manager");
-    if ytdlp_alt {
-        hint.push_str("  (yt-dlp: `rossignol tools update` also works)");
-    }
-    hint
+    format!("Missing {tools} — install via your package manager")
 }
 
 #[cfg(test)]

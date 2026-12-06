@@ -212,18 +212,24 @@ fn row_index(buffer: &ratatui::buffer::Buffer, needle: &str) -> u16 {
 
 #[test]
 fn highlighted_row_actions_use_the_selection_text_color() {
-    let selected = crate::theme::color(crate::theme::ThemeRole::SelectionFg);
+    // The selection bar breathes through RGB, so ANSI roles are compared as their RGB value.
+    use ratatui::style::Color;
+    assert_eq!(
+        crate::theme::color(crate::theme::ThemeRole::SelectionFg),
+        Color::Black
+    );
+    let selected = |fg| matches!(fg, Some(Color::Black | Color::Rgb(0, 0, 0)));
 
     let mut app = app_playing(4, 1);
     app.update(Msg::Key(key(KeyCode::Char('c'))));
     let buffer = render_app_buffer(&app, 100, 30);
     let y = row_index(&buffer, "t1 — a");
-    assert_eq!(cell_fg(&buffer, y, "✗", 0), Some(selected), "queue");
+    assert!(selected(cell_fg(&buffer, y, "✗", 0)), "queue");
 
     let app = app_with_three_favorites();
     let buffer = render_app_buffer(&app, 100, 30);
     let y = row_index(&buffer, "F0 — A");
-    assert_eq!(cell_fg(&buffer, y, "✗", 0), Some(selected), "library");
+    assert!(selected(cell_fg(&buffer, y, "✗", 0)), "library");
 }
 
 #[test]
@@ -271,7 +277,12 @@ fn listening_view_renders_selection_highlight_scrollbar_and_handles_mouse_wheel(
     });
 
     let buffer = render_app_buffer(&app, 80, 20);
-    let sel_bg = crate::theme::color(crate::theme::ThemeRole::SelectionBg);
+    // Frame 0 of the breathing bar is the role colour in RGB form (ANSI cyan).
+    assert_eq!(
+        crate::theme::color(crate::theme::ThemeRole::SelectionBg),
+        ratatui::style::Color::Cyan
+    );
+    let sel_bg = ratatui::style::Color::Rgb(17, 168, 205);
     let has_selected_row = (0..buffer.area.height).any(|y| {
         buffer_row(&buffer, y).contains("Moment 0")
             && (0..buffer.area.width).any(|x| buffer.cell((x, y)).unwrap().bg == sel_bg)

@@ -1,20 +1,15 @@
-//! Optional UI animations. Every effect is individually gated by an
-//! [`AnimationsConfig`](crate::config::AnimationsConfig) flag plus the global `master` switch;
-//! with all flags off nothing here ever runs (the per-frame clock in `main.rs` stays asleep, so
-//! the app renders byte-for-byte like a build with this module absent — the "fast and
-//! light" identity is preserved).
+//! UI animations. Every effect is always on; the per-frame clock in the main loop only runs
+//! while something visible can animate (see `App::animation_active`).
 //!
-//! Four families:
+//! Three families:
 //! * **Element-level** — restyle existing widgets in place (title shimmer, beating heart,
 //!   breathing border, control pulse, seekbar comet, status-line spinner / EQ bars, lyrics glow,
 //!   selection breathing, blinking carets, activity dots). These return a tweaked
-//!   `Style`/`Line`/`String` or draw a small overlay; when their flag is off they return the
-//!   plain value, so the call site stays a one-liner.
+//!   `Style`/`Line`/`String` or draw a small overlay.
 //! * **One-shots** — event feedback armed centrally by `App::detect_fx` (title intro on a track
-//!   change, status typewriter, volume flash, like burst, seek ripple, tab pop, list cascade,
-//!   popup fade-in). Each reads its start frame from [`App::fx`](crate::app::FxState) and its
+//!   change, status typewriter, volume flash, like burst, seek ripple, tab pop, popup fade-in). Each reads its start frame from [`App::fx`](crate::app::FxState) and its
 //!   window from [`fx_window`]; the window is defined in wall-clock ms and converted through
-//!   [`App::anim_ms_frames`], so a one-shot feels the same length at 5 fps and at 60 fps.
+//!   [`App::anim_ms_frames`].
 //! * **Overlay** — the About card's sparkles and brand gradient.
 //!
 //! All phase comes from [`App::anim_frame`] (a frame counter frozen while paused, except while a
@@ -29,7 +24,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::app::{App, Mode};
+use crate::app::App;
 use crate::theme::{self, ThemeRole as R};
 use crate::ui::marquee::col_window;
 
@@ -37,10 +32,7 @@ pub use crate::ui::marquee::selected_marquee;
 
 mod element_ext;
 
-pub use element_ext::{
-    border_chase_overlay, pause_flash_overlay, progress_sparkle_overlay, time_glow_gauge_style,
-    time_glow_label,
-};
+pub use element_ext::{border_chase_overlay, pause_flash_overlay};
 
 /// One-shot effect windows, in wall-clock milliseconds. `App::detect_fx` arms the clock with
 /// these; the matching render helpers here derive their progress from the same values, so
@@ -56,8 +48,6 @@ pub mod fx_window {
     pub const SEEK_MS: u64 = 350;
     /// Active-tab pop on a view/tab switch.
     pub const SWITCH_MS: u64 = 350;
-    /// List-row cascade on fresh content.
-    pub const LIST_MS: u64 = 600;
     /// Popup fade-in materialize.
     pub const POPUP_MS: u64 = 160;
     /// Flash on a newly-current synced-lyric line.
@@ -157,19 +147,6 @@ fn put_char(buf: &mut Buffer, x: u16, y: u16, ch: char, style: Style) {
 const TITLE_SEPARATOR: &str = " — ";
 const TITLE_LOOP_GAP: &str = "   •   ";
 
-fn title_body(title: &str, artist: &str) -> String {
-    let mut body = String::with_capacity(
-        title
-            .len()
-            .saturating_add(TITLE_SEPARATOR.len())
-            .saturating_add(artist.len()),
-    );
-    body.push_str(title);
-    body.push_str(TITLE_SEPARATOR);
-    body.push_str(artist);
-    body
-}
-
 /// Visit the title body's visible characters without first composing an owned window. A
 /// scrolling window walks two body+gap loops, matching `col_window`'s wrap allowance; `None`
 /// visits the unabridged body used by a title that already fits.
@@ -214,106 +191,77 @@ fn for_each_title_window_char(
 // styles; the optional heart needs one more span.
 const TITLE_MAX_STYLE_RUNS: usize = 8;
 
-/// Build the animated now-playing title line, or `None` when neither the title-shimmer nor the
-/// heart-pulse flag is on (the caller then renders its plain title unchanged). Handles three
-/// combinations: heart-only (pulse the `♥`, plain body), title-only (shimmer + marquee, static
-/// heart) and both.
+/// Build the animated now-playing title line: the shimmering title with marquee scroll and the
+/// pulsing `♥` marker when the track is liked.
 pub fn title_line(
     app: &App,
     title: &str,
     artist: &str,
     liked: bool,
     width: u16,
-) -> Option<Line<'static>> {
-    let a = app.animations();
-    if !(a.master && (a.title || a.heart)) {
-        return None;
-    }
+) -> Line<'static> {
     let f = app.anim_frame();
-    let span_capacity = if a.title {
-        TITLE_MAX_STYLE_RUNS + usize::from(liked)
-    } else {
-        1 + usize::from(liked)
-    };
-    let mut spans: Vec<Span<'static>> = Vec::with_capacity(span_capacity);
+    let mut spans: Vec<Span<'static>> = Vec::with_capacity(TITLE_MAX_STYLE_RUNS + usize::from(liked));
 
-    // Leading heart marker (only when the track is favourited), pulsing if `heart` is on.
+    // Leading heart marker (only when the track is favourited), pulsing.
     if liked {
-        let style = if a.heart {
-            let t = wave(f, 28);
-            Style::default()
-                .fg(lerp_color(
-                    theme::color(R::Error),
-                    theme::color(R::AccentAlt),
-                    t,
-                ))
-                .add_modifier(Modifier::BOLD)
-        } else {
-            theme::style(R::TextPrimary).add_modifier(Modifier::BOLD)
-        };
+        let t = wave(f, 28);
+        let style = Style::default()
+            .fg(lerp_color(
+                theme::color(R::Error),
+                theme::color(R::AccentAlt),
+                t,
+            ))
+            .add_modifier(Modifier::BOLD);
         spans.push(Span::styled("♥ ", style));
     }
 
-    if a.title {
-        let base = theme::color(R::TextPrimary);
-        let bright = theme::color(R::Accent);
-        let used = if liked { 2 } else { 0 };
-        let avail = (width as usize).saturating_sub(used);
-        let total = UnicodeWidthStr::width(title)
-            .saturating_add(UnicodeWidthStr::width(TITLE_SEPARATOR))
-            .saturating_add(UnicodeWidthStr::width(artist));
+    let base = theme::color(R::TextPrimary);
+    let bright = theme::color(R::Accent);
+    let used = if liked { 2 } else { 0 };
+    let avail = (width as usize).saturating_sub(used);
+    let total = UnicodeWidthStr::width(title)
+        .saturating_add(UnicodeWidthStr::width(TITLE_SEPARATOR))
+        .saturating_add(UnicodeWidthStr::width(artist));
 
-        // Long titles scroll; short ones sit still. `•`-separated wrap-around for a clean loop.
-        let window = if total > avail && avail > 4 {
-            let period = total
-                .saturating_add(UnicodeWidthStr::width(TITLE_LOOP_GAP))
-                .max(1);
-            let start = (f / 4) as usize % period;
-            Some((start, avail))
-        } else {
-            None
-        };
-
-        // A bright band sweeps across the characters (shimmer). Outside the ~6-cell band
-        // the interpolation factor is exactly 0, so the whole tail shares one Style —
-        // group equal-style runs into one Span each instead of one heap String per char
-        // (this runs at the animation FPS). Visit the source strings twice instead of allocating
-        // an intermediate window: once to size the phase and once to build only the owned runs
-        // required by the returned `Line<'static>`.
-        let mut visible_chars = 0usize;
-        for_each_title_window_char(title, artist, window, |_| visible_chars += 1);
-        let span_len = visible_chars as f64 + 8.0;
-        let head = (f as f64 / 2.0) % span_len;
-        let mut col = 0.0f64;
-        let mut builder = RunBuilder::new(spans);
-        for_each_title_window_char(title, artist, window, |ch| {
-            let d = (col - head).abs();
-            let b = (1.0 - d / 3.0).clamp(0.0, 1.0);
-            let style = Style::default()
-                .fg(lerp_color(base, bright, b))
-                .add_modifier(Modifier::BOLD);
-            builder.push(ch, style);
-            col += UnicodeWidthChar::width(ch).unwrap_or(1) as f64;
-        });
-        spans = builder.finish();
+    // Long titles scroll; short ones sit still. `•`-separated wrap-around for a clean loop.
+    let window = if total > avail && avail > 4 {
+        let period = total
+            .saturating_add(UnicodeWidthStr::width(TITLE_LOOP_GAP))
+            .max(1);
+        let start = (f / 4) as usize % period;
+        Some((start, avail))
     } else {
-        // Heart-only: the body stays exactly as the plain path would render it.
-        spans.push(Span::styled(
-            title_body(title, artist),
-            theme::style(R::TextPrimary).add_modifier(Modifier::BOLD),
-        ));
-    }
+        None
+    };
 
-    Some(Line::from(spans).alignment(Alignment::Center))
+    // A bright band sweeps across the characters (shimmer). Outside the ~6-cell band
+    // the interpolation factor is exactly 0, so the whole tail shares one Style —
+    // group equal-style runs into one Span each instead of one heap String per char
+    // (this runs at the animation FPS). Visit the source strings twice instead of allocating
+    // an intermediate window: once to size the phase and once to build only the owned runs
+    // required by the returned `Line<'static>`.
+    let mut visible_chars = 0usize;
+    for_each_title_window_char(title, artist, window, |_| visible_chars += 1);
+    let span_len = visible_chars as f64 + 8.0;
+    let head = (f as f64 / 2.0) % span_len;
+    let mut col = 0.0f64;
+    let mut builder = RunBuilder::new(spans);
+    for_each_title_window_char(title, artist, window, |ch| {
+        let d = (col - head).abs();
+        let b = (1.0 - d / 3.0).clamp(0.0, 1.0);
+        let style = Style::default()
+            .fg(lerp_color(base, bright, b))
+            .add_modifier(Modifier::BOLD);
+        builder.push(ch, style);
+        col += UnicodeWidthChar::width(ch).unwrap_or(1) as f64;
+    });
+    spans = builder.finish();
+    Line::from(spans).alignment(Alignment::Center)
 }
 
-/// The outer border style, "breathing" between the border colour and the accent when the
-/// `border` flag is on; otherwise the unchanged base.
+/// The outer border style, "breathing" between the border colour and the accent.
 pub fn border_style(app: &App, base: Style) -> Style {
-    let a = app.animations();
-    if !(a.master && a.border) {
-        return base;
-    }
     let t = wave(app.anim_frame(), 90);
     base.fg(lerp_color(
         theme::color(R::BorderPrimary),
@@ -322,13 +270,8 @@ pub fn border_style(app: &App, base: Style) -> Style {
     ))
 }
 
-/// The transport-controls style, pulsing between the control colour and the alt-accent when the
-/// `controls` flag is on; otherwise the unchanged base.
+/// The transport-controls style, pulsing between the control colour and the alt-accent.
 pub fn controls_style(app: &App, base: Style) -> Style {
-    let a = app.animations();
-    if !(a.master && a.controls) {
-        return base;
-    }
     let t = wave(app.anim_frame(), 36);
     base.fg(lerp_color(
         theme::color(R::PlayerControl),
@@ -337,16 +280,12 @@ pub fn controls_style(app: &App, base: Style) -> Style {
     ))
 }
 
-/// A short spinner glyph for the front of the status line, or `None` when the `spinner` flag is
-/// off. Frames come from the well-known `throbber-widgets-tui` braille set.
-pub fn spinner_prefix(app: &App) -> Option<&'static str> {
-    let a = app.animations();
-    if !(a.master && a.spinner) {
-        return None;
-    }
+/// A short spinner glyph for the front of the status line. Frames come from the well-known
+/// `throbber-widgets-tui` braille set.
+pub fn spinner_prefix(app: &App) -> &'static str {
     let syms = throbber_widgets_tui::BRAILLE_EIGHT.symbols;
     let i = (app.anim_frame() / 2) as usize % syms.len();
-    Some(syms[i])
+    syms[i]
 }
 
 /// One-cell bar levels: eighth-blocks.
@@ -355,13 +294,9 @@ const EQ_BAR_COUNT: usize = 5;
 const EQ_SEPARATOR_MAX_BYTES: usize = 4;
 const EQ_BARS_UTF8_CAPACITY: usize = EQ_BAR_COUNT * 3 + EQ_SEPARATOR_MAX_BYTES;
 
-/// A row of faux VU bars (`▁▂▃▅▇`) for the status line, or `None` when the `eq_bars` flag is off.
+/// A row of faux VU bars (`▁▂▃▅▇`) for the status line.
 /// Procedural (no real audio tap) — each bar mixes two out-of-phase waves so it looks lively.
-pub fn eq_bars(app: &App) -> Option<String> {
-    let a = app.animations();
-    if !(a.master && a.eq_bars) {
-        return None;
-    }
+pub fn eq_bars(app: &App) -> String {
     let blocks = &BLOCKS;
     let f = app.anim_frame();
     // Every bar glyph is at most three UTF-8 bytes. Reserving columns (`5`) made
@@ -373,14 +308,13 @@ pub fn eq_bars(app: &App) -> Option<String> {
         let idx = (t * (blocks.len() - 1) as f64).round() as usize;
         s.push(blocks[idx.min(blocks.len() - 1)]);
     }
-    Some(s)
+    s
 }
 
 /// Overlay a bright "comet" sweeping across the filled portion of the seekbar gauge (just recolours
-/// cell backgrounds, so the time label stays put). No-op when the `seekbar` flag is off.
+/// cell backgrounds, so the time label stays put).
 pub fn seekbar_overlay(frame: &mut Frame, app: &App, area: Rect, ratio: f64) {
-    let a = app.animations();
-    if !(a.master && a.seekbar) || area.width == 0 || area.height == 0 {
+    if area.width == 0 || area.height == 0 {
         return;
     }
     let filled = (f64::from(area.width) * ratio).round() as u16;
@@ -450,12 +384,10 @@ impl RunBuilder {
 
 /// Smooth sub-second seekbar fill: interpolates the gauge between mpv's ~1 Hz `time-pos`
 /// reports using the same `time_pos_at` anchor the OS media session interpolates with.
-/// Folded under the `seekbar` flag (it is that element's animation); returns `base` untouched
-/// when the flag is off, playback is paused, or the clock isn't running — so a parked app
-/// never creeps.
+/// Returns `base` untouched when playback is paused or the clock isn't running — so a parked
+/// app never creeps.
 pub fn smooth_seek_ratio(app: &App, base: f64) -> f64 {
-    let a = app.animations();
-    if !(a.master && a.seekbar) || app.playback.paused || !app.animation_active() {
+    if app.playback.paused || !app.animation_active() {
         return base;
     }
     let (Some(pos), Some(at), Some(dur)) = (
@@ -478,8 +410,7 @@ pub fn smooth_seek_ratio(app: &App, base: f64) -> f64 {
 /// A bright ripple expanding from the seekbar head right after a seek, so the jump target is
 /// unmissable. Recolours cell backgrounds only (like the comet), so the time label stays put.
 pub fn seek_flash_overlay(frame: &mut Frame, app: &App, area: Rect, ratio: f64) {
-    let a = app.animations();
-    if !(a.master && a.seek_flash) || area.width == 0 || area.height == 0 {
+    if area.width == 0 || area.height == 0 {
         return;
     }
     let Some(t) = fx_t(app, app.fx.seek, fx_window::SEEK_MS) else {
@@ -521,8 +452,7 @@ pub fn seek_flash_overlay(frame: &mut Frame, app: &App, area: Rect, ratio: f64) 
 /// rects registered underneath are untouched, so the buttons keep taking clicks while
 /// covered. `█`/`░` cells only.
 pub fn volume_flash_overlay(frame: &mut Frame, app: &App, area: Rect) {
-    let a = app.animations();
-    if !(a.master && a.volume_flash) || area.width == 0 || area.height == 0 {
+    if area.width == 0 || area.height == 0 {
         return;
     }
     let Some(t) = fx_t(app, app.fx.volume, fx_window::VOLUME_MS) else {
@@ -564,10 +494,6 @@ pub fn title_intro_line(
     liked: bool,
     width: u16,
 ) -> Option<Line<'static>> {
-    let a = app.animations();
-    if !(a.master && a.track_intro) {
-        return None;
-    }
     let t = fx_t(app, app.fx.track_intro, fx_window::TRACK_INTRO_MS)?;
     let heart = if liked { "♥ " } else { "" };
     let body = col_window(&format!("{heart}{title} — {artist}"), 0, width as usize);
@@ -595,19 +521,12 @@ pub fn title_intro_line(
 
 /// The transient status message typing itself in with a bright caret head — shared by every
 /// view's status band. Reads the text and kind straight off [`App::status`]; `None` when the
-/// flags are off or the window has passed (callers render their plain centered line).
+/// window has passed (callers render their plain centered line).
 ///
-/// Doubles as the error-shake surface: with `error_shake` on, an error message's centering
-/// pad oscillates side-to-side with a decaying amplitude for the same window. Shake composes
-/// with the typewriter when both flags are on; with `toast` off it shows the full text (no
-/// reveal, no caret) and only shakes — so each flag alone still reads as designed.
+/// Doubles as the error-shake surface: an error message's centering pad oscillates
+/// side-to-side with a decaying amplitude for the same window, composed with the typewriter.
 pub fn status_toast_line(app: &App, width: u16) -> Option<Line<'static>> {
-    let a = app.animations();
-    let error = matches!(app.status.kind, crate::app::StatusKind::Error);
-    let shake_on = a.master && a.error_shake && error;
-    if !(shake_on || (a.master && a.toast)) {
-        return None;
-    }
+    let shake_on = matches!(app.status.kind, crate::app::StatusKind::Error);
     let text = app.status.text.as_str();
     if text.is_empty() {
         return None;
@@ -616,14 +535,9 @@ pub fn status_toast_line(app: &App, width: u16) -> Option<Line<'static>> {
     let window_ms = fx_window::toast_ms(cols);
     let t = fx_t(app, app.fx.toast, window_ms)?;
     // The window is type-time plus a fixed glow tail; typing progress maps onto the type
-    // portion so the last characters land just before the tail starts. With the typewriter
-    // off (shake-only) the text is fully revealed from the first frame.
+    // portion so the last characters land just before the tail starts.
     let type_frac = 1.0 - 250.0 / window_ms as f64;
-    let progress = if a.toast {
-        (t / type_frac.max(0.05)).min(1.0)
-    } else {
-        1.0
-    };
+    let progress = (t / type_frac.max(0.05)).min(1.0);
     let shown = col_window(text, 0, width as usize);
     let shown_cols = UnicodeWidthStr::width(shown.as_str());
     let reveal = progress * shown_cols as f64;
@@ -660,8 +574,7 @@ pub fn status_toast_line(app: &App, width: u16) -> Option<Line<'static>> {
 /// cells the title text itself occupies (`occupied_cols`, centered) is left untouched so the
 /// words never glitch.
 pub(in crate::ui) fn like_burst_active(app: &App, width: u16) -> bool {
-    let a = app.animations();
-    a.master && a.like_burst && width >= 12 && fx_t(app, app.fx.like, fx_window::LIKE_MS).is_some()
+    width >= 12 && fx_t(app, app.fx.like, fx_window::LIKE_MS).is_some()
 }
 
 pub fn like_burst_overlay(frame: &mut Frame, app: &App, area: Rect, occupied_cols: u16) {
@@ -702,61 +615,17 @@ pub fn like_burst_overlay(frame: &mut Frame, app: &App, area: Rect, occupied_col
 }
 
 /// The focused list-selection bar, breathing gently toward the accent colour. Identity when
-/// the flag is off or the style has no background to breathe.
+/// the style has no background to breathe.
 pub fn selection_style(app: &App, base: Style) -> Style {
-    let a = app.animations();
-    if !(a.master && a.selection) {
-        return base;
-    }
     let Some(bg) = base.bg else { return base };
     let t = wave(app.anim_frame(), app.anim_ms_frames(2800)) * 0.35;
     base.bg(lerp_color(bg, theme::color(R::Accent), t))
 }
 
-/// Cascade restyle for the `vis`-th visible row of `mode`'s list while a list-reveal one-shot
-/// runs: rows fade up from the theme background top-to-bottom. Identity outside the window.
-pub fn stagger_style(app: &App, mode: Mode, vis: usize, base: Style) -> Style {
-    let Some(alpha) = stagger_alpha(app, mode, vis) else {
-        return base;
-    };
-    let bg_theme = theme::color(R::Background);
-    let mut out = base;
-    if let Some(fg) = base.fg {
-        out = out.fg(lerp_color(bg_theme, fg, alpha));
-    }
-    if let Some(bg) = base.bg {
-        out = out.bg(lerp_color(bg_theme, bg, alpha));
-    }
-    out
-}
-
-/// The cascade's per-row alpha (0 hidden → 1 landed), or `None` when no cascade applies to
-/// `mode` right now. Row delays are staggered across the first 60% of the window (capped at
-/// 14 distinct steps so tall lists still finish together); each row then fades in over 25%.
-fn stagger_alpha(app: &App, mode: Mode, vis: usize) -> Option<f64> {
-    let a = app.animations();
-    if !(a.master && a.stagger) {
-        return None;
-    }
-    let (start, m) = app.fx.list?;
-    if m != mode {
-        return None;
-    }
-    let t = fx_t(app, Some(start), fx_window::LIST_MS)?;
-    let delay = (vis as f64).min(14.0) / 14.0 * 0.6;
-    let alpha = ((t - delay) / 0.25).clamp(0.0, 1.0);
-    Some(ease_out_cubic(alpha))
-}
-
 /// A blinking block caret for text inputs, breathing between its own colour and `bg` (~1.1 s
-/// cycle, ~60% on so it reads as a caret, not a strobe). `base` is exactly the style the call
-/// site renders its plain solid block with today — returned untouched when the flag is off,
-/// so the off-state stays byte-identical.
+/// cycle, ~60% on so it reads as a caret, not a strobe). `base` is the style the call site
+/// renders its solid block with.
 pub fn caret_span(app: &App, base: Style, bg: Color) -> Span<'static> {
-    let a = app.animations();
-    if !(a.master && a.caret) {
-        return Span::styled("\u{2588}", base);
-    }
     let on = base.fg.unwrap_or_else(|| theme::color(R::Accent));
     let alpha = (wave(app.anim_frame(), app.anim_ms_frames(1100)) * 1.6).clamp(0.0, 1.0);
     Span::styled("\u{2588}", base.fg(lerp_color(bg, on, alpha)))
@@ -765,10 +634,6 @@ pub fn caret_span(app: &App, base: Style, bg: Color) -> Span<'static> {
 /// Blink for string-composed carets (the settings text editor's `▏`): the caret char while
 /// on, a plain space while off. Same cadence as [`caret_span`]; always one cell.
 pub fn caret_char(app: &App) -> char {
-    let a = app.animations();
-    if !(a.master && a.caret) {
-        return '▏';
-    }
     let period = app.anim_ms_frames(1100);
     if app.anim_frame() % period < period * 3 / 5 {
         '▏'
@@ -786,12 +651,8 @@ pub enum TabPop {
 }
 
 /// The active tab's style right after a switch: a bright accent wash that settles onto the
-/// normal selection colours. Identity when the flag is off or no pop is running.
+/// normal selection colours. Identity when no pop is running.
 pub fn active_tab_style(app: &App, pop: TabPop, base: Style) -> Style {
-    let a = app.animations();
-    if !(a.master && a.tabs) {
-        return base;
-    }
     let start = match pop {
         TabPop::Nav => app.fx.switch.map(|(f, _)| f),
         TabPop::Inner => app.fx.tabbar,
@@ -812,10 +673,6 @@ pub fn active_tab_style(app: &App, pop: TabPop, base: Style) -> Style {
 /// post-pass from `seal_popup_background` (after Reset backgrounds are sealed, so every cell
 /// has a concrete colour to blend from). A no-op the moment the window ends.
 pub fn popup_fade_overlay(frame: &mut Frame, app: &App, area: Rect) {
-    let a = app.animations();
-    if !(a.master && a.popup_fade) {
-        return;
-    }
     let Some(t) = fx_t(app, app.fx.popup, fx_window::POPUP_MS) else {
         return;
     };
@@ -835,36 +692,24 @@ pub fn popup_fade_overlay(frame: &mut Frame, app: &App, area: Rect) {
 
 /// Animated trailing dots for an in-progress label (`Searching`, `…thinking`): cycles
 /// `∅ → . → .. → ...` about three times a second, padded to a fixed three cells so the line
-/// never shifts. `None` when the flag is off (callers keep their static `…`).
-pub fn activity_dots(app: &App) -> Option<&'static str> {
-    let a = app.animations();
-    if !(a.master && a.activity) {
-        return None;
-    }
+/// never shifts.
+pub fn activity_dots(app: &App) -> &'static str {
     let step = (app.anim_frame() / app.anim_ms_frames(350).max(1)) % 4;
     const DOTS: [&str; 4] = ["   ", ".  ", ".. ", "..."];
-    Some(DOTS[step as usize])
+    DOTS[step as usize]
 }
 
 /// A spinner glyph standing in for the `⬇` of a *running* download's status tag, so live
-/// progress reads as activity at a glance. `None` when the flag is off (the static `⬇` stays).
-pub fn download_spinner(app: &App) -> Option<&'static str> {
-    let a = app.animations();
-    if !(a.master && a.activity) {
-        return None;
-    }
+/// progress reads as activity at a glance.
+pub fn download_spinner(app: &App) -> &'static str {
     let syms = throbber_widgets_tui::BRAILLE_EIGHT.symbols;
     let i = (app.anim_frame() / 2) as usize % syms.len();
-    Some(syms[i])
+    syms[i]
 }
 
 /// The current synced-lyric line's style: breathes toward the accent, with a bright flash as
-/// a line first becomes current (armed by the central lyric-index diff). Identity when off.
+/// a line first becomes current (armed by the central lyric-index diff).
 pub fn lyrics_current_style(app: &App, base: Style) -> Style {
-    let a = app.animations();
-    if !(a.master && a.lyrics) {
-        return base;
-    }
     let breathe = wave(app.anim_frame(), app.anim_ms_frames(2400)) * 0.35;
     let mut fg = lerp_color(
         theme::color(R::LyricsCurrent),
@@ -877,31 +722,11 @@ pub fn lyrics_current_style(app: &App, base: Style) -> Style {
     base.fg(fg)
 }
 
-/// Non-current lyric lines fade slightly with distance from the current one, focusing the eye.
-/// Only applied on themes with a concrete RGB background (a transparent background has no
-/// colour to fade toward); lines within two rows keep the plain dim style.
-pub fn lyrics_dim_style(app: &App, base: Style, distance: usize) -> Style {
-    let a = app.animations();
-    if !(a.master && a.lyrics) || distance <= 2 {
-        return base;
-    }
-    let Color::Rgb(..) = theme::color(R::Background) else {
-        return base;
-    };
-    let fade = ((distance as f64 - 2.0) * 0.14).min(0.55);
-    base.fg(lerp_color(
-        theme::color(R::LyricsDim),
-        theme::color(R::Background),
-        fade,
-    ))
-}
-
 /// A two-cell mini VU marker for the queue window's now-playing row — the moving-bars version
-/// of the static `▸ `. Rides the `eq_bars` flag (it is the same visual language as the
-/// status-line VU); `None` when off or paused, so the marker freezes back to `▸ `.
+/// of the static `▸ `. Same visual language as the status-line VU; `None` when paused, so the
+/// marker freezes back to `▸ `.
 pub fn queue_marker(app: &App) -> Option<String> {
-    let a = app.animations();
-    if !(a.master && a.eq_bars) || app.playback.paused {
+    if app.playback.paused {
         return None;
     }
     let blocks = &BLOCKS;
@@ -922,8 +747,7 @@ const ABOUT_SPARKLE_GLYPHS: [char; 6] = ['✦', '✧', '·', '*', '✦', '·'];
 /// alt-accent colour. Never writes over a non-blank cell — and never inside `keep_clear`
 /// (the icon's rect), whose cells look blank when a native graphics protocol draws the icon.
 pub fn about_sparkles(frame: &mut Frame, app: &App, zone: Rect, keep_clear: Rect) {
-    let a = app.animations();
-    if !(a.master && a.about_fx) || zone.width < 10 || zone.height < 2 {
+    if zone.width < 10 || zone.height < 2 {
         return;
     }
     let f = app.anim_frame();
@@ -953,12 +777,8 @@ pub fn about_sparkles(frame: &mut Frame, app: &App, zone: Rect, keep_clear: Rect
 }
 
 /// The About card's `Rossignol  vX.Y.Z` name line with a gradient band sweeping across the
-/// brand. `None` when the flag is off (the caller renders its plain two-span line).
-pub fn about_brand_line(app: &App, name: &str, version: &str) -> Option<Line<'static>> {
-    let a = app.animations();
-    if !(a.master && a.about_fx) {
-        return None;
-    }
+/// brand.
+pub fn about_brand_line(app: &App, name: &str, version: &str) -> Line<'static> {
     let f = app.anim_frame();
     let base = theme::color(R::TextPrimary);
     let bright = theme::color(R::TextSubtle);
@@ -982,7 +802,7 @@ pub fn about_brand_line(app: &App, name: &str, version: &str) -> Option<Line<'st
         format!("  v{version}"),
         theme::style(R::TextMuted).bg(bg),
     ));
-    Some(Line::from(spans))
+    Line::from(spans)
 }
 
 #[cfg(test)]
@@ -1027,31 +847,21 @@ mod tests {
         liked: bool,
         width: u16,
     ) -> Vec<(char, Style)> {
-        let a = app.animations();
         let f = app.anim_frame();
         let mut cells = Vec::new();
         if liked {
-            let style = if a.heart {
-                let t = wave(f, 28);
-                Style::default()
-                    .fg(lerp_color(
-                        theme::color(R::Error),
-                        theme::color(R::AccentAlt),
-                        t,
-                    ))
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                theme::style(R::TextPrimary).add_modifier(Modifier::BOLD)
-            };
+            let t = wave(f, 28);
+            let style = Style::default()
+                .fg(lerp_color(
+                    theme::color(R::Error),
+                    theme::color(R::AccentAlt),
+                    t,
+                ))
+                .add_modifier(Modifier::BOLD);
             cells.extend([('♥', style), (' ', style)]);
         }
 
         let body = format!("{title}{TITLE_SEPARATOR}{artist}");
-        if !a.title {
-            let style = theme::style(R::TextPrimary).add_modifier(Modifier::BOLD);
-            cells.extend(body.chars().map(|ch| (ch, style)));
-            return cells;
-        }
 
         let used = if liked { 2 } else { 0 };
         let avail = usize::from(width).saturating_sub(used);
@@ -1080,63 +890,29 @@ mod tests {
         cells
     }
 
-    /// The core promise: with every animation toggle off (the default), the element-level helpers
-    /// produce *nothing* — `None` builders and identity styles — so the player renders exactly as a
-    /// build without this module would. (The per-frame clock is gated separately in `main.rs`.)
+    /// Event-driven helpers are inert until their window is armed, and the style helpers are
+    /// identity outside their windows or without a background to work on.
     #[test]
-    fn all_effects_off_is_a_no_op() {
-        let app = App::new(100);
-        assert!(!app.animations().master, "animations are off by default");
-        assert!(title_line(&app, "Title", "Artist", true, 40).is_none());
-        assert!(spinner_prefix(&app).is_none());
-        assert!(eq_bars(&app).is_none());
-        let base = Style::default()
-            .fg(Color::Rgb(1, 2, 3))
-            .add_modifier(Modifier::BOLD);
-        assert_eq!(border_style(&app, base), base);
-        assert_eq!(controls_style(&app, base), base);
-    }
-
-    /// Same promise for the new generation of effects: everything off (the default) means
-    /// identity styles, `None` builders, the plain solid caret, and an untouched seek ratio.
-    #[test]
-    fn new_effects_off_are_identity_too() {
+    fn idle_helpers_are_a_no_op() {
         let mut app = App::new(100);
         app.status.text = "Saved: something".to_owned();
-        let base = Style::default()
-            .fg(Color::Rgb(9, 8, 7))
-            .bg(Color::Rgb(3, 2, 1))
-            .add_modifier(Modifier::BOLD);
+        let base = Style::default().fg(Color::Rgb(9, 8, 7));
 
         assert!(title_intro_line(&app, "Title", "Artist", false, 40).is_none());
         assert!(status_toast_line(&app, 40).is_none());
-        assert!(activity_dots(&app).is_none());
-        assert!(download_spinner(&app).is_none());
-        assert!(queue_marker(&app).is_none());
-        assert!(about_brand_line(&app, "yututui", "0.0.0").is_none());
-        assert_eq!(selection_style(&app, base), base);
-        assert_eq!(stagger_style(&app, Mode::Library, 3, base), base);
+        assert!(queue_marker(&app).is_some(), "paused flag is false on a fresh app");
+        assert_eq!(selection_style(&app, base), base, "no background to breathe");
         assert_eq!(active_tab_style(&app, TabPop::Nav, base), base);
-        assert_eq!(lyrics_current_style(&app, base), base);
-        assert_eq!(lyrics_dim_style(&app, base, 9), base);
         assert_eq!(smooth_seek_ratio(&app, 0.42), 0.42);
-        assert_eq!(caret_char(&app), '▏');
-        let caret = caret_span(&app, base, Color::Rgb(0, 0, 0));
-        assert_eq!(caret.content, "\u{2588}");
-        assert_eq!(caret.style, base);
     }
 
-    /// One-shots are inert until armed: even with master + flags on, the render helpers stay
-    /// `None` while no fx window has been triggered; arming a slot produces output for the
-    /// window's duration.
+    /// One-shots are inert until armed: the render helpers stay `None` while no fx window has
+    /// been triggered; arming a slot produces output for the window's duration.
     #[test]
     fn one_shots_require_an_armed_window() {
         let mut app = App::new(100);
-        app.config.animations.master = true;
-        app.config.animations.track_intro = true;
-        app.config.animations.toast = true;
         app.status.text = "hello".to_owned();
-        // Flags on but nothing armed → still nothing to draw.
+        // Nothing armed → nothing to draw.
         assert!(title_intro_line(&app, "T", "A", false, 40).is_none());
         assert!(status_toast_line(&app, 40).is_none());
         // Armed → the helpers produce output while the window runs.
@@ -1149,22 +925,14 @@ mod tests {
     #[test]
     fn enabled_element_helpers_return_visible_values() {
         let mut app = App::new(100);
-        app.config.animations.master = true;
-        app.config.animations.title = true;
-        app.config.animations.heart = true;
-        app.config.animations.spinner = true;
-        app.config.animations.eq_bars = true;
-        app.config.animations.border = true;
-        app.config.animations.controls = true;
         advance_frames(&mut app, 18);
 
-        let line = title_line(&app, "A Very Long Animated Title", "Artist", true, 14)
-            .expect("title animation");
+        let line = title_line(&app, "A Very Long Animated Title", "Artist", true, 14);
         let text = line_text(&line);
         assert!(text.contains('♥') || text.contains("Title") || text.contains("Artist"));
 
-        assert!(spinner_prefix(&app).is_some_and(|s| !s.is_empty()));
-        assert_eq!(eq_bars(&app).expect("eq bars").chars().count(), 5);
+        assert!(!spinner_prefix(&app).is_empty());
+        assert_eq!(eq_bars(&app).chars().count(), 5);
 
         let base = Style::default().fg(Color::Rgb(1, 2, 3));
         assert_ne!(border_style(&app, base).fg, base.fg);
@@ -1205,33 +973,27 @@ mod tests {
 
     #[test]
     fn title_line_matches_previous_cells_and_styles_across_frames() {
-        for (title_on, heart_on) in [(true, false), (true, true), (false, true)] {
-            let mut app = App::new(100);
-            app.config.animations.master = true;
-            app.config.animations.title = title_on;
-            app.config.animations.heart = heart_on;
-            let mut advanced = 0;
-            for target in [0u64, 1, 4, 17, 76, 240] {
-                advance_frames(&mut app, target - advanced);
-                advanced = target;
-                for (title, artist) in [
-                    ("A Very Long Animated Title", "Artist"),
-                    ("긴 애니메이션 제목", "가수"),
-                    ("Cafe\u{301} Mix", "DJ Wide 界"),
-                    ("", ""),
-                ] {
-                    for liked in [false, true] {
-                        for width in [3u16, 5, 14, 40, 100] {
-                            let line = title_line(&app, title, artist, liked, width)
-                                .expect("enabled title line");
-                            assert_eq!(line.alignment, Some(Alignment::Center));
-                            assert_eq!(
-                                line_cells(&line),
-                                previous_title_cells(&app, title, artist, liked, width),
-                                "title={title:?} artist={artist:?} frame={} width={width} liked={liked} title_on={title_on} heart_on={heart_on}",
-                                app.anim_frame()
-                            );
-                        }
+        let mut app = App::new(100);
+        let mut advanced = 0;
+        for target in [0u64, 1, 4, 17, 76, 240] {
+            advance_frames(&mut app, target - advanced);
+            advanced = target;
+            for (title, artist) in [
+                ("A Very Long Animated Title", "Artist"),
+                ("긴 애니메이션 제목", "가수"),
+                ("Cafe\u{301} Mix", "DJ Wide 界"),
+                ("", ""),
+            ] {
+                for liked in [false, true] {
+                    for width in [3u16, 5, 14, 40, 100] {
+                        let line = title_line(&app, title, artist, liked, width);
+                        assert_eq!(line.alignment, Some(Alignment::Center));
+                        assert_eq!(
+                            line_cells(&line),
+                            previous_title_cells(&app, title, artist, liked, width),
+                            "title={title:?} artist={artist:?} frame={} width={width} liked={liked}",
+                            app.anim_frame()
+                        );
                     }
                 }
             }
@@ -1240,13 +1002,11 @@ mod tests {
 
     #[test]
     fn title_line_keeps_static_owned_output() {
-        let mut app = App::new(100);
-        app.config.animations.master = true;
-        app.config.animations.title = true;
+        let app = App::new(100);
         let line: Line<'static> = {
             let title = String::from("ephemeral title");
             let artist = String::from("ephemeral artist");
-            title_line(&app, &title, &artist, false, 40).expect("enabled title line")
+            title_line(&app, &title, &artist, false, 40)
         };
         assert_eq!(line_text(&line), "ephemeral title — ephemeral artist");
     }
@@ -1254,8 +1014,6 @@ mod tests {
     #[test]
     fn eq_bars_match_the_previous_formula_without_utf8_growth() {
         let mut app = App::new(100);
-        app.config.animations.master = true;
-        app.config.animations.eq_bars = true;
         for _ in 0..80 {
             let blocks = &BLOCKS;
             let f = app.anim_frame();
@@ -1266,7 +1024,7 @@ mod tests {
                     blocks[idx.min(blocks.len() - 1)]
                 })
                 .collect();
-            let actual = eq_bars(&app).expect("enabled EQ bars");
+            let actual = eq_bars(&app);
             assert_eq!(actual, expected);
             assert!(actual.capacity() >= actual.len() + EQ_SEPARATOR_MAX_BYTES);
             advance_frames(&mut app, 1);
@@ -1305,21 +1063,9 @@ mod tests {
     #[test]
     fn one_shot_and_ui_helpers_produce_expected_output_when_armed() {
         let mut app = App::new(100);
-        app.config.animations.master = true;
-        app.config.animations.track_intro = true;
-        app.config.animations.toast = true;
-        app.config.animations.selection = true;
-        app.config.animations.stagger = true;
-        app.config.animations.caret = true;
-        app.config.animations.tabs = true;
-        app.config.animations.activity = true;
-        app.config.animations.lyrics = true;
-        app.config.animations.about_fx = true;
-        app.config.animations.eq_bars = true;
         app.fx.track_intro = Some(0);
         app.fx.toast = Some(0);
-        app.fx.list = Some((0, Mode::Library));
-        app.fx.switch = Some((0, Mode::Search));
+        app.fx.switch = Some((0, crate::app::Mode::Search));
         app.fx.tabbar = Some(0);
         app.fx.lyric = Some(0);
         app.status.text = "Saved track".to_owned();
@@ -1329,21 +1075,19 @@ mod tests {
             line_text(&title_intro_line(&app, "Title", "Artist", true, 40).unwrap()).contains('♥')
         );
         assert!(line_text(&status_toast_line(&app, 40).unwrap()).contains("Sav"));
-        assert_eq!(activity_dots(&app).unwrap().len(), 3);
-        assert!(download_spinner(&app).is_some_and(|s| !s.is_empty()));
+        assert_eq!(activity_dots(&app).len(), 3);
+        assert!(!download_spinner(&app).is_empty());
         assert!(queue_marker(&app).is_some_and(|s| s.chars().count() == 2));
-        assert!(line_text(&about_brand_line(&app, "yututui", "1.2.3").unwrap()).contains("1.2.3"));
+        assert!(line_text(&about_brand_line(&app, "yututui", "1.2.3")).contains("1.2.3"));
 
         let base = Style::default()
             .fg(Color::Rgb(200, 200, 200))
             .bg(Color::Rgb(10, 10, 10));
-        assert_ne!(selection_style(&app, base).bg, base.bg);
-        assert_ne!(stagger_style(&app, Mode::Library, 0, base).fg, base.fg);
         assert_ne!(active_tab_style(&app, TabPop::Nav, base).bg, base.bg);
         assert_ne!(active_tab_style(&app, TabPop::Inner, base).bg, base.bg);
         assert_ne!(lyrics_current_style(&app, base).fg, base.fg);
-        assert_eq!(lyrics_dim_style(&app, base, 1).fg, base.fg);
-        let _ = lyrics_dim_style(&app, base, 8);
+        advance_frames(&mut app, 40); // let the breathing bar leave its resting colour
+        assert_ne!(selection_style(&app, base).bg, base.bg);
         assert_eq!(
             caret_span(&app, base, Color::Rgb(0, 0, 0)).content,
             "\u{2588}"
@@ -1362,9 +1106,6 @@ mod tests {
     #[test]
     fn smooth_seek_ratio_guards_paused_missing_and_nonfinite_state() {
         let mut app = App::new(100);
-        app.config.animations.master = true;
-        app.config.animations.seekbar = true;
-
         assert_eq!(smooth_seek_ratio(&app, 0.25), 0.25);
 
         app.playback.paused = true;

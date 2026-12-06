@@ -62,8 +62,8 @@ fn rendering_player_registers_control_buttons() {
 }
 
 #[test]
-fn volume_flash_geometry_is_stable_and_off_mode_keeps_collapsed_layout() {
-    // Collapsed control box: the hit geometry follows the volume text width.
+fn volume_flash_geometry_is_stable() {
+    // Collapsed control box: the volume slot keeps one width, so the flash fits it exactly.
     let mut app = app_playing(2, 0);
     app.config.control_box_collapsed = Some(true);
     let targets = [
@@ -91,14 +91,6 @@ fn volume_flash_geometry_is_stable_and_off_mode_keeps_collapsed_layout() {
             .collect::<Vec<_>>()
     };
 
-    app.playback.volume = 9;
-    let legacy_narrow = geometry(&app);
-    app.playback.volume = 100;
-    let legacy_wide = geometry(&app);
-    assert_ne!(legacy_narrow, legacy_wide, "hit geometry changed");
-
-    app.config.animations.master = true;
-    app.config.animations.volume_flash = true;
     app.playback.volume = 50;
     let expected = geometry(&app);
     for volume in [0, 9, 10, 99, 100] {

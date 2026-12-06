@@ -377,8 +377,6 @@ impl App {
                 self.open_command_palette();
                 Vec::new()
             }
-            // The ✨ at the top-left of the nav bar — same handler as the `A` shortcut.
-            MouseTarget::Global(Action::ToggleAnimations) => self.toggle_animations(),
             // The ▲/▼ at the right of the footer hint — same handler as the `B` shortcut.
             MouseTarget::Global(Action::ToggleControlBox) => self.toggle_control_box(),
             MouseTarget::Global(Action::WhyAi) => {

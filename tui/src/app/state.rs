@@ -132,8 +132,7 @@ pub struct RenderBridges {
     /// crawling (`surface + index`, to restart the phase when the cursor moves), the
     /// anim-frame its phase started at, and whether *this* frame's render actually produced
     /// a scrolling row. `marquee_ran` is reset at the top of `ui::render` and read by
-    /// `App::animation_active`, which keeps the clock ticking for it independently of every
-    /// animation toggle — that independence is the feature, not an accident.
+    /// `App::animation_active`, which keeps the clock ticking for it.
     pub marquee_key: Cell<Option<(ScrollSurface, usize)>>,
     pub marquee_origin: Cell<u64>,
     pub marquee_ran: Cell<bool>,
@@ -159,8 +158,7 @@ impl RenderBridges {
 /// same feedback without ~40 call sites having to remember to. Start frames are read by
 /// `crate::ui::anim`; the `last_*` anchors are reducer-only. While `anim_frame < until` the
 /// animation clock stays awake even where it would otherwise sleep (paused, non-player views),
-/// so a one-shot always gets to finish; afterwards the clock re-sleeps and, with every flag
-/// off, nothing here is ever armed and rendering is byte-for-byte unchanged.
+/// so a one-shot always gets to finish; afterwards the clock re-sleeps.
 pub struct FxState {
     /// The clock stays armed while `anim_frame < until` (the max deadline of all live
     /// one-shots). Comparison-based, so stale values are harmless once passed.
@@ -179,9 +177,6 @@ pub struct FxState {
     pub switch: Option<(u64, Mode)>,
     /// An in-view tab bar changed (Library tabs / Settings tabs) → tab pop.
     pub tabbar: Option<u64>,
-    /// A list got fresh content (view/tab switch, search results, playlist drill-down) →
-    /// row cascade. Carries the mode whose list should cascade.
-    pub list: Option<(u64, Mode)>,
     /// A popup/dropdown opened → fade-in materialize (applied in `seal_popup_background`).
     pub popup: Option<u64>,
     /// The current synced-lyric line advanced → flash on the newly-current line.
@@ -199,8 +194,6 @@ pub struct FxState {
     pub(in crate::app) last_ui_tier: crate::ui::layout::UiTier,
     pub(in crate::app) last_library_tab: LibraryTab,
     pub(in crate::app) last_settings_tab: Option<SettingsTab>,
-    pub(in crate::app) last_open_playlist: Option<String>,
-    pub(in crate::app) last_searching: bool,
     /// Overlay-open bitmask (the art overlay mask's popup bits plus the two it doesn't
     /// track); a bit turning on means "a popup just opened".
     pub(in crate::app) last_popup_mask: u32,
@@ -223,7 +216,6 @@ impl FxState {
             seek: None,
             switch: None,
             tabbar: None,
-            list: None,
             popup: None,
             lyric: None,
             pause: None,
@@ -234,28 +226,10 @@ impl FxState {
             last_ui_tier: crate::ui::layout::UiTier::default(),
             last_library_tab: LibraryTab::default(),
             last_settings_tab: None,
-            last_open_playlist: None,
-            last_searching: false,
             last_popup_mask: 0,
             last_lyric_index: None,
             last_paused: false,
         }
-    }
-
-    /// Drop every in-flight visual while retaining the reducer's change-detection anchors.
-    pub(in crate::app) fn cancel(&mut self) {
-        self.until = 0;
-        self.toast = None;
-        self.track_intro = None;
-        self.volume = None;
-        self.like = None;
-        self.seek = None;
-        self.switch = None;
-        self.tabbar = None;
-        self.list = None;
-        self.popup = None;
-        self.lyric = None;
-        self.pause = None;
     }
 }
 

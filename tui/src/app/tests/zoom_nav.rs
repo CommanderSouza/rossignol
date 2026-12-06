@@ -394,7 +394,7 @@ fn search_hearts_reserve_a_fixed_slot() {
 }
 
 #[test]
-fn selected_row_marquee_scrolls_with_animations_off() {
+fn selected_row_marquee_scrolls() {
     let mut app = App::new(100);
     app.mode = Mode::Search;
     app.search.focus = SearchFocus::Results;
@@ -408,16 +408,12 @@ fn selected_row_marquee_scrolls_with_animations_off() {
         Song::remote("short", "Tiny", "A", "0:10"),
     ];
     app.search.selected = 0;
-    assert!(
-        !app.config.animations.master,
-        "every animation toggle is off"
-    );
 
     app.anim.anim_frame = 0;
     let first = render_app_buffer(&app, 40, 15);
     assert!(
         app.animation_active(),
-        "a clipped selected row must keep the clock awake with the masters off"
+        "a clipped selected row must keep the clock awake"
     );
 
     let long_y = (1..15)
@@ -438,14 +434,6 @@ fn selected_row_marquee_scrolls_with_animations_off() {
         buffer_row(&first, short_y),
         buffer_row(&later, short_y),
         "non-selected rows stay byte-identical"
-    );
-
-    // Selecting a row that fits lets the clock sleep again.
-    app.search.selected = 1;
-    let _ = render_app_buffer(&app, 40, 15);
-    assert!(
-        !app.animation_active(),
-        "a fitting selected row must not keep the clock awake"
     );
 }
 

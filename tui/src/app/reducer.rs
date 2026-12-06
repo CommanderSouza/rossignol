@@ -29,7 +29,6 @@ impl App {
         let kind_before = self.status.kind;
         let quitting_before = self.should_quit;
         let paused_before = self.playback.paused;
-        let animations_were_on = self.animations().master;
         // Default this turn's status to the error styling; the few positive handlers override
         // it to `Info` while they run. This keeps the kind in lock-step with the status text:
         // an error set by one of the ~40 plain `self.status.text = …` sites can never inherit a
@@ -85,9 +84,6 @@ impl App {
         // TTL above: every input path (key, mouse, DJAI) changes the same state, so
         // diffing it here means no call site can forget to trigger the matching effect.
         self.detect_fx(status_changed, admitted_seek);
-        if animations_were_on && !self.animations().master {
-            self.fx.cancel();
-        }
         self.cancel_stale_seekbar_scrub();
         // Queue membership is the lifetime boundary for session-only WhyDjAi provenance. Run this
         // after every non-animation owner turn so every mutation path (key, mouse, AI,

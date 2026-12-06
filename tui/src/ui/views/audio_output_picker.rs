@@ -63,11 +63,7 @@ fn render_status(frame: &mut Frame, app: &App, area: Rect) {
     {
         "Applying selection…".to_owned()
     } else if app.audio_devices.loading {
-        format!(
-            "{}{}",
-            "Detecting devices",
-            crate::ui::anim::activity_dots(app).unwrap_or("…")
-        )
+        format!("Detecting devices{}", crate::ui::anim::activity_dots(app))
     } else {
         let count = app
             .audio_devices

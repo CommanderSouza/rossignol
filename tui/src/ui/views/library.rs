@@ -318,8 +318,6 @@ fn render_list(
         };
         let title = app.display_title(song);
         let artist = app.display_artist(song);
-        // Rows cascade in top-to-bottom right after a tab/view switch (identity when off).
-        let base = crate::ui::anim::stagger_style(app, crate::app::Mode::Library, vis, base);
         let row = Rect {
             x: area.x,
             y,
@@ -472,8 +470,6 @@ fn render_playlist_list(frame: &mut Frame, app: &App, area: Rect) {
         } else {
             theme::style(R::TextPrimary)
         };
-        // Playlist rows cascade too (same Library reveal window as the track lists).
-        let base = crate::ui::anim::stagger_style(app, crate::app::Mode::Library, vis, base);
         let row = Rect {
             x: area.x,
             y,

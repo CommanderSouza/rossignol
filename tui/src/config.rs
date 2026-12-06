@@ -18,13 +18,11 @@ use crate::queue::Repeat;
 use crate::search_source::SearchConfig;
 use crate::streaming::StreamingConfig;
 
-mod animation;
 mod audio;
 mod recovery;
 mod sleep_timer;
 mod storage;
 mod visual;
-pub use animation::{AnimationsConfig, FPS_DEFAULT, FPS_MAX, FPS_MIN};
 pub use audio::{
     AudioBackend, AudioConfig, AudioRuntimeConfig, LongFormSeekOptimization,
     MPV_CACHE_BACK_DEFAULT, MPV_CACHE_BACK_LEGACY_DEFAULT, MPV_CACHE_DEFAULTS_REVISION,
@@ -169,10 +167,6 @@ pub struct Config {
     #[serde(alias = "radio")]
     pub streaming: StreamingConfig,
 
-    /// Player-view eye-candy toggles (the Animations tab). All off by default; see
-    /// [`AnimationsConfig`].
-    pub animations: AnimationsConfig,
-
     pub ai_enabled: Option<bool>,
 
     /// User keybinding overrides, keyed `"<context>.<action>"` → chord string (e.g.
@@ -297,7 +291,6 @@ impl Default for Config {
             listening_local_scope: None,
             search: SearchConfig::default(),
             streaming: StreamingConfig::default(),
-            animations: AnimationsConfig::default(),
             ai_enabled: None,
             keybindings: std::collections::BTreeMap::new(),
             mouse_bindings: std::collections::BTreeMap::new(),

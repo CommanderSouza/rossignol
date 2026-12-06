@@ -1,16 +1,12 @@
 //! Fuzzy Command & Jump Palette (`Ctrl+K`).
 //!
 //! Pure TUI-layer modal that indexes current-track chapters, bookmarks, local playlists,
-//! DJ presets, context-aware actions, Settings fields, EQ presets, and animation toggles.
+//! DJ presets, context-aware actions, Settings fields, and EQ presets.
 //!
-//! Preview policy:
-//! - Animation toggles preview strictly in memory while the palette is
-//!   open (zero disk writes, zero sync writes); `Esc` restores the exact pre-open snapshot.
-//! - EQ presets are Enter-apply only (never previewed on arrow movement, avoiding IPC
-//!   chatter and mid-listening sound jumps).
+//! EQ presets are Enter-apply only (never previewed on arrow movement, avoiding IPC chatter
+//! and mid-listening sound jumps).
 
 use super::*;
-use crate::config::AnimationsConfig;
 use crate::listening::{BookmarkRecord, DjPreset, ListeningProjection};
 use crate::settings::{Field, SettingsTab};
 
@@ -23,7 +19,6 @@ pub enum PaletteCategory {
     Preset,
     Setting,
     Eq,
-    Animation,
 }
 
 impl PaletteCategory {
@@ -36,7 +31,6 @@ impl PaletteCategory {
             Self::Preset => "DJ Preset",
             Self::Setting => "Setting",
             Self::Eq => "EQ",
-            Self::Animation => "Anim",
         }
     }
 
@@ -49,7 +43,6 @@ impl PaletteCategory {
             Self::Preset => "preset dj 프리셋 プリセット",
             Self::Setting => "setting config 설정 設定",
             Self::Eq => "eq equalizer 이퀄라이저 イコライザー",
-            Self::Animation => "animation anim fx 애니메이션 アニメ",
         }
     }
 }
@@ -65,7 +58,6 @@ pub(crate) enum PaletteTarget {
     PlayerAction(Action),
     ContextAction { ctx: KeyContext, action: Action },
     Eq(EqPreset),
-    Animation(Field),
 }
 
 #[derive(Clone)]
@@ -81,12 +73,6 @@ pub struct PaletteEntry {
     pub(crate) target: PaletteTarget,
 }
 
-#[derive(Clone)]
-struct PalettePreviewSnapshot {
-    animations: AnimationsConfig,
-    active: bool,
-}
-
 pub struct CommandPaletteState {
     pub query: String,
     pub cursor: TextCursor,
@@ -95,14 +81,9 @@ pub struct CommandPaletteState {
     pub entries: Vec<PaletteEntry>,
     pub filtered: Vec<usize>,
     pub error_hint: Option<String>,
-    preview: PalettePreviewSnapshot,
 }
 
 impl CommandPaletteState {
-    pub fn preview_active(&self) -> bool {
-        self.preview.active
-    }
-
     pub fn filtered_entry(&self, visible_idx: usize) -> Option<&PaletteEntry> {
         let entry_idx = *self.filtered.get(visible_idx)?;
         self.entries.get(entry_idx)
@@ -198,10 +179,6 @@ impl App {
         self.dropdowns.search_source_open = false;
         self.overlays.context_menu = None;
         let entries = self.build_palette_entries();
-        let preview = PalettePreviewSnapshot {
-            animations: self.config.animations,
-            active: false,
-        };
         let mut state = CommandPaletteState {
             query: String::new(),
             cursor: TextCursor::default(),
@@ -210,54 +187,15 @@ impl App {
             entries,
             filtered: Vec::new(),
             error_hint: None,
-            preview,
         };
         state.rebuild_filter();
         self.overlays.command_palette = Some(state);
-        self.sync_command_palette_preview();
         self.dirty = true;
     }
 
-    /// Close the palette and restore any in-memory animation preview.
-    pub(in crate::app) fn close_command_palette_revert(&mut self) {
-        if let Some(state) = self.overlays.command_palette.take()
-            && state.preview.active
-        {
-            self.config.animations = state.preview.animations;
-        }
-        self.dirty = true;
-    }
-
-    /// Strictly in-memory preview for Animation toggles.
-    /// Returns `()` so it can never emit `PersistCmd` or player commands.
-    fn sync_command_palette_preview(&mut self) {
-        let (orig_anim, target) = {
-            let Some(state) = self.overlays.command_palette.as_ref() else {
-                return;
-            };
-            let target = state
-                .selected_entry()
-                .filter(|entry| entry.enabled)
-                .map(|entry| entry.target.clone());
-            (state.preview.animations, target)
-        };
-
-        let mut active = false;
-        match target {
-            Some(PaletteTarget::Animation(field)) => {
-                let mut next_anim = orig_anim;
-                toggle_palette_animation_field(&mut next_anim, field);
-                self.config.animations = next_anim;
-                active = true;
-            }
-            // EQ presets and all other entries deliberately do NOT live-preview.
-            _ => {
-                self.config.animations = orig_anim;
-            }
-        }
-        if let Some(state) = self.overlays.command_palette.as_mut() {
-            state.preview.active = active;
-        }
+    /// Close the palette without running anything.
+    pub(in crate::app) fn close_command_palette(&mut self) {
+        self.overlays.command_palette = None;
         self.dirty = true;
     }
 
@@ -269,7 +207,7 @@ impl App {
                 Some(Action::OpenCommandPalette)
             )
         {
-            self.close_command_palette_revert();
+            self.close_command_palette();
             return Vec::new();
         }
 
@@ -296,7 +234,6 @@ impl App {
                     state.selected = 0;
                     state.error_hint = None;
                 }
-                self.sync_command_palette_preview();
                 return Vec::new();
             }
             KeyCode::End if !k.modifiers.contains(KeyModifiers::SHIFT) => {
@@ -304,7 +241,6 @@ impl App {
                     state.selected = state.filtered.len().saturating_sub(1);
                     state.error_hint = None;
                 }
-                self.sync_command_palette_preview();
                 return Vec::new();
             }
             _ => {}
@@ -322,19 +258,11 @@ impl App {
                     | Action::MoveCursorWordRight
             )
         {
-            let changed = if let Some(state) = self.overlays.command_palette.as_mut() {
+            if let Some(state) = self.overlays.command_palette.as_mut() {
                 let res = apply_text_edit_action(action, &mut state.cursor, &mut state.query);
                 if matches!(res, Some(TextEditResult::BufferChanged(true))) {
                     state.rebuild_filter();
-                    true
-                } else {
-                    false
                 }
-            } else {
-                false
-            };
-            if changed {
-                self.sync_command_palette_preview();
             }
             self.dirty = true;
             return Vec::new();
@@ -348,7 +276,6 @@ impl App {
                 state.cursor.insert_char(&mut state.query, c);
                 state.rebuild_filter();
             }
-            self.sync_command_palette_preview();
             self.dirty = true;
         }
         Vec::new()
@@ -369,7 +296,6 @@ impl App {
             }
             state.error_hint = None;
         }
-        self.sync_command_palette_preview();
     }
 
     pub(in crate::app) fn overlay_blocks_pointer_drag(&self) -> bool {
@@ -399,7 +325,7 @@ impl App {
             }
             Some(MouseTarget::CommandPaletteSurface) => Vec::new(),
             _ => {
-                self.close_command_palette_revert();
+                self.close_command_palette();
                 Vec::new()
             }
         }
@@ -420,16 +346,7 @@ impl App {
             return Vec::new();
         }
 
-        // Restore any transient preview before executing, then commit the chosen target cleanly.
-        let snapshot = self
-            .overlays
-            .command_palette
-            .take()
-            .expect("checked above")
-            .preview;
-        if snapshot.active {
-            self.config.animations = snapshot.animations;
-        }
+        self.overlays.command_palette = None;
         self.dirty = true;
 
         match entry.target {
@@ -461,7 +378,6 @@ impl App {
                 self.execute_context_palette_action(ctx, action)
             }
             PaletteTarget::Eq(preset) => self.eq_preset_intent(preset, true),
-            PaletteTarget::Animation(field) => self.commit_palette_animation(field),
         }
     }
 
@@ -491,44 +407,6 @@ impl App {
         self.dirty = true;
     }
 
-    fn commit_palette_animation(&mut self, field: Field) -> Vec<Cmd> {
-        let before = self.config.animations;
-        let enabled_after = toggle_palette_animation_field(&mut self.config.animations, field);
-        self.mirror_palette_animation_into_settings_draft(field, before, enabled_after);
-        self.set_status_info(format!(
-            "{}: {}",
-            field.label(),
-            if enabled_after { "✓" } else { "✗" }
-        ));
-        vec![Cmd::Persist(PersistCmd::Config(Box::new(
-            self.config.clone(),
-        )))]
-    }
-
-    /// `SettingsDraft::apply_to` copies `draft.animations` wholesale, so a palette commit
-    /// made while Settings is open has to land in the draft or Save reverts it. Only the
-    /// fields this commit actually changed are copied, leaving other unsaved draft edits.
-    fn mirror_palette_animation_into_settings_draft(
-        &mut self,
-        field: Field,
-        before: AnimationsConfig,
-        enabled_after: bool,
-    ) {
-        let after = self.config.animations;
-        let Some(settings) = self.settings.as_mut() else {
-            return;
-        };
-        let draft = &mut settings.draft.animations;
-        if before.master != after.master {
-            draft.master = after.master;
-        }
-        if field != Field::AnimMaster
-            && let Some(flag) = field.anim_flag(draft)
-        {
-            *flag = enabled_after;
-        }
-    }
-
     fn execute_global_palette_action(&mut self, action: Action) -> Vec<Cmd> {
         if let Some(chord) = self.keymap.chord(KeyContext::Global, action)
             && let Some(cmds) = self.route_global_key_context(chord)
@@ -552,7 +430,6 @@ impl App {
                 self.open_selected_why_djai();
                 Vec::new()
             }
-            Action::ToggleAnimations => self.toggle_animations(),
             Action::ToggleControlBox => self.toggle_control_box(),
             Action::ToggleZoomWheelLock => self.toggle_zoom_wheel_lock(),
             // Zoom is dispatched in `on_key` before `route_global_key_context`, so the
@@ -854,32 +731,6 @@ impl App {
             });
         }
 
-        // 8. Popular animation toggles (in-memory live preview, Esc reverts, Enter persists).
-        let anim_fields = [Field::AnimMaster, Field::AnimSeekbar];
-        for field in anim_fields {
-            let mut shown = self.animations();
-            let on = field.anim_flag(&mut shown).is_some_and(|flag| *flag);
-            let label = field.label();
-            let subtitle = Some(if on {
-                "on · preview on select".to_owned()
-            } else {
-                "off · preview on select".to_owned()
-            });
-            let search_text =
-                format!("{} {}", label, PaletteCategory::Animation.search_aliases()).to_lowercase();
-            entries.push(PaletteEntry {
-                category: PaletteCategory::Animation,
-                title: label,
-                subtitle,
-                shortcut: None,
-                enabled: true,
-                disabled_reason: None,
-                priority: 8,
-                search_text,
-                target: PaletteTarget::Animation(field),
-            });
-        }
-
         entries
     }
 
@@ -953,21 +804,6 @@ impl App {
             _ => Ok(()),
         }
     }
-}
-
-/// Flip one palette animation field. Turning on an effect also turns the master switch on.
-fn toggle_palette_animation_field(anim: &mut AnimationsConfig, field: Field) -> bool {
-    let on = {
-        let Some(flag) = field.anim_flag(anim) else {
-            return false;
-        };
-        *flag = !*flag;
-        *flag
-    };
-    if field != Field::AnimMaster && on {
-        anim.master = true;
-    }
-    on
 }
 
 fn is_palette_action(action: Action) -> bool {

@@ -214,66 +214,7 @@ async fn delayed_200ms_first_poll_advances_exactly_one_frame() {
 fn ambient_animation_app() -> App {
     let mut app = App::new(100);
     app.mode = Mode::Search;
-    app.config.animations.master = true;
-    app.config.animations.caret = true;
-    app.config.animations.fps = 30;
     app
-}
-
-#[tokio::test]
-async fn inactive_overdue_tick_is_immediate_and_retains_draw_credit() {
-    let mut app = ambient_animation_app();
-    assert!(app.animation_active());
-    assert_eq!(app.animation_draw_fps(), 12);
-
-    // At 30→12 fps, two delivered ticks bank 24/30 credit without redrawing.
-    for _ in 0..2 {
-        app.dirty = false;
-        app.update(Msg::AnimTick);
-        assert!(!app.dirty);
-    }
-
-    // Construct one already-overdue interval before parking. The exact same object survives
-    // both focus transitions and is polled only after reactivation.
-    let first_due = tokio::time::Instant::now() - Duration::from_millis(2_500);
-    let mut interval = anim_interval_at(first_due, 30);
-    app.update(Msg::Focus(false));
-    assert!(!app.animation_active());
-
-    // The interval remained overdue while its select branch was guarded. Reactivation polls
-    // the same interval and therefore gets exactly one immediate Skip tick on existing state.
-    app.update(Msg::Focus(true));
-    app.dirty = false;
-    let delivered_due = tokio::time::timeout(Duration::from_millis(50), interval.tick())
-        .await
-        .expect("an overdue interval tick must be immediately ready");
-    assert_eq!(delivered_due, first_due);
-    app.update(Msg::AnimTick);
-
-    assert_eq!(app.anim_frame(), 3);
-    assert!(app.dirty, "retained 24/30 credit makes the third tick draw");
-}
-
-#[tokio::test]
-async fn reactivation_before_deadline_keeps_the_existing_interval_grid() {
-    let mut app = ambient_animation_app();
-    // A distant first deadline makes this structural test independent of wall-clock load.
-    let first_due = tokio::time::Instant::now() + Duration::from_secs(3_600);
-    let mut interval = anim_interval_at(first_due, 30);
-    let mut fps = 30;
-
-    app.update(Msg::Focus(false));
-    assert!(!sync_animation_interval(&mut app, &mut fps, &mut interval));
-    app.update(Msg::Focus(true));
-    assert!(!sync_animation_interval(&mut app, &mut fps, &mut interval));
-    assert_eq!(interval.period(), Duration::from_millis(33));
-    assert_eq!(app.anim_frame(), 0);
-
-    // The same synchronization seam does rebuild on the sole approved trigger.
-    app.config.animations.fps = 60;
-    assert!(sync_animation_interval(&mut app, &mut fps, &mut interval));
-    assert_eq!(fps, 60);
-    assert_eq!(interval.period(), Duration::from_millis(16));
 }
 
 #[tokio::test]

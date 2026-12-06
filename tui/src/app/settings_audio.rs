@@ -475,7 +475,6 @@ fn reset_settings_state(state: &mut SettingsState) {
     draft.eq_bands = defaults.effective_eq_bands();
     draft.normalize = defaults.effective_normalize();
     draft.ai_enabled = defaults.effective_ai_enabled();
-    draft.animations = defaults.animations;
     state.keymap = KeyMap::default();
     state.mousemap.reset_all();
     state.editing_text = false;

@@ -60,7 +60,7 @@ fn resolve_style(style: MascotStyle) -> Style {
 }
 
 pub fn current_frame_index(app: &App, asset: &MascotAsset) -> usize {
-    frame_index_for_tick(app.anim_frame(), app.animation_tick_fps(), asset)
+    frame_index_for_tick(app.anim_frame(), crate::app::ANIM_FPS, asset)
 }
 
 pub fn frame_index_for_tick(anim_frame: u64, tick_fps: u16, asset: &MascotAsset) -> usize {

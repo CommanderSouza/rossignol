@@ -1,6 +1,9 @@
 use std::time::{Duration, Instant};
 
-use crate::{app::App, logging};
+use crate::{
+    app::{ANIM_FPS, App},
+    logging,
+};
 
 pub(super) struct PerfStats {
     pub(super) enabled: bool,
@@ -56,22 +59,6 @@ impl PerfStats {
         } else {
             self.draw_total.as_secs_f64() * 1000.0 / self.frames as f64
         };
-        let a = app.animations();
-        let active_effects = [
-            a.title,
-            a.heart,
-            a.seekbar,
-            a.spinner,
-            a.eq_bars,
-            a.controls,
-            a.border,
-            a.time_glow,
-            a.progress_sparkle,
-            a.border_chase,
-        ]
-        .into_iter()
-        .filter(|on| *on)
-        .count();
         tracing::info!(
             target: "ytt::perf",
             full_frames = self.frames,
@@ -80,8 +67,7 @@ impl PerfStats {
             max_draw_ms = self.draw_max.as_secs_f64() * 1000.0,
             art_resizes = self.art_resizes,
             dropped_log_lines = logging::dropped_lines(),
-            active_effects,
-            tick_fps = app.animation_tick_fps(),
+            tick_fps = ANIM_FPS,
             draw_fps = app.animation_draw_fps(),
             dirty = app.dirty,
             "perf window"

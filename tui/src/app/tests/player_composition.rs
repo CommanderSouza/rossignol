@@ -1,6 +1,6 @@
 use super::*;
 
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui_image::picker::ProtocolType;
 
 fn bottom_player_with_art() -> App {
@@ -78,7 +78,6 @@ fn art_never_overlaps_controls_or_footer() {
 fn docked_art_rect_tracks_art_visibility() {
     let mut app = app_playing(1, 0);
     app.playback.paused = false;
-    app.config.animations.master = true;
 
     make_test_art_active(&mut app, ProtocolType::Halfblocks);
 
@@ -116,60 +115,4 @@ fn docked_art_rect_tracks_art_visibility() {
         app.art.rect.get().is_some(),
         "Kitty art participates in the supported OSC 66 zoom grid"
     );
-}
-
-#[test]
-fn animations_off_frames_are_stable_across_animation_phase_changes() {
-    let mut app = app_playing(1, 0);
-    app.config.animations.master = false;
-    app.playback.paused = true;
-    app.playback.time_pos = Some(15.0);
-    app.playback.time_pos_at = None;
-    app.playback.duration = Some(120.0);
-
-    app.anim.anim_frame = 0;
-    let first = render_app_buffer(&app, 100, 30);
-    app.anim.anim_frame = 1_337;
-    let later = render_app_buffer(&app, 100, 30);
-
-    assert_eq!(later, first);
-}
-
-#[test]
-fn animations_never_paint_the_docked_bar_or_footer() {
-    let make_app = |animations: bool| {
-        let mut app = app_playing(1, 0);
-        app.config.album_art = Some(false);
-        app.config.animations.master = animations;
-
-        app.playback.paused = false;
-        app.anim.anim_frame = 37;
-        app
-    };
-
-    let plain = make_app(false);
-    let animated = make_app(true);
-    let plain_buffer = render_app_buffer(&plain, 80, 24);
-    let animated_buffer = render_app_buffer(&animated, 80, 24);
-
-    let inner = Rect::new(1, 1, 78, 22);
-    let rows = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Min(0),
-        Constraint::Length(crate::ui::control_box::DOCKED_BOX_ROWS),
-        Constraint::Length(1),
-    ])
-    .split(inner);
-
-    for protected in [rows[2], rows[3]] {
-        for y in protected.top()..protected.bottom() {
-            for x in protected.left()..protected.right() {
-                assert_eq!(
-                    plain_buffer.cell((x, y)),
-                    animated_buffer.cell((x, y)),
-                    "animation leaked into protected docked cell ({x},{y})"
-                );
-            }
-        }
-    }
 }

@@ -187,8 +187,8 @@ pub(in crate::ui) fn status_band_active(app: &App) -> bool {
     !app.status.text.is_empty() && !app.control_box_active()
 }
 
-/// The shared status/toast band: the type-in toast while its animation window runs
-/// (identity when animations are off), otherwise the plain centered line colored by kind.
+/// The shared status/toast band: the type-in toast while its animation window runs, otherwise
+/// the plain centered line colored by kind.
 pub(in crate::ui) fn render_status_band(frame: &mut Frame, app: &App, area: Rect) {
     if let Some(line) = anim::status_toast_line(app, area.width) {
         frame.render_widget(Paragraph::new(line), area);

@@ -257,10 +257,6 @@ fn json_round_trips() {
             skip_non_music: Some(true),
             ..StreamingConfig::default()
         },
-        animations: AnimationsConfig {
-            master: true,
-            ..Default::default()
-        },
 
         ai_enabled: Some(false),
 
@@ -312,8 +308,6 @@ fn json_round_trips() {
     assert_eq!(back.autoplay_on_start, Some(true));
     assert_eq!(back.ai_enabled, Some(false));
 
-    assert!(back.animations.master);
-
     assert_eq!(back.media_controls, Some(false));
     assert_eq!(back.audio.backend, AudioBackend::Mpv);
     assert_eq!(back.audio.mpv.output.as_deref(), Some("pipewire"));
@@ -330,7 +324,7 @@ fn json_round_trips() {
 #[test]
 fn removed_ui_fields_in_old_configs_are_ignored_and_dropped() {
     let legacy: Config = serde_json::from_str(
-        r#"{"volume":42,"beginner_mode":true,"beginner_tutorial":{"next_step":"library"},"retro_mode":true,"language":"korean"}"#,
+        r##"{"volume":42,"beginner_mode":true,"beginner_tutorial":{"next_step":"library"},"retro_mode":true,"language":"korean","theme":{"preset":"midnight","overrides":{"accent":"#123456"}},"animations":{"master":true,"fps":60}}"##,
     )
     .unwrap();
     assert_eq!(legacy.volume, 42);
@@ -340,6 +334,8 @@ fn removed_ui_fields_in_old_configs_are_ignored_and_dropped() {
         "beginner_tutorial",
         "retro_mode",
         "language",
+        "theme",
+        "animations",
     ] {
         assert!(rewritten.get(key).is_none(), "{key} must not be rewritten");
     }
@@ -532,57 +528,6 @@ fn retired_player_bar_position_is_ignored_in_legacy_config() {
 fn missing_fields_use_defaults() {
     let back: Config = serde_json::from_str("{}").unwrap();
     assert_eq!(back.volume, 100);
-}
-
-#[test]
-fn animations_off_by_default_and_active_logic() {
-    let a = AnimationsConfig::default();
-    assert!(!a.master);
-    assert!(!a.any_effect());
-    assert!(!a.active());
-
-    // An effect on but master off → inactive (global kill-switch wins).
-    let effect_only = AnimationsConfig {
-        controls: true,
-        ..Default::default()
-    };
-    assert!(effect_only.any_effect());
-    assert!(!effect_only.active());
-
-    // The UI-wide effects count as effects too — master + only `caret` (or `toast`)
-    // must wake the clock, or the new toggles would silently never run.
-    let ui_only = AnimationsConfig {
-        master: true,
-        caret: true,
-        ..Default::default()
-    };
-    assert!(ui_only.any_effect());
-    assert!(ui_only.active());
-    let toast_only = AnimationsConfig {
-        master: true,
-        toast: true,
-        ..Default::default()
-    };
-    assert!(toast_only.active());
-
-    // Master on but no effect → still inactive (nothing to draw).
-    let master_only = AnimationsConfig {
-        master: true,
-        ..Default::default()
-    };
-    assert!(!master_only.active());
-
-    // Master + an effect → active.
-    let on = AnimationsConfig {
-        master: true,
-        controls: true,
-        ..Default::default()
-    };
-    assert!(on.active());
-
-    // A missing "animations" key forward-migrates to all-off.
-    let back: Config = serde_json::from_str("{}").unwrap();
-    assert!(!back.animations.active());
 }
 
 #[test]

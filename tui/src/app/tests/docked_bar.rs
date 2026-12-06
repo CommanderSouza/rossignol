@@ -311,23 +311,9 @@ fn eq_dropdown_drops_up_from_the_docked_status_line() {
 }
 
 #[test]
-fn returning_to_player_replays_the_title_intro_only_when_enabled() {
-    // Flags off (the default test config): the off-mode byte-identity contract — a mode
-    // switch must arm nothing.
+fn returning_to_player_replays_the_title_intro() {
+    // Returning to Player replays the cascade.
     let mut app = app_playing(2, 0);
-    app.mode = Mode::Library;
-    app.update(Msg::Resize); // pump detect_fx with mode=Library as the anchor
-    app.update(Msg::Key(ctrl(KeyCode::Char('h')))); // Home → Player
-    assert_eq!(app.mode, Mode::Player);
-    assert!(
-        app.fx.track_intro.is_none(),
-        "animations off: no intro may arm"
-    );
-
-    // Master + track_intro on: returning to Player replays the cascade.
-    let mut app = app_playing(2, 0);
-    app.config.animations.master = true;
-    app.config.animations.track_intro = true;
     app.update(Msg::Resize); // consume the initial track-change arm
     app.fx.track_intro = None;
     app.mode = Mode::Library;
@@ -337,7 +323,7 @@ fn returning_to_player_replays_the_title_intro_only_when_enabled() {
     assert_eq!(app.mode, Mode::Player);
     assert!(
         app.fx.track_intro.is_some(),
-        "animations on: returning to Player replays the title intro"
+        "returning to Player replays the title intro"
     );
 }
 

@@ -1,6 +1,4 @@
-//! Per-[`Field`] metadata: widget kind, animation-flag mapping, display label, secrecy.
-
-use crate::config::AnimationsConfig;
+//! Per-[`Field`] metadata: widget kind, display label, secrecy.
 
 use super::{Field, FieldKind, freq_label};
 
@@ -28,34 +26,7 @@ impl Field {
             | Field::SkipNonMusic
             | Field::AutoplayStreaming
             | Field::Normalize
-            | Field::AiEnabled
-            | Field::AnimPauseUnfocused
-            | Field::AnimMaster
-            | Field::AnimTitle
-            | Field::AnimHeart
-            | Field::AnimSeekbar
-            | Field::AnimSpinner
-            | Field::AnimEqBars
-            | Field::AnimControls
-            | Field::AnimBorder
-            | Field::AnimTrackIntro
-            | Field::AnimLyrics
-            | Field::AnimToast
-            | Field::AnimVolumeFlash
-            | Field::AnimLikeBurst
-            | Field::AnimSeekFlash
-            | Field::AnimSelection
-            | Field::AnimStagger
-            | Field::AnimCaret
-            | Field::AnimTabs
-            | Field::AnimPopupFade
-            | Field::AnimActivity
-            | Field::AnimAboutFx
-            | Field::AnimPauseFlash
-            | Field::AnimErrorShake
-            | Field::AnimTimeGlow
-            | Field::AnimProgressSparkle
-            | Field::AnimBorderChase => FieldKind::Toggle,
+            | Field::AiEnabled => FieldKind::Toggle,
             Field::StreamingSource
             | Field::EqPreset
             | Field::AudioBackend
@@ -65,51 +36,13 @@ impl Field {
             Field::Speed
             | Field::SeekInterval
             | Field::LocalCrossfade
-            | Field::Band(_)
-            | Field::AnimFps => FieldKind::Slider,
+            | Field::Band(_) => FieldKind::Slider,
             Field::DjAiSignIn
             | Field::About
             | Field::ResetKeybindings
             | Field::ResetAll
             | Field::AudioOutput => FieldKind::Button,
         }
-    }
-
-    /// For an animation toggle field, a mutable handle to its flag inside an
-    /// [`AnimationsConfig`]; `None` for any non-animation field. This single mapping is the
-    /// source of truth used for both rendering the checkbox and flipping it on input — so the
-    /// 41 toggles (master + 40 effects) never drift out of sync across the display / toggle /
-    /// persist paths.
-    pub(crate) fn anim_flag(self, a: &mut AnimationsConfig) -> Option<&mut bool> {
-        Some(match self {
-            Field::AnimMaster => &mut a.master,
-            Field::AnimTitle => &mut a.title,
-            Field::AnimHeart => &mut a.heart,
-            Field::AnimSeekbar => &mut a.seekbar,
-            Field::AnimSpinner => &mut a.spinner,
-            Field::AnimEqBars => &mut a.eq_bars,
-            Field::AnimControls => &mut a.controls,
-            Field::AnimBorder => &mut a.border,
-            Field::AnimTrackIntro => &mut a.track_intro,
-            Field::AnimLyrics => &mut a.lyrics,
-            Field::AnimToast => &mut a.toast,
-            Field::AnimVolumeFlash => &mut a.volume_flash,
-            Field::AnimLikeBurst => &mut a.like_burst,
-            Field::AnimSeekFlash => &mut a.seek_flash,
-            Field::AnimSelection => &mut a.selection,
-            Field::AnimStagger => &mut a.stagger,
-            Field::AnimCaret => &mut a.caret,
-            Field::AnimTabs => &mut a.tabs,
-            Field::AnimPopupFade => &mut a.popup_fade,
-            Field::AnimActivity => &mut a.activity,
-            Field::AnimAboutFx => &mut a.about_fx,
-            Field::AnimPauseFlash => &mut a.pause_flash,
-            Field::AnimErrorShake => &mut a.error_shake,
-            Field::AnimTimeGlow => &mut a.time_glow,
-            Field::AnimProgressSparkle => &mut a.progress_sparkle,
-            Field::AnimBorderChase => &mut a.border_chase,
-            _ => return None,
-        })
     }
 
     pub fn label(self) -> String {
@@ -151,34 +84,6 @@ impl Field {
             Field::Normalize => "Normalize (loudness)".to_owned(),
             Field::AiEnabled => "DJAI chat".to_owned(),
             Field::DjAiSignIn => "Sign in".to_owned(),
-            Field::AnimMaster => "Enable animations".to_owned(),
-            Field::AnimFps => "Frame rate".to_owned(),
-            Field::AnimPauseUnfocused => "Pause when unfocused".to_owned(),
-            Field::AnimTitle => "Title shimmer".to_owned(),
-            Field::AnimHeart => "Beating heart".to_owned(),
-            Field::AnimSeekbar => "Seekbar glow".to_owned(),
-            Field::AnimSpinner => "Now-playing spinner".to_owned(),
-            Field::AnimEqBars => "EQ bars".to_owned(),
-            Field::AnimControls => "Control pulse".to_owned(),
-            Field::AnimBorder => "Breathing border".to_owned(),
-            Field::AnimTrackIntro => "Track intro reveal".to_owned(),
-            Field::AnimLyrics => "Lyrics glow".to_owned(),
-            Field::AnimToast => "Status typewriter".to_owned(),
-            Field::AnimVolumeFlash => "Volume flash".to_owned(),
-            Field::AnimLikeBurst => "Like heart burst".to_owned(),
-            Field::AnimSeekFlash => "Seek ripple".to_owned(),
-            Field::AnimSelection => "Selection breathing".to_owned(),
-            Field::AnimStagger => "List cascade".to_owned(),
-            Field::AnimCaret => "Caret blink".to_owned(),
-            Field::AnimTabs => "Tab pop".to_owned(),
-            Field::AnimPopupFade => "Popup fade-in".to_owned(),
-            Field::AnimActivity => "Activity dots".to_owned(),
-            Field::AnimAboutFx => "About sparkles".to_owned(),
-            Field::AnimPauseFlash => "Pause light wave".to_owned(),
-            Field::AnimErrorShake => "Error shake".to_owned(),
-            Field::AnimTimeGlow => "Second-tick glow".to_owned(),
-            Field::AnimProgressSparkle => "Playhead sparkles".to_owned(),
-            Field::AnimBorderChase => "Border comet".to_owned(),
         }
     }
 }

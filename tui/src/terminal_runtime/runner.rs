@@ -6,7 +6,7 @@ use anyhow::Result;
 use ratatui_image::thread::ResizeRequest;
 use tokio::time::MissedTickBehavior;
 
-use crate::app::{self, App, Msg};
+use crate::app::{self, ANIM_FPS, App, Msg};
 use crate::runtime::RuntimeEvent;
 use crate::{
     ai, api, artwork, deps, download, event, instance, library, logging, lyrics, media, persist,
@@ -39,16 +39,15 @@ use terminal_events::TerminalEventWorker;
 use terminal_output::finish_draw_cycle;
 use terminal_output::{draw_app_frame, draw_full_app_frame};
 
-/// The animation tick period for a given frame rate. `fps` is expected pre-clamped (via
-/// [`crate::config::AnimationsConfig::effective_fps`]); the `.max(1)` is a divide-by-zero guard only.
+/// The animation tick period for a given frame rate; the `.max(1)` is a divide-by-zero guard
+/// only.
 fn anim_tick_period(fps: u16) -> Duration {
     Duration::from_millis((1000 / u64::from(fps.max(1))).max(1))
 }
 
 /// Build the animation tick for `fps`. The first tick is scheduled one full period out (via
-/// `interval_at`) instead of firing immediately, so rebuilding the interval when the rate changes
-/// in Settings doesn't emit a spurious extra frame on the very next loop iteration. `Skip` drops
-/// missed frames so a busy moment can't back up a redraw backlog.
+/// `interval_at`) instead of firing immediately. `Skip` drops missed frames so a busy moment
+/// can't back up a redraw backlog.
 fn anim_interval(fps: u16) -> tokio::time::Interval {
     let period = anim_tick_period(fps);
     anim_interval_at(tokio::time::Instant::now() + period, fps)
@@ -62,24 +61,6 @@ fn anim_interval_at(first_tick: tokio::time::Instant, fps: u16) -> tokio::time::
 
 fn owner_exit_requested(app: &App, shutdown: &player::lifetime::ShutdownLatch) -> bool {
     app.should_quit || shutdown.is_triggered()
-}
-
-/// Rebuild the long-lived interval only when the configured logical FPS changes. Animation
-/// activation and draw-cadence changes deliberately do not call this path, preserving the
-/// existing timer grid and reducer draw credit across a guarded (inactive) period.
-fn sync_animation_interval(
-    app: &mut App,
-    anim_fps: &mut u16,
-    anim_tick: &mut tokio::time::Interval,
-) -> bool {
-    let new_fps = app.animation_tick_fps();
-    if new_fps == *anim_fps {
-        return false;
-    }
-    *anim_fps = new_fps;
-    app.reset_animation_cadence();
-    *anim_tick = anim_interval(new_fps);
-    true
 }
 
 const IME_SCRUB_PERIOD: Duration = Duration::from_millis(80);
@@ -658,15 +639,10 @@ pub async fn run(
     // and the fire path.
     let mut sleep_tick = tokio::time::interval(Duration::from_secs(1));
     sleep_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    // Drives the optional player-view animations at the configured frame rate - but only ticks
-    // while `app.animation_active()` holds (player view, master + an effect enabled, a track
-    // playing, focused unless the user opted out of focus-pausing). With every animation toggle
-    // off (the default) the guard is false and this timer never wakes, so the loop pays nothing
-    // for animation support.
-    // `Skip` drops missed frames so a busy moment can't build up a backlog of redraws. The period
-    // is rebuilt below whenever the user changes the rate in Settings.
-    let mut anim_fps = app.animation_tick_fps();
-    let mut anim_tick = anim_interval(anim_fps);
+    // Drives the UI animations at `ANIM_FPS` - but only ticks while `app.animation_active()`
+    // holds (something visible can animate), so an idle player pays nothing for them.
+    // `Skip` drops missed frames so a busy moment can't build up a backlog of redraws.
+    let mut anim_tick = anim_interval(ANIM_FPS);
     // Every actor is up and the reducer loop is one statement away from draining `worker_rx`:
     // now start accepting files handed over by a second launch. The guard removes the socket
     // when the player shuts down.
@@ -959,12 +935,6 @@ pub async fn run(
         if resized_artwork {
             perf.record_art_resize();
         }
-
-        // The frame rate may have changed in Settings (committed to `config.animations` on close).
-        // Rebuild the tick so the new rate applies without a relaunch - only when it actually
-        // changed, so the common path costs one `u16` compare. Kept before the draw so the new
-        // cadence is in force for this iteration.
-        let _fps_changed = sync_animation_interval(&mut app, &mut anim_fps, &mut anim_tick);
 
         // Draw first, so the keypress lands on screen with the least latency. Everything below
         // is pure output bookkeeping - it reads post-update state but feeds no rendering - so

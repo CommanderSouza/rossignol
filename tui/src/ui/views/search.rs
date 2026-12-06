@@ -348,11 +348,8 @@ fn render_results(
     app.bridges.list_viewport_rows.set(area.height);
 
     if app.search.searching {
-        // Animated trailing dots while a search is in flight (static ellipsis when off).
-        let text = match crate::ui::anim::activity_dots(app) {
-            Some(dots) => format!("{}{dots}", "Searching"),
-            None => "Searching…".to_owned(),
-        };
+        // Animated trailing dots while a search is in flight.
+        let text = format!("Searching{}", crate::ui::anim::activity_dots(app));
         let msg = Line::from(text).style(theme::style(R::Warning));
         frame.render_widget(Paragraph::new(msg), area);
         return;
@@ -416,8 +413,7 @@ fn render_results(
         theme::style(R::TextPrimary)
     };
 
-    // Fresh results cascade in top-to-bottom while the stagger window runs. Render directly into
-    // the buffer (preserving List's ▶ gutter and highlight semantics) without building per-row
+    // Render directly into the buffer (preserving List's ▶ gutter and highlight semantics) without building per-row
     // ListItem / String allocations.
     let body_width = (area.width as usize).saturating_sub(3);
     for (vis, (i, s)) in app
@@ -442,7 +438,7 @@ fn render_results(
         } else {
             theme::style(R::TextPrimary)
         };
-        let item_style = crate::ui::anim::stagger_style(app, crate::app::Mode::Search, i, base);
+        let item_style = base;
         let row_style = if is_cursor {
             item_style.patch(cursor_style)
         } else {

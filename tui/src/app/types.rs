@@ -121,10 +121,9 @@ pub enum Msg {
     /// 100 ms synced-lyrics clock. The runtime arms it only while the full Player lyric panel is
     /// visible and actively playing; the reducer redraws only when the stored active row changes.
     LyricsTick,
-    /// Animation frame tick (~30 fps), driven by the main loop **only** while
-    /// [`App::animation_active`] holds — i.e. on the player view, master on, a track playing,
-    /// and at least one effect enabled. Advances `anim_frame` and forces a redraw. When all
-    /// animation toggles are off the main loop never arms this, so it costs literally nothing.
+    /// Animation frame tick ([`crate::app::ANIM_FPS`]), driven by the main loop
+    /// **only** while [`App::animation_active`] holds. Advances `anim_frame` and forces a
+    /// redraw; when nothing can animate the main loop never arms it, so it costs nothing.
     AnimTick,
     /// A player/playback runtime message — mpv property changes (position, duration, pause,
     /// volume, metadata, cache-time, codec, format), EOF and playback errors.

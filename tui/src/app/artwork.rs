@@ -4,6 +4,9 @@ use super::*;
 
 const ART_REFRESH_OVERLAY_CLEAR_FRAMES: u8 = 3;
 
+/// The animation clock's tick rate.
+pub const ANIM_FPS: u16 = 60;
+
 pub(in crate::app) const ART_OVERLAY_EQ_BIT: u32 = 1 << 0;
 pub(in crate::app) const ART_OVERLAY_STREAMING_BIT: u32 = 1 << 1;
 pub(in crate::app) const ART_OVERLAY_QUEUE_BIT: u32 = 1 << 2;
@@ -158,59 +161,36 @@ impl App {
     }
 
     /// Whether the per-frame animation clock should run right now. True when we're on the
-    /// player view (master switch + a visible continuous effect, a track loaded, not paused),
-    /// radio mode has its built-in radio art motion enabled, when the DJAI start-screen
-    /// mascot wants to groove (see [`Self::ai_mascot_active`]), while a one-shot feedback
-    /// effect is mid-flight (see [`Self::fx_active`]), or while an ambient UI effect has
-    /// something on screen to animate (see [`Self::ambient_animation_running`]).
-    /// The main loop arms its ~30 fps tick on this; when it is false the tick never fires, so the
-    /// app behaves byte-for-byte like today (the lightweight path).
-    ///
-    /// One additional gate suppresses the clock even when an effect is logically running:
-    /// **Focus** — while `pause_unfocused` is on and the terminal has lost focus (minimized or
-    /// behind another window), there's nothing to see, so we park the tick. Defaults make this
-    /// a no-op on terminals that don't report focus (`focused` stays `true`). Overlays do not
-    /// park the animation; they draw above the scene, matching the queue popup behavior.
+    /// player view with a track loaded and not paused, when the DJAI start-screen mascot wants
+    /// to groove (see [`Self::ai_mascot_active`]), while a one-shot feedback effect is
+    /// mid-flight (see [`Self::fx_active`]), while an ambient UI effect has something on screen
+    /// to animate (see [`Self::ambient_animation_running`]), or while a clipped selected row is
+    /// marqueeing. The main loop arms its tick on this; when it is false the tick never fires.
+    /// Overlays do not park the animation; they draw above the scene, matching the queue popup
+    /// behavior.
     pub fn animation_active(&self) -> bool {
-        let a = self.animations();
-        let player_running = matches!(self.mode, Mode::Player)
-            && !self.playback.paused
-            && self.queue.current().is_some();
-        let player_effect_running = player_running && self.player_animation_config_active(a);
-        let running = player_effect_running
+        self.player_running()
             || self.ai_mascot_active()
             || self.fx_active()
             || self.ambient_animation_running()
-            // A clipped selected row is marqueeing. Deliberately independent of both
-            // animation masters (reading a row shouldn't require eye-candy); set by the
-            // render pass, so it lags a frame at most.
-            || self.bridges.marquee_ran.get();
-        running && (!a.pause_unfocused || self.focused)
+            // A clipped selected row is marqueeing; set by the render pass, so it lags a frame
+            // at most.
+            || self.bridges.marquee_ran.get()
     }
 
-    /// Continuous effects that can currently paint the player. Event feedback wakes the clock
-    /// through `fx_active()` only; contextual UI effects use `ambient_animation_running()`.
-    fn player_animation_config_active(&self, a: crate::config::AnimationsConfig) -> bool {
-        a.master
-            && (a.title
-                || a.heart
-                || a.seekbar
-                || a.spinner
-                || a.eq_bars
-                || a.controls
-                || a.border
-                || a.time_glow
-                || a.progress_sparkle
-                || a.border_chase)
+    /// The player view is showing a loaded, playing track (its continuous effects run).
+    fn player_running(&self) -> bool {
+        matches!(self.mode, Mode::Player)
+            && !self.playback.paused
+            && self.queue.current().is_some()
     }
 
-    /// Whether an enabled one-shot feedback effect is still inside its window. While true the clock
+    /// Whether a one-shot feedback effect is still inside its window. While true the clock
     /// keeps ticking even where it would otherwise sleep (paused playback, non-player views) so
     /// the effect gets to finish; the deadline is comparison-based, so once passed the stale
-    /// start frames cost nothing. Armed only through [`Self::fx_arm`], which is gated per-flag,
-    /// so with every toggle off this is permanently false.
+    /// start frames cost nothing. Armed only through [`Self::fx_arm`].
     pub fn fx_active(&self) -> bool {
-        self.animations().master && self.anim.anim_frame < self.fx.until
+        self.anim.anim_frame < self.fx.until
     }
 
     /// Whether a *continuous* UI effect currently has something on screen to animate outside
@@ -219,26 +199,19 @@ impl App {
     /// player's lyrics glow. Checked every run-loop iteration, so everything here is a plain
     /// field read — no row formatting or allocation.
     fn ambient_animation_running(&self) -> bool {
-        let a = self.animations();
-        if !a.master {
-            return false;
-        }
-        if a.about_fx && self.overlays.about_visible {
-            return true;
-        }
-        if a.caret && self.text_input_caret_visible() {
+        if self.overlays.about_visible || self.text_input_caret_visible() {
             return true;
         }
         // Breathing selection bars inside mode-independent popups (the add-to-playlist picker
         // and the search-source dropdown float over whichever screen opened them).
-        if a.selection && (self.playlist_picker.is_some() || self.dropdowns.search_source_open) {
+        if self.playlist_picker.is_some() || self.dropdowns.search_source_open {
             return true;
         }
         match self.mode {
             Mode::Player => {
-                // The element effects already run via the player gate while playing; the two
-                // ambient extras are contextual selections and activity indicators. They retain
-                // the player's pause/track gate while avoiding idle redraws.
+                // The element effects already run via the player gate while playing; the
+                // ambient extras are contextual selections and activity indicators. They
+                // retain the player's pause/track gate while avoiding idle redraws.
                 let playing = !self.playback.paused && self.queue.current().is_some();
                 let downloading = self.queue.current().is_some_and(|song| {
                     matches!(
@@ -246,40 +219,31 @@ impl App {
                         Some(DownloadState::Running(_))
                     )
                 });
-                (playing
-                    && a.selection
+                playing
                     && (self.queue_popup.open
                         || self.dropdowns.eq_open
-                        || self.dropdowns.streaming_open))
-                    || (playing && a.lyrics && self.lyrics.visible)
-                    || (playing
-                        && a.activity
-                        && ((self.lyrics.visible && self.lyrics.loading) || downloading))
+                        || self.dropdowns.streaming_open
+                        || self.lyrics.visible
+                        || downloading)
             }
             Mode::Search => {
-                (a.activity && self.search.searching)
-                    || (a.selection
-                        && self.search.focus == SearchFocus::Results
+                self.search.searching
+                    || (self.search.focus == SearchFocus::Results
                         && !self.search.results.is_empty())
             }
-            Mode::Library => a.selection,
-            // The settings cursor is fg-only (no selection bar) — nothing there breathes, so
-            // the selection flag must not spin the clock; the caret case is handled above.
+            Mode::Library => true,
+            // The settings cursor is fg-only (no selection bar) — nothing there breathes; the
+            // caret case is handled above.
             Mode::Settings => false,
             Mode::Ai => {
-                (a.activity && self.ai.thinking)
-                    || (a.selection
-                        && self.ai.focus == AiFocus::Suggestions
-                        && !self.ai.suggestions.is_empty())
+                self.ai.thinking
+                    || (self.ai.focus == AiFocus::Suggestions && !self.ai.suggestions.is_empty())
             }
-            Mode::Artist => {
-                a.selection
-                    && self
-                        .search
-                        .artist
-                        .as_ref()
-                        .is_some_and(|st| !st.section_rows().is_empty())
-            }
+            Mode::Artist => self
+                .search
+                .artist
+                .as_ref()
+                .is_some_and(|st| !st.section_rows().is_empty()),
         }
     }
 
@@ -289,54 +253,34 @@ impl App {
         self.in_text_entry()
     }
 
-    /// Logical animation tick rate. This remains the configured FPS so frame-based animation phases
-    /// keep their existing timing even when the renderer skips expensive intermediate frames.
-    pub fn animation_tick_fps(&self) -> u16 {
-        self.config.animations.effective_fps()
-    }
-
-    /// Actual redraw cadence for the active animation mix. One-shot feedback effects and cheap
-    /// element effects keep the configured FPS; full-cell canvas effects cap repaint work;
-    /// ambient UI effects (caret blink, selection breathing, activity dots, About sparkles) are
-    /// slow breathers that look identical at ~12 fps; the AI mascot only needs to redraw when
-    /// its pose can change.
+    /// Actual redraw cadence for the active animation mix. One-shot feedback effects and the
+    /// player's element effects draw at the full [`ANIM_FPS`] tick; ambient UI effects (caret
+    /// blink, selection breathing, activity dots, About sparkles) are slow breathers that look
+    /// identical at ~12 fps; the AI mascot only needs to redraw when its pose can change.
     pub fn animation_draw_fps(&self) -> u16 {
-        let fps = self.animation_tick_fps();
-        let a = self.animations();
-        if self.fx_active() {
-            // One-shots are short and motion-dense; let them draw at the full tick rate.
-            return fps;
-        }
-        let player_running = matches!(self.mode, Mode::Player)
-            && !self.playback.paused
-            && self.queue.current().is_some();
-        if player_running && self.player_animation_config_active(a) {
-            return fps;
+        if self.fx_active() || self.player_running() {
+            // One-shots are short and motion-dense; the player's effects are continuous.
+            return ANIM_FPS;
         }
         if self.ambient_animation_running() {
-            return fps.min(12);
+            return ANIM_FPS.min(12);
         }
         if self.ai_mascot_active() {
             // Every Clawd size shares one cadence, so the largest entry speaks for all.
-            return fps.min(crate::ui::mascot::generated::clawd::LADDER[0].1.fps.max(1));
+            return ANIM_FPS.min(crate::ui::mascot::generated::clawd::LADDER[0].1.fps.max(1));
         }
         if self.bridges.marquee_ran.get() {
-            // Only the marquee is awake (both masters may be off): it advances one column
-            // every 6 ticks, so redraw only on the steps instead of at the full tick rate.
-            return (fps / 6).max(1);
+            // Only the marquee is awake: it advances one column every 6 ticks, so redraw only
+            // on the steps instead of at the full tick rate.
+            return (ANIM_FPS / 6).max(1);
         }
-        fps
-    }
-
-    pub fn reset_animation_cadence(&mut self) {
-        self.anim.anim_draw_credit = 0;
-        self.anim.anim_last_draw_fps = 0;
+        ANIM_FPS
     }
 
     pub(in crate::app) fn advance_animation(&mut self) {
         self.anim.anim_frame = self.anim.anim_frame.wrapping_add(1);
 
-        let tick_fps = self.animation_tick_fps().max(1);
+        let tick_fps = ANIM_FPS;
         let draw_fps = self.animation_draw_fps().clamp(1, tick_fps);
         if self.anim.anim_last_draw_fps != draw_fps {
             self.anim.anim_last_draw_fps = draw_fps;
@@ -354,11 +298,10 @@ impl App {
         }
     }
 
-    /// Frames the animation clock needs to cover `ms` milliseconds at the configured tick rate
-    /// (never zero). One-shot effect windows are defined in wall-clock terms and converted
-    /// through this, so they feel the same length at 5 fps and at 60 fps.
+    /// Frames the animation clock needs to cover `ms` milliseconds at [`ANIM_FPS`] (never
+    /// zero). One-shot effect windows are defined in wall-clock terms and converted through this.
     pub fn anim_ms_frames(&self, ms: u64) -> u64 {
-        (u64::from(self.animation_tick_fps()) * ms)
+        (u64::from(ANIM_FPS) * ms)
             .div_ceil(1000)
             .max(1)
     }
@@ -382,13 +325,9 @@ impl App {
 
     /// Central one-shot trigger detection, called once per [`App::update`] turn after the
     /// reducer ran. Diffs the interesting state against the anchors in [`FxState`] and arms
-    /// the matching effect windows. The anchors are refreshed unconditionally (so enabling a
-    /// flag later can't replay a stale backlog of changes); the *triggers* are gated per-flag
-    /// under `master`, so with everything off this never arms the clock.
+    /// the matching effect windows.
     pub(in crate::app) fn detect_fx(&mut self, status_changed: bool, seeked: bool) {
         use crate::ui::anim::fx_window as w;
-        let a = self.animations();
-        let on = |flag: bool| a.master && flag;
 
         // Track change → title intro. Also remembered so this turn's liked-flag flip (a
         // *different* track being current) can't masquerade as a fresh like below.
@@ -397,7 +336,7 @@ impl App {
         if track_changed {
             self.fx.last_track_id = current_id.map(ToOwned::to_owned);
             self.fx.last_lyric_index = None;
-            if on(a.track_intro) && self.fx.last_track_id.is_some() {
+            if self.fx.last_track_id.is_some() {
                 self.fx.track_intro = Some(self.fx_arm(w::TRACK_INTRO_MS));
             }
         }
@@ -409,7 +348,7 @@ impl App {
             .is_some_and(|s| self.library.is_favorite(&s.video_id));
         if liked_now != self.fx.last_liked {
             self.fx.last_liked = liked_now;
-            if liked_now && !track_changed && on(a.like_burst) {
+            if liked_now && !track_changed {
                 self.fx.like = Some(self.fx_arm(w::LIKE_MS));
             }
         }
@@ -417,13 +356,11 @@ impl App {
         // Volume nudge (keys, mouse wheel) → transient gauge.
         if self.playback.volume != self.fx.last_volume {
             self.fx.last_volume = self.playback.volume;
-            if on(a.volume_flash) {
-                self.fx.volume = Some(self.fx_arm(w::VOLUME_MS));
-            }
+            self.fx.volume = Some(self.fx_arm(w::VOLUME_MS));
         }
 
         // A seek command went out this turn → ripple at the seekbar head.
-        if seeked && on(a.seek_flash) {
+        if seeked {
             self.fx.seek = Some(self.fx_arm(w::SEEK_MS));
         }
 
@@ -436,8 +373,7 @@ impl App {
         // real toggles.
         if self.playback.paused != self.fx.last_paused {
             self.fx.last_paused = self.playback.paused;
-            if on(a.pause_flash)
-                && !track_changed
+            if !track_changed
                 && self.queue.current().is_some()
                 && self.playback.time_pos.is_some()
             {
@@ -446,72 +382,34 @@ impl App {
         }
 
         // A fresh status message → typewriter reveal, window scaled to the text length.
-        // The error-shake rides the same anchor/window (its renderer gates on the kind), so
-        // an error message arms it even when the typewriter itself is off.
-        let shake = on(a.error_shake) && matches!(self.status.kind, crate::app::StatusKind::Error);
-        if status_changed && !self.status.text.is_empty() && (on(a.toast) || shake) {
+        // The error-shake rides the same anchor/window (its renderer checks the kind).
+        if status_changed && !self.status.text.is_empty() {
             let cols = unicode_width::UnicodeWidthStr::width(self.status.text.as_str());
             self.fx.toast = Some(self.fx_arm(w::toast_ms(cols)));
         }
 
-        // Screen switch → nav-tab pop + the new view's list cascade. Returning to the
-        // Player screen additionally replays the title letter-cascade as a light "welcome
-        // back" intro over the (re-centered) now-playing block — the existing one-shot
-        // window, no new fx state, and gated like every trigger so `off` mode stays
-        // byte-identical.
+        // Screen switch → nav-tab pop. Returning to the Player screen additionally replays the
+        // title letter-cascade as a light "welcome back" intro over the (re-centered)
+        // now-playing block — the existing one-shot window, no new fx state.
         if self.mode != self.fx.last_mode {
             self.fx.last_mode = self.mode;
-            if on(a.tabs) {
-                self.fx.switch = Some((self.fx_arm(w::SWITCH_MS), self.mode));
-            }
-            if on(a.stagger) {
-                self.fx.list = Some((self.fx_arm(w::LIST_MS), self.mode));
-            }
-            if self.mode == Mode::Player
-                && on(a.track_intro)
-                && self.queue.current().is_some()
-                && !track_changed
-            {
+            self.fx.switch = Some((self.fx_arm(w::SWITCH_MS), self.mode));
+            if self.mode == Mode::Player && self.queue.current().is_some() && !track_changed {
                 self.fx.track_intro = Some(self.fx_arm(w::TRACK_INTRO_MS));
             }
         }
 
-        // Library tab / opened playlist / Settings tab changes → tab pop + list cascade.
+        // Library tab / Settings tab changes → tab pop.
         if self.library_ui.tab != self.fx.last_library_tab {
             self.fx.last_library_tab = self.library_ui.tab;
-            if on(a.tabs) {
-                self.fx.tabbar = Some(self.fx_arm(w::SWITCH_MS));
-            }
-            if on(a.stagger) {
-                self.fx.list = Some((self.fx_arm(w::LIST_MS), Mode::Library));
-            }
-        }
-        if self.library_ui.open_playlist != self.fx.last_open_playlist {
-            self.fx.last_open_playlist = self.library_ui.open_playlist.clone();
-            if on(a.stagger) {
-                self.fx.list = Some((self.fx_arm(w::LIST_MS), Mode::Library));
-            }
+            self.fx.tabbar = Some(self.fx_arm(w::SWITCH_MS));
         }
         let settings_tab = self.settings.as_ref().map(|s| s.tab);
         if settings_tab != self.fx.last_settings_tab {
             let switched_within = settings_tab.is_some() && self.fx.last_settings_tab.is_some();
             self.fx.last_settings_tab = settings_tab;
             if switched_within {
-                if on(a.tabs) {
-                    self.fx.tabbar = Some(self.fx_arm(w::SWITCH_MS));
-                }
-                if on(a.stagger) {
-                    self.fx.list = Some((self.fx_arm(w::LIST_MS), Mode::Settings));
-                }
-            }
-        }
-
-        // A search just finished → results cascade (covers every entry path to results).
-        if self.search.searching != self.fx.last_searching {
-            let finished = self.fx.last_searching && !self.search.searching;
-            self.fx.last_searching = self.search.searching;
-            if finished && on(a.stagger) {
-                self.fx.list = Some((self.fx_arm(w::LIST_MS), Mode::Search));
+                self.fx.tabbar = Some(self.fx_arm(w::SWITCH_MS));
             }
         }
 
@@ -519,25 +417,20 @@ impl App {
         let popup_mask = self.fx_popup_mask();
         let newly_opened = popup_mask & !self.fx.last_popup_mask;
         self.fx.last_popup_mask = popup_mask;
-        if newly_opened != 0 && on(a.popup_fade) {
+        if newly_opened != 0 {
             self.fx.popup = Some(self.fx_arm(w::POPUP_MS));
         }
 
-        self.detect_lyrics_fx_when(on(a.lyrics));
+        self.detect_lyrics_fx();
     }
 
     /// Diff the synced-lyric row separately so the animation-clock fast path need not scan every
     /// unrelated one-shot FX anchor. Reconciliation writes `active_index` immediately before
     /// this call, keeping the rendered row and flash on the same animation turn.
     pub(in crate::app) fn detect_lyrics_fx(&mut self) {
-        let a = self.animations();
-        self.detect_lyrics_fx_when(a.master && a.lyrics);
-    }
-
-    fn detect_lyrics_fx_when(&mut self, enabled: bool) {
         use crate::ui::anim::fx_window as w;
 
-        if matches!(self.mode, Mode::Player) && self.lyrics.visible && enabled {
+        if matches!(self.mode, Mode::Player) && self.lyrics.visible {
             let idx = self.current_loaded_lyrics().and(self.lyrics.active_index);
             if idx != self.fx.last_lyric_index {
                 self.fx.last_lyric_index = idx;
@@ -557,52 +450,19 @@ impl App {
 
     /// Whether the "DJAI" mascot on the DJAI start screen should be dancing right now. True
     /// only on the DJAI view *before any conversation has started*, while a track is actively
-    /// playing and the global animation master switch is on. Unlike the player path this gates on
-    /// `master` directly (not `active()`), so the mascot grooves even when every per-effect player
-    /// toggle is off — the dance is its own thing. When this is false the mascot renders a clean
-    /// resting pose and the tick stays asleep.
+    /// playing. When this is false the mascot renders a clean resting pose and the tick stays
+    /// asleep.
     pub fn ai_mascot_active(&self) -> bool {
         matches!(self.mode, Mode::Ai)
             && self.ai.messages.is_empty()
             && !self.playback.paused
             && self.queue.current().is_some()
-            && self.animations().master
     }
 
-    /// The live animation config (per-effect toggles) with `master` resolved for the
-    /// current mode (music vs dedicated Radio); read by the player view each frame and by
-    /// the nav bar's ✨ toggle. Returned by value — persist `self.config`, never this copy,
-    /// or the Radio/music inherit link gets baked into the file.
-    pub fn animations(&self) -> crate::config::AnimationsConfig {
-        self.config.animations
-    }
-
-    /// Current animation frame counter — advances ~30×/s while [`Self::animation_active`].
+    /// Current animation frame counter — advances at [`ANIM_FPS`] while
+    /// [`Self::animation_active`].
     pub fn anim_frame(&self) -> u64 {
         self.anim.anim_frame
-    }
-
-    /// Flip the animation master switch and persist it. Shared by the `A` shortcut ([`Action::ToggleAnimations`]) and
-    /// the ✨ nav-bar button, so both paths behave identically (DRY). Shows a transient ✓/✗
-    /// toast (auto-expired centrally by [`App::update`]).
-    pub(in crate::app) fn toggle_animations(&mut self) -> Vec<Cmd> {
-        let on = !self.animations().master;
-        self.config.animations.master = on;
-        if !on {
-            self.fx.cancel();
-        }
-        // If the Settings screen is open, its draft is the source of truth on close
-        // (`SettingsDraft::apply_to` copies `draft.animations` wholesale), so mirror the flip there
-        // too — otherwise closing Settings would silently revert what the user just toggled.
-        if let Some(s) = self.settings.as_mut() {
-            s.draft.animations.master = on;
-        }
-        self.status.kind = StatusKind::Info;
-        self.status.text = format!("Animations: {}", if on { "✓" } else { "✗" });
-        self.dirty = true;
-        vec![Cmd::Persist(PersistCmd::Config(Box::new(
-            self.config.clone(),
-        )))]
     }
 
     /// A bitmask of visible surfaces that can cover album art. Keeping each popup/modal distinct

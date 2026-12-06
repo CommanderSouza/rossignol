@@ -1,5 +1,4 @@
-//! Command Palette (`Ctrl+K`) tests: chapter jump, Settings jump, in-memory preview &
-//! Esc revert, Enter-only EQ apply, context-action gating, Korean query, and footer discoverability.
+//! Command Palette (`Ctrl+K`) tests: chapter jump, Settings jump, Enter-only EQ apply, context-action gating, Korean query, and footer discoverability.
 
 use super::*;
 use crate::app::command_palette::PaletteTarget;
@@ -126,13 +125,6 @@ fn eq_preset_never_live_previews_and_applies_only_on_enter() {
         app.audio.preset, initial_eq,
         "EQ must not preview on select"
     );
-    assert!(
-        !app.overlays
-            .command_palette
-            .as_ref()
-            .is_some_and(|s| s.preview_active())
-    );
-
     let mut enter_cmds = app.update(Msg::Key(key(KeyCode::Enter)));
     assert!(
         enter_cmds
@@ -255,30 +247,4 @@ fn palette_text_zoom_actions_step_zoom() {
         cmd,
         Cmd::Persist(PersistCmd::Config(cfg)) if cfg.text_zoom == Some(percent)
     )));
-}
-
-#[test]
-fn palette_commits_update_open_settings_draft() {
-    let mut app = App::new(100);
-    app.update(Msg::Key(key(KeyCode::Char('o'))));
-    assert!(app.settings.is_some());
-    app.settings.as_mut().unwrap().draft.animations.fps = 12;
-
-    app.update(Msg::Key(ctrl_k()));
-    type_str(&mut app, "seekbar glow");
-    select_palette(&mut app, |target| {
-        matches!(target, PaletteTarget::Animation(Field::AnimSeekbar))
-    });
-    app.update(Msg::Key(key(KeyCode::Enter)));
-    let draft = &app.settings.as_ref().unwrap().draft.animations;
-    assert!(draft.seekbar);
-    assert!(draft.master);
-    assert_eq!(draft.fps, 12);
-
-    assert!(app.config.animations.master);
-
-    let mut cmds = app.close_settings();
-    admit_player_transition(&mut app, &mut cmds);
-    assert!(app.config.animations.master);
-    assert_eq!(app.config.animations.fps, 12);
 }

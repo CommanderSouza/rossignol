@@ -105,7 +105,6 @@ pub fn default_bindings() -> Vec<(KeyContext, Action, Chord)> {
         (C::Global, A::OpenCommandPalette, ctrl('k')),
         (C::Global, A::OpenContextMenu, shift(KeyCode::F(10))),
         (C::Global, A::ToggleAbout, key(KeyCode::F(2))),
-        (C::Global, A::ToggleAnimations, ch('A')),
         (C::Global, A::ToggleControlBox, ch('B')),
         (C::Global, A::WhyAi, ch('w')),
         (C::Global, A::Quit, ctrl('q')),

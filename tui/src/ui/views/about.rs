@@ -249,20 +249,8 @@ fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
     let close_row = push_row(&mut constraints, Constraint::Min(1));
     let rows = Layout::vertical(constraints).split(area);
 
-    // Name + version — with a gradient band sweeping the brand while the About animation is on.
-    let name = crate::ui::anim::about_brand_line(app, "Rossignol", env!("CARGO_PKG_VERSION"))
-        .unwrap_or_else(|| {
-            Line::from(vec![
-                Span::styled(
-                    "Rossignol",
-                    crate::ui::popup_style(R::TextPrimary).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(
-                    format!("  v{}", env!("CARGO_PKG_VERSION")),
-                    crate::ui::popup_style(R::TextMuted),
-                ),
-            ])
-        });
+    // Name + version, with a gradient band sweeping the brand.
+    let name = crate::ui::anim::about_brand_line(app, "Rossignol", env!("CARGO_PKG_VERSION"));
     frame.render_widget(
         Paragraph::new(name).alignment(Alignment::Center),
         rows[name_row],

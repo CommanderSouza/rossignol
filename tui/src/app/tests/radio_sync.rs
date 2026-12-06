@@ -29,6 +29,7 @@ fn cache_time_updates_playback_and_coalesces_redraws() {
 fn returning_to_player_renders_latest_offscreen_progress() {
     let mut app = radio_playing("groove");
     app.mode = Mode::Search;
+    app.update(Msg::Resize); // seed the one-shot anchors (the launch intro arms a redraw)
     app.dirty = false;
 
     app.update(PlayerMsg::TimePos(75.4));

@@ -108,6 +108,7 @@ mod audio_output_picker;
 pub use audio_output_picker::*;
 mod artist;
 mod artwork;
+pub use artwork::ANIM_FPS;
 mod clipboard;
 mod command_palette;
 pub use command_palette::{CommandPaletteState, PaletteCategory, PaletteEntry};
@@ -416,7 +417,7 @@ pub struct App {
     pub anim: Animation,
     /// One-shot animation feedback: start frames for event-driven effects (toast reveal, track
     /// intro, volume flash, …) plus the last-observed values `update` diffs to fire them.
-    /// See [`FxState`]; all of it is inert until the matching animation flags are enabled.
+    /// See [`FxState`].
     pub fx: FxState,
 
     /// Whether the terminal currently holds input focus (DECSET ?1004, fed by [`Msg::Focus`]).

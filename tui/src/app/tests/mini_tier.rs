@@ -194,7 +194,7 @@ fn tier_flip_moves_the_art_geometry_key() {
 }
 
 #[test]
-fn mini_title_marquees_on_overflow_with_animations_off() {
+fn mini_title_marquees_on_overflow() {
     let mut app = App::new(100);
     app.queue.set(
         vec![Song::remote(
@@ -206,17 +206,13 @@ fn mini_title_marquees_on_overflow_with_animations_off() {
         0,
     );
     app.mode = Mode::Player;
-    assert!(
-        !app.config.animations.master,
-        "every animation toggle is off"
-    );
 
     app.anim.anim_frame = 0;
     let first = render_app_buffer(&app, 28, 8);
     assert_eq!(app.bridges.ui_tier.get(), UiTier::Mini);
     assert!(
         app.animation_active(),
-        "a clipped mini title must keep the clock awake with the masters off"
+        "a clipped mini title must keep the clock awake"
     );
     let title_y = (0..8)
         .find(|&y| buffer_row(&first, y).contains("Extremely"))
@@ -232,11 +228,13 @@ fn mini_title_marquees_on_overflow_with_animations_off() {
 }
 
 #[test]
-fn mini_title_that_fits_stays_byte_identical_and_lets_the_clock_sleep() {
+fn mini_title_that_fits_stays_byte_identical_and_lets_a_paused_clock_sleep() {
     let mut app = App::new(100);
     app.queue
         .set(vec![Song::remote("short", "Tiny", "A", "0:10")], 0);
     app.mode = Mode::Player;
+    app.playback.paused = true;
+    app.fx.until = 0;
 
     app.anim.anim_frame = 0;
     let first = render_app_buffer(&app, 28, 8);
@@ -246,13 +244,14 @@ fn mini_title_that_fits_stays_byte_identical_and_lets_the_clock_sleep() {
     );
     app.anim.anim_frame = 60;
     let later = render_app_buffer(&app, 28, 8);
-    for y in 0..8 {
-        assert_eq!(
-            buffer_row(&first, y),
-            buffer_row(&later, y),
-            "off-mode mini renders byte-identically when nothing overflows"
-        );
-    }
+    let title_y = (0..8)
+        .find(|&y| buffer_row(&first, y).contains("Tiny"))
+        .expect("mini title row");
+    assert_eq!(
+        buffer_row(&first, title_y),
+        buffer_row(&later, title_y),
+        "a fitting mini title renders byte-identically when nothing overflows"
+    );
 }
 
 #[test]

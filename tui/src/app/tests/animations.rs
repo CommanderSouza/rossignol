@@ -1,41 +1,9 @@
 use super::*;
 
 #[test]
-fn losing_terminal_focus_parks_animations_then_regaining_resumes() {
+fn overlays_do_not_park_animations() {
     let mut app = app_playing(1, 0);
     app.playback.paused = false;
-    // Master + one effect on → animations are logically running.
-    app.config.animations.master = true;
-    app.config.animations.controls = true;
-    assert!(
-        app.config.animations.pause_unfocused,
-        "pause_unfocused defaults on"
-    );
-    // Focused by default (the safe state for terminals that never report focus) → clock runs.
-    assert!(app.focused);
-    assert!(app.animation_active());
-    // Losing focus (window minimized / behind another) parks the ~fps tick...
-    app.update(Msg::Focus(false));
-    assert!(!app.focused);
-    assert!(!app.animation_active());
-    // ...and regaining it resumes immediately.
-    app.update(Msg::Focus(true));
-    assert!(app.animation_active());
-    // Opting out keeps animating even while unfocused.
-    app.config.animations.pause_unfocused = false;
-    app.update(Msg::Focus(false));
-    assert!(
-        app.animation_active(),
-        "pause_unfocused=false should keep animating unfocused"
-    );
-}
-
-#[test]
-fn overlays_do_not_park_animations_but_focus_still_does() {
-    let mut app = app_playing(1, 0);
-    app.playback.paused = false;
-    app.config.animations.master = true;
-    app.config.animations.controls = true;
 
     assert!(app.animation_active());
 
@@ -62,56 +30,21 @@ fn overlays_do_not_park_animations_but_focus_still_does() {
         app.animation_active(),
         "Why-DJAI overlay should not pause the background animation"
     );
-
-    app.update(Msg::Focus(false));
-    assert!(
-        !app.animation_active(),
-        "focus loss still parks animations even while an overlay is visible"
-    );
 }
 
-/// Every animation flag on, every one-shot mid-flight, every screen and overlay, several
+/// Every one-shot mid-flight, every screen and overlay, several
 /// terminal sizes (down to tiny), and several frames into the windows — all
 /// of it must render without panicking. This is the smoke net for the direct-cell overlay
 /// effects (bursts, flashes, fades, sparkles), whose coordinate math is easiest to get wrong
 /// at edge sizes.
 
 #[test]
-fn all_animations_on_render_every_view_without_panic() {
+fn all_animations_render_every_view_without_panic() {
     let mut app = app_playing(3, 0);
     app.playback.paused = false;
     app.playback.time_pos = Some(30.0);
     app.playback.time_pos_at = Some(Instant::now());
     app.playback.duration = Some(120.0);
-
-    let a = &mut app.config.animations;
-    a.master = true;
-    a.title = true;
-    a.heart = true;
-    a.seekbar = true;
-    a.spinner = true;
-    a.eq_bars = true;
-    a.controls = true;
-    a.border = true;
-    a.track_intro = true;
-    a.lyrics = true;
-    a.toast = true;
-    a.volume_flash = true;
-    a.like_burst = true;
-    a.seek_flash = true;
-    a.selection = true;
-    a.stagger = true;
-    a.caret = true;
-    a.tabs = true;
-    a.popup_fade = true;
-    a.activity = true;
-    a.about_fx = true;
-    a.time_glow = true;
-    a.progress_sparkle = true;
-    a.border_chase = true;
-    a.pause_flash = true;
-    a.error_shake = true;
-    assert!(app.config.animations.active());
 
     // Content for every effect to chew on.
     let cur = app.queue.current().unwrap().clone();
@@ -147,7 +80,6 @@ fn all_animations_on_render_every_view_without_panic() {
     app.fx.seek = Some(0);
     app.fx.switch = Some((0, Mode::Player));
     app.fx.tabbar = Some(0);
-    app.fx.list = Some((0, Mode::Library));
     app.fx.popup = Some(0);
     app.fx.lyric = Some(0);
     app.fx.pause = Some(0);
@@ -177,8 +109,6 @@ fn all_animations_on_render_every_view_without_panic() {
         if mode == Mode::Settings && app.settings.is_none() {
             app.open_settings();
         }
-        // Also point the cascade at this view so its stagger path runs.
-        app.fx.list = Some((0, mode));
         for _ in 0..4 {
             // A few frames into every window (advances anim_frame via the real tick).
             app.update(Msg::AnimTick);
@@ -192,8 +122,6 @@ fn all_animations_on_render_every_view_without_panic() {
 #[test]
 fn volume_change_arms_the_volume_flash_from_any_path() {
     let mut app = app_playing(1, 0);
-    app.config.animations.master = true;
-    app.config.animations.volume_flash = true;
     app.update(Msg::Resize); // seed the diff anchors from launch state
     assert!(app.fx.volume.is_none(), "no phantom flash at startup");
     // The detection is a state diff, so it doesn't matter *which* path changed the volume
@@ -208,8 +136,6 @@ fn volume_change_arms_the_volume_flash_from_any_path() {
 #[test]
 fn pause_toggle_arms_the_pause_flash_but_track_changes_do_not() {
     let mut app = app_playing(2, 0);
-    app.config.animations.master = true;
-    app.config.animations.pause_flash = true;
     app.playback.time_pos = Some(42.0); // mid-track: a user toggle always has a position
     app.update(Msg::Resize); // seed the diff anchors from launch state
     assert!(app.fx.pause.is_none(), "no phantom flash at startup");
@@ -221,7 +147,7 @@ fn pause_toggle_arms_the_pause_flash_but_track_changes_do_not() {
 
     // A track change flips `paused` as a loading side effect — that must not read as a
     // user pause, so the wave stays quiet.
-    app.fx.cancel();
+    app.fx.pause = None;
     app.queue.next(false);
     app.playback.time_pos = None; // `reset_progress` clears the position with the flip
     app.playback.paused = false;
@@ -250,58 +176,43 @@ fn pause_toggle_arms_the_pause_flash_but_track_changes_do_not() {
 }
 
 #[test]
-fn error_shake_arms_the_toast_window_without_the_typewriter() {
+fn status_messages_arm_the_toast_window() {
     let mut app = app_playing(1, 0);
-    app.config.animations.master = true;
-    app.config.animations.error_shake = true; // toast (typewriter) itself stays OFF
     app.update(Msg::Resize);
+    assert!(app.fx.toast.is_none());
 
-    // An info message must not arm anything: the shake is error feedback only.
     // (`detect_fx(true, ..)` is the central diff with "the status changed this turn".)
-    app.set_status_info("saved");
-    app.detect_fx(true, false);
-    assert!(app.fx.toast.is_none(), "info must not arm the shake window");
-
     app.set_status_error("boom");
     app.detect_fx(true, false);
-    assert!(app.fx.toast.is_some(), "an error arms the shared window");
+    assert!(app.fx.toast.is_some(), "a status message arms the window");
     assert!(app.fx_active());
 }
 
 #[test]
-fn idle_event_feedback_does_not_keep_the_player_clock_awake() {
+fn idle_event_feedback_does_not_keep_the_player_clock_awake_while_paused() {
     let mut app = app_playing(1, 0);
-    let a = &mut app.config.animations;
-    a.master = true;
-    a.like_burst = true;
-    a.track_intro = true;
-    a.seek_flash = true;
-    a.volume_flash = true;
-    a.toast = true;
-    assert!(a.active(), "the configured flags are enabled");
+    app.playback.paused = true;
+    app.fx.until = 0;
     assert!(!app.fx_active(), "no feedback window is armed");
     assert!(
         !app.animation_active(),
-        "idle feedback must not redraw throughout playback"
+        "a paused player with nothing armed lets the clock sleep"
     );
 
-    app.config.animations.controls = true;
+    app.playback.paused = false;
     assert!(
         app.animation_active(),
-        "a continuous player effect wakes it"
+        "the playing player's continuous effects wake it"
     );
 }
 
 #[test]
 fn visible_player_selections_wake_the_ambient_clock() {
     let mut app = app_playing(1, 0);
-    app.config.animations.master = true;
-    app.config.animations.selection = true;
-    assert!(!app.animation_active(), "no selection surface is visible");
+    app.playback.paused = false;
 
     app.queue_popup.open = true;
     assert!(app.animation_active(), "queue selection should breathe");
-    assert_eq!(app.animation_draw_fps(), 12);
     app.queue_popup.open = false;
 
     app.dropdowns.eq_open = true;
@@ -314,6 +225,7 @@ fn visible_player_selections_wake_the_ambient_clock() {
     );
 
     app.playback.paused = true;
+    app.fx.until = 0;
     assert!(
         !app.animation_active(),
         "player selections retain the pause gate"
@@ -323,50 +235,23 @@ fn visible_player_selections_wake_the_ambient_clock() {
 #[test]
 fn running_download_wakes_the_player_activity_clock() {
     let mut app = app_playing(1, 0);
-    app.config.animations.master = true;
-    app.config.animations.activity = true;
-    assert!(!app.animation_active(), "no activity is visible");
-
+    app.playback.paused = true;
+    app.fx.until = 0;
     let id = app.queue.current().unwrap().video_id.clone();
     app.downloads
         .active
         .insert(id.clone(), DownloadState::Running(42));
+    app.playback.paused = false;
     assert!(app.animation_active(), "download spinner should advance");
-    assert_eq!(app.animation_draw_fps(), 12);
 
     app.downloads.active.insert(id, DownloadState::Done);
+    app.playback.paused = true;
     assert!(!app.animation_active(), "completed downloads are static");
-}
-
-#[test]
-fn turning_the_master_off_cancels_armed_feedback() {
-    let mut app = app_playing(1, 0);
-    app.config.animations.master = true;
-    app.config.animations.volume_flash = true;
-    app.update(Msg::Resize);
-    app.playback.volume -= 5;
-    app.update(Msg::Resize);
-    assert!(app.fx_active());
-
-    app.toggle_animations();
-    assert!(!app.animations().master);
-    assert!(!app.fx_active());
-    assert!(!app.animation_active());
-
-    app.toggle_animations();
-    assert!(app.animations().master);
-    assert!(!app.fx_active(), "cancelled feedback must not resume");
-    assert!(
-        !app.animation_active(),
-        "idle feedback flag keeps the clock asleep"
-    );
 }
 
 #[test]
 fn volume_edge_flash_blinks_color_without_moving_cells() {
     let mut app = app_playing(1, 0);
-    app.config.animations.master = true;
-    app.config.animations.volume_flash = true;
     let snapshot = |app: &App| {
         let buf = render_app_buffer(app, 80, 20);
         let rect = app
@@ -431,30 +316,9 @@ fn volume_edge_flash_blinks_color_without_moving_cells() {
 }
 
 #[test]
-fn fx_triggers_gate_on_master_and_flag() {
-    let mut app = app_playing(1, 0);
-    app.update(Msg::Resize);
-    // Flag on but master off → the anchor updates, nothing arms, clock stays asleep.
-    app.config.animations.volume_flash = true;
-    app.playback.volume -= 5;
-    app.update(Msg::Resize);
-    assert!(app.fx.volume.is_none());
-    assert!(!app.fx_active());
-    // Master on but this flag off → same.
-    app.config.animations.master = true;
-    app.config.animations.volume_flash = false;
-    app.playback.volume -= 5;
-    app.update(Msg::Resize);
-    assert!(app.fx.volume.is_none());
-    assert!(!app.fx_active());
-}
-
-#[test]
 fn new_status_text_arms_the_toast_even_while_paused() {
     let mut app = app_playing(1, 0);
     app.playback.paused = true;
-    app.config.animations.master = true;
-    app.config.animations.toast = true;
     app.update(Msg::Resize);
     assert!(app.fx.toast.is_none());
     // A real reducer path that sets a status message.
@@ -473,9 +337,6 @@ fn new_status_text_arms_the_toast_even_while_paused() {
 #[test]
 fn track_change_arms_the_intro_and_suppresses_the_like_burst() {
     let mut app = app_playing(2, 0);
-    app.config.animations.master = true;
-    app.config.animations.track_intro = true;
-    app.config.animations.like_burst = true;
     // Pre-favorite the *next* track: when it becomes current, the liked flag flips — but as a
     // side effect of the track change, not a fresh like, so no burst.
     let next = app.queue.ordered_iter().nth(1).unwrap().clone();
@@ -502,8 +363,6 @@ fn track_change_arms_the_intro_and_suppresses_the_like_burst() {
 #[test]
 fn opening_a_popup_arms_the_fade_in_once() {
     let mut app = app_playing(1, 0);
-    app.config.animations.master = true;
-    app.config.animations.popup_fade = true;
     app.update(Msg::Resize);
     assert!(app.fx.popup.is_none());
     app.overlays.help_visible = true;
@@ -523,8 +382,6 @@ fn opening_a_popup_arms_the_fade_in_once() {
 #[test]
 fn switching_search_source_to_audio_output_rearms_popup_fade() {
     let mut app = app_playing(1, 0);
-    app.config.animations.master = true;
-    app.config.animations.popup_fade = true;
     app.update(Msg::Resize);
 
     app.dropdowns.search_source_open = true;
@@ -544,8 +401,6 @@ fn switching_search_source_to_audio_output_rearms_popup_fade() {
 #[test]
 fn caret_and_ambient_effects_wake_the_clock_off_the_player() {
     let mut app = App::new(100);
-    app.config.animations.master = true;
-    app.config.animations.caret = true;
     assert!(
         !app.animation_active(),
         "player view has no text input — nothing to blink"
@@ -555,16 +410,8 @@ fn caret_and_ambient_effects_wake_the_clock_off_the_player() {
         app.animation_active(),
         "the search box caret blinks with nothing playing at all"
     );
-    app.config.animations.caret = false;
-    assert!(!app.animation_active());
-    // Activity dots while a search is in flight.
-    app.config.animations.activity = true;
-    app.search.searching = true;
-    assert!(app.animation_active());
-    app.search.searching = false;
-    assert!(!app.animation_active());
     // The About card's sparkles animate over any screen.
-    app.config.animations.about_fx = true;
+    app.mode = Mode::Player;
     app.overlays.about_visible = true;
     assert!(app.animation_active());
     app.overlays.about_visible = false;
@@ -574,26 +421,21 @@ fn caret_and_ambient_effects_wake_the_clock_off_the_player() {
 #[test]
 fn ambient_effects_draw_at_a_lower_cadence_than_one_shots() {
     let mut app = App::new(100);
-    app.config.animations.master = true;
-    app.config.animations.caret = true;
     app.mode = Mode::Search;
     // Ambient-only (a blinking caret) redraws at a capped cadence…
     assert_eq!(app.animation_draw_fps(), 12);
     // …but a live one-shot window lifts drawing back to the full tick rate.
-    app.config.animations.toast = true;
     app.update(Msg::ApiModeResolved {
         mode: ApiMode::Anonymous,
         had_cookie: true,
     });
     assert!(app.fx_active());
-    assert_eq!(app.animation_draw_fps(), app.animation_tick_fps());
+    assert_eq!(app.animation_draw_fps(), crate::app::ANIM_FPS);
 }
 
 #[test]
 fn animation_tick_fast_path_skips_unrelated_fx_anchor_scans() {
     let mut app = app_playing(1, 0);
-    app.config.animations.master = true;
-    app.config.animations.volume_flash = true;
     app.fx.last_volume = app.playback.volume;
     app.playback.volume = app.playback.volume.saturating_sub(5);
     let anchor = app.fx.last_volume;
@@ -617,27 +459,26 @@ fn animation_tick_fast_path_skips_unrelated_fx_anchor_scans() {
 fn ai_mascot_animation_redraws_only_when_pose_can_change() {
     let mut app = app_playing(1, 0);
     app.mode = Mode::Ai;
+    app.ai.focus = crate::app::AiFocus::Suggestions;
     app.playback.paused = false;
-    app.config.animations.master = true;
-    app.config.animations.fps = 30;
+    app.fx.until = 0;
     let asset = crate::ui::mascot::generated::clawd::LADDER[0].1;
 
     assert!(app.animation_active());
-    assert_eq!(app.animation_tick_fps(), 30);
     assert_eq!(app.animation_draw_fps(), asset.fps);
 
     let mut last_redrawn_frame = crate::ui::mascot::render::frame_index_for_tick(
         app.anim.anim_frame,
-        app.animation_tick_fps(),
+        crate::app::ANIM_FPS,
         asset,
     );
     let mut redraws = 0;
-    for _ in 0..30 {
+    for _ in 0..crate::app::ANIM_FPS {
         app.dirty = false;
         app.update(Msg::AnimTick);
         let frame = crate::ui::mascot::render::frame_index_for_tick(
             app.anim.anim_frame,
-            app.animation_tick_fps(),
+            crate::app::ANIM_FPS,
             asset,
         );
         redraws += usize::from(app.dirty);
@@ -653,69 +494,39 @@ fn ai_mascot_animation_redraws_only_when_pose_can_change() {
 #[test]
 fn marquee_animation_advances_every_tick_but_redraws_only_on_steps() {
     let mut marquee = App::new(100);
-    marquee.config.animations.fps = 30;
     marquee.bridges.marquee_ran.set(true);
-    assert_eq!(marquee.animation_draw_fps(), 5);
+    assert_eq!(marquee.animation_draw_fps(), 10);
 
     let mut redraws = 0;
-    for expected_frame in 1..=30 {
+    for expected_frame in 1..=u64::from(crate::app::ANIM_FPS) {
         marquee.dirty = false;
         marquee.update(Msg::AnimTick);
         assert_eq!(marquee.anim_frame(), expected_frame);
         redraws += usize::from(marquee.dirty);
     }
-    assert_eq!(redraws, 5);
+    assert_eq!(redraws, 10);
 }
 
 #[test]
 fn inactive_to_active_transition_retains_fractional_draw_credit() {
     let mut app = App::new(100);
     app.mode = Mode::Search;
-    app.config.animations.master = true;
-    app.config.animations.caret = true;
-    app.config.animations.fps = 30;
     assert_eq!(app.animation_draw_fps(), 12);
 
-    // Two delivered ticks leave 24/30 credit without drawing.
-    for _ in 0..2 {
+    // Four delivered ticks leave 48/60 credit without drawing.
+    for _ in 0..4 {
         app.dirty = false;
         app.update(Msg::AnimTick);
         assert!(!app.dirty);
     }
-    assert_eq!(app.anim.anim_draw_credit, 24);
+    assert_eq!(app.anim.anim_draw_credit, 48);
 
-    // Focus parking is only an Interval polling gate. It must not reset the reducer's cadence.
+    // Focus changes must not reset the reducer's cadence.
     app.update(Msg::Focus(false));
     app.update(Msg::Focus(true));
     app.dirty = false;
     app.update(Msg::AnimTick);
-    assert_eq!(app.anim_frame(), 3);
-    assert_eq!(app.anim.anim_draw_credit, 6);
-    assert!(app.dirty, "the retained 24/30 credit makes tick three draw");
-}
-
-#[test]
-fn toggling_animations_while_settings_open_survives_close() {
-    let mut app = app_playing(1, 0);
-    // Open settings; the draft is seeded from the (off) live config.
-    app.update(Msg::Key(key(KeyCode::Char('o'))));
-    assert!(app.settings.is_some());
-    assert!(!app.config.animations.master);
-    // Toggle via the shared path (what both the `A` key and the ✨ click call).
-    let cmds = app.toggle_animations();
-    assert!(app.config.animations.master);
-    assert!(
-        cmds.iter()
-            .any(|c| matches!(c, Cmd::Persist(PersistCmd::Config(_)))),
-        "toggle persists"
-    );
-    // The draft must mirror the flip; otherwise close commits the stale (off) draft over it.
-    assert!(app.settings.as_ref().unwrap().draft.animations.master);
-    // Closing settings commits the draft → config; the toggle must stick, not revert.
-    let mut cmds = app.close_settings();
-    admit_player_transition(&mut app, &mut cmds);
-    assert!(
-        app.config.animations.master,
-        "close_settings must not revert the toggle"
-    );
+    assert_eq!(app.anim_frame(), 5);
+    assert_eq!(app.anim.anim_draw_credit, 0);
+    assert!(app.dirty, "the retained 48/60 credit makes tick five draw");
 }

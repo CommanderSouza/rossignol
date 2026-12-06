@@ -531,8 +531,6 @@ fn lyric_clock_redraws_only_at_boundaries_and_parks_outside_active_player() {
 #[test]
 fn animation_tick_reconciles_the_lyric_row_before_arming_its_flash() {
     let mut app = synced_app(&[0.0, 5.0], 1.0, 10.0);
-    app.config.animations.master = true;
-    app.config.animations.lyrics = true;
     app.playback.time_pos = Some(5.1);
     app.playback.time_pos_at = Some(Instant::now());
     app.lyrics.active_index = Some(0);

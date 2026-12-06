@@ -117,15 +117,6 @@ fn render_sub_bar(
         frame.render_widget(Paragraph::new(line), area);
         return;
     }
-    if state.preview_active() {
-        let notice = "Live preview (in memory only · Enter save · Esc revert)";
-        let line = Line::from(Span::styled(
-            truncate_to_width(notice, usize::from(area.width)),
-            crate::ui::popup_style(R::Accent),
-        ));
-        frame.render_widget(Paragraph::new(line), area);
-        return;
-    }
     let sep = "─";
     let line = Line::from(Span::styled(
         sep.repeat(usize::from(area.width)),
@@ -178,7 +169,6 @@ fn render_results(
         };
         let badge_role = match entry.category {
             PaletteCategory::Chapter | PaletteCategory::Bookmark => R::Accent,
-            PaletteCategory::Animation => R::AccentAlt,
             PaletteCategory::Eq | PaletteCategory::Setting => R::Success,
             _ => R::TextMuted,
         };

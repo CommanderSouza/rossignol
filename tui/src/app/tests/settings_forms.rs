@@ -330,10 +330,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         draft.ai_enabled = true;
         draft.autoplay_streaming = false;
         draft.streaming_mode = crate::streaming::StreamingMode::Balanced;
-        draft.animations.fps = crate::config::FPS_DEFAULT;
-        draft.animations.pause_unfocused = true;
-        draft.animations.master = false;
-        draft.animations.title = false;
     }
 
     change_stored!(SettingsTab::General, Field::Mouse);
@@ -368,23 +364,4 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         app.settings.as_ref().unwrap().draft.streaming_mode,
         crate::streaming::StreamingMode::Discovery
     );
-
-    change_stored!(SettingsTab::Graphics, Field::AnimFps);
-    assert_eq!(
-        app.settings.as_ref().unwrap().draft.animations.fps,
-        crate::config::FPS_DEFAULT + settings::ANIM_FPS_STEP
-    );
-    change_stored!(SettingsTab::Graphics, Field::AnimPauseUnfocused);
-    assert!(
-        !app.settings
-            .as_ref()
-            .unwrap()
-            .draft
-            .animations
-            .pause_unfocused
-    );
-    change_stored!(SettingsTab::Graphics, Field::AnimMaster);
-    assert!(app.settings.as_ref().unwrap().draft.animations.master);
-    change_stored!(SettingsTab::Graphics, Field::AnimTitle);
-    assert!(app.settings.as_ref().unwrap().draft.animations.title);
 }

@@ -524,11 +524,8 @@ fn distinct_working_pose(asset: &crate::ui::mascot::asset::MascotAsset) -> &'sta
 fn ai_empty_state_while_playing_renders_working_frame() {
     let mut app = app_playing(1, 0);
     app.mode = Mode::Ai;
-    app.config.animations.master = true;
-    // Pin the tick rate: frame_index_for_tick(15, fps=30) must land on the dance's
-    // frame 2 (arms up) regardless of future FPS_DEFAULT changes.
-    app.config.animations.fps = 30;
-    app.anim.anim_frame = 15;
+    // frame_index_for_tick(30, ANIM_FPS) must land on the dance's frame 2 (arms up).
+    app.anim.anim_frame = 30;
 
     assert!(app.ai_mascot_active());
 

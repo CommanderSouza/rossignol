@@ -20,9 +20,10 @@ pub(super) fn status_line_parts_reusing(
     mut parts: StatusLineParts,
 ) -> StatusLineParts {
     parts.clear();
-    // A braille throbber leads the line when the spinner animation is on (no-op otherwise). It's a
-    // plain label, so `render_segments` keeps every later hit rect aligned to its rendered text.
-    if animated && let Some(spin) = crate::ui::anim::spinner_prefix(app) {
+    // A braille throbber leads the line. It's a plain label, so `render_segments` keeps every
+    // later hit rect aligned to its rendered text.
+    if animated {
+        let spin = crate::ui::anim::spinner_prefix(app);
         parts.push((None, Cow::Owned(format!("{spin} "))));
     }
     push_playback_state(&mut parts, app, minimal);
@@ -47,11 +48,9 @@ pub(super) fn status_line_parts_reusing(
         parts.push((None, Cow::Owned(format!("{gap}xfade {fade}"))));
     }
     push_eq(&mut parts, app, gap);
-    // Faux VU bars trail the EQ label when the EQ-bars animation is on (no-op otherwise).
-    if !minimal
-        && animated
-        && let Some(mut bars) = crate::ui::anim::eq_bars(app)
-    {
+    // Faux VU bars trail the EQ label.
+    if !minimal && animated {
+        let mut bars = crate::ui::anim::eq_bars(app);
         // `eq_bars` already owns this frame's five-glyph buffer. Prefix the separator in
         // place instead of formatting it into a second allocation and immediately dropping
         // the original. This keeps the single label segment (and therefore its exact cells)
@@ -224,8 +223,8 @@ fn push_taste_counts(parts: &mut StatusLineParts, app: &App, gap: &'static str, 
 }
 
 /// Download indicator for the current track, if one is in flight or finished. While one is
-/// actually running and the activity animation is on, a spinner stands in for the `⬇` so
-/// live progress reads as motion (same single cell, so the line never shifts).
+/// actually running, a spinner stands in for the `⬇` so live progress reads as motion (same
+/// single cell, so the line never shifts).
 fn push_download_tag(parts: &mut StatusLineParts, app: &App, gap: &'static str, minimal: bool) {
     if !minimal
         && let Some(s) = app.queue.current()
@@ -233,7 +232,7 @@ fn push_download_tag(parts: &mut StatusLineParts, app: &App, gap: &'static str, 
     {
         let tag = match state {
             DownloadState::Running(p) => {
-                let head = crate::ui::anim::download_spinner(app).unwrap_or("⬇");
+                let head = crate::ui::anim::download_spinner(app);
                 format!("{head} {p}%")
             }
             DownloadState::Done => "⬇ ✓".to_owned(),

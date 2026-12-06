@@ -11,15 +11,13 @@ pub use dialogs::{render_confirm, render_conflict};
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, HighlightSpacing, List, ListItem, ListState, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, MouseTarget, ScrollSurface};
-use crate::config::{
-    FPS_DEFAULT, FPS_MAX, FPS_MIN, SEEK_SECONDS_MAX, SEEK_SECONDS_MIN, SPEED_MAX, SPEED_MIN,
-};
+use crate::config::{SEEK_SECONDS_MAX, SEEK_SECONDS_MIN, SPEED_MAX, SPEED_MIN};
 use crate::keymap::Action;
 use crate::settings::{BAND_GAIN_MAX, BAND_GAIN_MIN};
 use crate::settings::{Field, FieldKind, SettingsState, SettingsTab};
@@ -214,13 +212,6 @@ fn field_value_text(
             &centered_bar(st.draft.eq_bands[i], BAND_GAIN_MIN, BAND_GAIN_MAX),
             &format!("{:+.0} dB", st.draft.eq_bands[i]),
         ),
-        (Field::AnimFps, _) => {
-            let fps = st.draft.animations.effective_fps();
-            slider_str(
-                &bar(f64::from(fps), f64::from(FPS_MIN), f64::from(FPS_MAX)),
-                &format!("{fps} fps"),
-            )
-        }
         (_, FieldKind::Select) => format!("< {} >", st.draft.value_display(field)),
         _ => st.draft.value_display(field),
     }
@@ -246,13 +237,11 @@ fn render_fields(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
             if i == focused_field {
                 selected = items.len();
             }
-            let row = items.len();
             items.push(field_row(
                 app,
                 st,
                 field,
                 i == focused_field,
-                row,
                 value_width,
             ));
             display_to_field.push(Some(i));
@@ -266,20 +255,17 @@ fn render_fields(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
             }
             // The header runs a light rule to the right edge so each group reads as its own
             // block. The list reserves the marker gutter on this row too.
-            let fade = |s: Style| {
-                crate::ui::anim::stagger_style(app, crate::app::Mode::Settings, items.len(), s)
-            };
             let rule_width = (area.width as usize)
                 .saturating_sub(UnicodeWidthStr::width(HL_SYMBOL))
                 .saturating_sub(UnicodeWidthStr::width(*title) + 1);
             items.push(ListItem::new(Line::from(vec![
                 Span::styled(
                     (*title).to_owned(),
-                    fade(theme::style(R::SettingsGroup).add_modifier(Modifier::BOLD)),
+                    theme::style(R::SettingsGroup).add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(
                     format!(" {}", "─".repeat(rule_width)),
-                    fade(theme::style(R::BorderMuted)),
+                    theme::style(R::BorderMuted),
                 ),
             ])));
             display_to_field.push(None);
@@ -287,13 +273,11 @@ fn render_fields(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
                 if i == focused_field {
                     selected = items.len();
                 }
-                let row = items.len();
                 items.push(field_row(
                     app,
                     st,
                     fields[i],
                     i == focused_field,
-                    row,
                     value_width,
                 ));
                 display_to_field.push(Some(i));
@@ -475,18 +459,13 @@ fn register_field_controls(
 
 /// One field row: a left-aligned label and its current value (with a slider bar for numeric
 /// fields, `< … >` arrows for cycles, and a caret for the text field being edited).
-/// `display_row` is the row's position in the rendered list, used by the cascade reveal —
-/// every span's style passes through `stagger_style`, an identity outside its window.
 fn field_row<'a>(
     app: &App,
     st: &SettingsState,
     field: Field,
     focused: bool,
-    display_row: usize,
     value_width: usize,
 ) -> ListItem<'a> {
-    let fade =
-        |s: Style| crate::ui::anim::stagger_style(app, crate::app::Mode::Settings, display_row, s);
     // Pad every label in this tab to the widest one (+ a 2-space gutter, min 20) so the value
     // column lines up regardless of label length. The value text itself is produced by the
     // shared `field_value_text`, so the click-target math stays in lockstep with the glyphs.
@@ -515,43 +494,10 @@ fn field_row<'a>(
     } else {
         R::SettingsValue
     };
-    // The frame-rate slider is the one row whose value isn't a single flat span: the track cells
-    // above the 30-fps mark are always red (a "this is heavy" danger zone) and the number reddens
-    // once fps > 30. The glyphs are byte-identical to `field_value_text`'s `AnimFps` arm, so the
-    // arrow hit-rects from `register_field_controls` stay in lockstep.
-    if field == Field::AnimFps {
-        let fps = st.draft.animations.effective_fps();
-        let track = bar(f64::from(fps), f64::from(FPS_MIN), f64::from(FPS_MAX));
-        // Every track cell past the 30-fps thumb is the red zone.
-        let width = track.chars().count().max(1);
-        let mark = ((f64::from(FPS_DEFAULT - FPS_MIN) / f64::from(FPS_MAX - FPS_MIN))
-            * (width - 1) as f64)
-            .round() as usize;
-        let normal: String = track.chars().take(mark + 1).collect();
-        let hot: String = track.chars().skip(mark + 1).collect();
-        let val_style = fade(theme::style(value_role));
-        // Keep a literal red foreground while preserving the value role's background.
-        let hot_style = fade(theme::style(value_role).fg(Color::Red));
-        let num = format!("{fps} fps");
-        let num_style = if fps > FPS_DEFAULT {
-            hot_style
-        } else {
-            val_style
-        };
-        return ListItem::new(Line::from(vec![
-            Span::styled(label, fade(theme::style(R::SettingsLabel))),
-            Span::styled("\u{2039} ".to_owned(), val_style),
-            Span::styled(normal, val_style),
-            Span::styled(hot, hot_style),
-            Span::styled("  ".to_owned(), val_style),
-            Span::styled(num, num_style),
-            Span::styled(" \u{203a}".to_owned(), val_style),
-        ]));
-    }
     let value = field_value_text(app, st, field, focused, value_width);
     ListItem::new(Line::from(vec![
-        Span::styled(label, fade(theme::style(R::SettingsLabel))),
-        Span::styled(value, fade(theme::style(value_role))),
+        Span::styled(label, theme::style(R::SettingsLabel)),
+        Span::styled(value, theme::style(value_role)),
     ]))
 }
 
@@ -586,13 +532,6 @@ fn detail_rows(
                 Span::styled(part, theme::style(R::SettingsValue)),
             ]));
         }
-    }
-    if let Some(cost) = crate::settings::anim_cost(field) {
-        let meter: String = (1..=5).map(|i| if i <= cost { '■' } else { '□' }).collect();
-        lines.push(Line::from(vec![
-            Span::styled(format!("{INDENT}{} ", "cost"), theme::style(R::TextMuted)),
-            Span::styled(meter, theme::style(R::Warning)),
-        ]));
     }
     for part in crate::ui::text::wrap_to_width(field.description(), inner) {
         lines.push(Line::from(Span::styled(

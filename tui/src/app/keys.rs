@@ -217,9 +217,8 @@ impl App {
             return cmds;
         }
 
-        // Local Deck owns Shift+A/`A` for "enqueue the current local result set". That chord
-        // overlaps the global animation toggle, so route it before globals only while the Local
-        // Deck list is active; filter text entry still receives typeable characters normally.
+        // Local Deck owns Shift+A/`A` for "enqueue the current local result set". Route it
+        // before globals only while the Local Deck list is active; filter text entry still receives typeable characters normally.
         if self.mode == Mode::Library
             && self.local_dedicated_mode
             && !self.local_mode.ui.filter_editing
@@ -437,7 +436,6 @@ impl App {
                     self.open_selected_why_djai();
                     return Some(Vec::new());
                 }
-                Action::ToggleAnimations => return Some(self.toggle_animations()),
                 Action::ToggleControlBox => return Some(self.toggle_control_box()),
                 Action::ToggleZoomWheelLock => return Some(self.toggle_zoom_wheel_lock()),
                 Action::ToggleStreaming => {

@@ -119,14 +119,9 @@ fn off_state_station_chords_keep_global_and_player_meanings() {
     assert!(!app.streaming_active());
     let collapsed = app.config.control_box_collapsed();
     let preset = app.audio.preset;
-    let animations = app.config.animations.master;
 
     app.update(Msg::Key(key(KeyCode::Char('B'))));
     assert_ne!(app.config.control_box_collapsed(), collapsed);
-    assert!(app.streaming.taste.counts().is_empty());
-
-    app.update(Msg::Key(key(KeyCode::Char('A'))));
-    assert_ne!(app.config.animations.master, animations);
     assert!(app.streaming.taste.counts().is_empty());
 
     let mut cmds = app.update(Msg::Key(key(KeyCode::Char('e'))));

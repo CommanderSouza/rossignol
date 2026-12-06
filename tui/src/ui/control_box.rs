@@ -125,12 +125,12 @@ pub(in crate::ui) fn render_title_row(
 ) {
     if !app.status.text.is_empty() {
         crate::ui::render_status_band(frame, app, area);
-    } else if let Some(line) = app.queue.current().filter(|_| animated).and_then(|s| {
+    } else if let Some(line) = app.queue.current().filter(|_| animated).map(|s| {
         let title = app.display_title(s);
         let artist = app.display_artist(s);
         let liked = app.library.is_favorite(&s.video_id);
         crate::ui::anim::title_intro_line(app, title.as_ref(), artist.as_ref(), liked, area.width)
-            .or_else(|| {
+            .unwrap_or_else(|| {
                 crate::ui::anim::title_line(app, title.as_ref(), artist.as_ref(), liked, area.width)
             })
     }) {
@@ -216,21 +216,10 @@ pub(in crate::ui) fn render_seekbar(frame: &mut Frame, app: &App, area: Rect, an
         };
         (ratio, status_line::seekbar_label(app, preview, area.width))
     };
-    // With the time-glow animation on, the gauge and its label pulse toward the accent for
-    // a beat as each playback second lands (identity style/plain label otherwise).
     let gauge_style = Style::default()
         .fg(theme::color(R::GaugeFilled))
         .bg(theme::color(R::GaugeEmpty));
-    let gauge_style = if animated {
-        crate::ui::anim::time_glow_gauge_style(app, gauge_style)
-    } else {
-        gauge_style
-    };
-    let label = if animated {
-        crate::ui::anim::time_glow_label(app, label)
-    } else {
-        ratatui::text::Span::raw(label)
-    };
+    let label = ratatui::text::Span::raw(label);
     let label_width = u16::try_from(label.width()).unwrap_or(area.width);
     let seekbar = Gauge::default()
         .gauge_style(gauge_style)
@@ -242,14 +231,12 @@ pub(in crate::ui) fn render_seekbar(frame: &mut Frame, app: &App, area: Rect, an
     status_line::render_sponsorblock_ticks(frame, app, area, label_width);
     status_line::render_chapter_ticks(frame, app, area);
     status_line::render_ab_loop_markers(frame, app, area, label_width);
-    // A bright comet sweeps the filled portion when the seekbar animation is on (no-op
-    // otherwise), a short ripple marks the head right after a seek, and sparks dance on
-    // the playhead while the sparkle flag is on. Skipped in the static (off-Player)
-    // forms — a frozen comet is a permanent bright smear.
+    // A bright comet sweeps the filled portion and a short ripple marks the head right after
+    // a seek. Skipped in the static (off-Player) forms — a frozen comet is a permanent bright
+    // smear.
     if animated {
         crate::ui::anim::seekbar_overlay(frame, app, area, ratio);
         crate::ui::anim::seek_flash_overlay(frame, app, area, ratio);
-        crate::ui::anim::progress_sparkle_overlay(frame, app, area, ratio);
     }
 }
 
@@ -375,14 +362,8 @@ pub(in crate::ui) fn render_controls(frame: &mut Frame, app: &App, area: Rect, a
     } else {
         icons[2]
     };
-    let animations = app.animations();
-    let vol = if animations.master && animations.volume_flash {
-        // The flash morphs this cluster into a gauge, so keep its numeric slot fixed while the
-        // effect is enabled. The disabled branch deliberately retains the legacy bytes.
-        format!("{:>3}%", app.playback.volume.clamp(0, 100))
-    } else {
-        format!("{}%", app.playback.volume)
-    };
+    // The volume flash morphs this cluster into a gauge, so keep its numeric slot fixed.
+    let vol = format!("{:>3}%", app.playback.volume.clamp(0, 100));
     // Roomy gaps normally; tighter ones when the strip wouldn't fit (a narrow terminal or
     // text zoom shrinking the virtual grid).
     let volume_label = "vol ";

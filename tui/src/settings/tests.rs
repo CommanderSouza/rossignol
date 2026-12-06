@@ -36,8 +36,6 @@ fn base_draft() -> SettingsDraft {
 
         ai_enabled: true,
 
-
-        animations: AnimationsConfig::default(),
     }
 }
 
@@ -86,68 +84,6 @@ fn tabs_step_and_wrap() {
     assert_eq!(SettingsTab::Graphics.stepped(true), SettingsTab::Ai);
     assert_eq!(SettingsTab::Ai.stepped(true), SettingsTab::General); // wraps
     assert_eq!(SettingsTab::General.stepped(false), SettingsTab::Ai); // wraps back
-}
-
-#[test]
-fn graphics_tab_groups_animations() {
-    let f = SettingsTab::Graphics.fields();
-    assert_eq!(f.len(), 28);
-    let anim_start = 0;
-    assert_eq!(f[anim_start], Field::AnimMaster);
-    assert_eq!(f[anim_start + 1], Field::AnimPauseUnfocused);
-    assert_eq!(f[anim_start + 2], Field::AnimFps);
-    assert_eq!(Field::AnimFps.kind(), FieldKind::Slider);
-    assert!(
-        f[anim_start..]
-            .iter()
-            .filter(|fld| **fld != Field::AnimFps)
-            .all(|fld| fld.kind() == FieldKind::Toggle)
-    );
-
-    let sections = SettingsTab::Graphics.sections();
-    let total: usize = sections.iter().map(|(_, n)| n).sum();
-    assert_eq!(total, f.len());
-    assert_eq!(
-        sections.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
-        vec![3, 7, 7, 11]
-    );
-    assert_eq!(
-        sections
-            .iter()
-            .map(|(title, _)| *title)
-            .collect::<Vec<_>>()
-            .join(","),
-        "Animation controls,Event feedback,Interface motion,Now playing"
-    );
-    let order = f[anim_start..]
-        .iter()
-        .map(|field| format!("{field:?}"))
-        .collect::<Vec<_>>()
-        .join(",");
-    assert_eq!(
-        order,
-        "AnimMaster,AnimPauseUnfocused,AnimFps,\
-         AnimErrorShake,AnimLikeBurst,AnimTrackIntro,AnimSeekFlash,AnimPauseFlash,AnimVolumeFlash,AnimToast,\
-         AnimAboutFx,AnimPopupFade,AnimTabs,AnimStagger,AnimActivity,AnimCaret,AnimSelection,\
-         AnimTimeGlow,AnimHeart,AnimSpinner,AnimControls,AnimEqBars,AnimSeekbar,AnimProgressSparkle,AnimTitle,AnimLyrics,AnimBorderChase,AnimBorder"
-    );
-
-    let mut draft = base_draft();
-    assert_eq!(draft.value_display(Field::AnimMaster), "[ ]");
-    // Flipping a couple through the shared mapping shows + persists.
-    *Field::AnimMaster.anim_flag(&mut draft.animations).unwrap() = true;
-    assert_eq!(draft.value_display(Field::AnimMaster), "[x]");
-
-    let mut cfg = Config::default();
-    draft.apply_to(&mut cfg);
-    assert!(cfg.animations.master);
-
-    // Non-animation fields map to no flag.
-    assert!(
-        Field::Mouse
-            .anim_flag(&mut AnimationsConfig::default())
-            .is_none()
-    );
 }
 
 #[test]

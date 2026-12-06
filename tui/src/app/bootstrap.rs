@@ -115,7 +115,6 @@ impl App {
     /// from `new` (whose `volume`-only signature many tests rely on) so `main` can apply
     /// the full config without churning those call sites.
     pub fn apply_config(&mut self, cfg: &Config) {
-        let animations_were_on = self.animations().master;
         self.audio.preset = cfg.eq_preset;
         self.zoom.set(cfg.effective_text_zoom());
         self.audio.bands = cfg.effective_eq_bands();
@@ -141,9 +140,6 @@ impl App {
         // Keep the full config so the settings screen can persist the whole file.
         self.config = cfg.clone();
         self.ensure_search_source_allowed();
-        if animations_were_on && !self.animations().master {
-            self.fx.cancel();
-        }
     }
 
     pub fn search_config_for_mode(&self) -> SearchConfig {

@@ -41,34 +41,6 @@ impl SettingsDraft {
             Field::AiEnabled | Field::DjAiSignIn | Field::StreamingMode => {
                 self.value_display_ai(field)
             }
-            Field::AnimMaster
-            | Field::AnimFps
-            | Field::AnimPauseUnfocused
-            | Field::AnimTitle
-            | Field::AnimHeart
-            | Field::AnimSeekbar
-            | Field::AnimSpinner
-            | Field::AnimEqBars
-            | Field::AnimControls
-            | Field::AnimBorder
-            | Field::AnimTrackIntro
-            | Field::AnimLyrics
-            | Field::AnimToast
-            | Field::AnimVolumeFlash
-            | Field::AnimLikeBurst
-            | Field::AnimSeekFlash
-            | Field::AnimPauseFlash
-            | Field::AnimErrorShake
-            | Field::AnimSelection
-            | Field::AnimStagger
-            | Field::AnimCaret
-            | Field::AnimTabs
-            | Field::AnimPopupFade
-            | Field::AnimActivity
-            | Field::AnimAboutFx
-            | Field::AnimTimeGlow
-            | Field::AnimProgressSparkle
-            | Field::AnimBorderChase => self.value_display_graphics(field),
         }
     }
 
@@ -166,48 +138,6 @@ impl SettingsDraft {
             Field::AiEnabled => toggle_str(self.ai_enabled),
             Field::DjAiSignIn => "↵ open sign-in".to_owned(),
             _ => unreachable!("non-AI field delegated to AI display"),
-        }
-    }
-
-    fn value_display_graphics(&self, field: Field) -> String {
-        match field {
-            // The lone numeric animation field: shown as "<n> fps" (clamped to the valid range).
-            Field::AnimFps => format!("{} fps", self.animations.effective_fps()),
-            // Behaviour knob, rendered as a checkbox (handled explicitly, not via `anim_flag`).
-            Field::AnimPauseUnfocused => toggle_str(self.animations.pause_unfocused),
-            // All 41 animation toggles render as a checkbox; one mapping (`anim_flag`) reads
-            // the live value out of the draft's `animations`, so display never drifts from
-            // the toggle/persist paths. (`field` is the value being matched here.)
-            Field::AnimMaster
-            | Field::AnimTitle
-            | Field::AnimHeart
-            | Field::AnimSeekbar
-            | Field::AnimSpinner
-            | Field::AnimEqBars
-            | Field::AnimControls
-            | Field::AnimBorder
-            | Field::AnimTrackIntro
-            | Field::AnimLyrics
-            | Field::AnimToast
-            | Field::AnimVolumeFlash
-            | Field::AnimLikeBurst
-            | Field::AnimSeekFlash
-            | Field::AnimPauseFlash
-            | Field::AnimErrorShake
-            | Field::AnimSelection
-            | Field::AnimStagger
-            | Field::AnimCaret
-            | Field::AnimTabs
-            | Field::AnimPopupFade
-            | Field::AnimActivity
-            | Field::AnimAboutFx
-            | Field::AnimTimeGlow
-            | Field::AnimProgressSparkle
-            | Field::AnimBorderChase => {
-                let mut a = self.animations;
-                toggle_str(field.anim_flag(&mut a).map(|b| *b).unwrap_or(false))
-            }
-            _ => unreachable!("non-Graphics field delegated to Graphics display"),
         }
     }
 }

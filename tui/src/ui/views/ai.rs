@@ -338,11 +338,8 @@ fn build_transcript_lines_with_thinking(
 
 fn transcript_thinking_text(app: &App) -> Option<String> {
     app.ai.thinking.then(|| {
-        // Animated dots while a request is in flight (the static text when the flag is off).
-        match crate::ui::anim::activity_dots(app) {
-            Some(dots) => format!("{}{dots}", "…thinking"),
-            None => "…thinking".to_owned(),
-        }
+        // Animated dots while a request is in flight.
+        format!("…thinking{}", crate::ui::anim::activity_dots(app))
     })
 }
 

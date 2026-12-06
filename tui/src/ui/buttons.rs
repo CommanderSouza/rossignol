@@ -630,7 +630,7 @@ mod tests {
     use ratatui::layout::{Alignment, Rect};
     use ratatui::style::Style;
 
-    use super::{INLINE_SEGMENT_WIDTHS, Seg, SegmentWidths, render_segments, text_width};
+    use super::{INLINE_SEGMENT_WIDTHS, Seg, SegmentWidths, render_segments};
     use crate::app::{App, MouseTarget};
     use crate::keymap::Action;
 
@@ -692,14 +692,5 @@ mod tests {
         assert_eq!(app.hits.target_at(34, 1), None);
         assert_eq!(app.hits.target_at(35, 1), Some(MouseTarget::MouseHelp));
         assert_eq!(app.hits.target_at(36, 1), Some(MouseTarget::MouseHelp));
-    }
-
-    #[test]
-    fn sparkle_and_blank_nav_slot_are_both_two_cells() {
-        // The ✨ animation toggle and its blank "off" state share one fixed 2-cell slot in
-        // `render_nav`, so the brand and tabs never shift between on/off. This pins the layout
-        // assumption against a future `unicode-width` table change.
-        assert_eq!(text_width("✨"), 2);
-        assert_eq!(text_width("  "), 2);
     }
 }

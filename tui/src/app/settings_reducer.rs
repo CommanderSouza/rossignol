@@ -17,7 +17,6 @@ fn draft_toggle_flag(field: Field, draft: &mut SettingsDraft) -> Option<&mut boo
         Field::EnqueueNext => &mut draft.enqueue_next,
         Field::Gapless => &mut draft.gapless,
         Field::MouseWheelVolume => &mut draft.mouse_wheel_volume,
-        Field::AnimPauseUnfocused => &mut draft.animations.pause_unfocused,
         Field::AiEnabled => &mut draft.ai_enabled,
         _ => return None,
     })
@@ -127,7 +126,6 @@ impl App {
             eq_bands: self.audio.bands,
             normalize: self.audio.normalize,
             ai_enabled: self.config.effective_ai_enabled(),
-            animations: self.config.animations,
         };
         self.settings = Some(Box::new(SettingsState {
             tab: SettingsTab::General,
@@ -328,7 +326,6 @@ impl App {
             | Field::EnqueueNext
             | Field::Gapless
             | Field::MouseWheelVolume
-            | Field::AnimPauseUnfocused
             | Field::AiEnabled => {
                 let s = self.settings_mut();
                 let flag = draft_toggle_flag(field, &mut s.draft)
@@ -418,58 +415,8 @@ impl App {
                 s.draft.local_crossfade = s.draft.local_crossfade.nudge(dir.clamp(-1, 1) as i8);
                 Vec::new()
             }
-            Field::AnimFps => {
-                let s = self.settings_mut();
-                let next = (i32::from(s.draft.animations.fps)
-                    + dir * i32::from(settings::ANIM_FPS_STEP))
-                .clamp(
-                    i32::from(crate::config::FPS_MIN),
-                    i32::from(crate::config::FPS_MAX),
-                );
-                s.draft.animations.fps = next as u16;
-                // Stored only — the main loop rebuilds the animation-tick interval from the saved
-                // rate when Settings closes (it reads `config.animations.effective_fps()`).
-                Vec::new()
-            }
             Field::EqPreset => self.settings_preview_eq_preset(dir),
             Field::Band(i) => self.settings_preview_band(i, dir),
-            // Animation toggles: flip the mapped flag in the draft. The single `anim_flag`
-            // mapping keeps these 41 flags (master + 40 effects) in lock-step across
-            // display/toggle/persist; the UI
-            // takes effect immediately because the player reads `config.animations` each frame
-            // and the draft is what's live while the screen is open (committed on close).
-            Field::AnimMaster
-            | Field::AnimTitle
-            | Field::AnimHeart
-            | Field::AnimSeekbar
-            | Field::AnimSpinner
-            | Field::AnimEqBars
-            | Field::AnimControls
-            | Field::AnimBorder
-            | Field::AnimTrackIntro
-            | Field::AnimLyrics
-            | Field::AnimToast
-            | Field::AnimVolumeFlash
-            | Field::AnimLikeBurst
-            | Field::AnimSeekFlash
-            | Field::AnimPauseFlash
-            | Field::AnimErrorShake
-            | Field::AnimSelection
-            | Field::AnimStagger
-            | Field::AnimCaret
-            | Field::AnimTabs
-            | Field::AnimPopupFade
-            | Field::AnimActivity
-            | Field::AnimAboutFx
-            | Field::AnimTimeGlow
-            | Field::AnimProgressSparkle
-            | Field::AnimBorderChase => {
-                let s = self.settings_mut();
-                if let Some(flag) = field.anim_flag(&mut s.draft.animations) {
-                    *flag = !*flag;
-                }
-                Vec::new()
-            }
             Field::CookiesFile
             | Field::DownloadDir
             | Field::LocalMusicRoot

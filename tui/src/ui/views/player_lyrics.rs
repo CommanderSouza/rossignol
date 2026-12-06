@@ -48,8 +48,7 @@ pub(super) fn render(frame: &mut Frame, app: &App, area: Rect) {
         let style = if Some(line_index) == current {
             current_style
         } else {
-            let distance = current.map_or(0, |index| index.abs_diff(line_index));
-            crate::ui::anim::lyrics_dim_style(app, dim, distance)
+            dim
         };
         frame.render_widget(Paragraph::new(centered(&lyric.text, style)), rect);
         app.register_mouse_button(
@@ -81,10 +80,8 @@ fn render_empty(frame: &mut Frame, app: &App, area: Rect, dim: Style) {
     };
     let message = if app.lyrics.track.is_some() && !app.lyrics.loading {
         base.to_owned()
-    } else if let Some(dots) = crate::ui::anim::activity_dots(app) {
-        format!("{base}{dots}")
     } else {
-        format!("{base}…")
+        format!("{base}{}", crate::ui::anim::activity_dots(app))
     };
     frame.render_widget(Paragraph::new(centered(&message, dim)), area);
 }

@@ -10,11 +10,6 @@ fn search_with_cursor(input: &str, byte: usize) -> App {
     app
 }
 
-fn enable_caret_animation(app: &mut App) {
-    app.config.animations.master = true;
-    app.config.animations.caret = true;
-}
-
 fn assert_live_text_caret(app: &App, editor: &str) {
     assert!(app.in_text_entry(), "{editor} must capture text input");
     assert!(
@@ -86,21 +81,18 @@ fn local_find_renders_the_caret_at_a_middle_cursor() {
 #[test]
 fn every_overlay_and_local_text_editor_activates_the_caret_clock() {
     let mut find = App::new(100);
-    enable_caret_animation(&mut find);
     find.local_dedicated_mode = true;
     find.mode = Mode::Search;
     find.local_mode.find.focus = LocalFindFocus::Input;
     assert_live_text_caret(&find, "Local Find");
 
     let mut local = App::new(100);
-    enable_caret_animation(&mut local);
     local.mode = Mode::Library;
     local.local_dedicated_mode = true;
     local.local_mode.ui.filter_editing = true;
     assert_live_text_caret(&local, "Local Deck filter");
 
     let mut audio = App::new(100);
-    enable_caret_animation(&mut audio);
     let _ = audio.open_audio_output_picker();
     audio
         .overlays

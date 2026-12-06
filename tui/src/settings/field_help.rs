@@ -4,39 +4,6 @@
 
 use super::Field;
 
-/// Average render cost of an animation toggle, 1 (lightest) to 5 (heaviest). Mirrors the
-/// Graphics-tab section order, which is sorted by the same measure.
-pub fn anim_cost(field: Field) -> Option<u8> {
-    Some(match field {
-        Field::AnimErrorShake
-        | Field::AnimLikeBurst
-        | Field::AnimTrackIntro
-        | Field::AnimSeekFlash
-        | Field::AnimPauseFlash
-        | Field::AnimVolumeFlash
-        | Field::AnimToast => 1,
-        Field::AnimAboutFx
-        | Field::AnimPopupFade
-        | Field::AnimTabs
-        | Field::AnimStagger
-        | Field::AnimActivity
-        | Field::AnimCaret
-        | Field::AnimSelection => 2,
-        Field::AnimTimeGlow
-        | Field::AnimHeart
-        | Field::AnimSpinner
-        | Field::AnimControls
-        | Field::AnimEqBars
-        | Field::AnimSeekbar
-        | Field::AnimProgressSparkle
-        | Field::AnimTitle
-        | Field::AnimLyrics
-        | Field::AnimBorderChase
-        | Field::AnimBorder => 3,
-        _ => return None,
-    })
-}
-
 impl Field {
     /// One or two sentences on what the setting changes. Shown under the list for the focused
     /// row; the label and value stay on the row itself.
@@ -98,38 +65,6 @@ impl Field {
             }
             Field::AutoplayStreaming => "Keep playing similar tracks when the queue runs out.",
             Field::StreamingMode => "Focused stays close to the seed. Discovery explores further.",
-            Field::AnimMaster => "Turns interface animations on or off.",
-            Field::AnimFps => "Animation frame rate. Above 30 fps uses noticeably more CPU.",
-            Field::AnimPauseUnfocused => {
-                "Stop animating while the terminal window is in the background."
-            }
-            Field::AnimErrorShake
-            | Field::AnimLikeBurst
-            | Field::AnimTrackIntro
-            | Field::AnimSeekFlash
-            | Field::AnimPauseFlash
-            | Field::AnimVolumeFlash
-            | Field::AnimToast => "A short effect that plays once when this event happens.",
-            Field::AnimAboutFx
-            | Field::AnimPopupFade
-            | Field::AnimTabs
-            | Field::AnimStagger
-            | Field::AnimActivity
-            | Field::AnimCaret
-            | Field::AnimSelection => {
-                "Motion on lists, tabs, popups, and the text cursor across the app."
-            }
-            Field::AnimTimeGlow
-            | Field::AnimHeart
-            | Field::AnimSpinner
-            | Field::AnimControls
-            | Field::AnimEqBars
-            | Field::AnimSeekbar
-            | Field::AnimProgressSparkle
-            | Field::AnimTitle
-            | Field::AnimLyrics
-            | Field::AnimBorderChase
-            | Field::AnimBorder => "Runs on the player while a track plays.",
         }
     }
 }

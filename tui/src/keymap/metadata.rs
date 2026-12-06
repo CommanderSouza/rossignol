@@ -103,7 +103,6 @@ pub enum Action {
     /// Open the selected row's context menu (keyboard accessibility fallback).
     OpenContextMenu,
     ToggleAbout,
-    ToggleAnimations,
     /// Collapse/expand the docked control box on non-Player screens (Bottom bar mode).
     ToggleControlBox,
     WhyAi,
@@ -299,11 +298,6 @@ const ACTION_META: &[(Action, &str, &str)] = &[
         "Open context menu",
     ),
     (Action::ToggleAbout, "toggle_about", "About Rossignol"),
-    (
-        Action::ToggleAnimations,
-        "toggle_animations",
-        "Toggle animations",
-    ),
     (
         Action::ToggleControlBox,
         "toggle_control_box",

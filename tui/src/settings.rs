@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::config::{
-    AlbumArtQuality, AnimationsConfig, Config, LocalRootConfig, LongFormSeekOptimization,
+    AlbumArtQuality, Config, LocalRootConfig, LongFormSeekOptimization,
     MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT, default_cookies_file, default_download_dir,
 };
 use crate::eq::{self, EqPreset};
@@ -26,7 +26,6 @@ mod field_help;
 mod field_meta;
 mod sections;
 pub use actions::FieldKind;
-pub use field_help::anim_cost;
 use sections::{ai_sections, general_sections, graphics_sections, playback_sections};
 
 /// Per-band gain keyboard step (dB) for the EQ sliders. The gain limits and the clamp
@@ -36,9 +35,6 @@ pub const BAND_GAIN_STEP: f64 = 1.0;
 pub const SPEED_STEP: f64 = 0.1;
 /// Seek-step slider step (seconds) for the Playback tab (←/→).
 pub const SEEK_SECONDS_STEP: f64 = 1.0;
-/// Animation frame-rate slider step (fps) for the Graphics tab (←/→). Values are clamped to
-/// [`crate::config::FPS_MIN`]..=[`crate::config::FPS_MAX`] on change.
-pub const ANIM_FPS_STEP: u16 = 5;
 
 /// The settings tabs, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,41 +125,7 @@ impl SettingsTab {
                 f.push(Field::Normalize);
                 f
             }
-            // Animation groups from low to high average render cost.
-            SettingsTab::Graphics => {
-                let mut f = Vec::new();
-                f.extend([
-                    Field::AnimMaster,
-                    Field::AnimPauseUnfocused,
-                    Field::AnimFps,
-                    Field::AnimErrorShake,
-                    Field::AnimLikeBurst,
-                    Field::AnimTrackIntro,
-                    Field::AnimSeekFlash,
-                    Field::AnimPauseFlash,
-                    Field::AnimVolumeFlash,
-                    Field::AnimToast,
-                    Field::AnimAboutFx,
-                    Field::AnimPopupFade,
-                    Field::AnimTabs,
-                    Field::AnimStagger,
-                    Field::AnimActivity,
-                    Field::AnimCaret,
-                    Field::AnimSelection,
-                    Field::AnimTimeGlow,
-                    Field::AnimHeart,
-                    Field::AnimSpinner,
-                    Field::AnimControls,
-                    Field::AnimEqBars,
-                    Field::AnimSeekbar,
-                    Field::AnimProgressSparkle,
-                    Field::AnimTitle,
-                    Field::AnimLyrics,
-                    Field::AnimBorderChase,
-                    Field::AnimBorder,
-                ]);
-                f
-            }
+            SettingsTab::Graphics => Vec::new(),
             SettingsTab::Ai => vec![Field::AiEnabled, Field::DjAiSignIn, Field::StreamingMode],
             // The Keys tab is a list of remappable bindings, not `Field`s; it has its own
             // navigation and rendering paths (see `crate::keymap::editable_entries`).
@@ -247,44 +209,6 @@ pub enum Field {
     /// Who curates the autoplay stream: YouTube-native local engine, or DJAI's AI rerank.
     /// The streaming station's adventurousness (Focused / Balanced / Discovery).
     StreamingMode,
-    // Animations — `AnimMaster` is the global enable and `AnimFps` is the frame-rate slider; the
-    // rest are per-effect on/off toggles, each mapping to a flag in [`AnimationsConfig`] via
-    // `anim_flag`. `AnimFps` is the one non-toggle here (a `Slider`), so it is excluded from
-    // `anim_flag` and handled on its own in `kind`/`value_display`/`settings_change`.
-    AnimMaster,
-    AnimFps,
-    /// Behaviour knob (a toggle): pause the animation tick while the terminal is unfocused.
-    /// Maps to `AnimationsConfig::pause_unfocused`, handled explicitly (not via `anim_flag`,
-    /// which is for visual effects only).
-    AnimPauseUnfocused,
-    AnimTitle,
-    AnimHeart,
-    AnimSeekbar,
-    AnimSpinner,
-    AnimEqBars,
-    AnimControls,
-    AnimBorder,
-    // Player one-shots (event feedback).
-    AnimTrackIntro,
-    AnimLyrics,
-    AnimToast,
-    AnimVolumeFlash,
-    AnimLikeBurst,
-    AnimSeekFlash,
-    AnimPauseFlash,
-    AnimErrorShake,
-    // UI-wide effects (Search / Library / Settings / DJAI / popups).
-    AnimSelection,
-    AnimStagger,
-    AnimCaret,
-    AnimTabs,
-    AnimPopupFade,
-    AnimActivity,
-    AnimAboutFx,
-    // Second-wave Now Playing element effects.
-    AnimTimeGlow,
-    AnimProgressSparkle,
-    AnimBorderChase,
 }
 
 /// Settings actions that require an explicit confirmation before mutating state.
@@ -371,9 +295,6 @@ pub struct SettingsDraft {
     pub normalize: bool,
     /// Whether the DJAI assistant is enabled. Lets the user keep the key saved but turn DJAI off.
     pub ai_enabled: bool,
-    /// Player-view animation toggles (the Animations tab). Edited in place; the whole struct
-    /// is copied into `Config` on save. See [`AnimationsConfig`].
-    pub animations: AnimationsConfig,
 }
 
 impl SettingsDraft {
@@ -434,7 +355,6 @@ impl SettingsDraft {
         };
         cfg.normalize = Some(self.normalize);
         cfg.ai_enabled = Some(self.ai_enabled);
-        cfg.animations = self.animations;
     }
 }
 

@@ -149,39 +149,6 @@ pub(super) fn assert_local_cached_render_matches_legacy(app: &App, width: u16, h
 }
 
 #[test]
-fn double_click_library_nav_confirms_local_deck_shell() {
-    let mut app = App::new(100);
-    app.mode = Mode::Library;
-
-    let cmds = double_click_target(&mut app, MouseTarget::Nav(Mode::Library));
-    assert!(cmds.is_empty());
-    assert_eq!(
-        app.local_mode.pending_confirm,
-        Some(LocalModeConfirm::Enter)
-    );
-    assert!(!app.local_dedicated_mode);
-
-    let before = mode_switch_projection(&app);
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert_eq!(mode_switch_projection(&app), before);
-    admit_player_transition(&mut app, &mut cmds);
-    assert!(app.local_dedicated_mode);
-    assert_eq!(app.mode, Mode::Library);
-    assert!(app.local_mode.pending_confirm.is_none());
-
-    let cmds = double_click_target(&mut app, MouseTarget::Nav(Mode::Library));
-    assert!(cmds.is_empty());
-    assert_eq!(app.local_mode.pending_confirm, Some(LocalModeConfirm::Exit));
-
-    let before = mode_switch_projection(&app);
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert_eq!(mode_switch_projection(&app), before);
-    admit_player_transition(&mut app, &mut cmds);
-    assert!(!app.local_dedicated_mode);
-    assert!(app.local_mode.pending_confirm.is_none());
-}
-
-#[test]
 fn local_deck_and_radio_mode_are_mutually_exclusive() {
     let mut app = App::new(100);
     app.mode = Mode::Library;
@@ -208,27 +175,15 @@ fn local_deck_and_radio_mode_are_mutually_exclusive() {
 }
 
 #[test]
-fn alt_shift_l_confirms_local_deck_enter_and_exit_from_keyboard() {
+fn alt_shift_l_opens_the_local_library_from_the_keyboard() {
     let mut app = App::new(100);
     app.mode = Mode::Library;
 
-    let cmds = app.update(Msg::Key(alt_shift(KeyCode::Char('l'))));
+    app.update(Msg::Key(alt_shift(KeyCode::Char('l'))));
 
-    assert!(cmds.is_empty());
-    assert_eq!(
-        app.local_mode.pending_confirm,
-        Some(LocalModeConfirm::Enter)
-    );
-    let before = mode_switch_projection(&app);
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert_eq!(mode_switch_projection(&app), before);
-    admit_player_transition(&mut app, &mut cmds);
     assert!(app.local_dedicated_mode);
-
-    let cmds = app.update(Msg::Key(alt_shift(KeyCode::Char('l'))));
-
-    assert!(cmds.is_empty());
-    assert_eq!(app.local_mode.pending_confirm, Some(LocalModeConfirm::Exit));
+    assert_eq!(app.mode, Mode::Library);
+    assert!(app.local_mode.pending_confirm.is_none());
 }
 
 #[test]
@@ -245,10 +200,8 @@ fn local_deck_keyboard_toggle_uses_user_rebound_key() {
 
     app.update(Msg::Key(key(KeyCode::F(8))));
 
-    assert_eq!(
-        app.local_mode.pending_confirm,
-        Some(LocalModeConfirm::Enter)
-    );
+    assert!(app.local_dedicated_mode);
+    assert!(app.local_mode.pending_confirm.is_none());
 }
 
 #[test]
@@ -259,7 +212,7 @@ fn local_deck_renders_download_seed_rows_and_activates_them() {
     admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
 
     let buf = render_app_buffer(&app, 80, 24);
-    assert!(buffer_contains(&buf, "LOCAL DECK"));
+    assert!(buffer_contains(&buf, "Tracks"));
     assert!(
         app.hits
             .regions()
@@ -309,7 +262,18 @@ fn local_deck_enter_loads_index_then_scans_download_root_when_empty() {
     else {
         panic!("expected Local Deck scan command after empty index load");
     };
-    assert_eq!(roots, &vec![crate::local::LocalScanRoot::download(root)]);
+    // With no configured roots the default music folder is scanned too, when it exists.
+    let mut expected = Vec::new();
+    let music = crate::config::default_music_dir();
+    if music.is_dir() {
+        expected.push(crate::local::LocalScanRoot {
+            path: music,
+            recursive: true,
+            max_depth: None,
+        });
+    }
+    expected.push(crate::local::LocalScanRoot::download(root));
+    assert_eq!(roots, &expected);
     assert!(previous.is_empty());
 }
 
@@ -588,20 +552,20 @@ fn local_deck_sidebar_switches_sections_with_mouse_and_number_keys() {
     )]);
 
     let buf = render_app_buffer(&app, 100, 24);
-    assert!(buffer_contains(&buf, "3 Albums"));
+    assert!(buffer_contains(&buf, "2 Albums"));
     assert!(
         app.hits
             .regions()
             .iter()
-            .any(|r| r.target == MouseTarget::LocalNav(2))
+            .any(|r| r.target == MouseTarget::LocalNav(1))
     );
 
-    let cmds = click_target(&mut app, MouseTarget::LocalNav(2));
+    let cmds = click_target(&mut app, MouseTarget::LocalNav(1));
     assert!(cmds.is_empty());
     assert_eq!(app.local_mode.ui.section, LocalSection::Albums);
     assert_eq!(app.local_rows_len(), 1);
 
-    app.update(Msg::Key(key(KeyCode::Char('4'))));
+    app.update(Msg::Key(key(KeyCode::Char('3'))));
     assert_eq!(app.local_mode.ui.section, LocalSection::Artists);
     assert_eq!(app.local_rows_len(), 1);
 }
@@ -630,7 +594,7 @@ fn local_deck_album_rows_drill_down_to_tracks_and_play() {
     second.track_no = Some(2);
     let mut app = app_with_local_deck_index(vec![second, first]);
 
-    app.update(Msg::Key(key(KeyCode::Char('3'))));
+    app.update(Msg::Key(key(KeyCode::Char('2'))));
     assert_eq!(app.local_mode.ui.section, LocalSection::Albums);
     assert_eq!(app.local_rows_len(), 1);
     assert!(
@@ -664,7 +628,7 @@ fn local_deck_artist_rows_open_album_drill_down() {
         10,
     )]);
 
-    app.update(Msg::Key(key(KeyCode::Char('4'))));
+    app.update(Msg::Key(key(KeyCode::Char('3'))));
     assert_eq!(app.local_mode.ui.section, LocalSection::Artists);
     assert_eq!(app.local_rows_len(), 1);
 
@@ -719,7 +683,7 @@ fn local_deck_folder_smart_and_scan_error_sections_render_rows() {
         message: "bad tags".to_owned(),
     }];
 
-    app.update(Msg::Key(key(KeyCode::Char('6'))));
+    app.update(Msg::Key(key(KeyCode::Char('5'))));
     assert_eq!(app.local_mode.ui.section, LocalSection::Folders);
     assert_eq!(app.local_rows_len(), 2);
     let open_folder = double_click_target(&mut app, MouseTarget::LocalRow(0));
@@ -727,7 +691,7 @@ fn local_deck_folder_smart_and_scan_error_sections_render_rows() {
     assert_eq!(app.local_rows_len(), 1);
 
     app.update(Msg::Key(key(KeyCode::Esc)));
-    app.update(Msg::Key(key(KeyCode::Char('7'))));
+    app.update(Msg::Key(key(KeyCode::Char('6'))));
     assert_eq!(app.local_mode.ui.section, LocalSection::SmartLists);
     let open_missing_artist = double_click_target(&mut app, MouseTarget::LocalRow(3));
     assert!(open_missing_artist.is_empty());
@@ -738,7 +702,7 @@ fn local_deck_folder_smart_and_scan_error_sections_render_rows() {
     );
 
     app.update(Msg::Key(key(KeyCode::Esc)));
-    app.update(Msg::Key(key(KeyCode::Char('8'))));
+    app.update(Msg::Key(key(KeyCode::F(8))));
     assert_eq!(app.local_mode.ui.section, LocalSection::ScanErrors);
     assert_eq!(app.local_rows_len(), 2);
     let buf = render_app_buffer(&app, 100, 24);
@@ -783,7 +747,7 @@ fn local_deck_smart_lists_report_counts_for_every_shipped_list() {
     lossless.embedded_art_key = Some("cover".to_owned());
 
     let mut app = app_with_local_deck_index(vec![downloaded, missing, lossless]);
-    app.update(Msg::Key(key(KeyCode::Char('7'))));
+    app.update(Msg::Key(key(KeyCode::Char('6'))));
 
     let labels: Vec<_> = app
         .local_visible_rows()
@@ -1319,15 +1283,15 @@ fn local_deck_session_snapshot_and_restore_use_local_queue() {
 
     let cache = app.session_cache_snapshot();
 
-    assert_eq!(cache.last_mode, crate::session::LastMode::Local);
+    // The session records only the queue: the next launch starts on the Player.
+    assert_eq!(cache.last_mode, crate::session::LastMode::Normal);
     assert_eq!(cache.normal_queue.as_ref().map(|s| s.songs.len()), Some(2));
-    assert_eq!(cache.local_queue.as_ref().map(|s| s.cursor), Some(1));
+    assert_eq!(cache.normal_queue.as_ref().map(|s| s.cursor), Some(1));
 
     let mut restored = App::new(100);
     restored.restore_last_session_from_cache(&cache);
 
-    assert!(restored.local_dedicated_mode);
-    assert_eq!(restored.mode, Mode::Library);
+    assert!(!restored.local_dedicated_mode);
     assert_eq!(restored.queue.len(), 2);
     assert_eq!(
         restored.queue.current().map(|s| s.title.as_str()),
@@ -1344,7 +1308,6 @@ fn restoring_empty_local_session_does_not_fall_back_to_normal_history() {
 
     app.restore_last_session_from_cache(&cache);
 
-    assert!(app.local_dedicated_mode);
     assert!(app.queue.is_empty());
 }
 

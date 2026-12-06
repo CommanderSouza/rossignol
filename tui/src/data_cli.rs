@@ -5,7 +5,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 
 use rossignol::remote::{self, PERSONAL_EXPORT_CAPABILITY, PERSONAL_STATE_V2_CAPABILITY};
@@ -387,7 +386,6 @@ fn validate_owner_export_path(
     {
         return Err(invalid());
     }
-    #[cfg(unix)]
     if !rossignol::util::safe_fs::is_owned_by_current_user(&metadata)
         || metadata.permissions().mode() & 0o777 != 0o600
     {
@@ -683,10 +681,6 @@ pub(crate) fn expand_tilde(raw: &str) -> Result<PathBuf, String> {
     if let Some(rest) = raw.strip_prefix("~/") {
         return Ok(home_dir()?.join(rest));
     }
-    #[cfg(windows)]
-    if let Some(rest) = raw.strip_prefix(r"~\") {
-        return Ok(home_dir()?.join(rest));
-    }
     if raw.starts_with('~') {
         return Err("only `~` and paths beginning with `~/` are supported".to_string());
     }
@@ -823,7 +817,6 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn explicit_destination_rejects_a_symlink() {
         use std::os::unix::fs::symlink;
@@ -842,7 +835,6 @@ mod tests {
         fs::remove_dir(root).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn intermediate_symlink_is_canonicalized_before_owner_path_validation() {
         use std::os::unix::fs::{PermissionsExt, symlink};
@@ -872,7 +864,6 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn canonical_destination_rejects_hidden_terminal_controls() {
         use std::os::unix::fs::symlink;
@@ -943,7 +934,6 @@ mod tests {
         fs::create_dir(&root).expect("create destination");
         let path = root.join("yututui-personal-data-v1-1783704534-0123456789abcdef.json");
         fs::write(&path, b"{}\n").expect("write export fixture");
-        #[cfg(unix)]
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("make export private");
 
         assert_eq!(
@@ -972,7 +962,6 @@ mod tests {
         fs::remove_dir_all(root).expect("cleanup");
     }
 
-    #[cfg(unix)]
     #[test]
     fn owner_completion_path_rejects_a_symlink() {
         use std::os::unix::fs::symlink;

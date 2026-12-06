@@ -24,7 +24,6 @@ pub fn build_art_picker_with_access_until(
     build_art_picker_with_access_deadline(persistence_access, Some(deadline))
 }
 
-#[cfg(unix)]
 enum GraphicsProbeCleanupRequest {
     Restore(std::io::Error),
     Disarm,
@@ -39,146 +38,132 @@ pub async fn build_art_picker_with_access_until_bounded(
     shutdown: crate::player::lifetime::ShutdownLatch,
     query_cancellation: ratatui_image::picker::QueryCancellation,
 ) -> std::io::Result<ratatui_image::picker::Picker> {
-    #[cfg(unix)]
-    {
-        use std::os::fd::AsFd as _;
+    use std::os::fd::AsFd as _;
 
-        let stdin = std::io::stdin();
-        let initial_termios = stdin.as_fd().try_clone_to_owned().ok().and_then(|input| {
-            rustix::termios::tcgetattr(&input)
-                .ok()
-                .map(|termios| (input, termios))
-        });
+    let stdin = std::io::stdin();
+    let initial_termios = stdin.as_fd().try_clone_to_owned().ok().and_then(|input| {
+        rustix::termios::tcgetattr(&input)
+            .ok()
+            .map(|termios| (input, termios))
+    });
 
-        // Start the cleanup coordinator before the query worker can touch termios. Unlike a
-        // timeout-time `spawn_blocking`, this cannot sit behind a saturated Tokio blocking pool.
-        // If it is scheduled late, the original absolute deadline prevents late restoration.
-        let (cleanup_request_tx, cleanup_request_rx) = std::sync::mpsc::sync_channel(1);
-        let (cleanup_result_tx, mut cleanup_result_rx) = tokio::sync::oneshot::channel();
-        let cleanup_cancellation = query_cancellation.clone();
-        let cleanup_worker = std::thread::Builder::new()
-            .name("ytt-terminal-graphics-cleanup".to_owned())
-            .spawn(move || match cleanup_request_rx.recv() {
-                Ok(GraphicsProbeCleanupRequest::Restore(primary)) => {
-                    let result = restore_after_failed_probe_blocking(
-                        initial_termios,
-                        &cleanup_cancellation,
-                        deadline,
-                        primary,
-                    );
-                    let _ = cleanup_result_tx.send(result);
-                }
-                Ok(GraphicsProbeCleanupRequest::Disarm) | Err(_) => {}
-            });
-        let _cleanup_worker = match cleanup_worker {
-            Ok(worker) => worker,
-            Err(error) => {
-                return Err(std::io::Error::new(
-                    error.kind(),
-                    format!("could not start terminal graphics cleanup coordinator: {error}"),
-                ));
-            }
-        };
-
-        let access = persistence_access.clone();
-        let worker_cancellation = query_cancellation.clone();
-        let (worker_tx, mut worker_rx) = tokio::sync::oneshot::channel();
-        let worker = std::thread::Builder::new()
-            .name("ytt-terminal-graphics-probe".to_owned())
-            .spawn(move || {
-                let result = try_build_art_picker_with_access_deadline_controlled(
-                    &access,
-                    Some(deadline),
-                    &worker_cancellation,
+    // Start the cleanup coordinator before the query worker can touch termios. Unlike a
+    // timeout-time `spawn_blocking`, this cannot sit behind a saturated Tokio blocking pool.
+    // If it is scheduled late, the original absolute deadline prevents late restoration.
+    let (cleanup_request_tx, cleanup_request_rx) = std::sync::mpsc::sync_channel(1);
+    let (cleanup_result_tx, mut cleanup_result_rx) = tokio::sync::oneshot::channel();
+    let cleanup_cancellation = query_cancellation.clone();
+    let cleanup_worker = std::thread::Builder::new()
+        .name("ytt-terminal-graphics-cleanup".to_owned())
+        .spawn(move || match cleanup_request_rx.recv() {
+            Ok(GraphicsProbeCleanupRequest::Restore(primary)) => {
+                let result = restore_after_failed_probe_blocking(
+                    initial_termios,
+                    &cleanup_cancellation,
+                    deadline,
+                    primary,
                 );
-                let _ = worker_tx.send(result);
-            });
-        let _worker = match worker {
-            Ok(worker) => worker,
-            Err(error) => {
-                return request_failed_probe_cleanup(
-                    &cleanup_request_tx,
-                    &mut cleanup_result_rx,
-                    &query_cancellation,
-                    deadline,
-                    std::io::Error::new(
-                        error.kind(),
-                        format!("could not start terminal graphics probe worker: {error}"),
-                    ),
-                )
-                .await;
+                let _ = cleanup_result_tx.send(result);
             }
-        };
-        // Reserve enough of the original startup transaction for cancellation fencing and exact
-        // termios restoration. The worker keeps the same absolute deadline, so none of these
-        // phases can silently rebase another full budget after the caller's three-second bound.
-        let cleanup_reserve = crate::terminal_policy::HARD_EXIT_QUERY_QUIESCE_TIMEOUT
-            + crate::terminal_policy::EMERGENCY_RESTORE_TIMEOUT;
-        let cleanup_at = deadline.checked_sub(cleanup_reserve).unwrap_or(deadline);
-        let cleanup_timer = tokio::time::sleep_until(tokio::time::Instant::from_std(cleanup_at));
-        tokio::pin!(cleanup_timer);
-
-        tokio::select! {
-            biased;
-            _ = shutdown.wait() => {
-                request_failed_probe_cleanup(
-                    &cleanup_request_tx,
-                    &mut cleanup_result_rx,
-                    &query_cancellation,
-                    deadline,
-                    std::io::Error::new(
-                        std::io::ErrorKind::Interrupted,
-                        "terminal graphics probe was cancelled by process shutdown",
-                    ),
-                ).await
-            }
-            result = &mut worker_rx => match result {
-                Ok(Ok(picker)) => {
-                    let _ = cleanup_request_tx.try_send(GraphicsProbeCleanupRequest::Disarm);
-                    Ok(picker)
-                }
-                Ok(Err(error)) => request_failed_probe_cleanup(
-                    &cleanup_request_tx,
-                    &mut cleanup_result_rx,
-                    &query_cancellation,
-                    deadline,
-                    error,
-                ).await,
-                Err(error) => request_failed_probe_cleanup(
-                    &cleanup_request_tx,
-                    &mut cleanup_result_rx,
-                    &query_cancellation,
-                    deadline,
-                    std::io::Error::other(format!("terminal graphics probe worker stopped: {error}")),
-                ).await,
-            },
-            _ = &mut cleanup_timer => {
-                request_failed_probe_cleanup(
-                    &cleanup_request_tx,
-                    &mut cleanup_result_rx,
-                    &query_cancellation,
-                    deadline,
-                    std::io::Error::new(
-                        std::io::ErrorKind::TimedOut,
-                        "terminal graphics probe exceeded the shared startup deadline",
-                    ),
-                ).await
-            }
+            Ok(GraphicsProbeCleanupRequest::Disarm) | Err(_) => {}
+        });
+    let _cleanup_worker = match cleanup_worker {
+        Ok(worker) => worker,
+        Err(error) => {
+            return Err(std::io::Error::new(
+                error.kind(),
+                format!("could not start terminal graphics cleanup coordinator: {error}"),
+            ));
         }
-    }
+    };
 
-    #[cfg(not(unix))]
-    {
-        let _ = shutdown;
-        try_build_art_picker_with_access_deadline_controlled(
-            persistence_access,
-            Some(deadline),
-            &query_cancellation,
-        )
+    let access = persistence_access.clone();
+    let worker_cancellation = query_cancellation.clone();
+    let (worker_tx, mut worker_rx) = tokio::sync::oneshot::channel();
+    let worker = std::thread::Builder::new()
+        .name("ytt-terminal-graphics-probe".to_owned())
+        .spawn(move || {
+            let result = try_build_art_picker_with_access_deadline_controlled(
+                &access,
+                Some(deadline),
+                &worker_cancellation,
+            );
+            let _ = worker_tx.send(result);
+        });
+    let _worker = match worker {
+        Ok(worker) => worker,
+        Err(error) => {
+            return request_failed_probe_cleanup(
+                &cleanup_request_tx,
+                &mut cleanup_result_rx,
+                &query_cancellation,
+                deadline,
+                std::io::Error::new(
+                    error.kind(),
+                    format!("could not start terminal graphics probe worker: {error}"),
+                ),
+            )
+            .await;
+        }
+    };
+    // Reserve enough of the original startup transaction for cancellation fencing and exact
+    // termios restoration. The worker keeps the same absolute deadline, so none of these
+    // phases can silently rebase another full budget after the caller's three-second bound.
+    let cleanup_reserve = crate::terminal_policy::HARD_EXIT_QUERY_QUIESCE_TIMEOUT
+        + crate::terminal_policy::EMERGENCY_RESTORE_TIMEOUT;
+    let cleanup_at = deadline.checked_sub(cleanup_reserve).unwrap_or(deadline);
+    let cleanup_timer = tokio::time::sleep_until(tokio::time::Instant::from_std(cleanup_at));
+    tokio::pin!(cleanup_timer);
+
+    tokio::select! {
+        biased;
+        _ = shutdown.wait() => {
+            request_failed_probe_cleanup(
+                &cleanup_request_tx,
+                &mut cleanup_result_rx,
+                &query_cancellation,
+                deadline,
+                std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "terminal graphics probe was cancelled by process shutdown",
+                ),
+            ).await
+        }
+        result = &mut worker_rx => match result {
+            Ok(Ok(picker)) => {
+                let _ = cleanup_request_tx.try_send(GraphicsProbeCleanupRequest::Disarm);
+                Ok(picker)
+            }
+            Ok(Err(error)) => request_failed_probe_cleanup(
+                &cleanup_request_tx,
+                &mut cleanup_result_rx,
+                &query_cancellation,
+                deadline,
+                error,
+            ).await,
+            Err(error) => request_failed_probe_cleanup(
+                &cleanup_request_tx,
+                &mut cleanup_result_rx,
+                &query_cancellation,
+                deadline,
+                std::io::Error::other(format!("terminal graphics probe worker stopped: {error}")),
+            ).await,
+        },
+        _ = &mut cleanup_timer => {
+            request_failed_probe_cleanup(
+                &cleanup_request_tx,
+                &mut cleanup_result_rx,
+                &query_cancellation,
+                deadline,
+                std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "terminal graphics probe exceeded the shared startup deadline",
+                ),
+            ).await
+        }
     }
 }
 
-#[cfg(unix)]
 async fn request_failed_probe_cleanup(
     cleanup_request: &std::sync::mpsc::SyncSender<GraphicsProbeCleanupRequest>,
     cleanup_result: &mut tokio::sync::oneshot::Receiver<
@@ -219,7 +204,6 @@ async fn request_failed_probe_cleanup(
     }
 }
 
-#[cfg(unix)]
 fn restore_after_failed_probe_blocking(
     initial_termios: Option<(rustix::fd::OwnedFd, rustix::termios::Termios)>,
     query_cancellation: &ratatui_image::picker::QueryCancellation,
@@ -506,13 +490,6 @@ fn trusted_protocol_hint() -> Option<ratatui_image::picker::ProtocolType> {
 
     if term_program == "iterm.app" {
         return Some(ProtocolType::Iterm2);
-    }
-
-    #[cfg(windows)]
-    {
-        if env_nonempty("WEZTERM_EXECUTABLE") {
-            return Some(ProtocolType::Iterm2);
-        }
     }
 
     None

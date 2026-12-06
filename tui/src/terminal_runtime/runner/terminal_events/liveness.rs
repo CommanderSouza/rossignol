@@ -330,14 +330,8 @@ pub(super) fn is_definitive_terminal_loss(error: &io::Error) -> bool {
     ) || is_terminal_loss_errno(error)
 }
 
-#[cfg(unix)]
 fn is_terminal_loss_errno(error: &io::Error) -> bool {
     matches!(error.raw_os_error(), Some(libc::EIO | libc::ENXIO))
-}
-
-#[cfg(not(unix))]
-fn is_terminal_loss_errno(_error: &io::Error) -> bool {
-    false
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

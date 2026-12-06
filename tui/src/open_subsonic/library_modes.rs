@@ -25,33 +25,25 @@ pub(crate) struct PublishModes {
 /// the user opened up to a server daemon stays readable by it. Windows carries no mode; a share
 /// there is governed by its own ACLs.
 pub(crate) fn publish_modes(destination_root: &Path) -> std::io::Result<PublishModes> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
+    use std::os::unix::fs::MetadataExt as _;
 
-        let root_mode = fs::metadata(destination_root)?.mode() & 0o777;
-        let group_visible = root_mode & 0o050 == 0o050;
-        let other_visible = root_mode & 0o005 == 0o005;
-        let directory =
-            0o700 | if group_visible { 0o050 } else { 0 } | if other_visible { 0o005 } else { 0 };
-        // World visibility normalizes to the conventional 0o644 artifact: the mirrored
-        // 0o604 an other-only root (0o705) would produce is not an accepted publication
-        // mode, and the group bit it adds stays unreachable behind the 0o705 directory.
-        let file = match (group_visible, other_visible) {
-            (_, true) => 0o644,
-            (true, false) => 0o640,
-            (false, false) => 0o600,
-        };
-        Ok(PublishModes {
-            file: Some(file),
-            directory: Some(directory),
-        })
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = destination_root;
-        Ok(PublishModes::default())
-    }
+    let root_mode = fs::metadata(destination_root)?.mode() & 0o777;
+    let group_visible = root_mode & 0o050 == 0o050;
+    let other_visible = root_mode & 0o005 == 0o005;
+    let directory =
+        0o700 | if group_visible { 0o050 } else { 0 } | if other_visible { 0o005 } else { 0 };
+    // World visibility normalizes to the conventional 0o644 artifact: the mirrored
+    // 0o604 an other-only root (0o705) would produce is not an accepted publication
+    // mode, and the group bit it adds stays unreachable behind the 0o705 directory.
+    let file = match (group_visible, other_visible) {
+        (_, true) => 0o644,
+        (true, false) => 0o640,
+        (false, false) => 0o600,
+    };
+    Ok(PublishModes {
+        file: Some(file),
+        directory: Some(directory),
+    })
 }
 
 /// Refuse anything that is not a real directory, so a planted symlink cannot redirect a scope.
@@ -106,7 +98,6 @@ pub(crate) fn ensure_scoped_directory(
     Ok(current)
 }
 
-#[cfg(unix)]
 fn create_scoped_directory(path: &Path, mode: Option<u32>) -> std::io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 
@@ -135,7 +126,6 @@ fn create_scoped_directory(path: &Path, mode: Option<u32>) -> std::io::Result<()
     Ok(())
 }
 
-#[cfg(unix)]
 fn validate_scoped_directory_mode(path: &Path, mode: Option<u32>) -> std::io::Result<()> {
     use std::os::unix::fs::MetadataExt as _;
 
@@ -154,16 +144,6 @@ fn validate_scoped_directory_mode(path: &Path, mode: Option<u32>) -> std::io::Re
             ),
         ))
     }
-}
-
-#[cfg(not(unix))]
-fn create_scoped_directory(path: &Path, _mode: Option<u32>) -> std::io::Result<()> {
-    fs::create_dir(path)
-}
-
-#[cfg(not(unix))]
-fn validate_scoped_directory_mode(_path: &Path, _mode: Option<u32>) -> std::io::Result<()> {
-    Ok(())
 }
 
 #[cfg(test)]

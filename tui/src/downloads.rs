@@ -306,16 +306,6 @@ pub(crate) fn is_existing_manifest_artifact(path: &Path) -> bool {
     safe_fs::metadata_no_symlink(&absolute).is_ok()
 }
 
-#[cfg(windows)]
-fn is_link_or_reparse_point(metadata: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt as _;
-
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
-    metadata.file_type().is_symlink()
-        || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
-#[cfg(not(windows))]
 fn is_link_or_reparse_point(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
@@ -626,39 +616,18 @@ where
         drop(original_file);
 
         rewrite_and_validate(&mut stage_file, &stage)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
+        use std::os::unix::fs::PermissionsExt as _;
 
-            stage_file.set_permissions(fs::Permissions::from_mode(
-                initial.permissions().mode() & 0o777,
-            ))?;
-        }
+        stage_file.set_permissions(fs::Permissions::from_mode(
+            initial.permissions().mode() & 0o777,
+        ))?;
         stage_file.flush()?;
         stage_file.sync_all()?;
 
         let backup_name = backup
             .file_name()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "backup has no basename"))?;
-        #[cfg(not(windows))]
         let backup_generation = original.publish_noreplace(&parent, backup_name)?;
-        #[cfg(windows)]
-        let backup_generation = {
-            // A second hard link to the live destination prevents MoveFileExW from replacing its
-            // original name on Windows. Preserve the exact validated bytes in an independent,
-            // exclusive generation instead.
-            let mut backup = parent.create_new(backup_name)?;
-            let mut source = original.file()?.try_clone()?;
-            source.seek(SeekFrom::Start(0))?;
-            let copied = copy_exact_snapshot(&mut source, backup.file_mut()?, initial.len())?;
-            if copied != initial.len() {
-                return Err(io::Error::other(
-                    "downloaded audio changed while creating its recovery backup",
-                ));
-            }
-            backup.sync_durable()?;
-            backup
-        };
         if let Some(fault) = fault {
             fault(StagedAudioRewriteFaultPoint::BeforePublish, &stage)?;
         }
@@ -999,7 +968,6 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    #[cfg(unix)]
     #[test]
     fn replaced_symlink_ancestor_does_not_suppress_a_replacement_download() {
         use std::os::unix::fs::symlink;
@@ -1132,11 +1100,8 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let audio = dir.join("Track.wav");
         fs::write(&audio, wav_bytes()).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            fs::set_permissions(&audio, fs::Permissions::from_mode(0o640)).unwrap();
-        }
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&audio, fs::Permissions::from_mode(0o640)).unwrap();
         let original = safe_fs::open_regular_no_symlink(&audio).unwrap();
         let original_object = safe_fs::file_object_id(&original).unwrap();
         drop(original);
@@ -1153,15 +1118,11 @@ mod tests {
         assert!(validate_tagged_audio_path(&song, &audio).unwrap());
         assert!(!staged_audio_backup_path(&audio).exists());
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt as _;
-            assert_eq!(fs::metadata(&audio).unwrap().mode() & 0o777, 0o640);
-        }
+        use std::os::unix::fs::MetadataExt as _;
+        assert_eq!(fs::metadata(&audio).unwrap().mode() & 0o777, 0o640);
         let _ = fs::remove_dir_all(dir);
     }
 
-    #[cfg(unix)]
     #[test]
     fn staged_rewrite_enospc_preserves_original_and_cleans_stage() {
         let dir = temp_dir("staged-enospc");

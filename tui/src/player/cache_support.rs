@@ -302,25 +302,11 @@ fn inspect_cache_root(root: Option<&Path>) -> CacheRootAvailability {
     CacheRootAvailability::Unavailable
 }
 
-#[cfg(unix)]
 fn metadata_allows_writes(metadata: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
     metadata.permissions().mode() & 0o222 != 0
 }
 
-#[cfg(not(unix))]
-fn metadata_allows_writes(metadata: &std::fs::Metadata) -> bool {
-    !metadata.permissions().readonly()
-}
-
-#[cfg(windows)]
-fn path_metadata_is_link(metadata: &std::fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
-    metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
-#[cfg(not(windows))]
 fn path_metadata_is_link(metadata: &std::fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
@@ -589,7 +575,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(base);
     }
 
-    #[cfg(unix)]
     #[test]
     fn static_inspection_rejects_symlink_and_read_only_roots() {
         use std::os::unix::fs::{PermissionsExt, symlink};
@@ -620,7 +605,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(base);
     }
 
-    #[cfg(unix)]
     #[test]
     fn provisioning_rejects_symlink_roots_and_ancestors_without_touching_targets() {
         use std::os::unix::fs::symlink;
@@ -651,7 +635,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(base);
     }
 
-    #[cfg(unix)]
     #[test]
     fn provisioning_rejects_a_replaced_cache_leaf_before_reuse() {
         use std::os::unix::fs::symlink;

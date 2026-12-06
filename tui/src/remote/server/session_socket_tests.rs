@@ -6,17 +6,7 @@ use tokio::time::timeout as ttimeout;
 const T: Duration = Duration::from_secs(5);
 
 pub(super) fn test_endpoint(tag: &str) -> String {
-    #[cfg(windows)]
-    {
-        format!(
-            r"\\.\pipe\yututui-session-test-{}",
-            crate::test_util::unique_socket_tag(tag)
-        )
-    }
-    #[cfg(unix)]
-    {
-        crate::test_util::isolated_socket_path(tag)
-    }
+    crate::test_util::isolated_socket_path(tag)
 }
 
 /// Bind + serve with a mini owner-loop stand-in: commands get a pong, subscribes go
@@ -760,6 +750,5 @@ async fn publisher_shutdown_wakes_the_accept_owner_to_completion() {
         .expect("publisher shutdown must wake a pending accept")
         .expect("accept owner must not panic");
     assert!(hub.is_shutting_down());
-    #[cfg(unix)]
     let _ = std::fs::remove_file(ep);
 }

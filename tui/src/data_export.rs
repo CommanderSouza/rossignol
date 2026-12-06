@@ -8,7 +8,6 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
-#[cfg(not(windows))]
 use std::fs::OpenOptions;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -32,22 +31,14 @@ pub(crate) mod live;
 pub(crate) mod offline;
 mod personal_state;
 mod publish;
-#[cfg(unix)]
 mod unix_private;
 pub(crate) use offline::load_playlists_read_only;
 pub(crate) use personal_state::reconcile_v2_sources;
 pub use personal_state::{
     export_personal_state_from_sources, export_personal_state_snapshot, export_v2_from_sources,
 };
-#[cfg(target_os = "macos")]
-mod macos_private;
-#[cfg(windows)]
-pub(crate) mod windows_private;
 
-#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
-#[cfg(windows)]
-use std::os::windows::fs::MetadataExt;
 
 /// Stable wire schema version for [`ExportSnapshot`].
 pub const EXPORT_SCHEMA_VERSION: u32 = 1;
@@ -575,19 +566,11 @@ fn publish_private_file(
         // anchor and must not be removed.
         publish::sync_directory(destination)?;
         let temp_metadata = file.metadata()?;
-        #[cfg(windows)]
-        let temp_identity = windows_private::file_identity(&file)?;
         drop(file);
 
         revalidate_destination(destination)?;
         revalidate_destination_security(destination, &temp_metadata)?;
         revalidate_temp_file(&temp_path, &temp_metadata)?;
-        #[cfg(windows)]
-        windows_private::revalidate_path_identity(&temp_path, temp_identity)?;
-        #[cfg(windows)]
-        let _destination_chain_guard =
-            windows_private::verify_private_destination_chain(destination)
-                .map_err(windows_destination_error)?;
         let outcome = publish::no_replace(&temp_path, final_path)?;
         Ok(publish::finish(
             destination,
@@ -1212,39 +1195,15 @@ fn revalidate_destination(directory: &Path) -> Result<(), ExportError> {
             directory.display()
         )));
     }
-    #[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-    return Err(ExportError::InvalidDestination(
-        "private ACL semantics are not verified on this Unix platform; use macOS, Linux, or Windows"
-            .to_owned(),
-    ));
-    #[cfg(windows)]
-    let _guard = windows_private::verify_private_destination_chain(directory)
-        .map_err(windows_destination_error)?;
     Ok(())
 }
 
-#[cfg(unix)]
 fn revalidate_destination_security(
     directory: &Path,
     current_process_file: &fs::Metadata,
 ) -> Result<(), ExportError> {
     unix_private::verify_destination_chain(directory, current_process_file.uid())
         .map_err(ExportError::InvalidDestination)
-}
-
-#[cfg(not(unix))]
-fn revalidate_destination_security(
-    _directory: &Path,
-    _current_process_file: &fs::Metadata,
-) -> Result<(), ExportError> {
-    Ok(())
-}
-
-#[cfg(windows)]
-fn windows_destination_error(error: io::Error) -> ExportError {
-    ExportError::InvalidDestination(format!(
-        "directory chain permissions cannot be proven private; restrict create, delete, and permission-change access to your account or choose a directory under your user profile ({error})"
-    ))
 }
 
 fn revalidate_temp_file(path: &Path, _opened_metadata: &fs::Metadata) -> Result<(), ExportError> {
@@ -1255,7 +1214,6 @@ fn revalidate_temp_file(path: &Path, _opened_metadata: &fs::Metadata) -> Result<
             "export temp file changed before publish",
         )));
     }
-    #[cfg(unix)]
     if path_metadata.uid() != _opened_metadata.uid()
         || path_metadata.dev() != _opened_metadata.dev()
         || path_metadata.ino() != _opened_metadata.ino()
@@ -1268,18 +1226,6 @@ fn revalidate_temp_file(path: &Path, _opened_metadata: &fs::Metadata) -> Result<
     Ok(())
 }
 
-#[cfg(unix)]
-fn destination_is_link(metadata: &fs::Metadata) -> bool {
-    metadata.file_type().is_symlink()
-}
-
-#[cfg(windows)]
-fn destination_is_link(metadata: &fs::Metadata) -> bool {
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
-    metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
-#[cfg(not(any(unix, windows)))]
 fn destination_is_link(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
@@ -1303,7 +1249,6 @@ fn create_private_temp(directory: &Path) -> Result<(PathBuf, File), ExportError>
     )))
 }
 
-#[cfg(unix)]
 fn create_private_file(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options
@@ -1313,12 +1258,6 @@ fn create_private_file(path: &Path) -> io::Result<File> {
         .custom_flags(libc::O_NOFOLLOW);
     let file = options.open(path)?;
     if let Err(error) = file.set_permissions(fs::Permissions::from_mode(0o600)) {
-        drop(file);
-        let _ = fs::remove_file(path);
-        return Err(error);
-    }
-    #[cfg(target_os = "macos")]
-    if let Err(error) = macos_private::clear_and_verify_acl(&file) {
         drop(file);
         let _ = fs::remove_file(path);
         return Err(error);
@@ -1355,16 +1294,6 @@ fn create_private_file(path: &Path) -> io::Result<File> {
         ));
     }
     Ok(file)
-}
-
-#[cfg(windows)]
-fn create_private_file(path: &Path) -> io::Result<File> {
-    windows_private::create_private_file(path)
-}
-
-#[cfg(not(any(unix, windows)))]
-fn create_private_file(path: &Path) -> io::Result<File> {
-    OpenOptions::new().write(true).create_new(true).open(path)
 }
 
 struct LimitedWriter<W> {

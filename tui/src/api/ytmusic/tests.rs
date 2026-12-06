@@ -3,19 +3,16 @@
 use super::*;
 use crate::api::PlayableRef;
 
-#[cfg(unix)]
 struct FakeYtdlpGuard {
     _guard: tokio::sync::MutexGuard<'static, ()>,
 }
 
-#[cfg(unix)]
 impl Drop for FakeYtdlpGuard {
     fn drop(&mut self) {
         *TEST_YTDLP_PROGRAM.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 
-#[cfg(unix)]
 async fn with_fake_ytdlp() -> FakeYtdlpGuard {
     static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
     let guard = LOCK
@@ -75,7 +72,6 @@ esac
     FakeYtdlpGuard { _guard: guard }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn fake_ytdlp_does_not_require_programs_on_path() {
     let _guard = with_fake_ytdlp().await;
@@ -380,7 +376,6 @@ async fn all_source_search_with_no_enabled_sources_is_an_empty_complete_result()
     assert!(!timed_out);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn anonymous_ytdlp_search_uses_selected_binary_and_filters_results() {
     let _guard = with_fake_ytdlp().await;
@@ -413,7 +408,6 @@ async fn anonymous_ytdlp_search_uses_selected_binary_and_filters_results() {
     assert!(songs.iter().all(|song| song.youtube_id().is_some()));
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn pasted_youtube_urls_use_ytdlp_metadata_without_text_search() {
     let _guard = with_fake_ytdlp().await;
@@ -435,7 +429,6 @@ async fn pasted_youtube_urls_use_ytdlp_metadata_without_text_search() {
     assert_eq!(songs[0].duration, "4:02");
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn playlist_ytdlp_boundaries_return_rows_and_tracks() {
     let _guard = with_fake_ytdlp().await;
@@ -482,7 +475,6 @@ async fn playlist_ytdlp_boundaries_return_rows_and_tracks() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn related_tracks_dedupes_excluded_ids_from_ytdlp_results() {
     let _guard = with_fake_ytdlp().await;

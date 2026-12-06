@@ -101,8 +101,6 @@ pub(super) fn run_setup() -> Result<(), String> {
     super::initialize_writer()?;
     let paths = super::paths()?;
     println!("Enter the path to your music server's library folder.");
-    #[cfg(windows)]
-    println!("On Windows this relies on the share's own permissions; Rossignol sets none.");
     let raw = super::prompt_required("Music folder: ", MAX_MUSIC_FOLDER_BYTES)?;
     let folder = resolve_music_folder(&raw)?;
     set_music_folder(&paths, &folder).map_err(|error| error.to_string())?;

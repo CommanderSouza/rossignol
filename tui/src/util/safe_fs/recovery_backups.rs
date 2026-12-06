@@ -3,10 +3,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
-#[cfg(unix)]
 use super::private_file_mode;
 use super::{
     create_private_file, ensure_process_mutation_allowed, mark_do_not_clobber, open_no_symlink,
@@ -121,7 +119,6 @@ pub(super) fn backup_by_copy(path: &Path, bak: &Path) -> io::Result<()> {
     io::copy(&mut src, &mut dst)?;
     dst.sync_all()?;
     drop(dst);
-    #[cfg(unix)]
     fs::set_permissions(bak, fs::Permissions::from_mode(private_file_mode()))?;
     fs::remove_file(path)?;
     sync_parent_dir(path)?;

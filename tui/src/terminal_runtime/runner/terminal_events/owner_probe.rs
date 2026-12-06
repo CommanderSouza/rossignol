@@ -603,7 +603,6 @@ mod tests {
         assert_eq!(zellij_has_attached_client(b"old zellij output\n"), None);
     }
 
-    #[cfg(unix)]
     #[test]
     fn failed_owner_command_does_not_expose_raw_output() {
         use std::os::unix::process::ExitStatusExt;

@@ -344,11 +344,7 @@ fn mouse_cheatsheet_documents_the_new_multi_select_gestures() {
 
     // The platform-native modifier label (⌘ on macOS, Ctrl elsewhere) appears for the
     // toggle rows added to the Search and Library groups.
-    let modk = if cfg!(target_os = "macos") {
-        "⌘"
-    } else {
-        "Ctrl"
-    };
+    let modk = "Ctrl";
     let label = format!("{modk} + click");
     assert!(
         text.matches(&label).count() >= 2,

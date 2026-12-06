@@ -256,7 +256,6 @@ pub fn detect_mode_with_output(output: &mut impl Write) -> ZoomMode {
 
 /// Detect zoom while sharing an absolute startup deadline with earlier terminal probes.
 /// An expired budget writes nothing and conservatively disables zoom.
-#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) fn detect_mode_with_output_until(
     output: &mut impl Write,
     deadline: Instant,
@@ -442,14 +441,9 @@ fn expired_probe_error() -> io::Error {
 }
 
 /// Where the DECDWL probe is worth its two CPR round-trips: any plausibly-interactive
-/// Unix terminal that isn't a multiplexer (tmux/screen re-encode escapes for the outer
-/// terminal, and double-size lines through them are a lie). Windows never probes —
-/// Windows Terminal is trusted via `WT_SESSION` in [`detect_mode`], and legacy conhost
-/// can't answer the query through the console API.
+/// terminal that isn't a multiplexer (tmux/screen re-encode escapes for the outer
+/// terminal, and double-size lines through them are a lie).
 fn should_probe_decdwl() -> bool {
-    if cfg!(windows) {
-        return false;
-    }
     let term = std::env::var("TERM").unwrap_or_default().to_lowercase();
     !(term.is_empty() || term == "dumb" || term.starts_with("screen") || term.starts_with("tmux"))
 }

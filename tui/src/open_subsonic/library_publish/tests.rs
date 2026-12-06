@@ -224,7 +224,6 @@ fn the_stage_name_is_hidden_from_server_scanners() {
 }
 
 #[test]
-#[cfg(unix)]
 fn a_symlinked_source_is_refused_at_open_so_its_target_never_reaches_the_library() {
     let fixture = Fixture::new("symlink-source");
     let real = fixture.download("real.m4a", b"audio");
@@ -248,7 +247,6 @@ fn a_symlinked_source_is_refused_at_open_so_its_target_never_reaches_the_library
 }
 
 #[test]
-#[cfg(unix)]
 fn a_symlinked_library_subtree_is_refused_rather_than_followed() {
     let fixture = Fixture::new("symlink-subtree");
     let outside = fixture.root.join("outside");
@@ -267,7 +265,6 @@ fn a_symlinked_library_subtree_is_refused_rather_than_followed() {
 }
 
 #[test]
-#[cfg(unix)]
 fn a_group_readable_music_folder_publishes_a_group_readable_track() {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 
@@ -291,7 +288,6 @@ fn a_group_readable_music_folder_publishes_a_group_readable_track() {
 }
 
 #[test]
-#[cfg(unix)]
 fn a_private_music_folder_keeps_published_tracks_private() {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 
@@ -360,7 +356,6 @@ fn a_hostile_extension_is_dropped_rather_than_written() {
 }
 
 #[test]
-#[cfg(unix)]
 fn a_subtree_too_closed_for_the_server_is_refused_rather_than_published_into() {
     use std::os::unix::fs::PermissionsExt as _;
 

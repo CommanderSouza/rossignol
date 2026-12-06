@@ -7,21 +7,18 @@
 //! is used.
 
 use std::io::{self, IoSlice, Write};
-#[cfg(unix)]
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-#[cfg(unix)]
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
-#[cfg(all(unix, not(target_vendor = "apple")))]
+#[cfg(not(target_vendor = "apple"))]
 const WAIT_SLICE: Duration = Duration::from_millis(50);
 // Apple terminal devices have historically had less consistent readiness behavior. Poll remains
 // a hint there, with the old bounded retry cadence retained as its timeout fallback.
-#[cfg(all(unix, target_vendor = "apple"))]
+#[cfg(target_vendor = "apple")]
 const WAIT_SLICE: Duration = Duration::from_millis(10);
 // The phase machine is driven only by the Unix bounded-output path; other platforms keep the
 // type for `OutputOperationSnapshot` but never transition through it.
-#[cfg_attr(not(unix), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OutputOperationPhase {
     Preparing,
@@ -40,7 +37,6 @@ pub(crate) struct OutputOperationSnapshot {
 
 #[derive(Clone)]
 pub(super) struct TerminalWriter {
-    #[cfg(unix)]
     shared: Arc<Shared>,
 }
 
@@ -56,14 +52,11 @@ pub(crate) struct PreTuiOutput {
 }
 
 /// Out-of-band cancellation for a pre-TUI writer blocked on a full Unix terminal queue.
-#[cfg_attr(not(unix), allow(dead_code))]
 #[derive(Clone)]
 pub(crate) struct PreTuiOutputCancellation {
-    #[cfg(unix)]
     shared: Arc<Shared>,
 }
 
-#[cfg(unix)]
 struct Shared {
     fd: rustix::fd::OwnedFd,
     operation: Mutex<Option<Operation>>,
@@ -74,7 +67,6 @@ struct Shared {
     cancelled: AtomicBool,
 }
 
-#[cfg(unix)]
 #[derive(Clone, Copy, Debug)]
 struct Operation {
     generation: u64,
@@ -85,62 +77,37 @@ struct Operation {
 }
 
 pub(super) struct OperationGuard {
-    #[cfg(unix)]
     shared: Arc<Shared>,
-    #[cfg(unix)]
     generation: u64,
 }
-
-#[cfg_attr(not(unix), allow(dead_code))]
 #[derive(Clone)]
 pub(super) struct EmergencyWriter {
-    #[cfg(unix)]
     shared: Arc<Shared>,
-    #[cfg(unix)]
     label: &'static str,
-    #[cfg(unix)]
     generation: Option<u64>,
 }
 
-#[cfg(unix)]
 struct PhaseGuard {
     shared: Arc<Shared>,
     generation: u64,
     previous: OutputOperationPhase,
 }
 
-#[cfg(unix)]
 static ACTIVE_OUTPUT: Mutex<Option<Weak<Shared>>> = Mutex::new(None);
 
 impl TerminalWriter {
     pub(super) fn open_stdout() -> io::Result<Self> {
-        #[cfg(unix)]
-        {
-            let writer = Self::open_standalone_stdout()?;
-            let shared = Arc::clone(&writer.shared);
-            *lock_unpoisoned(&ACTIVE_OUTPUT) = Some(Arc::downgrade(&shared));
-            Ok(writer)
-        }
-
-        #[cfg(not(unix))]
-        {
-            Ok(Self {})
-        }
+        let writer = Self::open_standalone_stdout()?;
+        let shared = Arc::clone(&writer.shared);
+        *lock_unpoisoned(&ACTIVE_OUTPUT) = Some(Arc::downgrade(&shared));
+        Ok(writer)
     }
 
     fn open_standalone_stdout() -> io::Result<Self> {
-        #[cfg(unix)]
-        {
-            let stdout = io::stdout();
-            Ok(Self {
-                shared: new_shared(reopen_tty_output(&stdout)?),
-            })
-        }
-
-        #[cfg(not(unix))]
-        {
-            Ok(Self {})
-        }
+        let stdout = io::stdout();
+        Ok(Self {
+            shared: new_shared(reopen_tty_output(&stdout)?),
+        })
     }
 
     pub(super) fn begin_operation(
@@ -162,66 +129,51 @@ impl TerminalWriter {
         label: &'static str,
         deadline: Instant,
     ) -> io::Result<OperationGuard> {
-        #[cfg(unix)]
-        {
-            let now = Instant::now();
-            if now >= deadline {
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    format!("terminal output had no remaining budget for {label}"),
-                ));
-            }
-            if self.shared.cancelled.load(Ordering::Acquire) {
-                return Err(cancelled_error());
-            }
-            let generation = self
-                .shared
-                .next_generation
-                .fetch_add(1, Ordering::AcqRel)
-                .wrapping_add(1);
-            let mut operation = lock_unpoisoned(&self.shared.operation);
-            if operation.is_some() {
-                return Err(io::Error::new(
-                    io::ErrorKind::WouldBlock,
-                    "terminal output operation is already active",
-                ));
-            }
-            *operation = Some(Operation {
-                generation,
-                started_at: now,
-                deadline,
-                label,
-                phase: OutputOperationPhase::Preparing,
-            });
-            drop(operation);
-            Ok(OperationGuard {
-                shared: Arc::clone(&self.shared),
-                generation,
-            })
+        let now = Instant::now();
+        if now >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("terminal output had no remaining budget for {label}"),
+            ));
         }
-
-        #[cfg(not(unix))]
-        {
-            let _ = (label, deadline);
-            Ok(OperationGuard {})
+        if self.shared.cancelled.load(Ordering::Acquire) {
+            return Err(cancelled_error());
         }
+        let generation = self
+            .shared
+            .next_generation
+            .fetch_add(1, Ordering::AcqRel)
+            .wrapping_add(1);
+        let mut operation = lock_unpoisoned(&self.shared.operation);
+        if operation.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "terminal output operation is already active",
+            ));
+        }
+        *operation = Some(Operation {
+            generation,
+            started_at: now,
+            deadline,
+            label,
+            phase: OutputOperationPhase::Preparing,
+        });
+        drop(operation);
+        Ok(OperationGuard {
+            shared: Arc::clone(&self.shared),
+            generation,
+        })
     }
-
-    #[cfg_attr(not(unix), allow(dead_code))]
     pub(super) fn emergency(&self, _budget: Duration) -> EmergencyWriter {
         EmergencyWriter {
-            #[cfg(unix)]
             shared: Arc::clone(&self.shared),
-            #[cfg(unix)]
             label: "emergency terminal restore",
-            #[cfg(unix)]
             generation: None,
         }
     }
 
     /// Write one complete control sequence and publish its cleanup obligation before an
     /// emergency writer can emit the inverse sequence.
-    #[cfg(unix)]
     pub(super) fn write_all_then(
         &mut self,
         buf: &[u8],
@@ -236,7 +188,6 @@ impl TerminalWriter {
         write_all_until_then(&self.shared, buf, operation, true, delivered)
     }
 
-    #[cfg(unix)]
     fn operation(&self) -> io::Result<Operation> {
         lock_unpoisoned(&self.shared.operation).ok_or_else(|| {
             io::Error::new(
@@ -248,11 +199,8 @@ impl TerminalWriter {
 }
 
 pub(super) fn preflight_interactive_terminal() -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        let stdout = io::stdout();
-        drop(reopen_tty_output(&stdout)?);
-    }
+    let stdout = io::stdout();
+    drop(reopen_tty_output(&stdout)?);
     Ok(())
 }
 
@@ -273,11 +221,8 @@ impl PreTuiOutput {
             operation_budget,
         })
     }
-
-    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn cancellation(&self) -> PreTuiOutputCancellation {
         PreTuiOutputCancellation {
-            #[cfg(unix)]
             shared: Arc::clone(&self.writer.shared),
         }
     }
@@ -292,9 +237,7 @@ impl PreTuiOutput {
 }
 
 impl PreTuiOutputCancellation {
-    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn cancel(&self) {
-        #[cfg(unix)]
         self.shared.cancelled.store(true, Ordering::Release);
     }
 }
@@ -305,53 +248,42 @@ fn clamp_operation_deadline(now: Instant, overall: Instant, budget: Duration) ->
 }
 
 impl EmergencyWriter {
-    #[cfg_attr(not(unix), allow(dead_code))]
     pub(super) fn begin_operation_until(
         &mut self,
         label: &'static str,
         deadline: Instant,
     ) -> io::Result<OperationGuard> {
-        #[cfg(unix)]
-        {
-            let now = Instant::now();
-            self.label = label;
-            if now >= deadline {
-                self.generation = None;
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    format!("terminal output had no remaining budget for {label}"),
-                ));
-            }
-            let generation = self
-                .shared
-                .next_generation
-                .fetch_add(1, Ordering::AcqRel)
-                .wrapping_add(1);
-            self.generation = Some(generation);
-            *lock_unpoisoned(&self.shared.operation) = Some(Operation {
-                generation,
-                started_at: now,
-                deadline,
-                label,
-                phase: OutputOperationPhase::Preparing,
-            });
-            Ok(OperationGuard {
-                shared: Arc::clone(&self.shared),
-                generation,
-            })
+        let now = Instant::now();
+        self.label = label;
+        if now >= deadline {
+            self.generation = None;
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("terminal output had no remaining budget for {label}"),
+            ));
         }
-
-        #[cfg(not(unix))]
-        {
-            let _ = (label, deadline);
-            Ok(OperationGuard {})
-        }
+        let generation = self
+            .shared
+            .next_generation
+            .fetch_add(1, Ordering::AcqRel)
+            .wrapping_add(1);
+        self.generation = Some(generation);
+        *lock_unpoisoned(&self.shared.operation) = Some(Operation {
+            generation,
+            started_at: now,
+            deadline,
+            label,
+            phase: OutputOperationPhase::Preparing,
+        });
+        Ok(OperationGuard {
+            shared: Arc::clone(&self.shared),
+            generation,
+        })
     }
 
     /// Wait until every syscall admitted by the replaced generation has finished. This barrier
     /// must run before restore code observes protocol markers: a successful enable write publishes
     /// its inverse obligation while holding the same fence.
-    #[cfg(unix)]
     pub(super) fn takeover_barrier_until(&self, deadline: Instant) -> io::Result<()> {
         let generation = self.generation.ok_or_else(|| {
             io::Error::new(
@@ -369,12 +301,10 @@ impl EmergencyWriter {
     }
 }
 
-#[cfg(unix)]
 fn reopen_tty_output(source: &impl rustix::fd::AsFd) -> io::Result<rustix::fd::OwnedFd> {
     reopen_tty_output_for(&io::stdin(), source)
 }
 
-#[cfg(unix)]
 fn reopen_tty_output_for(
     input: &impl rustix::fd::AsFd,
     source: &impl rustix::fd::AsFd,
@@ -390,7 +320,6 @@ fn reopen_tty_output_for(
     reopen_tty_output_at(source, tty_path.as_c_str())
 }
 
-#[cfg(unix)]
 fn validate_interactive_tty_pair(
     input: &impl rustix::fd::AsFd,
     output: &impl rustix::fd::AsFd,
@@ -430,22 +359,10 @@ fn validate_interactive_tty_pair(
     Ok(())
 }
 
-#[cfg(all(unix, not(any(target_os = "fuchsia", target_os = "wasi"))))]
 fn stdout_tty_path(source: &impl rustix::fd::AsFd) -> io::Result<std::ffi::CString> {
     rustix::termios::ttyname(source, Vec::new()).map_err(os_error)
 }
 
-// rustix cannot expose `ttyname` on these targets. Refuse to open an unverified fallback such as
-// `/dev/tty`: its device number identifies the magic alias, not necessarily stdout's terminal.
-#[cfg(all(unix, any(target_os = "fuchsia", target_os = "wasi")))]
-fn stdout_tty_path(_source: &impl rustix::fd::AsFd) -> io::Result<std::ffi::CString> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "this platform cannot resolve the interactive stdout tty path",
-    ))
-}
-
-#[cfg(unix)]
 fn reopen_tty_output_at(
     source: &impl rustix::fd::AsFd,
     tty_path: &std::ffi::CStr,
@@ -489,7 +406,6 @@ fn reopen_tty_output_at(
     Ok(fd)
 }
 
-#[cfg(unix)]
 fn new_shared(fd: rustix::fd::OwnedFd) -> Arc<Shared> {
     Arc::new(Shared {
         fd,
@@ -502,107 +418,64 @@ fn new_shared(fd: rustix::fd::OwnedFd) -> Arc<Shared> {
 
 impl Write for TerminalWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        #[cfg(unix)]
-        {
-            let operation = self.operation()?;
-            let _phase = PhaseGuard::enter(
-                &self.shared,
-                operation.generation,
-                OutputOperationPhase::Writing,
-            )?;
-            write_until(&self.shared, buf, operation, true)
-        }
-
-        #[cfg(not(unix))]
-        {
-            io::stdout().write(buf)
-        }
+        let operation = self.operation()?;
+        let _phase = PhaseGuard::enter(
+            &self.shared,
+            operation.generation,
+            OutputOperationPhase::Writing,
+        )?;
+        write_until(&self.shared, buf, operation, true)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        #[cfg(unix)]
-        {
-            let operation = self.operation()?;
-            let _phase = PhaseGuard::enter(
-                &self.shared,
-                operation.generation,
-                OutputOperationPhase::Flushing,
-            )?;
-            validate_operation(&self.shared, operation, true)?;
-            // A tty has no userspace buffer in this writer. Deliberately avoid `tcdrain`: it can
-            // wait indefinitely for the emulator to consume its output queue.
-            Ok(())
-        }
-
-        #[cfg(not(unix))]
-        {
-            io::stdout().flush()
-        }
+        let operation = self.operation()?;
+        let _phase = PhaseGuard::enter(
+            &self.shared,
+            operation.generation,
+            OutputOperationPhase::Flushing,
+        )?;
+        validate_operation(&self.shared, operation, true)?;
+        // A tty has no userspace buffer in this writer. Deliberately avoid `tcdrain`: it can
+        // wait indefinitely for the emulator to consume its output queue.
+        Ok(())
     }
 
     fn write_vectored(&mut self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
-        #[cfg(unix)]
-        {
-            if let Some(buf) = bufs.iter().find(|buf| !buf.is_empty()) {
-                self.write(buf)
-            } else {
-                Ok(0)
-            }
-        }
-
-        #[cfg(not(unix))]
-        {
-            io::stdout().write_vectored(bufs)
+        if let Some(buf) = bufs.iter().find(|buf| !buf.is_empty()) {
+            self.write(buf)
+        } else {
+            Ok(0)
         }
     }
 }
 
 impl Write for EmergencyWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        #[cfg(unix)]
-        {
-            let generation = self.generation.ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "emergency terminal output has no active restore operation",
-                )
-            })?;
-            let operation = operation_for_generation(&self.shared, generation, self.label)?;
-            let _phase =
-                PhaseGuard::enter(&self.shared, generation, OutputOperationPhase::Writing)?;
-            write_until(&self.shared, buf, operation, false)
-        }
-
-        #[cfg(not(unix))]
-        {
-            io::stdout().write(buf)
-        }
+        let generation = self.generation.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "emergency terminal output has no active restore operation",
+            )
+        })?;
+        let operation = operation_for_generation(&self.shared, generation, self.label)?;
+        let _phase = PhaseGuard::enter(&self.shared, generation, OutputOperationPhase::Writing)?;
+        write_until(&self.shared, buf, operation, false)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        #[cfg(unix)]
-        {
-            let generation = self.generation.ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "emergency terminal output has no active restore operation",
-                )
-            })?;
-            let operation = operation_for_generation(&self.shared, generation, self.label)?;
-            let _phase =
-                PhaseGuard::enter(&self.shared, generation, OutputOperationPhase::Flushing)?;
-            validate_operation(&self.shared, operation, false)?;
-            Ok(())
-        }
-
-        #[cfg(not(unix))]
-        {
-            io::stdout().flush()
-        }
+        let generation = self.generation.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "emergency terminal output has no active restore operation",
+            )
+        })?;
+        let operation = operation_for_generation(&self.shared, generation, self.label)?;
+        let _phase = PhaseGuard::enter(&self.shared, generation, OutputOperationPhase::Flushing)?;
+        validate_operation(&self.shared, operation, false)?;
+        Ok(())
     }
 }
 
-#[cfg(unix)]
 impl PhaseGuard {
     fn enter(
         shared: &Arc<Shared>,
@@ -630,7 +503,6 @@ impl PhaseGuard {
     }
 }
 
-#[cfg(unix)]
 impl Drop for PhaseGuard {
     fn drop(&mut self) {
         let mut active = lock_unpoisoned(&self.shared.operation);
@@ -644,39 +516,27 @@ impl Drop for PhaseGuard {
 
 impl Drop for OperationGuard {
     fn drop(&mut self) {
-        #[cfg(unix)]
-        {
-            let mut operation = lock_unpoisoned(&self.shared.operation);
-            if operation.is_some_and(|active| active.generation == self.generation) {
-                *operation = None;
-            }
+        let mut operation = lock_unpoisoned(&self.shared.operation);
+        if operation.is_some_and(|active| active.generation == self.generation) {
+            *operation = None;
         }
     }
 }
 
 pub(super) fn active_writer() -> io::Result<TerminalWriter> {
-    #[cfg(unix)]
-    {
-        let shared = lock_unpoisoned(&ACTIVE_OUTPUT)
-            .as_ref()
-            .and_then(Weak::upgrade)
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::NotConnected,
-                    "terminal output is not initialized",
-                )
-            })?;
-        Ok(TerminalWriter { shared })
-    }
-
-    #[cfg(not(unix))]
-    {
-        Ok(TerminalWriter {})
-    }
+    let shared = lock_unpoisoned(&ACTIVE_OUTPUT)
+        .as_ref()
+        .and_then(Weak::upgrade)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotConnected,
+                "terminal output is not initialized",
+            )
+        })?;
+    Ok(TerminalWriter { shared })
 }
 
 pub(super) fn cancel_active_output() {
-    #[cfg(unix)]
     if let Some(shared) = lock_unpoisoned(&ACTIVE_OUTPUT)
         .as_ref()
         .and_then(Weak::upgrade)
@@ -684,10 +544,7 @@ pub(super) fn cancel_active_output() {
         shared.cancelled.store(true, Ordering::Release);
     }
 }
-
-#[cfg_attr(not(unix), allow(dead_code))]
 pub(super) fn reset_active_output() {
-    #[cfg(unix)]
     if let Some(shared) = lock_unpoisoned(&ACTIVE_OUTPUT)
         .as_ref()
         .and_then(Weak::upgrade)
@@ -698,21 +555,12 @@ pub(super) fn reset_active_output() {
 
 #[cfg_attr(test, allow(dead_code))]
 pub(super) fn active_operation_snapshot() -> Option<OutputOperationSnapshot> {
-    #[cfg(unix)]
-    {
-        let shared = lock_unpoisoned(&ACTIVE_OUTPUT)
-            .as_ref()
-            .and_then(Weak::upgrade)?;
-        operation_snapshot(&shared)
-    }
-
-    #[cfg(not(unix))]
-    {
-        None
-    }
+    let shared = lock_unpoisoned(&ACTIVE_OUTPUT)
+        .as_ref()
+        .and_then(Weak::upgrade)?;
+    operation_snapshot(&shared)
 }
 
-#[cfg(unix)]
 fn write_until(
     shared: &Shared,
     buf: &[u8],
@@ -750,7 +598,6 @@ fn write_until(
     }
 }
 
-#[cfg(unix)]
 fn write_all_until_then(
     shared: &Shared,
     buf: &[u8],
@@ -793,7 +640,6 @@ fn write_all_until_then(
     Ok(())
 }
 
-#[cfg(unix)]
 fn acquire_write_fence(
     shared: &Shared,
     mut operation: Operation,
@@ -818,7 +664,6 @@ fn acquire_write_fence(
     }
 }
 
-#[cfg(unix)]
 fn operation_for_generation(
     shared: &Shared,
     generation: u64,
@@ -831,7 +676,6 @@ fn operation_for_generation(
     }
 }
 
-#[cfg(unix)]
 fn validate_operation(
     shared: &Shared,
     mut operation: Operation,
@@ -856,7 +700,6 @@ fn validate_operation(
     Ok(operation)
 }
 
-#[cfg(unix)]
 fn operation_snapshot(shared: &Shared) -> Option<OutputOperationSnapshot> {
     let operation = (*lock_unpoisoned(&shared.operation))?;
     let now = Instant::now();
@@ -869,7 +712,6 @@ fn operation_snapshot(shared: &Shared) -> Option<OutputOperationSnapshot> {
     })
 }
 
-#[cfg(unix)]
 fn wait_writable(shared: &Shared, operation: Operation, respect_cancel: bool) -> io::Result<()> {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
@@ -907,12 +749,10 @@ fn wait_writable(shared: &Shared, operation: Operation, respect_cancel: bool) ->
     }
 }
 
-#[cfg(unix)]
 fn os_error(error: rustix::io::Errno) -> io::Error {
     io::Error::from_raw_os_error(error.raw_os_error())
 }
 
-#[cfg(unix)]
 fn terminal_io_error(error: rustix::io::Errno, label: &'static str) -> io::Error {
     if matches!(
         error,
@@ -929,7 +769,6 @@ fn terminal_io_error(error: rustix::io::Errno, label: &'static str) -> io::Error
     os_error(error)
 }
 
-#[cfg(unix)]
 fn timeout_error(operation: Operation) -> io::Error {
     let elapsed_ms = Instant::now()
         .saturating_duration_since(operation.started_at)
@@ -943,7 +782,6 @@ fn timeout_error(operation: Operation) -> io::Error {
     )
 }
 
-#[cfg(unix)]
 fn cancelled_error() -> io::Error {
     // `Write::write_all` retries `Interrupted` forever. Runtime cancellation is authoritative,
     // so surface a non-retriable kind and let the owner enter bounded restoration immediately.
@@ -953,7 +791,6 @@ fn cancelled_error() -> io::Error {
     )
 }
 
-#[cfg(unix)]
 fn replaced_error(label: &'static str) -> io::Error {
     io::Error::new(
         io::ErrorKind::ConnectionAborted,
@@ -961,14 +798,13 @@ fn replaced_error(label: &'static str) -> io::Error {
     )
 }
 
-#[cfg(unix)]
 fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::io::Write as _;
     use std::sync::Arc;

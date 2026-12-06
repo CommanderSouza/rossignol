@@ -498,18 +498,6 @@ fn assert_termios_restored(before: &rustix::termios::Termios, after: &rustix::te
     assert_eq!(after.input_modes, before.input_modes);
     assert_eq!(after.output_modes, before.output_modes);
     assert_eq!(after.control_modes, before.control_modes);
-    #[cfg(target_os = "macos")]
-    {
-        let mut before_local_modes = before.local_modes;
-        let mut after_local_modes = after.local_modes;
-        // XNU sets this kernel-managed, transient bit when TIOCSETA changes ICANON from off to
-        // on. The next terminal read processes the pending canonical input and clears it, so it
-        // is not evidence that the application failed to restore the user's terminal modes.
-        before_local_modes.remove(LocalModes::PENDIN);
-        after_local_modes.remove(LocalModes::PENDIN);
-        assert_eq!(after_local_modes, before_local_modes);
-    }
-    #[cfg(not(target_os = "macos"))]
     assert_eq!(after.local_modes, before.local_modes);
 }
 

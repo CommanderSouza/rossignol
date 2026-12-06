@@ -140,7 +140,7 @@ pub(crate) struct KeyboardInputPlan {
 
 impl KeyboardInputPlan {
     pub(crate) fn detect() -> Self {
-        Self::from_environment(cfg!(windows), &KeyboardEnvironment::capture())
+        Self::from_environment(false, &KeyboardEnvironment::capture())
     }
 
     fn from_environment(native_windows: bool, env: &KeyboardEnvironment) -> Self {

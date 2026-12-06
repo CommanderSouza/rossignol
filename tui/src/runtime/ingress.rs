@@ -236,7 +236,7 @@ pub fn emit_callback_result(tx: &RuntimeSender, event: RuntimeEvent) -> Delivery
 /// Retain a callback-owned terminal event until owner admission or retirement of the platform
 /// producer generation. Unlike closing the runtime receiver, generation cancellation is safe for
 /// a live Settings toggle because unrelated producers and the owner loop stay open.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(crate) fn emit_callback_result_until(
     tx: &RuntimeSender,
     event: RuntimeEvent,

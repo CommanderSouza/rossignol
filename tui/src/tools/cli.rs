@@ -164,12 +164,6 @@ fn print_status_why(cfg: &config::Config) {
         "  - {}",
         "policy: override > newest enabled managed/system; equal versions prefer managed"
     );
-    if cfg!(target_os = "macos") {
-        println!(
-            "  - {}",
-            "macOS exception: a usable system yt-dlp wins over managed to avoid standalone exec latency"
-        );
-    }
 
     let ignored_managed = "ignored (tools.ytdlp_managed = false)";
     match cfg.tools.ytdlp_override() {
@@ -917,7 +911,6 @@ mod tests {
         assert!(err.contains(&missing.display().to_string()));
     }
 
-    #[cfg(unix)]
     #[test]
     fn resolve_pin_target_rejects_non_executable_explicit_path() {
         use std::os::unix::fs::PermissionsExt;

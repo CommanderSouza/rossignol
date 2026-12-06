@@ -250,7 +250,7 @@ pub(super) fn emit_daemon_callback_result(
     tx.ingress.emit_callback_blocking(event)
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(super) fn emit_daemon_callback_result_until(
     tx: &DaemonEventSender,
     event: DaemonEvent,

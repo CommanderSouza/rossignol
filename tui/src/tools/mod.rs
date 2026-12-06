@@ -907,23 +907,6 @@ async fn select(cfg: &ToolsConfig) -> Result<Option<YtdlpSelection>, String> {
     let managed = managed_candidate(cfg);
     let system = crate::deps::resolve_on_path("yt-dlp");
 
-    // macOS exception to newest-wins: the standalone PyInstaller binary pays a
-    // ~10s Gatekeeper/XProtect scan on EVERY exec (measured; it re-extracts to a
-    // fresh temp dir each run, so the verdict never caches), which would poison
-    // every search/resolve/download call. brew keeps yt-dlp current there anyway,
-    // so a *usable* system binary always wins and the managed copy is only the
-    // nothing-else-works fallback. An explicit override (above) still wins.
-    if cfg!(target_os = "macos")
-        && let Some(path) = &system
-        && let Some(version) = ytdlp::cached_probe(path).await
-    {
-        return Ok(Some(YtdlpSelection {
-            path: path.clone(),
-            version: Some(version),
-            source: YtdlpSource::System,
-        }));
-    }
-
     Ok(select_candidates(managed, system).await)
 }
 
@@ -1355,7 +1338,6 @@ mod tests {
         assert_eq!(managed_candidate(&cfg), None);
     }
 
-    #[cfg(unix)]
     mod selection {
         use super::super::*;
 

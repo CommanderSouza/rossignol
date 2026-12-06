@@ -16,20 +16,17 @@ fn temp_root(label: &str) -> PathBuf {
     root
 }
 
-#[cfg(unix)]
 fn set_mode(path: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt as _;
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
 }
 
-#[cfg(unix)]
 fn mode_of(path: &Path) -> u32 {
     use std::os::unix::fs::MetadataExt as _;
     fs::symlink_metadata(path).unwrap().mode() & 0o777
 }
 
 #[test]
-#[cfg(unix)]
 fn a_private_root_keeps_a_shared_library_publish_private() {
     let root = temp_root("shared-from-private-root");
     set_mode(&root, 0o700);
@@ -42,7 +39,6 @@ fn a_private_root_keeps_a_shared_library_publish_private() {
 }
 
 #[test]
-#[cfg(unix)]
 fn a_group_readable_root_publishes_group_readable_artifacts() {
     let root = temp_root("shared-from-group-root");
     set_mode(&root, 0o750);
@@ -57,7 +53,6 @@ fn a_group_readable_root_publishes_group_readable_artifacts() {
 }
 
 #[test]
-#[cfg(unix)]
 fn a_world_readable_root_publishes_world_readable_artifacts() {
     let root = temp_root("shared-from-world-root");
     set_mode(&root, 0o755);
@@ -70,7 +65,6 @@ fn a_world_readable_root_publishes_world_readable_artifacts() {
 }
 
 #[test]
-#[cfg(unix)]
 fn an_other_only_readable_root_publishes_a_conventional_world_readable_file() {
     let root = temp_root("shared-from-other-only-root");
     set_mode(&root, 0o705);
@@ -122,7 +116,6 @@ fn scoped_directories_reject_a_parent_traversal() {
 }
 
 #[test]
-#[cfg(unix)]
 fn scoped_directories_refuse_to_follow_a_planted_symlink() {
     let root = temp_root("scoped-symlink");
     let outside = temp_root("scoped-symlink-outside");
@@ -139,7 +132,6 @@ fn scoped_directories_refuse_to_follow_a_planted_symlink() {
 }
 
 #[test]
-#[cfg(unix)]
 fn scoped_directory_creation_applies_the_requested_mode() {
     let root = temp_root("scoped-mode");
     set_mode(&root, 0o755);
@@ -152,7 +144,6 @@ fn scoped_directory_creation_applies_the_requested_mode() {
 }
 
 #[test]
-#[cfg(unix)]
 fn an_existing_directory_too_closed_for_publication_is_refused() {
     let root = temp_root("scoped-mode-too-closed");
     set_mode(&root, 0o755);
@@ -169,7 +160,6 @@ fn an_existing_directory_too_closed_for_publication_is_refused() {
 }
 
 #[test]
-#[cfg(unix)]
 fn a_symlinked_scope_is_rejected_outright() {
     let root = temp_root("reject-symlink");
     let outside = temp_root("reject-symlink-outside");

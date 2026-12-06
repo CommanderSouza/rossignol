@@ -1,7 +1,6 @@
 use std::cell::RefCell;
 use std::convert::Infallible;
 use std::io::{self, Write};
-#[cfg(unix)]
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU8;
 use std::sync::{Arc, Mutex};
@@ -20,7 +19,6 @@ use super::{
     scrub_ime_preedit_with_output, scrub_unchanged_terminal, select_keyboard_input_mode,
     write_win32_input_sequence,
 };
-#[cfg(unix)]
 use super::{
     AppTerminal, enable_kitty_keyboard_with_state, restore_terminal_state_with, run_bounded_restore,
 };
@@ -87,7 +85,6 @@ fn keyboard_negotiation_prefers_kitty_and_uses_win32_only_as_fallback() {
     assert_eq!(*calls.borrow(), ["probe", "kitty", "win32"]);
 }
 
-#[cfg(unix)]
 #[test]
 fn active_restore_writes_all_terminal_controls_around_raw_mode_restore() {
     let keyboard = AtomicU8::new(ACTIVE_KEYBOARD_KITTY);
@@ -114,7 +111,6 @@ fn active_restore_writes_all_terminal_controls_around_raw_mode_restore() {
 // Asserts the Kitty push/pop bytes directly. On Windows the console, not the writer, decides
 // between ANSI bytes and the winapi fallback, and the legacy console reports the pop as
 // Unsupported, so those byte assertions only describe Unix behavior.
-#[cfg(unix)]
 #[test]
 fn failed_keyboard_enable_flush_keeps_the_marker_for_restore() {
     struct FlushFailWriter {
@@ -155,7 +151,6 @@ fn failed_keyboard_enable_flush_keeps_the_marker_for_restore() {
     assert!(bytes.contains("\x1b[<1u"), "missing Kitty pop: {bytes:?}");
 }
 
-#[cfg(unix)]
 #[test]
 fn keyboard_cleanup_marker_tracks_command_delivery_not_the_final_flush() {
     struct ControlledWriter {
@@ -216,7 +211,6 @@ fn keyboard_cleanup_marker_tracks_command_delivery_not_the_final_flush() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn concurrent_keyboard_cleanup_claim_prevents_a_duplicate_kitty_pop() {
     struct BlockingWriter {
@@ -273,7 +267,6 @@ fn concurrent_keyboard_cleanup_claim_prevents_a_duplicate_kitty_pop() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn restore_reports_output_failure_but_still_attempts_raw_mode_and_later_controls() {
     struct FailingWriter {
@@ -316,7 +309,6 @@ fn restore_reports_output_failure_but_still_attempts_raw_mode_and_later_controls
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn raw_mode_restore_cannot_hold_the_caller_past_its_wall_clock_budget() {
     // The contract is that the caller returns without waiting for the worker, so the two
@@ -389,13 +381,9 @@ fn native_and_legacy_plans_do_not_run_unnecessary_protocol_operations() {
 
 #[test]
 fn keyboard_protocol_cleanup_emits_the_matching_inverse_once() {
-    // The legacy Windows console has no progressive-enhancement support, so popping the Kitty
-    // flags is reported as Unsupported there. The cleanup contract under test is the state
-    // transition and the WIN32 inverse below, both of which still have to hold.
     fn expect_cleanup(result: io::Result<()>) {
         match result {
             Ok(()) => {}
-            Err(error) if cfg!(windows) && error.kind() == io::ErrorKind::Unsupported => {}
             Err(error) => panic!("unexpected keyboard cleanup failure: {error}"),
         }
     }
@@ -410,10 +398,7 @@ fn keyboard_protocol_cleanup_emits_the_matching_inverse_once() {
     );
     // On Windows the console — not the writer — decides between ANSI bytes and the winapi
     // fallback (`Command::is_ansi_code_supported`), so a headless runner captures nothing.
-    #[cfg(not(windows))]
     assert_eq!(kitty_output, b"\x1b[<1u");
-    #[cfg(windows)]
-    assert!(kitty_output.is_empty() || kitty_output == b"\x1b[<1u");
 
     let win32 = AtomicU8::new(ACTIVE_KEYBOARD_WIN32);
     let mut win32_output = Vec::new();
@@ -551,7 +536,6 @@ fn panic_safe_buffered_writer_absorbs_destructor_output_during_unwind() {
 }
 
 #[test]
-#[cfg(unix)]
 fn app_terminal_drop_silences_ratatui_cursor_output_and_discards_pending_frame() {
     let sink = CountingWriter::default();
     let drop_fence = Arc::new(AtomicBool::new(false));

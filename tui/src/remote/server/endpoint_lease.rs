@@ -2,7 +2,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use super::PublishedInstance;
-#[cfg(unix)]
 use super::{SocketFileIdentity, remove_socket_file_if_matches};
 use crate::remote::endpoint;
 use crate::remote::proto::InstanceFile;
@@ -13,9 +12,7 @@ use crate::remote::proto::InstanceFile;
 /// in that window, `release_requested` remembers the failure and publication immediately runs the
 /// same exact-identity cleanup before `RemoteServer::start` returns.
 pub(super) struct EndpointLease {
-    #[cfg_attr(windows, allow(dead_code))]
     socket: String,
-    #[cfg(unix)]
     socket_identity: Option<SocketFileIdentity>,
     state: Mutex<LeaseState>,
     accept_owner_failed: AtomicBool,
@@ -40,7 +37,6 @@ impl EndpointLease {
     ) -> Self {
         Self {
             socket,
-            #[cfg(unix)]
             socket_identity,
             state: Mutex::new(LeaseState::default()),
             accept_owner_failed: AtomicBool::new(false),
@@ -62,7 +58,7 @@ impl EndpointLease {
         });
     }
 
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     pub(super) fn publish_instance_at(&self, path: std::path::PathBuf, identity: InstanceFile) {
         self.publish_with(Some(identity), move |identity| {
             crate::util::safe_fs::write_private_atomic_json(&path, identity)?;
@@ -116,16 +112,13 @@ impl EndpointLease {
         // legitimately rebound the pathname unless another actor first removed it. Reclaim the
         // exact socket now and never retry from delayed publication/guard cleanup: a late retry
         // would have an unavoidable ABA window on filesystems that immediately reuse inodes.
-        #[cfg(unix)]
-        {
-            let current_identity = super::socket_file_identity(&self.socket).ok();
-            match remove_socket_file_if_matches(&self.socket, current_identity.as_ref()) {
-                Ok(_) => {}
-                Err(error) => tracing::warn!(
-                    %error,
-                    "remote: failed to revoke unusable socket endpoint"
-                ),
-            }
+        let current_identity = super::socket_file_identity(&self.socket).ok();
+        match remove_socket_file_if_matches(&self.socket, current_identity.as_ref()) {
+            Ok(_) => {}
+            Err(error) => tracing::warn!(
+                %error,
+                "remote: failed to revoke unusable socket endpoint"
+            ),
         }
         self.release();
     }
@@ -166,7 +159,6 @@ impl EndpointLease {
         {
             tracing::warn!(%error, "remote: failed to remove owned instance descriptor");
         }
-        #[cfg(unix)]
         if !self.accept_owner_failed() {
             match remove_socket_file_if_matches(&self.socket, self.socket_identity.as_ref()) {
                 Ok(_) => {}

@@ -12,8 +12,6 @@
 //! one item per lock acquisition, so producer contention is independent of queue
 //! length.
 
-#![cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
-
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Instant;
@@ -189,7 +187,7 @@ impl LatestMediaSender {
 
     /// Re-arm wake delivery after a platform notification failed. Pending work
     /// remains intact; a later publication requests another platform wake.
-    #[cfg(any(windows, test))]
+    #[cfg(test)]
     pub(super) fn wake_failed(&self) {
         let mut pending = self.inner.lock();
         if pending.has_work() {
@@ -219,7 +217,6 @@ impl LatestMediaReceiver {
         take_next(&mut self.inner.lock())
     }
 
-    #[cfg(target_os = "linux")]
     pub(super) fn is_closed(&self) -> bool {
         let pending = self.inner.lock();
         !pending.sender_open && !pending.has_work()

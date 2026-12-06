@@ -114,22 +114,12 @@ pub fn tools_dir() -> Option<PathBuf> {
 
 /// Where the managed binary is installed.
 pub fn managed_path() -> Option<PathBuf> {
-    let name = if cfg!(windows) {
-        "yt-dlp.exe"
-    } else {
-        "yt-dlp"
-    };
-    tools_dir().map(|d| d.join(name))
+    tools_dir().map(|d| d.join("yt-dlp"))
 }
 
 /// Last verified managed binary retained for rollback after a bad update.
 pub fn previous_managed_path() -> Option<PathBuf> {
-    let name = if cfg!(windows) {
-        "yt-dlp.previous.exe"
-    } else {
-        "yt-dlp.previous"
-    };
-    tools_dir().map(|d| d.join(name))
+    tools_dir().map(|d| d.join("yt-dlp.previous"))
 }
 
 /// The managed binary path, but only when a file actually exists there (the
@@ -336,9 +326,7 @@ fn remove_probe_cache_for(path: &Path, state: &mut ManagedState) {
 /// release. The PyInstaller Linux builds link glibc; musl hosts get the dedicated
 /// `musllinux` assets.
 pub fn asset_name() -> Option<&'static str> {
-    if cfg!(target_os = "macos") {
-        Some("yt-dlp_macos")
-    } else if cfg!(all(
+    if cfg!(all(
         target_os = "linux",
         target_env = "gnu",
         target_arch = "x86_64"
@@ -362,12 +350,6 @@ pub fn asset_name() -> Option<&'static str> {
         target_arch = "aarch64"
     )) {
         Some("yt-dlp_musllinux_aarch64")
-    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
-        Some("yt-dlp.exe")
-    } else if cfg!(all(target_os = "windows", target_arch = "aarch64")) {
-        Some("yt-dlp_arm64.exe")
-    } else if cfg!(all(target_os = "windows", target_arch = "x86")) {
-        Some("yt-dlp_x86.exe")
     } else {
         None
     }
@@ -458,12 +440,6 @@ async fn check_and_update_inner(
         super::refresh_selection(cfg).await;
         return Unavailable("another update is already running".into());
     };
-
-    // A previous Windows update may have parked the then-running exe as `.old.exe`.
-    #[cfg(windows)]
-    {
-        let _ = std::fs::remove_file(dest.with_extension("old.exe"));
-    }
 
     let mut state = load_state();
     state.last_attempt_unix = Some(now_unix());
@@ -638,13 +614,6 @@ async fn maintain_once(cfg: &ToolsConfig, emit: &(dyn Fn(ToolsEvent) + Sync)) {
     if source == Some(super::YtdlpSource::Override) {
         return;
     }
-    // macOS: the managed copy is strictly a last resort (see `tools::select` — the
-    // standalone build pays a ~10s scan per exec there). Never download or refresh
-    // it while any other binary serves.
-    if cfg!(target_os = "macos") && matches!(source, Some(super::YtdlpSource::System)) {
-        return;
-    }
-
     let state = load_state();
     let now = now_unix();
     let channel = cfg.channel();
@@ -824,27 +793,10 @@ async fn download_to_temp(
 /// first (cleaned up on the next update; short-lived yt-dlp processes keep running
 /// off the renamed handle).
 pub(crate) fn install_file(tmp: &Path, dest: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(tmp, std::fs::Permissions::from_mode(0o755))?;
-    }
-    #[cfg(windows)]
-    {
-        if dest.exists() {
-            let old = dest.with_extension("old.exe");
-            retry_file_op(|| {
-                let _ = std::fs::remove_file(&old);
-                std::fs::rename(dest, &old)
-            })?;
-        }
-        retry_file_op(|| std::fs::rename(tmp, dest))
-    }
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(tmp, std::fs::Permissions::from_mode(0o755))?;
 
-    #[cfg(not(windows))]
-    {
-        std::fs::rename(tmp, dest)
-    }
+    std::fs::rename(tmp, dest)
 }
 
 fn copy_binary_to_install_temp(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
@@ -875,42 +827,12 @@ fn copy_binary_atomic(src: &Path, dest: &Path) -> std::io::Result<()> {
         .unwrap_or("yt-dlp.previous");
     let tmp = dest.with_file_name(format!(".{name}.tmp-{}-{nanos}", std::process::id()));
     std::fs::copy(src, &tmp)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))?;
-    }
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))?;
     let file = std::fs::OpenOptions::new().write(true).open(&tmp)?;
     file.sync_all()?;
     drop(file);
-    #[cfg(windows)]
-    {
-        retry_file_op(|| {
-            let _ = std::fs::remove_file(dest);
-            std::fs::rename(&tmp, dest)
-        })
-    }
-    #[cfg(not(windows))]
-    {
-        std::fs::rename(&tmp, dest)
-    }
-}
-
-#[cfg(windows)]
-fn retry_file_op(mut op: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
-    let mut last = None;
-    for attempt in 0..5 {
-        match op() {
-            Ok(()) => return Ok(()),
-            Err(e) => {
-                last = Some(e);
-                if attempt < 4 {
-                    std::thread::sleep(std::time::Duration::from_millis(75 * (attempt + 1)));
-                }
-            }
-        }
-    }
-    Err(last.unwrap_or_else(|| std::io::Error::other("file operation failed")))
+    std::fs::rename(&tmp, dest)
 }
 
 #[cfg(test)]
@@ -973,8 +895,6 @@ mod tests {
         // The platforms this app is actually distributed on (brew/scoop/deb builds)
         // must all have an official standalone asset.
         #[cfg(any(
-            target_os = "macos",
-            all(target_os = "windows", target_arch = "x86_64"),
             all(target_os = "linux", target_arch = "x86_64"),
             all(target_os = "linux", target_arch = "aarch64"),
         ))]
@@ -1026,9 +946,6 @@ mod tests {
             assert_eq!(state.previous_sha256.as_deref(), Some(sha256.as_str()));
             assert!(previous_stamp_matches(&previous, &state));
         });
-        #[cfg(windows)]
-        let _ = retry_file_op(|| std::fs::remove_dir_all(&dir));
-        #[cfg(not(windows))]
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1098,7 +1015,6 @@ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  yt-dlp_linux_a
         ));
     }
 
-    #[cfg(unix)]
     #[test]
     fn file_stamp_and_sha_follow_file_rewrites() {
         use std::os::unix::fs::PermissionsExt;
@@ -1136,7 +1052,6 @@ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  yt-dlp_linux_a
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn managed_installation_verifies_fake_binary_metadata() {
         use std::os::unix::fs::PermissionsExt;
@@ -1178,7 +1093,6 @@ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  yt-dlp_linux_a
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[cfg(unix)]
     #[test]
     fn install_file_sets_exec_bit_and_replaces_atomically() {
         use std::os::unix::fs::PermissionsExt;

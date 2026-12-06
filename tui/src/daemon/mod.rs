@@ -35,7 +35,7 @@ mod shutdown_drain;
 use capabilities::daemon_capabilities;
 use cli::{ParseOutcome, parse};
 use effects::{DaemonEffectTasks, dispatch_engine_effects};
-#[cfg(any(windows, test))]
+#[cfg(test)]
 use events::emit_daemon_callback_result_until;
 use events::{DaemonEvent, DaemonEventSender, emit_daemon_event, record_daemon_event};
 #[cfg(test)]
@@ -263,20 +263,10 @@ async fn serve(_from_tray: bool, resume: bool) -> i32 {
         media_enabled,
         move |cmd, callback_cancellation| {
             let event = DaemonEvent::Media(cmd);
-            #[cfg(windows)]
-            {
-                // SMTC callbacks run on a dedicated thread and cannot report a busy result.
-                // Preserve the exact command until owner admission or retirement of this
-                // backend generation during a live media-controls toggle.
-                emit_daemon_callback_result_until(&media_cmd_tx, event, callback_cancellation)
+            if callback_cancellation.is_cancelled() {
+                return Err(crate::util::delivery::DeliveryError::Closed);
             }
-            #[cfg(not(windows))]
-            {
-                if callback_cancellation.is_cancelled() {
-                    return Err(crate::util::delivery::DeliveryError::Closed);
-                }
-                emit_daemon_event(&media_cmd_tx, event)
-            }
+            emit_daemon_event(&media_cmd_tx, event)
         },
         move |ready| {
             record_daemon_event(&media_art_tx, DaemonEvent::MediaArt(ready));
@@ -340,8 +330,6 @@ async fn run_owner_loop(
     }
     // macOS delivers remote-command callbacks through the main run loop; pump it on a
     // short interval while the session is live (the guard parks the timer elsewhere).
-    let mut media_pump = tokio::time::interval(Duration::from_millis(100));
-    media_pump.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut scrobble_retry_tick = tokio::time::interval(Duration::from_millis(250));
     scrobble_retry_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     // 1 Hz while a sleep timer is armed (parked otherwise); drives the fade and the fire.
@@ -391,13 +379,6 @@ async fn run_owner_loop(
                         shutdown.trigger();
                         break 'owner;
                     },
-                },
-                _ = media_pump.tick(), if media.wants_pump() => {
-                    if shutdown.is_triggered() {
-                        break 'owner;
-                    }
-                    media.pump();
-                    continue;
                 },
                 _ = scrobble_retry_tick.tick(), if scrobble.retry_needed() => {
                     let _ = scrobble.observe(&engine.media_snapshot());
@@ -859,53 +840,18 @@ fn spawn_daemon_process(options: &StartOptions) -> Result<(), DaemonError> {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        // Become a real background daemon on Unix/macOS too. Without a new session, the child
-        // stays tied to the launching shell and can receive SIGHUP when that shell exits.
-        // SAFETY: `pre_exec` runs in the child after fork and before exec; `setsid` is
-        // an async-signal-safe syscall and reports failure through errno.
-        unsafe {
-            cmd.pre_exec(|| {
-                if libc::setsid() == -1 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-    }
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        cmd.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS);
-        // The Stdio::null() above only sets the daemon's OWN std handles; the spawn
-        // still runs with bInheritHandles=TRUE (std needs it to pass those NULs), which
-        // leaks every *inheritable* handle in this client into the daemon — including
-        // the write end of whatever pipe captures `ytt daemon start`'s output. A shell
-        // reading that pipe then never sees EOF while the daemon lives (`$out = ytt
-        // daemon start | Out-String` hung forever; the CI smoke's Invoke-Checked hit
-        // the same). The client is about to exit and spawns nothing else, so stripping
-        // the inherit flag from its std handles closes the leak at the source.
-        // SAFETY: `GetStdHandle` returns process-owned pseudo/real handles; invalid or
-        // null handles are skipped, and clearing HANDLE_FLAG_INHERIT is best-effort.
-        unsafe {
-            use windows_sys::Win32::Foundation::{
-                HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,
-            };
-            use windows_sys::Win32::System::Console::{
-                GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-            };
-            for kind in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-                let handle = GetStdHandle(kind);
-                if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
-                    let _ = SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
-                }
+    use std::os::unix::process::CommandExt;
+    // Become a real background daemon on Unix/macOS too. Without a new session, the child
+    // stays tied to the launching shell and can receive SIGHUP when that shell exits.
+    // SAFETY: `pre_exec` runs in the child after fork and before exec; `setsid` is
+    // an async-signal-safe syscall and reports failure through errno.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
             }
-        }
+            Ok(())
+        });
     }
 
     cmd.spawn()

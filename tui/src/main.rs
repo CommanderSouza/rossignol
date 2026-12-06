@@ -1,7 +1,7 @@
 use rossignol::{
     api::Song,
     cli_capability::{OneShotCommand, collect_lossy_cli_args, interactive_persistence_capability},
-    daemon, doctor, local, media, persist, player, remote, second_launch,
+    daemon, doctor, local, persist, player, remote, second_launch,
     terminal_runtime::{self, StartupTrace},
     tools, tui, zoom,
 };
@@ -138,16 +138,7 @@ fn read_local_input(path: PathBuf, songs: &mut Vec<Song>) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    #[cfg(windows)]
-    let pause_after_exit = explorer_double_click_launch();
     let result = run();
-    #[cfg(windows)]
-    if pause_after_exit {
-        pause_explorer_console(&result);
-        if result.is_err() {
-            std::process::exit(1);
-        }
-    }
     result
 }
 
@@ -158,11 +149,6 @@ fn run() -> Result<()> {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("__mpv-guardian")) {
         std::process::exit(player::guardian::run_cli());
     }
-
-    // Windows shell identity (media flyout, taskbar grouping). Before anything else:
-    // the daemon path below inherits it, and it must precede any window/session.
-    #[cfg(windows)]
-    media::identity::adopt_process_identity();
 
     // `ytt --new-instance` deliberately launches a second, independent player even when one
     // is already running (bypassing the single-instance guard); threaded into `async_main`.
@@ -256,13 +242,6 @@ fn run() -> Result<()> {
                 }
                 std::process::exit(tools::cli::run(&rest));
             }
-            // Hidden maintenance command (run by install.ps1 / Scoop post_install): registers
-            // the AppUserModelId so the Windows media flyout shows "Rossignol" + icon instead of
-            // "Unknown app". Kept out of --help; errors out on other platforms.
-            "register-media-identity" => {
-                let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
-                std::process::exit(media::identity::register_cli(&rest));
-            }
             "--" => files.extend(std::env::args_os().skip(2).map(PathBuf::from)),
             option if option.starts_with('-') => anyhow::bail!("Unknown option: {option}"),
             _ => files.extend(std::env::args_os().skip(1).map(PathBuf::from)),
@@ -303,46 +282,6 @@ fn run() -> Result<()> {
     result
 }
 
-#[cfg(windows)]
-fn explorer_double_click_launch() -> bool {
-    use sysinfo::{Pid, ProcessesToUpdate, System};
-
-    if std::env::args_os().count() != 1 {
-        return false;
-    }
-    let mut system = System::new();
-    let current = Pid::from_u32(std::process::id());
-    system.refresh_processes(ProcessesToUpdate::Some(&[current]), true);
-    let Some(parent) = system.process(current).and_then(sysinfo::Process::parent) else {
-        return false;
-    };
-    system.refresh_processes(ProcessesToUpdate::Some(&[parent]), true);
-    let parent_name = system
-        .process(parent)
-        .map(|process| process.name().to_string_lossy().into_owned());
-    should_pause_explorer_launch(1, parent_name.as_deref())
-}
-
-#[cfg(any(windows, test))]
-fn should_pause_explorer_launch(argument_count: usize, parent_name: Option<&str>) -> bool {
-    argument_count == 1 && parent_name.is_some_and(|name| name.eq_ignore_ascii_case("explorer.exe"))
-}
-
-#[cfg(windows)]
-fn pause_explorer_console(result: &Result<()>) {
-    use std::io::Write;
-
-    if let Err(error) = result {
-        eprintln!("Rossignol could not start / 시작하지 못했습니다: {error:#}");
-    } else {
-        println!("Rossignol closed / Rossignol가 종료되었습니다.");
-    }
-    print!("Press Enter to close this window / 창을 닫으려면 Enter를 누르세요: ");
-    let _ = std::io::stdout().flush();
-    let mut input = String::new();
-    let _ = std::io::stdin().read_line(&mut input);
-}
-
 async fn async_main(new_instance: bool, mut startup: StartupTrace, files: Vec<Song>) -> Result<()> {
     // Register termination streams before any pre-TUI chooser or capability probe can enter raw
     // mode. Main retains this same owner through final terminal restoration so a first signal
@@ -377,13 +316,7 @@ async fn async_main(new_instance: bool, mut startup: StartupTrace, files: Vec<So
     // Only the interactive player: the daemon path never attaches a hint, and a private
     // `--new-instance` socket never publishes the descriptor anyway.
     let remote = remote.map(|server| {
-        #[cfg_attr(not(windows), allow(unused_mut))]
-        let mut hint = remote::proto::HostTerminalHint::capture_from_env();
-        #[cfg(windows)]
-        {
-            hint.console_hwnd = second_launch::focus_windows::console_hwnd();
-            hint.terminal_host_pid = second_launch::focus_windows::terminal_host_pid();
-        }
+        let hint = remote::proto::HostTerminalHint::capture_from_env();
         server.with_host_terminal(hint)
     });
     startup.mark("remote_bound");
@@ -539,17 +472,5 @@ mod tests {
             "bounded terminal restore also failed: restore phase timed out"
         );
         assert!(format!("{combined:#}").contains("primary terminal liveness failure"));
-    }
-
-    #[test]
-    fn explorer_double_click_pause_policy_is_narrow() {
-        assert!(should_pause_explorer_launch(1, Some("explorer.exe")));
-        assert!(should_pause_explorer_launch(1, Some("EXPLORER.EXE")));
-        assert!(!should_pause_explorer_launch(2, Some("explorer.exe")));
-        assert!(!should_pause_explorer_launch(
-            1,
-            Some("WindowsTerminal.exe")
-        ));
-        assert!(!should_pause_explorer_launch(1, None));
     }
 }

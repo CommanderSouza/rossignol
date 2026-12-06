@@ -64,17 +64,6 @@ pub(super) fn validate_external_cookies_file(path: &Path) -> std::io::Result<()>
             "cookies file must not be a symlink",
         ));
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
-        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::PermissionDenied,
-                "cookies file must not be a reparse point",
-            ));
-        }
-    }
     if !meta.is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -87,14 +76,11 @@ pub(super) fn validate_external_cookies_file(path: &Path) -> std::io::Result<()>
             "cookies file is too large",
         ));
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if meta.permissions().mode() & 0o077 != 0 {
-            tracing::warn!(
-                "cookies file is readable outside the owner; importing a private external-tool copy"
-            );
-        }
+    use std::os::unix::fs::PermissionsExt;
+    if meta.permissions().mode() & 0o077 != 0 {
+        tracing::warn!(
+            "cookies file is readable outside the owner; importing a private external-tool copy"
+        );
     }
     Ok(())
 }

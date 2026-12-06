@@ -106,9 +106,7 @@ impl Field {
             Field::ThemeColor(_) => {
                 "Click the swatch for the palette, or press Enter to type #RRGGBB. none is transparent."
             }
-            Field::AnimMaster => {
-                "Turns interface animations on or off."
-            }
+            Field::AnimMaster => "Turns interface animations on or off.",
             Field::AnimFps => "Animation frame rate. Above 30 fps uses noticeably more CPU.",
             Field::AnimPauseUnfocused => {
                 "Stop animating while the terminal window is in the background."

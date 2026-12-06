@@ -566,14 +566,9 @@ fn mouse_row(action: &str, description: &str) -> (String, String) {
 }
 
 /// The Ctrl/Cmd+click multi-select row, shared by the Search and Library groups. The
-/// modifier label follows the platform convention: ⌘ on macOS, Ctrl elsewhere (the app
-/// accepts both, but the cheat-sheet shows the native one).
+/// modifier label is Ctrl (the app accepts Cmd too).
 fn multi_click_row() -> (String, String) {
-    let modk = if cfg!(target_os = "macos") {
-        "⌘"
-    } else {
-        "Ctrl"
-    };
+    let modk = "Ctrl";
     (
         format!("{modk} + click"),
         "Toggle single rows in/out of the selection (pick several non-adjacent rows).".to_owned(),

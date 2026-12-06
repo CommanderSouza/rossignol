@@ -14,7 +14,6 @@ fn durable_store_removal_is_idempotent_and_reports_presence() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-#[cfg(unix)]
 #[test]
 fn durable_store_removal_refuses_a_symlink_without_touching_its_target() {
     use std::os::unix::fs::symlink;

@@ -23,23 +23,17 @@ fn isolated_root(name: &str) -> PathBuf {
 
 fn create_private_dir_all(path: &Path) {
     std::fs::create_dir_all(path).expect("isolated private directory should be creatable");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
-            .expect("isolated private directory should be private");
-    }
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+        .expect("isolated private directory should be private");
 }
 
 fn isolated_command(root: &Path, args: &[&str]) -> Command {
     let runtime = root.join("runtime");
     std::fs::create_dir_all(&runtime).expect("isolated runtime dir should be creatable");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700))
-            .expect("isolated runtime dir should be private");
-    }
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700))
+        .expect("isolated runtime dir should be private");
 
     let user_tag = isolated_user_tag(root);
     let mut command = Command::new(env!("CARGO_BIN_EXE_rossignol"));
@@ -74,7 +68,6 @@ fn isolated_user_tag(root: &Path) -> String {
         .collect()
 }
 
-#[cfg(unix)]
 fn remote_app_dir(root: &Path) -> PathBuf {
     use std::os::unix::fs::MetadataExt;
 
@@ -86,22 +79,11 @@ fn remote_app_dir(root: &Path) -> PathBuf {
     runtime.join(format!("rossignol-{uid}"))
 }
 
-#[cfg(not(unix))]
-fn remote_app_dir(root: &Path) -> PathBuf {
-    std::env::temp_dir().join(format!("rossignol-{}", isolated_user_tag(root)))
-}
-
-#[cfg(unix)]
 fn canonical_remote_endpoint(root: &Path) -> String {
     remote_app_dir(root)
         .join(format!("rossignol-remote-{}.sock", isolated_user_tag(root)))
         .to_string_lossy()
         .into_owned()
-}
-
-#[cfg(not(unix))]
-fn canonical_remote_endpoint(root: &Path) -> String {
-    format!(r"\\.\pipe\rossignol-remote-{}", isolated_user_tag(root))
 }
 
 fn current_descriptor_path(root: &Path) -> PathBuf {
@@ -117,13 +99,10 @@ fn write_current_descriptor(root: &Path, instance: &InstanceFile) {
     let path = current_descriptor_path(root);
     std::fs::write(&path, serde_json::to_vec(instance).unwrap())
         .expect("current descriptor should be writable");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
-        std::fs::set_permissions(&app_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-    }
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::set_permissions(&app_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
 }
 
 fn isolated_instance(root: &Path, protocol_version: u8, capabilities: Vec<String>) -> InstanceFile {
@@ -441,18 +420,15 @@ fn personal_data_export_writes_a_private_sanitized_json_file_offline() {
     for forbidden in [SECRET, PRIVATE_PATH, "gemini_api_key", "cookies_file"] {
         assert!(!text.contains(forbidden), "export leaked {forbidden:?}");
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(
-            std::fs::metadata(&files[0])
-                .expect("export metadata")
-                .permissions()
-                .mode()
-                & 0o777,
-            0o600
-        );
-    }
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(&files[0])
+            .expect("export metadata")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
     std::fs::remove_dir_all(root).expect("cleanup isolated export");
 }
 
@@ -528,7 +504,6 @@ fn personal_data_import_preview_runs_beside_owner_but_apply_requires_writer_leas
     std::fs::remove_dir_all(root).expect("cleanup isolated import");
 }
 
-#[cfg(unix)]
 #[test]
 fn personal_data_export_recovers_from_a_stale_descriptor_without_deleting_it() {
     use std::os::unix::fs::PermissionsExt;
@@ -931,7 +906,6 @@ fn watch_rejects_unsupported_descriptor_protocol_and_capability() {
     clean_isolated_remote(&root);
 }
 
-#[cfg(any(unix, windows))]
 mod remote_owner {
     use super::*;
     use std::sync::mpsc;
@@ -953,14 +927,8 @@ mod remote_owner {
         response: RemoteResponse,
     }
 
-    #[cfg(unix)]
     fn short_root(label: &str) -> PathBuf {
         PathBuf::from("/tmp").join(format!("ytt-r-{label}-{}", std::process::id()))
-    }
-
-    #[cfg(windows)]
-    fn short_root(label: &str) -> PathBuf {
-        isolated_root(label)
     }
 
     fn spawn_fake_owner(endpoint: String, exchanges: Vec<Exchange>) -> std::thread::JoinHandle<()> {
@@ -1214,33 +1182,29 @@ mod remote_owner {
                 "remote-control".to_owned(),
             ],
         );
-        #[cfg(unix)]
         assert!(
             instance.endpoint.len() < 100,
             "Unix socket path is too long for macOS sun_path: {}",
             instance.endpoint
         );
         write_current_descriptor(&root, &instance);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                std::fs::metadata(remote_app_dir(&root))
-                    .unwrap()
-                    .permissions()
-                    .mode()
-                    & 0o777,
-                0o700
-            );
-            assert_eq!(
-                std::fs::metadata(current_descriptor_path(&root))
-                    .unwrap()
-                    .permissions()
-                    .mode()
-                    & 0o777,
-                0o600
-            );
-        }
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(remote_app_dir(&root))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o700
+        );
+        assert_eq!(
+            std::fs::metadata(current_descriptor_path(&root))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
 
         let info_response = RemoteResponse::status(snapshot(Vec::new(), Default::default()));
         let empty_response = RemoteResponse::status(snapshot(Vec::new(), Default::default()));
@@ -1409,7 +1373,6 @@ mod remote_owner {
             PROTOCOL_VERSION,
             vec!["events-v8".to_owned(), "status".to_owned()],
         );
-        #[cfg(unix)]
         assert!(
             instance.endpoint.len() < 100,
             "Unix socket path is too long for macOS sun_path: {}",

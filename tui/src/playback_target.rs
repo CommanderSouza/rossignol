@@ -75,10 +75,6 @@ impl PlaybackDestination {
         if target.is_empty() {
             return None;
         }
-        #[cfg(windows)]
-        if is_windows_drive_path(target) {
-            return Some(target);
-        }
         Url::parse(target).is_err().then_some(target)
     }
 }
@@ -507,13 +503,7 @@ pub async fn validate_playback_target_for_handoff(raw: &str) -> Result<String, P
             }
             validate_playable_url_destination(SearchSource::All, trimmed).await
         }
-        scheme => {
-            #[cfg(windows)]
-            if is_windows_drive_path(trimmed) {
-                return Ok(raw.to_owned());
-            }
-            Err(PlayableUrlError::UnsupportedScheme(scheme.to_owned()))
-        }
+        scheme => Err(PlayableUrlError::UnsupportedScheme(scheme.to_owned())),
     }
 }
 
@@ -686,15 +676,6 @@ fn is_trusted_handoff_url(url: &Url) -> bool {
         || host.ends_with(".youtube.com")
         || host == "googlevideo.com"
         || host.ends_with(".googlevideo.com")
-}
-
-#[cfg(windows)]
-fn is_windows_drive_path(raw: &str) -> bool {
-    let bytes = raw.as_bytes();
-    bytes.len() >= 3
-        && bytes[1] == b':'
-        && (bytes[2] == b'\\' || bytes[2] == b'/')
-        && bytes[0].is_ascii_alphabetic()
 }
 
 #[cfg(test)]
@@ -891,17 +872,5 @@ mod tests {
             PlaybackDestination::Credentialed(credentialed_target()).local_file_path(),
             None
         );
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn local_file_path_keeps_a_windows_drive_letter_off_the_url_path() {
-        for path in [r"C:\Users\me\Music\track.flac", "D:/Music/track.flac"] {
-            assert_eq!(
-                PlaybackDestination::direct(path).local_file_path(),
-                Some(path),
-                "{path}"
-            );
-        }
     }
 }

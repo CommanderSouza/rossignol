@@ -23,21 +23,6 @@ impl Drop for MutationRevokeReset {
     }
 }
 
-#[cfg(windows)]
-#[test]
-fn pinned_directory_handle_can_flush_metadata() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("directory-flush");
-    fs::create_dir_all(&root).unwrap();
-
-    let pinned = PinnedDir::open_existing(&root, PathBuf::new().as_path()).unwrap();
-    pinned
-        .sync_directory()
-        .expect("write-capable directory handle must authorize metadata flush");
-
-    let _ = fs::remove_dir_all(root);
-}
-
 #[test]
 fn collision_preserves_existing_sentinel() {
     let _revoke_reset = MutationRevokeReset::clear();
@@ -78,17 +63,6 @@ fn read_only_child_opens_without_write_or_delete_access() {
     file.read_to_end(&mut payload).unwrap();
     assert_eq!(payload, b"read-only payload");
 
-    #[cfg(windows)]
-    {
-        let mut permissions = fs::metadata(root.join("source.audio"))
-            .unwrap()
-            .permissions();
-        // This branch only clears the Windows read-only file attribute so the test fixture can
-        // be removed. The Unix world-writable hazard behind this lint is excluded by the cfg.
-        #[allow(clippy::permissions_set_readonly_false)]
-        permissions.set_readonly(false);
-        fs::set_permissions(root.join("source.audio"), permissions).unwrap();
-    }
     let _ = fs::remove_dir_all(root);
 }
 
@@ -250,7 +224,6 @@ fn pathname_swap_targets_pinned_original_or_fails_closed() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[test]
 fn rejects_symlink_directory_component() {
     use std::os::unix::fs::symlink;

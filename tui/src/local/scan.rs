@@ -773,7 +773,6 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    #[cfg(unix)]
     #[test]
     fn scanner_does_not_follow_symlinked_audio_files() {
         let dir = temp_dir();

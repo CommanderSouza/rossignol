@@ -703,7 +703,7 @@ async fn run_download_actor(actor: DownloadActor) {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 async fn run_download_with_program(
     program: &str,
     song: &Song,
@@ -1027,7 +1027,7 @@ fn parse_percent(line: &str) -> Option<f64> {
     rest.trim().trim_end_matches('%').parse::<f64>().ok()
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "download/server_download_tests.rs"]
 mod server_download_tests;
 #[cfg(test)]

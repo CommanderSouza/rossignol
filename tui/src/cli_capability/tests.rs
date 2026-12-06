@@ -238,7 +238,6 @@ fn classifier_matches_reference_model_across_deterministic_fuzz_corpus() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn non_unicode_unix_arguments_are_normalized_without_panicking() {
     use std::os::unix::ffi::OsStringExt;
@@ -259,31 +258,6 @@ fn non_unicode_unix_arguments_are_normalized_without_panicking() {
 
     let invalid_action =
         collect_lossy_cli_args([OsString::from("use"), OsString::from_vec(vec![b'a', 0xff])]);
-    assert_eq!(
-        OneShotCommand::Tools.persistence_capability(&invalid_action),
-        CliPersistenceCapability::Writer
-    );
-}
-
-#[cfg(windows)]
-#[test]
-fn non_unicode_windows_arguments_are_normalized_without_panicking() {
-    use std::os::windows::ffi::OsStringExt;
-
-    let normalized =
-        collect_lossy_cli_args([OsString::from("privacy"), OsString::from_wide(&[0xd800])]);
-    assert_eq!(
-        OneShotCommand::Doctor.persistence_capability(&normalized),
-        CliPersistenceCapability::ReadOnly
-    );
-    let replaced = normalized
-        .iter()
-        .find(|arg| arg.contains('\u{fffd}'))
-        .expect("unpaired surrogate must be replaced");
-    assert_ne!(replaced, "--cleanup");
-
-    let invalid_action =
-        collect_lossy_cli_args([OsString::from("use"), OsString::from_wide(&[0xd800])]);
     assert_eq!(
         OneShotCommand::Tools.persistence_capability(&invalid_action),
         CliPersistenceCapability::Writer

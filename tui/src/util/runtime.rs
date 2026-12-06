@@ -1,13 +1,11 @@
 //! Private per-user runtime directory for sockets and short-lived descriptors.
 
 use std::io;
-#[cfg(unix)]
 use std::path::Path;
 use std::path::PathBuf;
 
 use crate::util::safe_fs;
 
-#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
 fn user_tag() -> String {
@@ -26,19 +24,12 @@ fn user_tag() -> String {
     }
 }
 
-#[cfg(unix)]
 fn uid_tag() -> String {
     // SAFETY: `geteuid` has no preconditions and returns the effective uid for the
     // current process; failure is not represented by this libc API.
     unsafe { libc::geteuid() }.to_string()
 }
 
-#[cfg(not(unix))]
-fn uid_tag() -> String {
-    user_tag()
-}
-
-#[cfg(unix)]
 fn secure_existing_runtime_base(path: &Path) -> bool {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return false;
@@ -52,7 +43,6 @@ fn secure_existing_runtime_base(path: &Path) -> bool {
         && (meta.permissions().mode() & 0o077) == 0
 }
 
-#[cfg(unix)]
 fn runtime_base() -> PathBuf {
     if let Some(xdg) = std::env::var_os("XDG_RUNTIME_DIR") {
         let path = PathBuf::from(xdg);
@@ -60,11 +50,6 @@ fn runtime_base() -> PathBuf {
             return path;
         }
     }
-    std::env::temp_dir()
-}
-
-#[cfg(not(unix))]
-fn runtime_base() -> PathBuf {
     std::env::temp_dir()
 }
 
@@ -87,13 +72,10 @@ pub(crate) fn app_runtime_dir_path() -> PathBuf {
 
 /// Legacy base used before the private runtime dir migration.
 pub fn legacy_runtime_base() -> PathBuf {
-    #[cfg(unix)]
-    {
-        if let Some(x) = std::env::var_os("XDG_RUNTIME_DIR") {
-            let p = PathBuf::from(x);
-            if p.is_absolute() {
-                return p;
-            }
+    if let Some(x) = std::env::var_os("XDG_RUNTIME_DIR") {
+        let p = PathBuf::from(x);
+        if p.is_absolute() {
+            return p;
         }
     }
     std::env::temp_dir()

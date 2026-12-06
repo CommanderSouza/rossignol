@@ -41,17 +41,7 @@ pub(in crate::app) fn copy_to_clipboard(text: &str) -> bool {
         }
     }
 
-    if cfg!(target_os = "macos") {
-        pipe(
-            &mut process::std_command("pbcopy", process::ProcessProfile::Clipboard),
-            text,
-        )
-    } else if cfg!(target_os = "windows") {
-        pipe(
-            &mut process::std_command("clip", process::ProcessProfile::Clipboard),
-            text,
-        )
-    } else if pipe(
+    if pipe(
         &mut process::std_command("wl-copy", process::ProcessProfile::Clipboard),
         text,
     ) || pipe(

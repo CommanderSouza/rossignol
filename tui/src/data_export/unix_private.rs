@@ -36,14 +36,6 @@ pub(super) fn verify_destination_chain(destination: &Path, current_uid: u32) -> 
             current_uid,
         )?;
 
-        #[cfg(target_os = "macos")]
-        super::macos_private::verify_destination_directory(path).map_err(|error| {
-            format!(
-                "directory ACL grants unsafe ancestor access; remove create, delete, or permission-change allow entries or choose a private directory: {} ({error})",
-                path.display()
-            )
-        })?;
-
         component = path.parent();
     }
     Ok(())

@@ -12,12 +12,6 @@ use crate::remote::proto::InstanceFile;
 
 pub fn notify_already_running(instance: Option<&InstanceFile>, focused: bool) {
     let body = notification_body(instance, focused);
-    #[cfg(target_os = "macos")]
-    {
-        if macos_osascript_notification(&body) {
-            return;
-        }
-    }
     // Blocking on purpose: the process exits right after this, and a detached notify
     // thread would be killed before the toast reaches the OS.
     crate::notify::emit_native_notification_blocking("Rossignol", &body);
@@ -56,25 +50,9 @@ fn pretty_terminal_name(term_program: Option<&str>) -> Option<&'static str> {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn macos_osascript_notification(body: &str) -> bool {
-    use crate::util::process::{ProcessProfile, std_command};
-    let script = format!(
-        "display notification {} with title \"Rossignol\"",
-        applescript_string(body)
-    );
-    std_command("osascript", ProcessProfile::DesktopOpen)
-        .args(["-e", &script])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
 /// AppleScript string literal escaping (mirror of the desktop shell's helper — that one
 /// lives behind the `desktop` feature and is not compiled into `ytt`).
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 fn applescript_string(input: &str) -> String {
     let escaped = input.replace('\\', "\\\\").replace('"', "\\\"");
     format!("\"{escaped}\"")

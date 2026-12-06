@@ -1,7 +1,5 @@
 use super::*;
-#[cfg(unix)]
 use crate::util::process::ProcessProfile;
-#[cfg(unix)]
 use crate::util::process_guard::ChildTreeGuard;
 
 struct TestRouteRevocation(Arc<AtomicBool>);
@@ -242,7 +240,6 @@ fn rejected_load_rolls_back_the_expected_file_generation() {
     assert_eq!(handle.current_file_generation(), 0);
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
 async fn mpv_drop_terminates_media_process_group_descendants() {
     use std::process::Stdio;

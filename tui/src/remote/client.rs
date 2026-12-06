@@ -235,17 +235,14 @@ fn probe_error_proves_absence(_endpoint: &str, error: &std::io::Error) -> bool {
         return true;
     }
 
-    #[cfg(unix)]
+    // GenericFilePath uses the endpoint verbatim. A NUL-free absolute filesystem path that
+    // the OS rejects as InvalidInput (not PermissionDenied/TimedOut) cannot fit in sockaddr_un
+    // and therefore cannot be the name of a live listener. The server uses the same mapping.
+    if error.kind() == std::io::ErrorKind::InvalidInput
+        && std::path::Path::new(_endpoint).is_absolute()
+        && !_endpoint.as_bytes().contains(&0)
     {
-        // GenericFilePath uses the endpoint verbatim. A NUL-free absolute filesystem path that
-        // the OS rejects as InvalidInput (not PermissionDenied/TimedOut) cannot fit in sockaddr_un
-        // and therefore cannot be the name of a live listener. The server uses the same mapping.
-        if error.kind() == std::io::ErrorKind::InvalidInput
-            && std::path::Path::new(_endpoint).is_absolute()
-            && !_endpoint.as_bytes().contains(&0)
-        {
-            return true;
-        }
+        return true;
     }
 
     false
@@ -290,7 +287,7 @@ pub async fn send_to(
     send_to_instance_with_request_id(instance, command, &request_id).await
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 async fn send_to_instance(
     instance: InstanceFile,
     command: RemoteCommand,
@@ -763,7 +760,7 @@ fn search_source_name(source: SearchSource) -> &'static str {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;
 
 async fn read_bounded_line<R: AsyncRead + Unpin>(

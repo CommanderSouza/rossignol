@@ -856,7 +856,6 @@ fn downloads_delete_refuses_file_outside_download_dir() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[test]
 fn downloads_delete_refuses_symlink() {
     use std::os::unix::fs::symlink;

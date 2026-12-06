@@ -25,7 +25,6 @@ use crate::terminal_policy::{
 mod backend;
 mod liveness;
 mod output_gate;
-#[cfg(unix)]
 mod owner_probe;
 mod schedule;
 #[cfg(test)]
@@ -1190,7 +1189,6 @@ mod tests {
         assert_eq!(STARTUP_READY_TIMEOUT, Duration::from_millis(8250));
         assert_eq!(SHUTDOWN_JOIN_TIMEOUT, Duration::from_millis(2500));
         assert_eq!(WEDGED_JOIN_TIMEOUT, Duration::from_millis(100));
-        #[cfg(unix)]
         assert!(
             HEARTBEAT_INTERVAL
                 + OWNER_PROBE_TIMEOUT

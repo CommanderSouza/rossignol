@@ -1,10 +1,6 @@
-#[cfg(any(unix, windows))]
 use std::fs;
-#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-#[cfg(unix)]
 use std::sync::Mutex;
-#[cfg(any(unix, windows))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::*;
@@ -41,7 +37,6 @@ async fn supervise_test_download_actor(
     .await;
 }
 
-#[cfg(unix)]
 fn accepted_event_sink() -> EventSink {
     Arc::new(|_| Ok(DeliveryReceipt::Enqueued))
 }
@@ -99,198 +94,6 @@ fn output_template_embeds_id_and_has_no_subdirs() {
     assert!(OUTPUT_TEMPLATE.contains("[%(id)s]"));
     assert!(!OUTPUT_TEMPLATE.contains('/'));
     assert!(!OUTPUT_TEMPLATE.contains('\\'));
-}
-
-#[cfg(windows)]
-fn windows_job_test_root(label: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "ytt-{label}-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ))
-}
-
-#[cfg(windows)]
-fn windows_job_test_command(started: &Path, survived: &Path) -> tokio::process::Command {
-    const PARENT_TEST: &str = "download::tests::windows_job_parent_helper";
-    let mut cmd = tokio::process::Command::new(std::env::current_exe().unwrap());
-    cmd.args(["--ignored", "--exact", PARENT_TEST, "--test-threads=1"])
-        .env("YTT_JOB_TEST_STARTED", started)
-        .env("YTT_JOB_TEST_SURVIVED", survived)
-        .env("YTT_JOB_TEST_SURVIVE_DELAY_MS", "1500")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    cmd
-}
-
-#[cfg(windows)]
-async fn windows_job_assignment_supported() -> bool {
-    let root = windows_job_test_root("job-support-probe");
-    let started = root.join("grandchild.started");
-    let survived = root.join("grandchild.survived");
-    fs::create_dir_all(&root).unwrap();
-    let mut child = windows_job_test_command(&started, &survived)
-        .spawn()
-        .expect("spawn Windows Job Object support probe");
-    let mut guard = ChildTreeGuard::for_tokio(&child, crate::util::process::ProcessProfile::YtDlp);
-    let owns_job = guard.owns_job();
-    guard.terminate();
-    let _ = tokio::time::timeout(Duration::from_secs(5), child.wait()).await;
-    let _ = fs::remove_dir_all(root);
-    owns_job
-}
-
-#[cfg(windows)]
-#[tokio::test]
-async fn windows_process_guard_terminates_the_ytdlp_child_tree() {
-    let root = windows_job_test_root("download-job");
-    let started = root.join("grandchild.started");
-    let survived = root.join("grandchild.survived");
-    let _ = fs::remove_dir_all(&root);
-    fs::create_dir_all(&root).unwrap();
-
-    let mut cmd = windows_job_test_command(&started, &survived);
-    let mut child = cmd.spawn().expect("spawn inert Windows child tree");
-    let mut guard = ChildTreeGuard::for_tokio(&child, crate::util::process::ProcessProfile::YtDlp);
-    let owns_job = guard.owns_job();
-
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while !started.exists() {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("Windows grandchild did not start");
-
-    guard.terminate();
-
-    let _status = tokio::time::timeout(Duration::from_secs(5), child.wait())
-        .await
-        .expect("Windows child did not exit after closing its Job Object")
-        .expect("wait for terminated Windows child");
-
-    tokio::time::sleep(Duration::from_millis(2_000)).await;
-    if owns_job {
-        assert!(
-            !survived.exists(),
-            "the inherited grandchild outlived its kill-on-close Job Object"
-        );
-    } else {
-        assert!(
-            survived.exists(),
-            "without a Job Object only the documented direct-child fallback is guaranteed"
-        );
-    }
-    let _ = fs::remove_dir_all(root);
-}
-
-#[cfg(windows)]
-#[tokio::test]
-async fn windows_tokio_output_timeout_terminates_the_ytdlp_child_tree() {
-    let owns_job = windows_job_assignment_supported().await;
-    let root = windows_job_test_root("tokio-output-timeout-job");
-    let started = root.join("grandchild.started");
-    let survived = root.join("grandchild.survived");
-    fs::create_dir_all(&root).unwrap();
-
-    let mut cmd = windows_job_test_command(&started, &survived);
-    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let result = crate::util::process::tokio_output_limited(
-        cmd,
-        crate::util::process::ProcessProfile::YtDlp,
-        Duration::from_secs(1),
-        128,
-    )
-    .await;
-    assert!(result.is_err(), "the child tree should reach the timeout");
-    assert!(started.exists(), "the grandchild fixture must have started");
-
-    tokio::time::sleep(Duration::from_millis(2_000)).await;
-    assert_eq!(
-        survived.exists(),
-        !owns_job,
-        "timeout cleanup must kill the tree with a Job Object and document direct-child fallback"
-    );
-    let _ = fs::remove_dir_all(root);
-}
-
-#[cfg(windows)]
-#[tokio::test]
-async fn windows_dropped_tokio_output_terminates_the_ytdlp_child_tree() {
-    let owns_job = windows_job_assignment_supported().await;
-    let root = windows_job_test_root("tokio-output-cancel-job");
-    let started = root.join("grandchild.started");
-    let survived = root.join("grandchild.survived");
-    fs::create_dir_all(&root).unwrap();
-
-    let mut cmd = windows_job_test_command(&started, &survived);
-    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let task = tokio::spawn(crate::util::process::tokio_output_limited(
-        cmd,
-        crate::util::process::ProcessProfile::YtDlp,
-        Duration::from_secs(30),
-        128,
-    ));
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while !started.exists() {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("Windows grandchild did not start before cancellation");
-
-    task.abort();
-    assert!(matches!(task.await, Err(error) if error.is_cancelled()));
-    tokio::time::sleep(Duration::from_millis(2_000)).await;
-    assert_eq!(
-        survived.exists(),
-        !owns_job,
-        "drop cleanup must kill the tree with a Job Object and document direct-child fallback"
-    );
-    let _ = fs::remove_dir_all(root);
-}
-
-#[cfg(windows)]
-#[test]
-#[ignore = "subprocess fixture for the Windows Job Object test"]
-fn windows_job_parent_helper() {
-    const GRANDCHILD_TEST: &str = "download::tests::windows_job_grandchild_helper";
-    if std::env::var_os("YTT_JOB_TEST_STARTED").is_none() {
-        return;
-    }
-    // Give the owner enough time to assign this process before it creates descendants. Windows
-    // then automatically places the grandchild in the same job.
-    std::thread::sleep(Duration::from_millis(250));
-    let mut grandchild = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--ignored", "--exact", GRANDCHILD_TEST, "--test-threads=1"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn Windows Job Object grandchild fixture");
-    let _ = grandchild.wait();
-}
-
-#[cfg(windows)]
-#[test]
-#[ignore = "subprocess fixture for the Windows Job Object test"]
-fn windows_job_grandchild_helper() {
-    let Some(started) = std::env::var_os("YTT_JOB_TEST_STARTED") else {
-        return;
-    };
-    let Some(survived) = std::env::var_os("YTT_JOB_TEST_SURVIVED") else {
-        return;
-    };
-    fs::write(started, b"started").unwrap();
-    let delay = std::env::var("YTT_JOB_TEST_SURVIVE_DELAY_MS")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(1_000);
-    std::thread::sleep(Duration::from_millis(delay));
-    fs::write(survived, b"survived").unwrap();
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -506,7 +309,6 @@ fn outstanding_download_owner_state_has_a_hard_cap() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn permanent_terminal_saturation_does_not_hold_download_permit() {
     let root = temp_dir("download-terminal-saturation-permit");
@@ -553,7 +355,6 @@ async fn permanent_terminal_saturation_does_not_hold_download_permit() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn run_download_uses_fake_ytdlp_progress_and_final_path() {
     let root = temp_dir("download");
@@ -622,7 +423,6 @@ async fn run_download_uses_fake_ytdlp_progress_and_final_path() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn run_download_rejects_reported_path_outside_download_dir() {
     let root = temp_dir("download-escape");
@@ -655,7 +455,6 @@ async fn run_download_rejects_reported_path_outside_download_dir() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn run_download_rejects_a_phantom_path_that_was_never_written() {
     let root = temp_dir("download-phantom");
@@ -685,7 +484,6 @@ async fn run_download_rejects_a_phantom_path_that_was_never_written() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn run_download_reports_stderr_line_on_ytdlp_failure() {
     let root = temp_dir("download-stderr");
@@ -718,7 +516,6 @@ async fn run_download_reports_stderr_line_on_ytdlp_failure() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn progress_reader_is_fenced_before_an_error_terminal() {
     let root = temp_dir("download-progress-fence");
@@ -767,7 +564,6 @@ async fn progress_reader_is_fenced_before_an_error_terminal() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn actor_shutdown_joins_task_and_kills_ytdlp_process_group() {
     let root = temp_dir("download-shutdown");
@@ -825,7 +621,6 @@ async fn actor_shutdown_joins_task_and_kills_ytdlp_process_group() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn panicked_terminal_notifier_replays_the_owned_payload_once() {
     let root = temp_dir("download-task-panic-terminal");
@@ -894,7 +689,6 @@ async fn panicked_terminal_notifier_replays_the_owned_payload_once() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn run_download_passes_cookie_file_to_ytdlp() {
     let root = temp_dir("download-cookies");
@@ -939,7 +733,6 @@ async fn run_download_passes_cookie_file_to_ytdlp() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 fn write_executable(dir: &Path, name: &str, contents: &str) -> PathBuf {
     let path = dir.join(name);
     fs::write(&path, contents).unwrap();
@@ -947,7 +740,6 @@ fn write_executable(dir: &Path, name: &str, contents: &str) -> PathBuf {
     path
 }
 
-#[cfg(unix)]
 async fn wait_for_pid_file(path: &Path) -> libc::pid_t {
     // Process-spawn tests run alongside CPU-heavy unit tests in CI. Keep the poll responsive but
     // allow scheduling contention without observing the shell's truncate-before-write window.
@@ -967,12 +759,10 @@ async fn wait_for_pid_file(path: &Path) -> libc::pid_t {
     .unwrap_or_else(|_| panic!("timed out waiting for a PID in {}", path.display()))
 }
 
-#[cfg(unix)]
 fn process_exists(pid: libc::pid_t) -> bool {
     crate::util::process::process_exists_for_test(pid)
 }
 
-#[cfg(unix)]
 async fn wait_for_process_exit(pid: libc::pid_t) {
     tokio::time::timeout(Duration::from_secs(5), async {
         while process_exists(pid) {
@@ -983,7 +773,6 @@ async fn wait_for_process_exit(pid: libc::pid_t) {
     .unwrap_or_else(|_| panic!("process {pid} survived download shutdown"));
 }
 
-#[cfg(unix)]
 fn temp_dir(name: &str) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)

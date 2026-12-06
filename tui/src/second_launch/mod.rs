@@ -19,8 +19,6 @@
 
 pub mod chooser;
 pub mod focus;
-#[cfg(windows)]
-pub mod focus_windows;
 pub mod notify_fallback;
 pub mod restart;
 
@@ -102,15 +100,8 @@ pub async fn handle_already_running(shutdown: &crate::player::lifetime::Shutdown
 }
 
 fn has_gui_session() -> bool {
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
-        set("DISPLAY") || set("WAYLAND_DISPLAY")
-    }
-    #[cfg(any(not(unix), target_os = "macos"))]
-    {
-        true
-    }
+    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+    set("DISPLAY") || set("WAYLAND_DISPLAY")
 }
 
 async fn run_chooser(

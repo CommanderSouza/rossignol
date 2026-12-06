@@ -259,14 +259,6 @@ fn arm_unrendered_reducer_turn(reducer_turn_unrendered: &mut bool, msg: &Msg) {
     }
 }
 
-#[cfg(windows)]
-fn is_transient_terminal_draw_error(error: &std::io::Error) -> bool {
-    // Windows Terminal can briefly reject console writes while its taskbar/window state is
-    // changing. Treat only these known Win32 console transition errors as recoverable.
-    matches!(error.raw_os_error(), Some(6 | 87 | 995))
-}
-
-#[cfg(not(windows))]
 fn is_transient_terminal_draw_error(_: &std::io::Error) -> bool {
     false
 }
@@ -710,26 +702,12 @@ pub async fn run(
         cfg.effective_media_controls(),
         move |cmd, callback_cancellation| {
             let event = RuntimeEvent::App(Msg::Media(cmd));
-            #[cfg(windows)]
-            {
-                // SMTC invokes this on its dedicated worker and has no busy return surface.
-                // Retain the exact user command until admission, but let backend-generation
-                // cancellation release it before a live Settings disable joins the worker.
-                runtime::ingress::emit_callback_result_until(
-                    &media_cmd_tx,
-                    event,
-                    callback_cancellation,
-                )
+            if callback_cancellation.is_cancelled() {
+                return Err(crate::util::delivery::DeliveryError::Closed);
             }
-            #[cfg(not(windows))]
-            {
-                if callback_cancellation.is_cancelled() {
-                    return Err(crate::util::delivery::DeliveryError::Closed);
-                }
-                // MPRIS returns the error to D-Bus; macOS translates it to CommandFailed and is
-                // pumped by the owner thread, where blocking would self-deadlock.
-                runtime::emit(&media_cmd_tx, event)
-            }
+            // MPRIS returns the error to D-Bus; macOS translates it to CommandFailed and is
+            // pumped by the owner thread, where blocking would self-deadlock.
+            runtime::emit(&media_cmd_tx, event)
         },
         move |ready| {
             runtime::emit_callback_observed(
@@ -742,8 +720,6 @@ pub async fn run(
     // macOS delivers remote-command callbacks through the main run loop, which a TUI
     // never spins on its own - pump it briefly on a short interval while the session
     // is live (no-op elsewhere; the `if` guard keeps the timer parked).
-    let mut media_pump = tokio::time::interval(Duration::from_millis(100));
-    media_pump.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
     let mut translator = event::Translator::default();
     let mut ime_scrub = ime_scrub_interval();
@@ -978,10 +954,6 @@ pub async fn run(
                     if let Err(error) = handles.scrobble_observe(&snapshot) {
                         tracing::debug!(%error, "scrobble terminal snapshot remains pending");
                     }
-                    continue;
-                },
-                _ = media_pump.tick(), if media.wants_pump() => {
-                    media.pump();
                     continue;
                 },
             }

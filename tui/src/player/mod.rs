@@ -1079,10 +1079,7 @@ impl Drop for Mpv {
         // Clean completion removes disk identity after non-reaping exit observation; hard fallback
         // deliberately preserves it for the next-start exact-marker reaper.
         drop(lease);
-        #[cfg(unix)]
-        {
-            let _ = std::fs::remove_file(&self.ipc_path);
-        }
+        let _ = std::fs::remove_file(&self.ipc_path);
     }
 }
 

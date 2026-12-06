@@ -494,17 +494,11 @@ impl HostTerminalHint {
     }
 }
 
-#[cfg(target_os = "linux")]
 fn capture_tty() -> Option<String> {
     std::fs::read_link("/proc/self/fd/0")
         .ok()
         .map(|p| p.to_string_lossy().into_owned())
         .filter(|p| p.starts_with("/dev/"))
-}
-
-#[cfg(not(target_os = "linux"))]
-fn capture_tty() -> Option<String> {
-    None
 }
 
 #[cfg(test)]

@@ -119,38 +119,14 @@ impl Drop for SignatureWorkDir {
     }
 }
 
-#[cfg(not(windows))]
 fn remove_work_dir(path: &Path) -> std::io::Result<()> {
     std::fs::remove_dir_all(path)
 }
 
-#[cfg(windows)]
-fn remove_work_dir(path: &Path) -> std::io::Result<()> {
-    let mut last_error = None;
-    for attempt in 0..5 {
-        match std::fs::remove_dir_all(path) {
-            Ok(()) => return Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => {
-                last_error = Some(error);
-                if attempt < 4 {
-                    // Closing a kill-on-drop Job Object terminates the verifier synchronously,
-                    // but Windows can retain its file handles for a short scheduling interval.
-                    std::thread::sleep(Duration::from_millis(25 * (attempt + 1)));
-                }
-            }
-        }
-    }
-    Err(last_error.unwrap_or_else(|| std::io::Error::other("verifier cleanup failed")))
-}
-
 fn signature_temp_base() -> PathBuf {
-    #[cfg(unix)]
-    {
-        let tmp = PathBuf::from("/tmp");
-        if tmp.is_dir() {
-            return tmp;
-        }
+    let tmp = PathBuf::from("/tmp");
+    if tmp.is_dir() {
+        return tmp;
     }
     std::env::temp_dir()
 }
@@ -246,36 +222,8 @@ async fn verify_sha256sums_signature_in(
     }
 }
 
-#[cfg(not(windows))]
 fn gpg_path_arg(_tools: &GpgTools, path: &Path) -> OsString {
     path.as_os_str().to_os_string()
-}
-
-#[cfg(windows)]
-fn gpg_path_arg(tools: &GpgTools, path: &Path) -> OsString {
-    if !gpg_uses_msys_paths(tools) {
-        return path.as_os_str().to_os_string();
-    }
-    let normalized = path.to_string_lossy().replace('\\', "/");
-    let bytes = normalized.as_bytes();
-    if bytes.len() >= 3 && bytes[1] == b':' && bytes[2] == b'/' && bytes[0].is_ascii_alphabetic() {
-        let drive = (bytes[0] as char).to_ascii_lowercase();
-        return format!("/{drive}/{}", &normalized[3..]).into();
-    }
-    normalized.into()
-}
-
-#[cfg(windows)]
-fn gpg_uses_msys_paths(tools: &GpgTools) -> bool {
-    let exe = tools
-        .gpg
-        .to_string_lossy()
-        .replace('\\', "/")
-        .to_ascii_lowercase();
-    exe.contains("/git/usr/bin/")
-        || exe.contains("/msys64/")
-        || exe.contains("/mingw64/")
-        || exe.contains("/mingw32/")
 }
 
 async fn run_verifier(
@@ -345,7 +293,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     fn test_root(label: &str) -> PathBuf {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -359,12 +306,10 @@ mod tests {
         root
     }
 
-    #[cfg(unix)]
     fn shell_quote(path: &Path) -> String {
         format!("'{}'", path.to_string_lossy().replace('\'', "'\"'\"'"))
     }
 
-    #[cfg(unix)]
     async fn assert_process_exits(pid: libc::pid_t) {
         for _ in 0..40 {
             if !crate::util::process::process_exists_for_test(pid) {
@@ -375,7 +320,6 @@ mod tests {
         panic!("verifier fixture process {pid} survived cancellation");
     }
 
-    #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn cancelling_verifier_kills_tree_and_removes_work_dir_without_blocking_runtime() {
         use std::os::unix::fs::PermissionsExt;

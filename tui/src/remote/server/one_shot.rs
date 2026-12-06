@@ -218,7 +218,7 @@ pub(super) async fn build_tracked_response(
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(super) async fn build_response(
     req: RemoteRequest,
     token: &str,

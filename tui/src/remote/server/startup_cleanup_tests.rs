@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(unix)]
 #[tokio::test]
 async fn dropping_bound_server_before_start_releases_lease_or_recovery_failure_endpoint() {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};

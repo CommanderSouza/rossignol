@@ -5,15 +5,11 @@ use crate::util::background_task::BackgroundTask;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-#[cfg(unix)]
 struct InitialTerminalSnapshot {
     input: rustix::fd::OwnedFd,
     termios: rustix::termios::Termios,
 }
-#[cfg(unix)]
 type InitialTerminalState = Option<InitialTerminalSnapshot>;
-#[cfg(not(unix))]
-type InitialTerminalState = ();
 
 /// Registered termination streams plus the out-of-band shutdown latch they drive.
 ///
@@ -77,7 +73,6 @@ impl InteractiveSignals {
     }
 }
 
-#[cfg(unix)]
 fn capture_initial_terminal_state() -> InitialTerminalState {
     use std::os::fd::AsFd as _;
 
@@ -97,9 +92,6 @@ fn capture_initial_terminal_state() -> InitialTerminalState {
     Some(InitialTerminalSnapshot { input, termios })
 }
 
-#[cfg(not(unix))]
-fn capture_initial_terminal_state() -> InitialTerminalState {}
-
 #[cfg_attr(not(unix), allow(clippy::let_unit_value))]
 fn hard_exit_after_second_signal(
     mouse: bool,
@@ -115,48 +107,30 @@ fn hard_exit_after_second_signal(
         .checked_sub(crate::terminal_policy::EMERGENCY_RESTORE_TIMEOUT)
         .unwrap_or(hard_exit_deadline);
 
-    #[cfg(unix)]
     crate::tui::inhibit_raw_mode_transitions();
     query_cancellation.cancel();
     lifetime::kill_mpv_now();
 
-    #[cfg(unix)]
-    {
-        // Keep exact restoration under the query admission fence. A worker paused immediately
-        // before raw tcsetattr therefore finishes first, or the hard deadline exits without an
-        // unsafe unfenced restore which that worker could overwrite afterwards.
-        let _ = run_hard_exit_restore_until(hard_exit_deadline, move || {
-            let _ =
-                query_cancellation.run_cancelled_exclusive_until(query_fence_deadline, move || {
-                    crate::tui::with_raw_mode_transition(move || {
-                        if let Some(initial) = initial_terminal_state {
-                            // Pre-TUI scopes do not publish a TUI writer. Restore the exact
-                            // inherited mode first; the outer deadline still forces process exit
-                            // if this ioctl wedges.
-                            let _ = rustix::termios::tcsetattr(
-                                &initial.input,
-                                rustix::termios::OptionalActions::Now,
-                                &initial.termios,
-                            );
-                        }
-                        let _ = crate::tui::emergency_restore(mouse);
-                    });
-                });
+    // Keep exact restoration under the query admission fence. A worker paused immediately
+    // before raw tcsetattr therefore finishes first, or the hard deadline exits without an
+    // unsafe unfenced restore which that worker could overwrite afterwards.
+    let _ = run_hard_exit_restore_until(hard_exit_deadline, move || {
+        let _ = query_cancellation.run_cancelled_exclusive_until(query_fence_deadline, move || {
+            crate::tui::with_raw_mode_transition(move || {
+                if let Some(initial) = initial_terminal_state {
+                    // Pre-TUI scopes do not publish a TUI writer. Restore the exact
+                    // inherited mode first; the outer deadline still forces process exit
+                    // if this ioctl wedges.
+                    let _ = rustix::termios::tcsetattr(
+                        &initial.input,
+                        rustix::termios::OptionalActions::Now,
+                        &initial.termios,
+                    );
+                }
+                let _ = crate::tui::emergency_restore(mouse);
+            });
         });
-    }
-
-    #[cfg(not(unix))]
-    {
-        let _ = initial_terminal_state;
-        // Native console restore is ordered by the same query fence and waited under the same
-        // single absolute deadline. The signal task never blocks on an unbounded console call.
-        let _ = run_hard_exit_restore_until(hard_exit_deadline, move || {
-            let _ =
-                query_cancellation.run_cancelled_exclusive_until(query_fence_deadline, move || {
-                    let _ = crate::tui::restore(mouse);
-                });
-        });
-    }
+    });
 
     std::process::exit(code);
 }
@@ -184,7 +158,7 @@ fn run_hard_exit_restore_until(
     false
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::run_hard_exit_restore_until;
     use std::time::{Duration, Instant};

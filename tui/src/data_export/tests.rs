@@ -16,7 +16,6 @@ fn test_directory(label: &str) -> PathBuf {
         random_suffix().expect("random suffix")
     ));
     fs::create_dir(&path).expect("create test directory");
-    #[cfg(unix)]
     fs::set_permissions(&path, fs::Permissions::from_mode(0o700))
         .expect("make test directory private");
     path
@@ -290,7 +289,6 @@ fn writer_uses_unique_private_complete_files_and_cleans_temp_links() {
         assert!(bytes.ends_with(b"\n"));
         let parsed: Value = serde_json::from_slice(&bytes).expect("valid complete JSON");
         assert_eq!(parsed["schema_version"], EXPORT_SCHEMA_VERSION);
-        #[cfg(unix)]
         assert_eq!(
             fs::metadata(path).expect("metadata").permissions().mode() & 0o777,
             0o600
@@ -321,7 +319,6 @@ fn limited_writer_rejects_bytes_past_the_cap_without_partial_chunk() {
     assert_eq!(writer.into_inner(), b"1234");
 }
 
-#[cfg(unix)]
 #[test]
 fn group_or_other_writable_destination_is_rejected() {
     let directory = test_directory("shared-destination");
@@ -342,7 +339,6 @@ fn group_or_other_writable_destination_is_rejected() {
     fs::remove_dir(directory).expect("cleanup");
 }
 
-#[cfg(unix)]
 #[test]
 fn nonsticky_writable_ancestor_is_rejected_before_private_data_is_written() {
     let ancestor = test_directory("shared-ancestor");
@@ -370,7 +366,6 @@ fn nonsticky_writable_ancestor_is_rejected_before_private_data_is_written() {
     fs::remove_dir_all(ancestor).expect("cleanup");
 }
 
-#[cfg(unix)]
 #[test]
 fn sticky_writable_ancestor_with_trusted_child_is_allowed() {
     let ancestor = test_directory("sticky-ancestor");
@@ -390,7 +385,6 @@ fn sticky_writable_ancestor_with_trusted_child_is_allowed() {
     fs::remove_dir_all(ancestor).expect("cleanup");
 }
 
-#[cfg(unix)]
 #[test]
 fn symlink_destination_is_rejected() {
     use std::os::unix::fs::symlink;

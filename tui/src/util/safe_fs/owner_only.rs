@@ -144,7 +144,6 @@ pub fn remove_owner_only_file_durable(path: &Path) -> io::Result<()> {
     super::sync_parent_dir(path)
 }
 
-#[cfg(unix)]
 mod platform {
     use super::*;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -236,114 +235,6 @@ mod platform {
     }
 }
 
-#[cfg(windows)]
-mod platform {
-    use super::*;
-    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE,
-        FILE_SHARE_READ, FILE_SHARE_WRITE,
-    };
-
-    pub(super) type Identity = crate::data_export::windows_private::FileIdentity;
-
-    pub(super) fn create(path: &Path) -> io::Result<File> {
-        let file = crate::data_export::windows_private::create_private_file(path)?;
-        if let Err(error) =
-            crate::data_export::windows_private::verify_current_user_private_file(&file)
-        {
-            drop(file);
-            let _ = fs::remove_file(path);
-            return Err(error);
-        }
-        Ok(file)
-    }
-
-    pub(super) fn open(path: &Path) -> io::Result<File> {
-        fs::OpenOptions::new()
-            .read(true)
-            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-            .open(path)
-    }
-
-    pub(super) fn validate(file: &File) -> io::Result<()> {
-        let metadata = file.metadata()?;
-        if !metadata.is_file() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "private path is not a regular non-reparse file",
-            ));
-        }
-        crate::data_export::windows_private::verify_current_user_private_file(file)
-    }
-
-    pub(super) fn identity(file: &File) -> io::Result<Identity> {
-        crate::data_export::windows_private::file_identity(file)
-    }
-
-    pub(super) fn require_path_identity(path: &Path, expected: &Identity) -> io::Result<()> {
-        crate::data_export::windows_private::revalidate_path_identity(path, *expected)
-    }
-
-    pub(super) fn validate_existing_target(path: &Path) -> io::Result<()> {
-        match fs::symlink_metadata(path) {
-            Ok(metadata)
-                if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-                    || !metadata.is_file() =>
-            {
-                Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "refusing to replace a reparse point or non-file private path",
-                ))
-            }
-            Ok(_) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error),
-        }
-    }
-}
-
-#[cfg(not(any(unix, windows)))]
-mod platform {
-    use super::*;
-
-    #[derive(Debug, PartialEq, Eq)]
-    pub(super) struct Identity;
-
-    fn unsupported() -> io::Error {
-        io::Error::new(
-            io::ErrorKind::Unsupported,
-            "owner-only files are unsupported on this platform",
-        )
-    }
-
-    pub(super) fn create(_path: &Path) -> io::Result<File> {
-        Err(unsupported())
-    }
-
-    pub(super) fn open(_path: &Path) -> io::Result<File> {
-        Err(unsupported())
-    }
-
-    pub(super) fn validate(_file: &File) -> io::Result<()> {
-        Err(unsupported())
-    }
-
-    pub(super) fn identity(_file: &File) -> io::Result<Identity> {
-        Err(unsupported())
-    }
-
-    pub(super) fn require_path_identity(_path: &Path, _expected: &Identity) -> io::Result<()> {
-        Err(unsupported())
-    }
-
-    pub(super) fn validate_existing_target(_path: &Path) -> io::Result<()> {
-        Err(unsupported())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,7 +302,6 @@ mod tests {
         let _ = fs::remove_dir_all(directory);
     }
 
-    #[cfg(unix)]
     #[test]
     fn unix_files_have_exact_owner_only_mode_and_weak_mode_is_rejected() {
         use std::os::unix::fs::PermissionsExt;
@@ -443,7 +333,6 @@ mod tests {
         let _ = fs::remove_dir_all(directory);
     }
 
-    #[cfg(unix)]
     #[test]
     fn unix_symlink_is_rejected_without_touching_its_target() {
         use std::os::unix::fs::symlink;
@@ -462,28 +351,6 @@ mod tests {
             read_owner_only_limited(&target, 1024).expect("read unchanged target"),
             b"original"
         );
-        let _ = fs::remove_dir_all(directory);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_reparse_point_is_rejected_when_symlinks_are_available() {
-        use std::os::windows::fs::symlink_file;
-
-        let directory = temp_root("windows-link");
-        super::super::ensure_private_dir(&directory).expect("private test directory");
-        let target = directory.join("target");
-        let link = directory.join("device.key");
-        write_owner_only_atomic(&target, b"original").expect("write target");
-        if symlink_file(&target, &link).is_ok() {
-            assert!(read_owner_only_limited(&link, 1024).is_err());
-            assert!(write_owner_only_atomic(&link, b"replacement").is_err());
-            assert!(remove_owner_only_file_durable(&link).is_err());
-            assert_eq!(
-                read_owner_only_limited(&target, 1024).expect("read unchanged target"),
-                b"original"
-            );
-        }
         let _ = fs::remove_dir_all(directory);
     }
 }

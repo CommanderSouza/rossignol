@@ -186,7 +186,6 @@ async fn equal_request_ids_from_two_sessions_keep_their_origins() {
         }
     }
     hub.shutdown_all();
-    #[cfg(unix)]
     let _ = std::fs::remove_file(endpoint);
 }
 
@@ -292,6 +291,5 @@ async fn raw_session_command_from_replaced_page_is_rejected_before_owner_dispatc
     assert_eq!(seen_rx.recv().await, Some(Some("page-b".to_owned())));
 
     hub.shutdown_all();
-    #[cfg(unix)]
     let _ = std::fs::remove_file(endpoint);
 }

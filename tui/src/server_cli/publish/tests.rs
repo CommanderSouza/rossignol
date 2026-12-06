@@ -106,7 +106,6 @@ fn a_regular_file_is_not_a_music_folder() {
 }
 
 #[test]
-#[cfg(unix)]
 fn a_symlinked_music_folder_is_refused_so_the_real_target_is_explicit() {
     let root = temp_root("resolve-symlink");
     let real = root.join("real");

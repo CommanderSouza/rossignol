@@ -25,10 +25,7 @@ emulator, OS session, font, shell, and ytm-tui configuration.
 | Kitty | Expected via Kitty graphics | Expected | Expected; ytm-tui avoids all-keys enhancement to preserve IME | Versioned: OSC 66 on kitty >= 0.40 | Best target for full protocol path. |
 | iTerm2 | Expected via iTerm2 graphics | Expected | Expected | Unknown until a ytm-tui probe run records OSC 66 or DECDHL behavior | Strong environment hint: `TERM_PROGRAM=iTerm.app`. |
 | WezTerm | Expected via iTerm2, Kitty, or Sixel | Expected | Expected | Unknown until a ytm-tui probe run records OSC 66 or DECDHL behavior | WezTerm documents iTerm2, Kitty, and Sixel image protocols. |
-| Windows Terminal | Versioned: Sixel in v1.22+ | Expected | Versioned: v1.22 added grapheme cluster work and improved IME paths | Expected through the `WT_SESSION` DECDHL path; needs smoke evidence | Use Microsoft release notes, not stale Sixel trackers. |
-| cmd.exe inside Windows Terminal | Same as Windows Terminal | Same as Windows Terminal | Same as Windows Terminal | Same as Windows Terminal | Shell is `cmd`; terminal capability is Windows Terminal. |
-| Legacy conhost / bare cmd.exe | Unknown / Versioned | Expected partial | Version-dependent | Unknown | Do not promise without a Windows build and terminal version. |
-| Ghostty | Expected via Kitty graphics | Expected | Expected; grapheme clustering is documented | Unknown unless OSC 66 lands or DECDHL probe passes | Windows support must be verified separately. Ghostty 1.3.1 (GTK) crashed on tmux attach during the 2026-08-25 capture session (unimplemented `.cell_size` action); direct TTY runs unaffected. |
+| Ghostty | Expected via Kitty graphics | Expected | Expected; grapheme clustering is documented | Unknown unless OSC 66 lands or DECDHL probe passes | Ghostty 1.3.1 (GTK) crashed on tmux attach during the 2026-08-25 capture session (unimplemented `.cell_size` action); direct TTY runs unaffected. |
 | foot | Expected via Sixel | Expected | Expected; package descriptions document IME through text-input-v3 | Unknown | Wayland-only in normal use; verify on the target compositor. |
 | Konsole / Yakuake | Versioned: < 26.04 defaults to halfblocks; >= 26.04 is best-effort via capability-gated Sixel | Expected | Expected | Unknown | Yakuake inherits KonsolePart's terminal behavior. Sixel is selected only when DA1 advertises it and a real cell size is obtained; Kitty is not recommended. |
 | mintty | Expected via Sixel | Expected | Expected | Unknown | Probe longer, but Sixel is the first override to try. |
@@ -58,8 +55,8 @@ emulator, OS session, font, shell, and ytm-tui configuration.
   Set `YTM_TUI_IMAGE_PROTOCOL=halfblocks` if an older build leaves fragments.
 - Text zoom uses OSC 66 when the probe succeeds, `WT_SESSION` / DECDHL where
   applicable, and otherwise stays at 100%.
-- Keyboard input negotiates one of four modes: native Windows console events,
-  Kitty keyboard protocol, Win32 input mode, or a conservative legacy fallback.
+- Keyboard input negotiates one of three modes: Kitty keyboard protocol,
+  Win32 input mode, or a conservative legacy fallback.
   Kitty enhancement intentionally omits `REPORT_ALL_KEYS_AS_ESCAPE_CODES` so
   Hangul/CJK text input can compose normally in search and DJAI fields.
 - Mouse support is a ytm-tui setting plus terminal support for mouse reporting.
@@ -72,11 +69,9 @@ where the direct terminal supports one and otherwise fails safe:
 
 | Environment | Input path | Ctrl+Backspace / Ctrl+H |
 |---|---|---|
-| Native Windows console | Console key events | Exact |
 | Direct Kitty, Ghostty, foot, or compatible Alacritty | Kitty keyboard query | Exact when the query succeeds |
 | Direct WezTerm or iTerm2 | Kitty keyboard query | Exact when the terminal's extended-key reporting is enabled |
 | Direct Konsole / Yakuake 26.04+ | Kitty query, then Win32 input fallback | Expected exact; needs a recorded smoke run |
-| Windows Terminal through WSL | Kitty query, then Win32 input fallback | Expected exact; needs a recorded smoke run |
 | tmux, GNU screen, Zellij, SSH, or an unknown terminal | Legacy safe fallback | Ambiguous `^H` never navigates by default |
 
 In Legacy mode, while **Delete previous word** remains bound to its factory
@@ -101,8 +96,7 @@ layers:
 
 - `ytt` routes mpv launches through a private heartbeat guardian. POSIX builds also
   give mpv an inherited `fd://` IPC lease (mpv 0.33 or newer), Linux adds a
-  `PR_SET_PDEATHSIG`, and Windows uses parent-only and guardian-only
-  kill-on-close Job Objects.
+  `PR_SET_PDEATHSIG`.
 - On recognized Unix direct PTYs, one exclusive input worker checks periodic
   cursor-position replies through an independently reopened nonblocking TTY
   descriptor. Partial Unicode, focus, IME, or other terminal input is retained
@@ -114,10 +108,6 @@ layers:
   definitive and shuts down immediately. A missing, inaccessible, timed-out,
   or malformed query is ambiguous and must recur independently in that owner
   layer before shutdown. Distinct multiplexer layers keep independent evidence.
-- On Windows, normal console control events trigger guarded shutdown. A ConPTY
-  broker that deliberately keeps the console and `ytt` process alive after its
-  visible client disappears is not distinguishable from a live client inside
-  `ytt`.
 - Repeated same-type tmux, GNU screen, or Zellij nesting is likewise not
   distinguishable through those tools' public client listings: an inner client
   can still appear attached to an outer session whose real client is gone. A
@@ -189,7 +179,6 @@ Recommended first override by terminal:
 | Kitty / Ghostty | `YTM_TUI_IMAGE_PROTOCOL=kitty` | None |
 | iTerm2 | `YTM_TUI_IMAGE_PROTOCOL=iterm2` | None |
 | WezTerm | `YTM_TUI_IMAGE_PROTOCOL=iterm2` | `kitty`, `sixel` |
-| Windows Terminal | `YTM_TUI_IMAGE_PROTOCOL=sixel` | None |
 | foot / mintty / mlterm | `YTM_TUI_IMAGE_PROTOCOL=sixel` | None |
 | Konsole / Yakuake | `YTM_TUI_IMAGE_PROTOCOL=sixel` | None |
 | Unknown native hint | `YTM_TUI_IMAGE_PROTOCOL=kitty` | `iterm2`, `sixel` |
@@ -245,17 +234,11 @@ No `Yes` entries are recorded yet. Keep entries in `Expected`, `Versioned`,
   https://sw.kovidgoyal.net/kitty/text-sizing-protocol/
 - Kitty keyboard protocol:
   https://sw.kovidgoyal.net/kitty/keyboard-protocol/
-- Windows console virtual-terminal input sequences:
-  https://learn.microsoft.com/en-us/windows/console/console-virtual-terminal-sequences
 - WezTerm features:
   https://wezterm.org/features.html
-- Windows Terminal Preview 1.22 release:
-  https://devblogs.microsoft.com/commandline/windows-terminal-preview-1-22-release/
-- Windows Terminal v1.22 notes:
-  https://github.com/microsoft/terminal/discussions/17809
 - Ghostty features:
   https://ghostty.org/docs/features
 - Alacritty beta/daily-driver positioning:
   https://github.com/alacritty/alacritty
-- Sixel tracker, useful but not authoritative for Windows Terminal:
+- Sixel tracker:
   https://www.arewesixelyet.com/

@@ -12,7 +12,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 /// What an external tool is needed for. Drives whether [`missing`] nags at startup and how
@@ -70,40 +69,11 @@ pub(crate) fn resolve_all_on_path(bin: &str) -> Vec<PathBuf> {
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
-    #[cfg(windows)]
-    {
-        a.to_string_lossy()
-            .eq_ignore_ascii_case(&b.to_string_lossy())
-    }
-    #[cfg(not(windows))]
-    {
-        a == b
-    }
+    a == b
 }
 
-#[cfg(not(windows))]
 fn executable_candidates(dir: &Path, bin: &str) -> Vec<PathBuf> {
     vec![dir.join(bin)]
-}
-
-#[cfg(windows)]
-fn executable_candidates(dir: &Path, bin: &str) -> Vec<PathBuf> {
-    let base = dir.join(bin);
-    if Path::new(bin).extension().is_some() {
-        return vec![base];
-    }
-
-    let pathext =
-        env::var_os("PATHEXT").unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".to_string().into());
-    let mut candidates = vec![base];
-    candidates.extend(
-        pathext
-            .to_string_lossy()
-            .split(';')
-            .filter(|ext| !ext.is_empty())
-            .map(|ext| dir.join(format!("{bin}{ext}"))),
-    );
-    candidates
 }
 
 fn is_executable(path: &Path) -> bool {
@@ -116,14 +86,8 @@ fn is_executable(path: &Path) -> bool {
     is_executable_metadata(&meta)
 }
 
-#[cfg(unix)]
 fn is_executable_metadata(meta: &fs::Metadata) -> bool {
     meta.permissions().mode() & 0o111 != 0
-}
-
-#[cfg(windows)]
-fn is_executable_metadata(_: &fs::Metadata) -> bool {
-    true
 }
 
 /// The playback-critical tools that aren't usable (the startup preflight subset; ffmpeg is
@@ -171,16 +135,7 @@ pub fn install_command(missing: &[&str]) -> Option<String> {
     if tools.is_empty() {
         return None;
     }
-    if cfg!(target_os = "windows") {
-        let prefix = if tools.contains(&"mpv") {
-            "scoop bucket add extras; "
-        } else {
-            ""
-        };
-        Some(format!("{prefix}scoop install {}", tools.join(" ")))
-    } else if cfg!(target_os = "macos") {
-        Some(format!("brew install {}", tools.join(" ")))
-    } else if on_path("apt") || on_path("apt-get") {
+    if on_path("apt") || on_path("apt-get") {
         Some(format!("sudo apt install {}", tools.join(" ")))
     } else if on_path("pacman") {
         Some(format!("sudo pacman -S {}", tools.join(" ")))
@@ -198,17 +153,7 @@ pub fn install_hint(missing: &[&str]) -> String {
     let tools = missing.join(" ");
     // yt-dlp has a package-manager-free path: the app can fetch its own copy.
     let ytdlp_alt = missing.contains(&"yt-dlp");
-    // Tool names and the brew/scoop commands stay verbatim in both languages; only the
-    // surrounding guidance is localized.
-    let mut hint = {
-        if cfg!(target_os = "macos") {
-            format!("Missing {tools} — install with: brew install {tools}")
-        } else if cfg!(target_os = "windows") {
-            format!("Missing {tools} — install with: scoop install {tools}  (or winget)")
-        } else {
-            format!("Missing {tools} — install via your package manager")
-        }
-    };
+    let mut hint = format!("Missing {tools} — install via your package manager");
     if ytdlp_alt {
         hint.push_str("  (yt-dlp: `ytt tools update` also works)");
     }

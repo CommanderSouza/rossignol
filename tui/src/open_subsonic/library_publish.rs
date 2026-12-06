@@ -310,11 +310,8 @@ fn local_identity(
 fn open_source(source: &Path) -> Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.custom_flags(libc::O_NOFOLLOW);
-    }
+    use std::os::unix::fs::OpenOptionsExt as _;
+    options.custom_flags(libc::O_NOFOLLOW);
     options
         .open(source)
         .with_context(|| format!("open the downloaded track {}", source.display()))
@@ -353,15 +350,7 @@ fn ensure_room_for(destination_root: &Path, needed: u64) -> Result<()> {
 }
 
 fn apply_publish_mode(stage: &mut safe_fs::OwnedGeneration, mode: u32) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        stage.set_mode(mode)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (stage, mode);
-        Ok(())
-    }
+    stage.set_mode(mode)
 }
 
 /// Make an arbitrary title safe as a single path component: strip control chars and path

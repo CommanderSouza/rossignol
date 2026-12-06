@@ -7,7 +7,6 @@ use std::io::{self, Write};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-#[cfg(unix)]
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -18,13 +17,11 @@ use crossterm::event::{
 };
 use crossterm::execute;
 use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
-#[cfg(unix)]
 use crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen};
 use ratatui::backend::{Backend, CrosstermBackend};
 use ratatui::{Frame, Terminal};
 
 use crate::terminal_keyboard::{KeyboardInputMode, KeyboardInputPlan};
-#[cfg(unix)]
 use crate::terminal_policy::{
     CPR_TOTAL_TIMEOUT as KEYBOARD_QUERY_MAX, EMERGENCY_RESTORE_TIMEOUT as EMERGENCY_RESTORE_BUDGET,
     NORMAL_RESTORE_TIMEOUT as NORMAL_RESTORE_BUDGET,
@@ -167,16 +164,11 @@ const ACTIVE_KEYBOARD_KITTY: u8 = 1;
 const ACTIVE_KEYBOARD_WIN32: u8 = 2;
 // The two-phase cleaning states exist only for the Unix teardown path; the non-Unix branch of
 // `disable_keyboard_input_with` swaps straight back to `ACTIVE_KEYBOARD_NONE`.
-#[cfg_attr(not(unix), allow(dead_code))]
 const ACTIVE_KEYBOARD_KITTY_CLEANING: u8 = 3;
-#[cfg_attr(not(unix), allow(dead_code))]
 const ACTIVE_KEYBOARD_WIN32_CLEANING: u8 = 4;
 static ACTIVE_KEYBOARD_PROTOCOL: AtomicU8 = AtomicU8::new(ACTIVE_KEYBOARD_NONE);
-#[cfg(unix)]
 static TERMINAL_ACTIVE: AtomicBool = AtomicBool::new(false);
-#[cfg(unix)]
 static RAW_MODE_TRANSITION: Mutex<()> = Mutex::new(());
-#[cfg(unix)]
 static RAW_MODE_INHIBITED: AtomicBool = AtomicBool::new(false);
 
 const ENABLE_WIN32_INPUT: &[u8] = b"\x1b[?9001h";
@@ -189,11 +181,7 @@ const DISABLE_WIN32_INPUT: &[u8] = b"\x1b[?9001l";
 /// throwaway screen) and before the exclusive terminal event worker starts reading stdin
 /// (the probes read their own cursor-position replies).
 pub fn init(mouse: bool, zoom: ZoomHandle) -> io::Result<(AppTerminal, KeyboardInputMode)> {
-    #[cfg(unix)]
     return init_until(mouse, zoom, Instant::now() + STARTUP_OUTPUT_BUDGET);
-
-    #[cfg(not(unix))]
-    init_platform(mouse, zoom)
 }
 
 /// Share one Unix startup deadline; Windows retains its existing console initialization.
@@ -202,14 +190,7 @@ pub fn init_until(
     zoom: ZoomHandle,
     deadline: Instant,
 ) -> io::Result<(AppTerminal, KeyboardInputMode)> {
-    #[cfg(unix)]
     return init_unix(mouse, zoom, deadline);
-
-    #[cfg(not(unix))]
-    {
-        let _ = deadline;
-        init_platform(mouse, zoom)
-    }
 }
 
 /// Validate the interactive input/output TTY pair before any probe changes termios or emits bytes.
@@ -221,41 +202,31 @@ pub fn preflight_interactive_terminal() -> io::Result<()> {
 /// terminal activation. Holding the transition mutex across the ioctl lets hard-exit restoration
 /// run strictly after an already-admitted activation, never just before it.
 pub(crate) fn enable_interactive_raw_mode() -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        let _transition = lock_raw_mode_transition();
-        if RAW_MODE_INHIBITED.load(Ordering::Acquire) {
-            return Err(io::Error::new(
-                io::ErrorKind::Interrupted,
-                "terminal raw-mode activation was inhibited by process shutdown",
-            ));
-        }
-        crossterm::terminal::enable_raw_mode()
+    let _transition = lock_raw_mode_transition();
+    if RAW_MODE_INHIBITED.load(Ordering::Acquire) {
+        return Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "terminal raw-mode activation was inhibited by process shutdown",
+        ));
     }
-
-    #[cfg(not(unix))]
     crossterm::terminal::enable_raw_mode()
 }
 
-#[cfg(unix)]
 pub(crate) fn inhibit_raw_mode_transitions() {
     RAW_MODE_INHIBITED.store(true, Ordering::Release);
 }
 
-#[cfg(unix)]
 pub(crate) fn with_raw_mode_transition<T>(operation: impl FnOnce() -> T) -> T {
     let _transition = lock_raw_mode_transition();
     operation()
 }
 
-#[cfg(unix)]
 fn lock_raw_mode_transition() -> MutexGuard<'static, ()> {
     RAW_MODE_TRANSITION
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-#[cfg(unix)]
 fn init_unix(
     mouse: bool,
     zoom: ZoomHandle,
@@ -327,62 +298,6 @@ fn init_unix(
                 Err(restore_error),
             );
         }
-    }
-    initialized
-}
-
-#[cfg(not(unix))]
-fn init_platform(mouse: bool, zoom: ZoomHandle) -> io::Result<(AppTerminal, KeyboardInputMode)> {
-    // `try_init` = panic hook + raw mode + alternate screen + a `DefaultTerminal` we
-    // don't want. Drop the terminal (it has no teardown Drop) and rebuild on the zoom
-    // backend, keeping ratatui's hook/raw-mode/alt-screen setup — and `ratatui::restore`
-    // in `restore()` — exactly as they were.
-    let default_terminal = match ratatui::try_init() {
-        Ok(terminal) => terminal,
-        Err(error) => {
-            // `try_init` installs its panic hook before entering raw/alternate mode, but an I/O
-            // error is returned rather than panicked. Best-effort restoration closes that gap.
-            let _ = ratatui::try_restore();
-            return Err(error);
-        }
-    };
-    drop(default_terminal);
-    install_keyboard_protocol_panic_hook();
-
-    let writer = terminal_io::TerminalWriter::open_stdout()?;
-    let sink: Box<dyn Write + Send> = Box::new(writer);
-
-    let initialized = (|| {
-        let drop_fence = Arc::new(AtomicBool::new(false));
-        let terminal = AppTerminal::new(
-            Terminal::new(ZoomBackend::new(
-                CrosstermBackend::new(PanicSafeBufWriter::with_drop_fence(
-                    sink,
-                    Arc::clone(&drop_fence),
-                )),
-                zoom.clone(),
-            ))?,
-            drop_fence,
-        );
-        if mouse {
-            execute!(io::stdout(), EnableMouseCapture)?;
-        }
-        // Ask the terminal to report focus in/out (DECSET ?1004) so the reducer can park
-        // animations while we're hidden. Independent of mouse capture; a no-op on terminals that
-        // don't support it (they simply never send the events, and `App.focused` stays `true`).
-        let _ = execute!(io::stdout(), EnableFocusChange);
-        let keyboard_mode = enable_keyboard_input();
-        zoom.set_mode(crate::zoom::detect_mode());
-        // Discard input buffered by setup probes before the exclusive event worker starts. This
-        // also drains DA1 replies left by a terminal that declined the Kitty query.
-        flush_pending_input_until(None);
-        Ok((terminal, keyboard_mode))
-    })();
-
-    if initialized.is_err() {
-        // `try_init` has already entered raw mode and the alternate screen. The caller cannot run
-        // its ordinary teardown when this function returns Err, so restore here as well.
-        let _ = restore(mouse);
     }
     initialized
 }
@@ -602,77 +517,33 @@ fn flush_pending_input_until(deadline: Option<Instant>) {
 
 /// Restore the terminal to its original state. Safe to call more than once.
 pub fn restore(mouse: bool) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        if let Ok(writer) = terminal_io::active_writer() {
-            return bounded_restore_with(
-                writer.emergency(NORMAL_RESTORE_BUDGET),
-                mouse,
-                "normal terminal restore",
-                NORMAL_RESTORE_BUDGET,
-            );
-        }
-        bounded_raw_mode_restore("normal terminal restore", NORMAL_RESTORE_BUDGET)
-    }
-
-    #[cfg(not(unix))]
-    {
-        let mut first_error = disable_keyboard_input().err();
-        remember_restore_error(
-            &mut first_error,
-            execute!(io::stdout(), DisableFocusChange, DisableBracketedPaste),
+    if let Ok(writer) = terminal_io::active_writer() {
+        return bounded_restore_with(
+            writer.emergency(NORMAL_RESTORE_BUDGET),
+            mouse,
+            "normal terminal restore",
+            NORMAL_RESTORE_BUDGET,
         );
-        if mouse {
-            remember_restore_error(
-                &mut first_error,
-                execute!(io::stdout(), DisableMouseCapture),
-            );
-        }
-        ratatui::restore();
-        first_error.map_or(Ok(()), Err)
     }
+    bounded_raw_mode_restore("normal terminal restore", NORMAL_RESTORE_BUDGET)
 }
 
 /// Synchronous second-signal restore: 150 ms on Unix, existing best-effort elsewhere.
-#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) fn emergency_restore(mouse: bool) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        if let Ok(writer) = terminal_io::active_writer() {
-            return bounded_restore_with(
-                writer.emergency(EMERGENCY_RESTORE_BUDGET),
-                mouse,
-                "signal emergency restore",
-                EMERGENCY_RESTORE_BUDGET,
-            );
-        }
-        bounded_raw_mode_restore(
-            "signal emergency terminal restore",
+    if let Ok(writer) = terminal_io::active_writer() {
+        return bounded_restore_with(
+            writer.emergency(EMERGENCY_RESTORE_BUDGET),
+            mouse,
+            "signal emergency restore",
             EMERGENCY_RESTORE_BUDGET,
-        )
+        );
     }
-
-    #[cfg(not(unix))]
-    restore(mouse)
-}
-
-#[cfg(not(unix))]
-fn enable_keyboard_input() -> KeyboardInputMode {
-    let plan = KeyboardInputPlan::detect();
-    select_keyboard_input_mode(
-        plan,
-        || {
-            matches!(
-                crossterm::terminal::supports_keyboard_enhancement(),
-                Ok(true)
-            )
-        },
-        enable_kitty_keyboard,
-        enable_win32_keyboard,
+    bounded_raw_mode_restore(
+        "signal emergency terminal restore",
+        EMERGENCY_RESTORE_BUDGET,
     )
 }
 
-#[cfg(unix)]
 fn enable_keyboard_input_with(
     output: &mut terminal_io::TerminalWriter,
     deadline: Instant,
@@ -705,7 +576,7 @@ fn enable_keyboard_input_with(
     KeyboardInputMode::Legacy
 }
 
-#[cfg(any(test, not(unix)))]
+#[cfg(test)]
 fn select_keyboard_input_mode(
     plan: KeyboardInputPlan,
     mut kitty_supported: impl FnMut() -> bool,
@@ -724,17 +595,7 @@ fn select_keyboard_input_mode(
     KeyboardInputMode::Legacy
 }
 
-#[cfg(not(unix))]
-fn enable_kitty_keyboard() -> bool {
-    enable_kitty_keyboard_with(&mut io::stdout())
-}
-
-#[cfg(not(unix))]
-fn enable_kitty_keyboard_with(output: &mut impl Write) -> bool {
-    enable_kitty_keyboard_with_state(&ACTIVE_KEYBOARD_PROTOCOL, output)
-}
-
-#[cfg(any(test, not(unix)))]
+#[cfg(test)]
 fn enable_kitty_keyboard_with_state(active: &AtomicU8, output: &mut impl Write) -> bool {
     // Deliberately *without* REPORT_ALL_KEYS_AS_ESCAPE_CODES: under that flag kitty (and other
     // strict implementers) route every keystroke — including plain text — as an escape code and
@@ -756,7 +617,6 @@ fn kitty_keyboard_flags() -> KeyboardEnhancementFlags {
         | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
 }
 
-#[cfg(unix)]
 fn enable_kitty_keyboard_unix(output: &mut terminal_io::TerminalWriter) -> bool {
     let mut command = Vec::new();
     if crossterm::queue!(
@@ -781,19 +641,6 @@ fn enable_kitty_keyboard_unix(output: &mut terminal_io::TerminalWriter) -> bool 
     output.flush().is_ok()
 }
 
-#[cfg(not(unix))]
-fn enable_win32_keyboard() -> bool {
-    enable_win32_keyboard_with(&mut io::stdout())
-}
-
-#[cfg(not(unix))]
-fn enable_win32_keyboard_with(output: &mut impl Write) -> bool {
-    // As above, preserve enough state to undo a control sequence whose final flush failed.
-    ACTIVE_KEYBOARD_PROTOCOL.store(ACTIVE_KEYBOARD_WIN32, Ordering::Release);
-    write_win32_input_sequence(output, ENABLE_WIN32_INPUT).is_ok()
-}
-
-#[cfg(unix)]
 fn enable_win32_keyboard_unix(output: &mut terminal_io::TerminalWriter) -> bool {
     if output
         .write_all_then(ENABLE_WIN32_INPUT, || {
@@ -806,82 +653,54 @@ fn enable_win32_keyboard_unix(output: &mut terminal_io::TerminalWriter) -> bool 
     output.flush().is_ok()
 }
 
-#[cfg(any(test, not(unix)))]
+#[cfg(test)]
 fn write_win32_input_sequence(output: &mut impl Write, sequence: &[u8]) -> io::Result<()> {
     output.write_all(sequence)?;
     output.flush()
 }
 
-#[cfg(not(unix))]
-fn disable_keyboard_input() -> io::Result<()> {
-    disable_keyboard_input_with(&ACTIVE_KEYBOARD_PROTOCOL, &mut io::stdout())
-}
-
 fn disable_keyboard_input_with(active: &AtomicU8, output: &mut impl Write) -> io::Result<()> {
-    #[cfg(not(unix))]
-    return match active.swap(ACTIVE_KEYBOARD_NONE, Ordering::AcqRel) {
-        ACTIVE_KEYBOARD_KITTY => execute!(output, PopKeyboardEnhancementFlags).map(|_| ()),
-        ACTIVE_KEYBOARD_WIN32 => write_win32_input_sequence(output, DISABLE_WIN32_INPUT),
-        _ => Ok(()),
-    };
-
-    #[cfg(unix)]
-    {
-        let (protocol, cleaning) = loop {
-            let protocol = active.load(Ordering::Acquire);
-            let cleaning = match protocol {
-                ACTIVE_KEYBOARD_KITTY => ACTIVE_KEYBOARD_KITTY_CLEANING,
-                ACTIVE_KEYBOARD_WIN32 => ACTIVE_KEYBOARD_WIN32_CLEANING,
-                ACTIVE_KEYBOARD_KITTY_CLEANING | ACTIVE_KEYBOARD_WIN32_CLEANING => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::WouldBlock,
-                        "terminal keyboard protocol cleanup is already in flight",
-                    ));
-                }
-                _ => return Ok(()),
-            };
-            if active
-                .compare_exchange(protocol, cleaning, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
-            {
-                break (protocol, cleaning);
+    let (protocol, cleaning) = loop {
+        let protocol = active.load(Ordering::Acquire);
+        let cleaning = match protocol {
+            ACTIVE_KEYBOARD_KITTY => ACTIVE_KEYBOARD_KITTY_CLEANING,
+            ACTIVE_KEYBOARD_WIN32 => ACTIVE_KEYBOARD_WIN32_CLEANING,
+            ACTIVE_KEYBOARD_KITTY_CLEANING | ACTIVE_KEYBOARD_WIN32_CLEANING => {
+                return Err(io::Error::new(
+                    io::ErrorKind::WouldBlock,
+                    "terminal keyboard protocol cleanup is already in flight",
+                ));
             }
+            _ => return Ok(()),
         };
-        let queued = match protocol {
-            // `queue!` deliberately omits the final flush. Once all command bytes have been accepted
-            // by the writer, a later replacement at the no-op TTY flush must not make a repeat signal
-            // pop Kitty's stack twice. Conversely, a failed write retains the marker for takeover.
-            ACTIVE_KEYBOARD_KITTY => crossterm::queue!(output, PopKeyboardEnhancementFlags),
-            ACTIVE_KEYBOARD_WIN32 => output.write_all(DISABLE_WIN32_INPUT),
-            _ => unreachable!("only active keyboard protocols can be claimed"),
-        };
-        if let Err(error) = queued {
-            let _ =
-                active.compare_exchange(cleaning, protocol, Ordering::AcqRel, Ordering::Acquire);
-            return Err(error);
+        if active
+            .compare_exchange(protocol, cleaning, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            break (protocol, cleaning);
         }
-        let _ = active.compare_exchange(
-            cleaning,
-            ACTIVE_KEYBOARD_NONE,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        );
-        output.flush()
+    };
+    let queued = match protocol {
+        // `queue!` deliberately omits the final flush. Once all command bytes have been accepted
+        // by the writer, a later replacement at the no-op TTY flush must not make a repeat signal
+        // pop Kitty's stack twice. Conversely, a failed write retains the marker for takeover.
+        ACTIVE_KEYBOARD_KITTY => crossterm::queue!(output, PopKeyboardEnhancementFlags),
+        ACTIVE_KEYBOARD_WIN32 => output.write_all(DISABLE_WIN32_INPUT),
+        _ => unreachable!("only active keyboard protocols can be claimed"),
+    };
+    if let Err(error) = queued {
+        let _ = active.compare_exchange(cleaning, protocol, Ordering::AcqRel, Ordering::Acquire);
+        return Err(error);
     }
+    let _ = active.compare_exchange(
+        cleaning,
+        ACTIVE_KEYBOARD_NONE,
+        Ordering::AcqRel,
+        Ordering::Acquire,
+    );
+    output.flush()
 }
 
-#[cfg(not(unix))]
-fn install_keyboard_protocol_panic_hook() {
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        // Installed outside ratatui's hook, so protocol state is popped while the terminal is
-        // still raw/alternate. The later player hook wraps this one and kills media first.
-        let _ = disable_keyboard_input();
-        previous(info);
-    }));
-}
-
-#[cfg(unix)]
 fn emergency_restore_with(
     mut output: terminal_io::EmergencyWriter,
     mouse: bool,
@@ -930,7 +749,6 @@ fn emergency_restore_with(
     restored
 }
 
-#[cfg(unix)]
 fn bounded_restore_with(
     output: terminal_io::EmergencyWriter,
     mouse: bool,
@@ -943,7 +761,6 @@ fn bounded_restore_with(
     })
 }
 
-#[cfg(unix)]
 pub(crate) fn bounded_raw_mode_restore(label: &'static str, budget: Duration) -> io::Result<()> {
     let terminal_was_active = TERMINAL_ACTIVE.load(Ordering::Acquire);
     let restored = run_bounded_restore(label, budget, crossterm::terminal::disable_raw_mode);
@@ -959,7 +776,6 @@ pub(crate) fn bounded_raw_mode_restore(label: &'static str, budget: Duration) ->
     restored
 }
 
-#[cfg(unix)]
 pub(crate) fn bounded_termios_restore_until(
     label: &'static str,
     deadline: Instant,
@@ -973,7 +789,6 @@ pub(crate) fn bounded_termios_restore_until(
     })
 }
 
-#[cfg(unix)]
 fn run_bounded_restore(
     label: &'static str,
     budget: Duration,
@@ -982,7 +797,6 @@ fn run_bounded_restore(
     run_bounded_restore_until(label, Instant::now() + budget, budget, restore)
 }
 
-#[cfg(unix)]
 fn run_bounded_restore_until(
     label: &'static str,
     deadline: Instant,
@@ -1013,7 +827,6 @@ fn run_bounded_restore_until(
     }
 }
 
-#[cfg(unix)]
 fn restore_terminal_state_with(
     keyboard_protocol: &AtomicU8,
     output: &mut impl Write,
@@ -1053,8 +866,6 @@ fn remember_restore_error<T>(first: &mut Option<io::Error>, result: io::Result<T
         *first = Some(error);
     }
 }
-
-#[cfg_attr(not(unix), allow(dead_code))]
 fn merge_restore_error(primary: io::Error, restored: io::Result<()>) -> io::Error {
     match restored {
         Ok(()) => primary,
@@ -1065,7 +876,6 @@ fn merge_restore_error(primary: io::Error, restored: io::Result<()>) -> io::Erro
     }
 }
 
-#[cfg(unix)]
 fn install_terminal_panic_hook(mouse: bool, emergency: terminal_io::EmergencyWriter) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

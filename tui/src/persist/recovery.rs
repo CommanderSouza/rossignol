@@ -839,7 +839,6 @@ fn clear_legacy_config_recovery_locked_with(
     // Unix establishes a durable name-removal boundary with the parent-directory sync above.
     // Windows has no documented directory-fsync API for an unlink, so retain the one bounded
     // legacy sidecar there; the next confirmed ordered journal write will reclaim it safely.
-    #[cfg(unix)]
     super::cleanup_orphan_sidecars_locked(path, None);
     Ok(())
 }
@@ -1240,10 +1239,7 @@ mod tests {
         assert_eq!(std::fs::read(&sidecar).unwrap(), b"replay payload");
 
         clear_legacy_config_recovery_locked(&path).unwrap();
-        #[cfg(unix)]
         assert!(!sidecar.exists());
-        #[cfg(not(unix))]
-        assert_eq!(std::fs::read(&sidecar).unwrap(), b"replay payload");
         std::fs::remove_dir_all(directory).unwrap();
     }
 

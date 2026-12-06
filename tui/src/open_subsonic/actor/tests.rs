@@ -506,7 +506,6 @@ async fn confirmed_remove_resets_corrupt_partial_and_oversized_stores() {
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn confirmed_remove_rejects_a_symlink_without_touching_its_target() {
     use std::os::unix::fs::symlink;

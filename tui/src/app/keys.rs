@@ -4,7 +4,7 @@ use super::*;
 
 /// Mac keyboards label Backspace "delete" and reach forward Delete only through Fn, so the
 /// removal actions bound to Delete are otherwise out of reach there.
-const BACKSPACE_ALIASES_DELETE: bool = cfg!(target_os = "macos");
+const BACKSPACE_ALIASES_DELETE: bool = false;
 
 impl App {
     pub(in crate::app) fn on_key(&mut self, mut k: KeyEvent) -> Vec<Cmd> {

@@ -414,24 +414,21 @@ fn run_inner(verbose: bool) -> i32 {
 
     // 3) Linux-only optional helpers (open-in-browser, clipboard). Informational: their
     //    absence degrades two niceties but never stops playback, so it doesn't fail `doctor`.
-    #[cfg(target_os = "linux")]
-    {
-        println!("{}", "Linux helpers (optional)");
-        let mark = |present: bool| if present { "✓" } else { "✗" };
-        println!("  {} xdg-open", mark(deps::on_path("xdg-open")));
-        let clip = ["wl-copy", "xclip", "xsel"]
-            .into_iter()
-            .find(|c| deps::on_path(c));
-        let clip_label = "clipboard";
-        match clip {
-            Some(found) => println!("  ✓ {clip_label} ({found})"),
-            None => println!("  ✗ {clip_label} (wl-copy/xclip/xsel)"),
-        }
-        if verbose {
-            print_linux_browser_verbose();
-        }
-        println!();
+    println!("{}", "Linux helpers (optional)");
+    let mark = |present: bool| if present { "✓" } else { "✗" };
+    println!("  {} xdg-open", mark(deps::on_path("xdg-open")));
+    let clip = ["wl-copy", "xclip", "xsel"]
+        .into_iter()
+        .find(|c| deps::on_path(c));
+    let clip_label = "clipboard";
+    match clip {
+        Some(found) => println!("  ✓ {clip_label} ({found})"),
+        None => println!("  ✗ {clip_label} (wl-copy/xclip/xsel)"),
     }
+    if verbose {
+        print_linux_browser_verbose();
+    }
+    println!();
 
     // Result line + exit code.
     if ok {
@@ -443,7 +440,6 @@ fn run_inner(verbose: bool) -> i32 {
     }
 }
 
-#[cfg(target_os = "linux")]
 fn print_linux_browser_verbose() {
     println!("  browser diagnostics:");
     print_path_probe("xdg-open");
@@ -503,7 +499,6 @@ fn print_linux_browser_verbose() {
     );
 }
 
-#[cfg(target_os = "linux")]
 fn print_path_probe(bin: &str) {
     match deps::resolve_on_path(bin) {
         Some(path) => println!("    {bin}: {}", path.display()),
@@ -511,7 +506,6 @@ fn print_path_probe(bin: &str) {
     }
 }
 
-#[cfg(target_os = "linux")]
 fn command_stdout(program: &str, args: &[&str]) -> String {
     if !deps::on_path(program) {
         return "missing".to_owned();
@@ -540,7 +534,6 @@ fn command_stdout(program: &str, args: &[&str]) -> String {
     }
 }
 
-#[cfg(target_os = "linux")]
 fn env_value(key: &str) -> String {
     std::env::var(key)
         .map(|v| {
@@ -553,7 +546,6 @@ fn env_value(key: &str) -> String {
         .unwrap_or_else(|_| "(unset)".to_owned())
 }
 
-#[cfg(target_os = "linux")]
 fn linux_wsl_detected() -> bool {
     std::env::var_os("WSL_DISTRO_NAME").is_some()
         || std::env::var_os("WSL_INTEROP").is_some()
@@ -956,22 +948,14 @@ mod tests {
 
     #[test]
     fn terminal_doctor_marks_unknown_keyboard_support_as_unknown() {
-        // Native Windows never negotiates an escape protocol, so the hint is exact there
-        // regardless of the terminal environment (terminal_keyboard::KeyboardInputPlan).
-        let unknown = if cfg!(windows) { Some(true) } else { None };
-        let konsole_old = if cfg!(windows) {
-            Some(true)
-        } else {
-            Some(false)
-        };
         with_terminal_env(&[("TERM", Some("dumb"))], || {
-            assert_eq!(terminal_keyboard_hint(), unknown);
+            assert_eq!(terminal_keyboard_hint(), None);
         });
         with_terminal_env(&[("TERM", Some("xterm-kitty"))], || {
             assert_eq!(terminal_keyboard_hint(), Some(true));
         });
         with_terminal_env(&[("KONSOLE_VERSION", Some("260399"))], || {
-            assert_eq!(terminal_keyboard_hint(), konsole_old);
+            assert_eq!(terminal_keyboard_hint(), Some(false));
         });
         with_terminal_env(&[("KONSOLE_VERSION", Some("260400"))], || {
             assert_eq!(terminal_keyboard_hint(), Some(true));

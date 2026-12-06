@@ -15,7 +15,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 use std::os::unix::fs::PermissionsExt;
 
 use super::proto::InstanceFile;
@@ -69,33 +69,19 @@ fn user_tag() -> String {
 
 /// The primary control-socket endpoint name (Unix path / Windows pipe name).
 pub fn socket_endpoint() -> io::Result<String> {
-    #[cfg(windows)]
-    {
-        Ok(windows_socket_endpoint(&user_tag()))
-    }
-    #[cfg(unix)]
-    {
-        Ok(runtime::app_runtime_dir()?
-            .join(format!("rossignol-remote-{}.sock", user_tag()))
-            .to_string_lossy()
-            .into_owned())
-    }
+    Ok(runtime::app_runtime_dir()?
+        .join(format!("rossignol-remote-{}.sock", user_tag()))
+        .to_string_lossy()
+        .into_owned())
 }
 
 /// Endpoint for an explicit secondary instance (`--new-instance`): pid-qualified so it can
 /// never collide with or displace the primary.
 pub fn alt_socket_endpoint(pid: u32) -> io::Result<String> {
-    #[cfg(windows)]
-    {
-        Ok(windows_alt_socket_endpoint(&user_tag(), pid))
-    }
-    #[cfg(unix)]
-    {
-        Ok(runtime::app_runtime_dir()?
-            .join(format!("rossignol-remote-{}-{}.sock", user_tag(), pid))
-            .to_string_lossy()
-            .into_owned())
-    }
+    Ok(runtime::app_runtime_dir()?
+        .join(format!("rossignol-remote-{}-{}.sock", user_tag(), pid))
+        .to_string_lossy()
+        .into_owned())
 }
 
 /// Path to the instance descriptor (endpoint + token), beside the socket.
@@ -104,17 +90,10 @@ pub fn instance_path() -> io::Result<PathBuf> {
 }
 
 fn current_socket_endpoint_path() -> String {
-    #[cfg(windows)]
-    {
-        windows_socket_endpoint(&user_tag())
-    }
-    #[cfg(unix)]
-    {
-        runtime::app_runtime_dir_path()
-            .join(format!("rossignol-remote-{}.sock", user_tag()))
-            .to_string_lossy()
-            .into_owned()
-    }
+    runtime::app_runtime_dir_path()
+        .join(format!("rossignol-remote-{}.sock", user_tag()))
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn current_instance_path() -> PathBuf {
@@ -122,25 +101,18 @@ fn current_instance_path() -> PathBuf {
 }
 
 fn legacy_socket_endpoint() -> String {
-    #[cfg(windows)]
-    {
-        windows_socket_endpoint(&user_tag())
-    }
-    #[cfg(unix)]
-    {
-        runtime::legacy_runtime_base()
-            .join(format!("rossignol-remote-{}.sock", user_tag()))
-            .to_string_lossy()
-            .into_owned()
-    }
+    runtime::legacy_runtime_base()
+        .join(format!("rossignol-remote-{}.sock", user_tag()))
+        .to_string_lossy()
+        .into_owned()
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 fn windows_socket_endpoint(user_tag: &str) -> String {
     format!(r"\\.\pipe\rossignol-remote-{user_tag}")
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 fn windows_alt_socket_endpoint(user_tag: &str, pid: u32) -> String {
     format!(r"\\.\pipe\rossignol-remote-{user_tag}-{pid}")
 }
@@ -214,10 +186,7 @@ fn read_private_current_bytes(path: &Path) -> Result<Vec<u8>, CurrentInstanceErr
 }
 
 fn map_current_read_error(error: io::Error) -> CurrentInstanceError {
-    #[cfg(unix)]
     let symlink_loop = error.raw_os_error() == Some(libc::ELOOP);
-    #[cfg(not(unix))]
-    let symlink_loop = false;
 
     if error.kind() == io::ErrorKind::NotFound {
         CurrentInstanceError::NotFound
@@ -298,19 +267,16 @@ mod tests {
         assert_ne!(primary, alt);
         // Unix sun_path caps at ~104 bytes; keep well under it. The alt (pid-qualified)
         // endpoint is the longer of the two, so it's the one that matters most.
-        #[cfg(unix)]
-        {
-            assert!(
-                primary.len() < 104,
-                "endpoint too long: {primary} ({} bytes)",
-                primary.len()
-            );
-            assert!(
-                alt.len() < 104,
-                "alt endpoint too long: {alt} ({} bytes)",
-                alt.len()
-            );
-        }
+        assert!(
+            primary.len() < 104,
+            "endpoint too long: {primary} ({} bytes)",
+            primary.len()
+        );
+        assert!(
+            alt.len() < 104,
+            "alt endpoint too long: {alt} ({} bytes)",
+            alt.len()
+        );
     }
 
     #[test]
@@ -368,7 +334,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     fn private_test_dir(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "yututui-current-instance-{label}-{}-{}",
@@ -380,13 +345,11 @@ mod tests {
         dir
     }
 
-    #[cfg(unix)]
     fn write_test_descriptor(path: &Path, instance: &InstanceFile) {
         std::fs::write(path, serde_json::to_vec(instance).unwrap()).unwrap();
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn current_descriptor_read_enforces_private_unix_modes() {
         let dir = private_test_dir("modes");
@@ -420,7 +383,6 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn current_descriptor_read_rejects_symlink_and_malformed_file() {
         use std::os::unix::fs::symlink;

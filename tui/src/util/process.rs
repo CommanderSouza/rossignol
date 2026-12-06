@@ -1,10 +1,7 @@
 //! Child process construction with explicit environment inheritance and bounded output capture.
 
 use std::io::Read;
-#[cfg(unix)]
 use std::os::unix::process::CommandExt;
-#[cfg(target_os = "macos")]
-use std::path::PathBuf;
 use std::process::{Command as StdCommand, ExitStatus, Stdio};
 use std::time::Duration;
 
@@ -244,12 +241,10 @@ pub async fn tokio_output_limited(
     })
 }
 
-#[cfg(unix)]
 fn should_isolate_process_group(profile: ProcessProfile) -> bool {
     profile.owns_child_tree()
 }
 
-#[cfg(unix)]
 fn configure_std_child(cmd: &mut StdCommand, profile: ProcessProfile) {
     if should_isolate_process_group(profile) {
         // SAFETY: pre_exec runs in the child after fork and before exec. `setpgid` is an
@@ -266,9 +261,6 @@ fn configure_std_child(cmd: &mut StdCommand, profile: ProcessProfile) {
     }
 }
 
-#[cfg(not(unix))]
-fn configure_std_child(_cmd: &mut StdCommand, _profile: ProcessProfile) {}
-
 fn configure_tokio_child(cmd: &mut TokioCommand, profile: ProcessProfile) {
     if profile.owns_child_tree() {
         // The tree guard owns descendants; this is the direct-child fallback if a future is
@@ -276,7 +268,6 @@ fn configure_tokio_child(cmd: &mut TokioCommand, profile: ProcessProfile) {
         cmd.kill_on_drop(true);
     }
 
-    #[cfg(unix)]
     if should_isolate_process_group(profile) {
         // SAFETY: see `configure_std_child`.
         unsafe {
@@ -296,7 +287,6 @@ fn configure_tokio_child(cmd: &mut TokioCommand, profile: ProcessProfile) {
 /// Rust creates sockets with close-on-exec enabled. mpv's `fd://N` IPC transport needs the
 /// descriptor inherited, but clearing the flag in the guardian itself would leak it into any
 /// concurrently spawned helper. Doing it in `pre_exec` keeps the change child-local.
-#[cfg(unix)]
 pub(crate) fn inherit_fd_in_child(cmd: &mut StdCommand, fd: std::os::fd::RawFd) {
     // SAFETY: `fcntl` is async-signal-safe. The descriptor stays owned by the caller until
     // `Command::spawn` returns, and this closure neither allocates nor touches shared Rust state.
@@ -318,7 +308,6 @@ pub(crate) fn inherit_fd_in_child(cmd: &mut StdCommand, fd: std::os::fd::RawFd) 
 ///
 /// The guardian's private IPC socket is the portable primary lease. PDEATHSIG closes the tiny
 /// remaining window where the guardian itself is killed before it can terminate mpv's group.
-#[cfg(target_os = "linux")]
 pub(crate) fn configure_parent_death_signal(cmd: &mut StdCommand) {
     // Capture before fork so the child can detect the documented race where its parent exits
     // before PR_SET_PDEATHSIG is installed.
@@ -338,10 +327,6 @@ pub(crate) fn configure_parent_death_signal(cmd: &mut StdCommand) {
     }
 }
 
-#[cfg(all(unix, not(target_os = "linux")))]
-pub(crate) fn configure_parent_death_signal(_cmd: &mut StdCommand) {}
-
-#[cfg(unix)]
 pub(crate) fn terminate_process_group(pgid: libc::pid_t) {
     if pgid <= 0 {
         return;
@@ -360,7 +345,6 @@ pub(crate) fn terminate_process_group(pgid: libc::pid_t) {
 ///
 /// This intentionally targets only the stable direct-child pid and uses SIGTERM: SIGKILLing the
 /// guardian would destroy mpv's only reliable reaper in containers with a non-reaping PID 1.
-#[cfg(unix)]
 pub(crate) fn request_process_termination(pid: libc::pid_t) {
     if pid <= 0 {
         return;
@@ -377,32 +361,24 @@ pub(crate) fn request_process_termination(pid: libc::pid_t) {
 /// Raw numeric PIDs can be recycled between an identity check and a later signal. Linux pidfds
 /// and Windows process handles instead keep the signal target bound to the same process object.
 pub(crate) struct StableProcessTarget {
-    #[cfg(target_os = "linux")]
     pidfd: std::os::fd::OwnedFd,
-    #[cfg(windows)]
-    process: std::os::windows::io::OwnedHandle,
 }
 
 pub(crate) enum StableProcessOpen {
     // Unsupported targets can only construct `Unavailable`; keep the shared result API intact.
-    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
     Pinned(StableProcessTarget),
-    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
     Gone,
     Unavailable(std::io::Error),
 }
 
 pub(crate) enum StableProcessKill {
     // Unsupported targets can only construct `Retry`; keep the shared result API intact.
-    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
     Killed,
-    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
     Gone,
     Retry(std::io::Error),
 }
 
 /// Pin `pid` without ever falling back to a racy raw-PID recovery target.
-#[cfg(target_os = "linux")]
 pub(crate) fn open_stable_process(pid: u32) -> StableProcessOpen {
     use std::os::fd::FromRawFd;
 
@@ -425,49 +401,9 @@ pub(crate) fn open_stable_process(pid: u32) -> StableProcessOpen {
     }
 }
 
-#[cfg(windows)]
-pub(crate) fn open_stable_process(pid: u32) -> StableProcessOpen {
-    use std::os::windows::io::FromRawHandle;
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-    };
-
-    // SAFETY: OpenProcess returns a newly owned process handle or null. The requested rights are
-    // limited to identity/query, waiting, and termination for this exact recovery target.
-    let raw = unsafe {
-        OpenProcess(
-            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE | PROCESS_TERMINATE,
-            0,
-            pid,
-        )
-    };
-    if raw.is_null() {
-        let error = std::io::Error::last_os_error();
-        return if error.raw_os_error()
-            == Some(windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER as i32)
-        {
-            StableProcessOpen::Gone
-        } else {
-            StableProcessOpen::Unavailable(error)
-        };
-    }
-    // SAFETY: `raw` is the fresh owned handle returned by the successful OpenProcess call.
-    let process = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(raw as _) };
-    StableProcessOpen::Pinned(StableProcessTarget { process })
-}
-
-#[cfg(not(any(target_os = "linux", windows)))]
-pub(crate) fn open_stable_process(_pid: u32) -> StableProcessOpen {
-    StableProcessOpen::Unavailable(std::io::Error::new(
-        std::io::ErrorKind::Unsupported,
-        "this platform has no collateral-safe process signal handle",
-    ))
-}
-
 impl StableProcessTarget {
     /// Terminate the pinned media target (and its group where the kernel supports a pinned group
     /// signal). A failure is returned for retry; this method never substitutes a numeric PID.
-    #[cfg(target_os = "linux")]
     pub(crate) fn terminate_media(&self) -> StableProcessKill {
         use std::os::fd::AsRawFd;
 
@@ -501,40 +437,6 @@ impl StableProcessTarget {
             }
         }
     }
-
-    #[cfg(windows)]
-    pub(crate) fn terminate_media(&self) -> StableProcessKill {
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::Foundation::{WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT};
-        use windows_sys::Win32::System::Threading::{TerminateProcess, WaitForSingleObject};
-
-        let handle = self.process.as_raw_handle() as windows_sys::Win32::Foundation::HANDLE;
-        // SAFETY: the OwnedHandle pins a valid process object for the duration of both calls.
-        let state = unsafe { WaitForSingleObject(handle, 0) };
-        match state {
-            WAIT_OBJECT_0 => StableProcessKill::Gone,
-            WAIT_TIMEOUT => {
-                // SAFETY: the same pinned handle carries PROCESS_TERMINATE access.
-                if unsafe { TerminateProcess(handle, 1) } != 0 {
-                    StableProcessKill::Killed
-                } else {
-                    StableProcessKill::Retry(std::io::Error::last_os_error())
-                }
-            }
-            WAIT_FAILED => StableProcessKill::Retry(std::io::Error::last_os_error()),
-            value => StableProcessKill::Retry(std::io::Error::other(format!(
-                "unexpected process wait result: {value}"
-            ))),
-        }
-    }
-
-    #[cfg(not(any(target_os = "linux", windows)))]
-    pub(crate) fn terminate_media(&self) -> StableProcessKill {
-        StableProcessKill::Retry(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "this platform has no collateral-safe process signal handle",
-        ))
-    }
 }
 
 /// Observe a direct child's exit without reaping it.
@@ -543,7 +445,6 @@ impl StableProcessTarget {
 /// guardian deliberately retains an exited mpv as a zombie until the guardian itself exits. That
 /// keeps the mpv pid unavailable for reuse throughout the interval in which the owner registry can
 /// still see a running guardian.
-#[cfg(unix)]
 pub(crate) fn direct_child_exit_without_reap(pid: libc::pid_t) -> std::io::Result<Option<bool>> {
     if pid <= 0 {
         return Err(std::io::Error::new(
@@ -587,7 +488,6 @@ pub(crate) fn direct_child_exit_without_reap(pid: libc::pid_t) -> std::io::Resul
 /// Observe a `std::process::Child` completion without releasing its pid/process object.
 ///
 /// Guarded owners use this to remove every pid-based teardown hook before the final `wait()`.
-#[cfg(unix)]
 pub(crate) fn child_exit_without_reap(
     child: &std::process::Child,
 ) -> std::io::Result<Option<bool>> {
@@ -600,49 +500,7 @@ pub(crate) fn child_exit_without_reap(
     direct_child_exit_without_reap(pid)
 }
 
-#[cfg(windows)]
-pub(crate) fn child_exit_without_reap(
-    child: &std::process::Child,
-) -> std::io::Result<Option<bool>> {
-    use std::os::windows::io::AsRawHandle;
-
-    use windows_sys::Win32::Foundation::{HANDLE, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT};
-    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
-
-    let process = child.as_raw_handle() as HANDLE;
-    // SAFETY: the Child retains ownership of a valid process handle for this whole call. Waiting
-    // with a zero timeout and reading its exit code neither closes the handle nor releases the OS
-    // process object, so the pid cannot be recycled through this observation.
-    unsafe {
-        match WaitForSingleObject(process, 0) {
-            WAIT_TIMEOUT => Ok(None),
-            WAIT_OBJECT_0 => {
-                let mut code = 0;
-                if GetExitCodeProcess(process, &mut code) == 0 {
-                    Err(std::io::Error::last_os_error())
-                } else {
-                    Ok(Some(code == 0))
-                }
-            }
-            WAIT_FAILED => Err(std::io::Error::last_os_error()),
-            result => Err(std::io::Error::other(format!(
-                "unexpected process wait result: {result}"
-            ))),
-        }
-    }
-}
-
-#[cfg(not(any(unix, windows)))]
-pub(crate) fn child_exit_without_reap(
-    _child: &std::process::Child,
-) -> std::io::Result<Option<bool>> {
-    Err(std::io::Error::new(
-        std::io::ErrorKind::Unsupported,
-        "non-reaping child observation is unsupported on this platform",
-    ))
-}
-
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(crate) fn process_exists_for_test(pid: libc::pid_t) -> bool {
     if pid <= 0 {
         return false;
@@ -651,180 +509,7 @@ pub(crate) fn process_exists_for_test(pid: libc::pid_t) -> bool {
     unsafe { libc::kill(pid, 0) == 0 }
 }
 
-#[cfg(windows)]
-pub(super) fn create_child_job(process: isize) -> Option<isize> {
-    use std::ffi::c_void;
-
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-        SetInformationJobObject,
-    };
-
-    // SAFETY: `process` is borrowed from the live child. Each owned job handle returned by
-    // CreateJobObjectW is either closed on an error path or returned to ChildTreeGuard, which
-    // closes it exactly once through `close_child_job`.
-    unsafe {
-        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-        if job.is_null() {
-            let error = std::io::Error::last_os_error();
-            tracing::warn!(%error, "failed to create child Job Object; using direct-child fallback");
-            return None;
-        }
-
-        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if SetInformationJobObject(
-            job,
-            JobObjectExtendedLimitInformation,
-            std::ptr::addr_of!(info).cast::<c_void>(),
-            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        ) == 0
-        {
-            let error = std::io::Error::last_os_error();
-            tracing::warn!(%error, "failed to configure child Job Object; using direct-child fallback");
-            let _ = CloseHandle(job);
-            return None;
-        }
-
-        if AssignProcessToJobObject(job, process as HANDLE) == 0 {
-            let error = std::io::Error::last_os_error();
-            tracing::warn!(%error, "failed to assign child to Job Object; using direct-child fallback");
-            let _ = CloseHandle(job);
-            return None;
-        }
-
-        tracing::debug!("child bound to a kill-on-close Job Object");
-        Some(job as isize)
-    }
-}
-
-/// Duplicate an owned Job Object handle into the already-created guardian process.
-///
-/// The guardian is still blocked on its request pipe when this runs. It receives the numeric
-/// target-process handle only after duplication succeeds, so mpv can never start outside the
-/// kill-on-close job. Keeping a copy in the guardian also lets a heartbeat timeout terminate the
-/// job even while the owner process is alive but wedged.
-#[cfg(windows)]
-pub(super) fn duplicate_child_job_into(job: isize, process: isize) -> std::io::Result<u64> {
-    use windows_sys::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE};
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
-
-    let mut remote: HANDLE = std::ptr::null_mut();
-    // SAFETY: `job` and `process` are borrowed from a live ChildTreeGuard. `remote` is a valid
-    // output pointer. On success Windows creates a distinct handle owned by the target process;
-    // it is deliberately not closed in this process because it is not valid here.
-    unsafe {
-        if DuplicateHandle(
-            GetCurrentProcess(),
-            job as HANDLE,
-            process as HANDLE,
-            &mut remote,
-            0,
-            0,
-            DUPLICATE_SAME_ACCESS,
-        ) == 0
-        {
-            return Err(std::io::Error::last_os_error());
-        }
-    }
-    Ok(remote as usize as u64)
-}
-
-/// Create a nested, kill-on-close Job for a blocked guardian and transfer the only surviving
-/// handle into that guardian.
-///
-/// The guardian is already a member of the parent's outer Job. Windows 8+ nested-job semantics
-/// make its future children members of both jobs. The parent keeps the outer handle (so owner
-/// hard death kills everything), while the guardian alone owns this inner handle (so direct
-/// guardian death also kills mpv). The guardian cannot spawn mpv until the returned token is sent.
-#[cfg(windows)]
-pub(super) fn create_guardian_inner_job(process: isize) -> std::io::Result<u64> {
-    let inner = create_child_job(process)
-        .ok_or_else(|| std::io::Error::other("guardian inner Job Object assignment failed"))?;
-    let remote = match duplicate_child_job_into(inner, process) {
-        Ok(remote) => remote,
-        Err(error) => {
-            close_child_job(inner);
-            return Err(error);
-        }
-    };
-    // The duplicated target-process handle is now the only inner-job handle. Closing our copy
-    // cannot terminate the job because the guardian's copy is already live.
-    close_child_job(inner);
-    Ok(remote)
-}
-
-/// Terminate the guardian's inherited Job Object, including the guardian itself and every mpv
-/// descendant. If termination fails, the caller still falls back to its direct process-tree kill.
-#[cfg(windows)]
-pub(crate) fn terminate_inherited_job(job: u64) -> std::io::Result<()> {
-    use windows_sys::Win32::Foundation::HANDLE;
-    use windows_sys::Win32::System::JobObjects::TerminateJobObject;
-
-    // SAFETY: the value was produced by `duplicate_child_job_into` for this process and remains
-    // open for the guardian's lifetime. TerminateJobObject does not consume the handle.
-    unsafe {
-        if TerminateJobObject(job as usize as HANDLE, 1) == 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-    }
-    Ok(())
-}
-
-#[cfg(windows)]
-pub(super) fn close_child_job(job: isize) {
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-
-    // SAFETY: `job` is an owned handle removed from ChildTreeGuard before this call, so no other
-    // path can close it again. KILL_ON_JOB_CLOSE terminates all assigned descendants.
-    unsafe {
-        if CloseHandle(job as HANDLE) == 0 {
-            let error = std::io::Error::last_os_error();
-            tracing::warn!(%error, "failed to close child Job Object");
-        }
-    }
-}
-
-#[cfg(windows)]
-pub(super) fn terminate_child_process(process: isize) {
-    use windows_sys::Win32::Foundation::HANDLE;
-    use windows_sys::Win32::System::Threading::TerminateProcess;
-
-    // SAFETY: `process` is borrowed from the still-live child. ChildTreeGuard is declared after
-    // that child, so this synchronous fallback runs while the handle remains valid.
-    unsafe {
-        if TerminateProcess(process as HANDLE, 1) == 0 {
-            let error = std::io::Error::last_os_error();
-            tracing::warn!(%error, "failed to terminate unassigned child directly");
-        }
-    }
-}
-
-/// Allocation-free best-effort process termination for the Windows console control handler.
-#[cfg(windows)]
-pub(crate) fn terminate_process_id(pid: u32) {
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
-
-    // SAFETY: OpenProcess returns a newly owned handle or null. The handle is used only for
-    // TerminateProcess and closed exactly once before returning.
-    unsafe {
-        let process: HANDLE = OpenProcess(PROCESS_TERMINATE, 0, pid);
-        if process.is_null() {
-            return;
-        }
-        let _ = TerminateProcess(process, 1);
-        let _ = CloseHandle(process);
-    }
-}
-
 fn kill_and_wait_std(child: &mut std::process::Child, profile: ProcessProfile) {
-    #[cfg(not(unix))]
-    let _ = profile;
-
-    #[cfg(unix)]
     if should_isolate_process_group(profile)
         && let Ok(pid) = libc::pid_t::try_from(child.id())
     {
@@ -835,10 +520,6 @@ fn kill_and_wait_std(child: &mut std::process::Child, profile: ProcessProfile) {
 }
 
 pub async fn kill_and_wait_tokio(child: &mut tokio::process::Child, profile: ProcessProfile) {
-    #[cfg(not(unix))]
-    let _ = profile;
-
-    #[cfg(unix)]
     if should_isolate_process_group(profile)
         && let Some(id) = child.id()
         && let Ok(pid) = libc::pid_t::try_from(id)
@@ -872,59 +553,7 @@ fn allowed_env(profile: ProcessProfile) -> Vec<(String, String)> {
 }
 
 fn augment_env(vars: &mut Vec<(String, String)>, profile: ProcessProfile) {
-    #[cfg(target_os = "macos")]
-    augment_macos_path(vars, profile);
-    #[cfg(not(target_os = "macos"))]
     let _ = (vars, profile);
-}
-
-#[cfg(target_os = "macos")]
-fn augment_macos_path(vars: &mut Vec<(String, String)>, profile: ProcessProfile) {
-    if !matches!(
-        profile,
-        ProcessProfile::Media
-            | ProcessProfile::Daemon
-            | ProcessProfile::YtDlp
-            | ProcessProfile::DesktopOpen
-            | ProcessProfile::Clipboard
-    ) {
-        return;
-    }
-
-    let current = vars
-        .iter()
-        .find(|(key, _)| key == "PATH")
-        .map(|(_, value)| value.clone())
-        .unwrap_or_default();
-    let mut paths: Vec<PathBuf> = std::env::split_paths(&current).collect();
-    for hint in macos_path_hints() {
-        if !paths.iter().any(|path| path == &hint) {
-            paths.push(hint);
-        }
-    }
-    let Ok(joined) = std::env::join_paths(&paths) else {
-        return;
-    };
-    let joined = joined.to_string_lossy().into_owned();
-    if let Some((_, value)) = vars.iter_mut().find(|(key, _)| key == "PATH") {
-        *value = joined;
-    } else {
-        vars.push(("PATH".to_string(), joined));
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn macos_path_hints() -> Vec<PathBuf> {
-    let mut hints = vec![
-        PathBuf::from("/opt/homebrew/bin"),
-        PathBuf::from("/usr/local/bin"),
-    ];
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = PathBuf::from(home);
-        hints.push(home.join(".cargo/bin"));
-        hints.push(home.join(".local/bin"));
-    }
-    hints
 }
 
 fn should_inherit(key: &str, profile: ProcessProfile) -> bool {
@@ -1035,7 +664,6 @@ fn is_sensitive_env_key(key: &str) -> bool {
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     fn child_tree_test_root(label: &str) -> std::path::PathBuf {
         let root = std::env::temp_dir().join(format!(
             "ytt-{label}-{}-{}",
@@ -1049,7 +677,6 @@ mod tests {
         root
     }
 
-    #[cfg(unix)]
     fn read_fixture_pid(pid_file: &std::path::Path) -> libc::pid_t {
         // Shell redirection creates the file before `echo` writes the pid. Under a busy parallel
         // test run, observing pathname existence therefore does not yet prove the record is
@@ -1069,12 +696,10 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     fn process_is_alive(pid: libc::pid_t) -> bool {
         process_exists_for_test(pid)
     }
 
-    #[cfg(unix)]
     async fn assert_process_exits(pid: libc::pid_t, root: &std::path::Path) {
         for _ in 0..40 {
             if !process_is_alive(pid) {
@@ -1087,7 +712,6 @@ mod tests {
         panic!("grandchild process {pid} survived child-tree cleanup");
     }
 
-    #[cfg(unix)]
     #[test]
     fn unreaped_child_pid_remains_owned_while_its_guardian_finishes() {
         let mut child = StdCommand::new("sleep")
@@ -1190,7 +814,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn tokio_output_limited_captures_stderr_tail() {
         let mut cmd = TokioCommand::new("sh");
@@ -1208,7 +831,6 @@ mod tests {
         assert!(String::from_utf8_lossy(&out.stderr_tail).contains("err2"));
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn tokio_output_limited_bounds_stderr_tail() {
         let mut cmd = TokioCommand::new("sh");
@@ -1226,7 +848,6 @@ mod tests {
         assert!(out.stderr_tail.ends_with(b"final"));
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn tokio_output_limited_kills_ytdlp_process_group_on_timeout() {
         let root = child_tree_test_root("tokio-timeout-tree");
@@ -1242,7 +863,6 @@ mod tests {
         assert_process_exits(read_fixture_pid(&pid_file), &root).await;
     }
 
-    #[cfg(unix)]
     #[test]
     fn std_output_limited_kills_ytdlp_process_group_on_timeout() {
         let root = child_tree_test_root("std-timeout-tree");
@@ -1267,7 +887,6 @@ mod tests {
         panic!("grandchild process {pid} survived child-tree cleanup");
     }
 
-    #[cfg(unix)]
     #[test]
     fn successful_std_output_limited_closes_inherited_stdout_before_reader_join() {
         let root = child_tree_test_root("std-success-inherited-stdout");
@@ -1314,7 +933,6 @@ mod tests {
         panic!("grandchild process {pid} survived successful child-tree cleanup");
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn tokio_output_limited_cleans_tree_on_oversized_stdout() {
         let root = child_tree_test_root("tokio-oversize-tree");
@@ -1337,7 +955,6 @@ mod tests {
         assert_process_exits(read_fixture_pid(&pid_file), &root).await;
     }
 
-    #[cfg(unix)]
     #[test]
     fn std_output_limited_cleans_tree_on_oversized_stdout() {
         let root = child_tree_test_root("std-oversize-tree");
@@ -1368,7 +985,6 @@ mod tests {
         panic!("grandchild process {pid} survived child-tree cleanup");
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn dropping_tokio_output_limited_kills_ytdlp_process_group() {
         let root = child_tree_test_root("tokio-cancel-tree");
@@ -1398,7 +1014,6 @@ mod tests {
         assert_process_exits(pid, &root).await;
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn successful_tokio_output_limited_cleans_detached_ytdlp_helper() {
         let root = child_tree_test_root("tokio-success-tree");
@@ -1438,19 +1053,5 @@ mod tests {
             assert!(!should_inherit(key, ProcessProfile::YtDlp));
             assert!(!should_inherit(key, ProcessProfile::Media));
         }
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn macos_allowed_env_adds_common_gui_launch_paths() {
-        let vars = allowed_env(ProcessProfile::Daemon);
-        let path = vars
-            .iter()
-            .find(|(key, _)| key == "PATH")
-            .map(|(_, value)| value.as_str())
-            .unwrap_or_default();
-        let paths: Vec<PathBuf> = std::env::split_paths(path).collect();
-        assert!(paths.contains(&PathBuf::from("/opt/homebrew/bin")));
-        assert!(paths.contains(&PathBuf::from("/usr/local/bin")));
     }
 }

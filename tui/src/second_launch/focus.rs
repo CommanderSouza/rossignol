@@ -33,36 +33,13 @@ pub enum FocusStep {
         args: Vec<String>,
         expect_stdout: &'static str,
     },
-    /// Win32 SetForegroundWindow resolution (see `focus_windows`).
-    #[cfg(windows)]
-    Win32Foreground {
-        console_hwnd: Option<u64>,
-        terminal_host_pid: Option<u32>,
-        app_pid: Option<u32>,
-    },
 }
 
 /// Build the per-OS ladder. Pure: no environment reads, no process spawns.
 pub fn focus_plan(hint: Option<&HostTerminalHint>, app_pid: Option<u32>) -> Vec<FocusStep> {
     let Some(hint) = hint else {
-        #[cfg(windows)]
-        {
-            // Old descriptors carry no hint, but the app pid alone can still find a window.
-            return app_pid
-                .map(|pid| {
-                    vec![FocusStep::Win32Foreground {
-                        console_hwnd: None,
-                        terminal_host_pid: None,
-                        app_pid: Some(pid),
-                    }]
-                })
-                .unwrap_or_default();
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = app_pid;
-            return Vec::new();
-        }
+        let _ = app_pid;
+        return Vec::new();
     };
     if hint.ssh == Some(true) {
         // The hosting terminal is on another machine; nothing local can focus it.
@@ -71,7 +48,6 @@ pub fn focus_plan(hint: Option<&HostTerminalHint>, app_pid: Option<u32>) -> Vec<
     platform_plan(hint, app_pid)
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
 fn platform_plan(hint: &HostTerminalHint, _app_pid: Option<u32>) -> Vec<FocusStep> {
     let mut steps = Vec::new();
     if hint.konsole_dbus_service.as_deref() == Some("org.kde.yakuake") {
@@ -121,61 +97,6 @@ fn platform_plan(hint: &HostTerminalHint, _app_pid: Option<u32>) -> Vec<FocusSte
     steps
 }
 
-#[cfg(target_os = "macos")]
-fn platform_plan(hint: &HostTerminalHint, _app_pid: Option<u32>) -> Vec<FocusStep> {
-    let mut steps = Vec::new();
-    if let Some(bundle) = hint
-        .term_program
-        .as_deref()
-        .and_then(|program| terminal_bundle_id(program, hint.term.as_deref()))
-    {
-        steps.push(FocusStep::Exec {
-            program: "open",
-            args: vec!["-b".into(), bundle.to_string()],
-        });
-    }
-    if hint.term_program.as_deref() == Some("iTerm.app") {
-        // Hotkey-window reveal via AppleScript is version-fragile; plain activation plus
-        // the notification is the reliable floor.
-        steps.push(FocusStep::Exec {
-            program: "osascript",
-            args: vec![
-                "-e".into(),
-                r#"tell application "iTerm2" to activate"#.into(),
-            ],
-        });
-    }
-    steps
-}
-
-#[cfg(windows)]
-fn platform_plan(hint: &HostTerminalHint, app_pid: Option<u32>) -> Vec<FocusStep> {
-    // `wt -w _quake` is deliberately absent: it summons the quake window whether or not
-    // the TUI lives there. The recorded HWND / host-pid resolution below focuses the
-    // actual hosting window, quake-hosted sessions included.
-    vec![FocusStep::Win32Foreground {
-        console_hwnd: hint.console_hwnd,
-        terminal_host_pid: hint.terminal_host_pid,
-        app_pid,
-    }]
-}
-
-/// Map `$TERM_PROGRAM` (plus `$TERM` for kitty, which sets no TERM_PROGRAM) to the
-/// LaunchServices bundle id `open -b` activates.
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn terminal_bundle_id(term_program: &str, term: Option<&str>) -> Option<&'static str> {
-    match term_program {
-        "Apple_Terminal" => Some("com.apple.Terminal"),
-        "iTerm.app" => Some("com.googlecode.iterm2"),
-        "ghostty" | "Ghostty" => Some("com.mitchellh.ghostty"),
-        "WezTerm" => Some("com.github.wez.wezterm"),
-        "WarpTerminal" => Some("dev.warp.Warp-Stable"),
-        "kitty" => Some("net.kovidgoyal.kitty"),
-        _ if term.is_some_and(|t| t.contains("kitty")) => Some("net.kovidgoyal.kitty"),
-        _ => None,
-    }
-}
-
 /// Execute steps in order; the first success wins.
 pub fn run_ladder(steps: Vec<FocusStep>) -> bool {
     steps.into_iter().any(run_step)
@@ -192,12 +113,6 @@ fn run_step(step: FocusStep) -> bool {
             expect_stdout,
         } => run_bounded(program, &args)
             .is_some_and(|(status_ok, stdout)| status_ok && stdout.trim() == expect_stdout),
-        #[cfg(windows)]
-        FocusStep::Win32Foreground {
-            console_hwnd,
-            terminal_host_pid,
-            app_pid,
-        } => super::focus_windows::bring_to_foreground(console_hwnd, terminal_host_pid, app_pid),
     }
 }
 
@@ -255,11 +170,9 @@ mod tests {
             ..hint()
         };
         assert!(focus_plan(Some(&ssh), Some(1)).is_empty());
-        #[cfg(not(windows))]
         assert!(focus_plan(None, Some(1)).is_empty());
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn yakuake_probe_precedes_toggle_and_windowid_steps() {
         let yakuake = HostTerminalHint {
@@ -295,7 +208,6 @@ mod tests {
         ));
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn guake_uses_show_never_toggle_and_wayland_skips_x11_tools() {
         let guake_on_wayland = HostTerminalHint {
@@ -315,7 +227,6 @@ mod tests {
         );
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn plain_konsole_relies_on_windowid_not_bespoke_dbus() {
         let konsole = HostTerminalHint {
@@ -336,52 +247,5 @@ mod tests {
             "only yakuake gets a qdbus step"
         );
         assert_eq!(plan.len(), 2);
-    }
-
-    #[test]
-    fn macos_bundle_map_covers_known_terminals() {
-        assert_eq!(
-            terminal_bundle_id("Apple_Terminal", None),
-            Some("com.apple.Terminal")
-        );
-        assert_eq!(
-            terminal_bundle_id("iTerm.app", None),
-            Some("com.googlecode.iterm2")
-        );
-        assert_eq!(
-            terminal_bundle_id("WezTerm", None),
-            Some("com.github.wez.wezterm")
-        );
-        assert_eq!(
-            terminal_bundle_id("", Some("xterm-kitty")),
-            Some("net.kovidgoyal.kitty")
-        );
-        assert_eq!(terminal_bundle_id("SomethingNew", None), None);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_plan_is_a_single_resolution_step_even_without_a_hint() {
-        let with_hint = HostTerminalHint {
-            console_hwnd: Some(42),
-            terminal_host_pid: Some(7),
-            ..hint()
-        };
-        assert_eq!(
-            focus_plan(Some(&with_hint), Some(99)),
-            vec![FocusStep::Win32Foreground {
-                console_hwnd: Some(42),
-                terminal_host_pid: Some(7),
-                app_pid: Some(99),
-            }]
-        );
-        assert_eq!(
-            focus_plan(None, Some(99)),
-            vec![FocusStep::Win32Foreground {
-                console_hwnd: None,
-                terminal_host_pid: None,
-                app_pid: Some(99),
-            }]
-        );
     }
 }

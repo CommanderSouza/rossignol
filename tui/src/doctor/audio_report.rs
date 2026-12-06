@@ -102,11 +102,7 @@ fn yes_no(value: bool) -> &'static str {
 
 pub(super) fn mpv_lifetime_report(supported: bool, error: Option<&str>) -> String {
     if supported {
-        if cfg!(unix) {
-            "ready · heartbeat guardian + inherited IPC lease (mpv 0.33+)".to_owned()
-        } else {
-            "ready · heartbeat guardian + Windows Job Object".to_owned()
-        }
+        "ready · heartbeat guardian + inherited IPC lease (mpv 0.33+)".to_owned()
     } else {
         let reason = error.unwrap_or("mpv lifetime protection unavailable");
         format!("unavailable · {reason}")
@@ -181,11 +177,7 @@ mod tests {
     #[test]
     fn mpv_lifetime_report_distinguishes_ready_and_unusable() {
         let ready = mpv_lifetime_report(true, None);
-        if cfg!(unix) {
-            assert!(ready.contains("inherited IPC lease (mpv 0.33+)"));
-        } else {
-            assert!(ready.contains("Windows Job Object"));
-        }
+        assert!(ready.contains("inherited IPC lease (mpv 0.33+)"));
         assert_eq!(
             mpv_lifetime_report(false, Some("probe rejected")),
             "unavailable · probe rejected"

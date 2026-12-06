@@ -118,13 +118,7 @@ struct OpenCandidate {
 }
 
 fn open_candidates(url: &str) -> Vec<OpenCandidate> {
-    if cfg!(target_os = "macos") {
-        vec![candidate("open", "open", [url])]
-    } else if cfg!(target_os = "windows") {
-        vec![candidate("cmd start", "cmd", ["/C", "start", "", url])]
-    } else {
-        linux_open_candidates(url, std::env::var("BROWSER").ok().as_deref(), detect_wsl())
-    }
+    linux_open_candidates(url, std::env::var("BROWSER").ok().as_deref(), detect_wsl())
 }
 
 fn linux_open_candidates(url: &str, browser_env: Option<&str>, is_wsl: bool) -> Vec<OpenCandidate> {
@@ -310,7 +304,6 @@ mod tests {
         assert_eq!(candidates[1].args, vec!["https://example.test".to_string()]);
     }
 
-    #[cfg(unix)]
     #[test]
     fn command_failure_captures_exit_and_stderr() {
         let mut cmd = Command::new("sh");
@@ -324,7 +317,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn long_running_command_is_treated_as_handoff() {
         let mut cmd = Command::new("sh");

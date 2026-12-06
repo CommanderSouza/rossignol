@@ -14,9 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-#[cfg(target_os = "linux")]
 use std::os::unix::fs::OpenOptionsExt;
-#[cfg(unix)]
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 
 use interprocess::local_socket::tokio::Listener;
@@ -31,7 +29,7 @@ use tokio::time::timeout;
 
 use super::WireSettlement;
 use super::endpoint;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 use super::proto::PROTOCOL_VERSION_V7;
 use super::proto::{
     HelloRequest, HostTerminalHint, InstanceFile, InstanceMode, PROTOCOL_VERSION,
@@ -46,7 +44,7 @@ use endpoint_lease::EndpointLease;
 use one_shot::{
     TrackedRemoteResponse, build_tracked_response, write_response, write_tracked_response,
 };
-#[cfg(all(test, unix))]
+#[cfg(test)]
 use one_shot::{build_response, write_response_to};
 
 /// How long the single-instance probe waits for the existing server to answer a connect.
@@ -176,7 +174,6 @@ impl RemoteServer {
     where
         F: Fn(RemoteEvent) -> bool + Send + Sync + 'static,
     {
-        #[cfg(unix)]
         let socket_identity = match socket_file_identity(&self.endpoint) {
             Ok(identity) => Some(identity),
             Err(error) => {
@@ -194,11 +191,7 @@ impl RemoteServer {
             self.capabilities.clone(),
             SessionTuning::default(),
         ));
-        let endpoint_lease = Arc::new(EndpointLease::new(
-            endpoint,
-            #[cfg(unix)]
-            socket_identity,
-        ));
+        let endpoint_lease = Arc::new(EndpointLease::new(endpoint, socket_identity));
         let serve_task = spawn_accept_owner(
             listener,
             Arc::clone(&self.token),
@@ -233,12 +226,10 @@ impl Drop for RemoteServer {
         let Some(listener) = self.listener.take() else {
             return;
         };
-        #[cfg(unix)]
         let identity = socket_file_identity(&self.endpoint).ok();
         // Close the listener before unlinking its exact socket. This is the early-startup cleanup
         // path used when writer-lease or recovery preflight fails after single-instance binding.
         drop(listener);
-        #[cfg(unix)]
         if let Err(error) = remove_socket_file_if_matches(&self.endpoint, identity.as_ref()) {
             tracing::warn!(%error, "remote: failed to release unstarted socket endpoint");
         }
@@ -250,7 +241,6 @@ struct PublishedInstance {
     identity: InstanceFile,
 }
 
-#[cfg(unix)]
 #[derive(Debug)]
 struct SocketFileIdentity {
     device: u64,
@@ -259,11 +249,9 @@ struct SocketFileIdentity {
     change_nanoseconds: i64,
     // Keep the old inode allocated after its listener closes so Linux cannot immediately reuse
     // the same identity for a rebound successor before this lease finishes cleanup.
-    #[cfg(target_os = "linux")]
     _generation_guard: std::fs::File,
 }
 
-#[cfg(unix)]
 impl PartialEq for SocketFileIdentity {
     fn eq(&self, other: &Self) -> bool {
         self.device == other.device
@@ -273,12 +261,9 @@ impl PartialEq for SocketFileIdentity {
     }
 }
 
-#[cfg(unix)]
 impl Eq for SocketFileIdentity {}
 
-#[cfg(unix)]
 fn socket_file_identity(path: &str) -> io::Result<SocketFileIdentity> {
-    #[cfg(target_os = "linux")]
     let (metadata, generation_guard) = {
         let generation_guard = std::fs::OpenOptions::new()
             .read(true)
@@ -287,8 +272,6 @@ fn socket_file_identity(path: &str) -> io::Result<SocketFileIdentity> {
         let metadata = generation_guard.metadata()?;
         (metadata, generation_guard)
     };
-    #[cfg(not(target_os = "linux"))]
-    let metadata = std::fs::symlink_metadata(path)?;
     if !metadata.file_type().is_socket() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -303,12 +286,10 @@ fn socket_file_identity(path: &str) -> io::Result<SocketFileIdentity> {
         // own (an ABA collision on device + inode alone).
         change_seconds: metadata.ctime(),
         change_nanoseconds: metadata.ctime_nsec(),
-        #[cfg(target_os = "linux")]
         _generation_guard: generation_guard,
     })
 }
 
-#[cfg(unix)]
 fn remove_socket_file_if_matches(
     path: &str,
     expected: Option<&SocketFileIdentity>,
@@ -432,7 +413,6 @@ pub async fn bind_or_detect(new_instance: bool) -> BindOutcome {
                 return BindOutcome::Unavailable;
             }
         };
-        #[cfg(unix)]
         let _ = std::fs::remove_file(&ep);
         return match bind(&ep) {
             Ok(listener) => BindOutcome::Bound(Box::new(RemoteServer {
@@ -466,7 +446,6 @@ pub async fn bind_or_detect(new_instance: bool) -> BindOutcome {
         return BindOutcome::AlreadyRunning;
     }
     // Stale or absent: best-effort clear the leftover socket file, then bind.
-    #[cfg(unix)]
     let _ = std::fs::remove_file(&ep);
 
     let listener = match bind(&ep) {
@@ -478,7 +457,6 @@ pub async fn bind_or_detect(new_instance: bool) -> BindOutcome {
             if probe_alive(&ep).await {
                 return BindOutcome::AlreadyRunning;
             }
-            #[cfg(unix)]
             let _ = std::fs::remove_file(&ep);
             match bind(&ep) {
                 Ok(l) => l,
@@ -621,13 +599,13 @@ enum AcceptLoopExit {
 #[derive(Clone, Copy)]
 enum AcceptFaults {
     None,
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     FailNext(u32),
 }
 
 impl AcceptFaults {
     fn next_error(&mut self) -> Option<io::Error> {
-        #[cfg(all(test, unix))]
+        #[cfg(test)]
         if let Self::FailNext(remaining) = self
             && *remaining > 0
         {
@@ -881,7 +859,7 @@ fn test_hub_with(tuning: SessionTuning) -> Arc<RemoteSessionHub> {
     ))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod one_shot_tests;
 
 /// Session-mode socket tests. Deliberately NOT unix-gated: on the Windows CI leg these
@@ -895,7 +873,7 @@ mod session_socket_tests;
 mod lifecycle_tests;
 #[cfg(test)]
 mod shutdown_settlement_tests;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "server/startup_cleanup_tests.rs"]
 mod startup_cleanup_tests;
 #[cfg(test)]

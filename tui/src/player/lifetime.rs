@@ -486,7 +486,6 @@ pub fn kill_mpv_now() {
     }
 }
 
-#[cfg(unix)]
 fn kill_registered_media(_mpv_pid: u32, guardian_pid: u32) {
     let Ok(guardian_pid) = libc::pid_t::try_from(guardian_pid) else {
         return;
@@ -497,13 +496,6 @@ fn kill_registered_media(_mpv_pid: u32, guardian_pid: u32) {
     // synchronously wait. The guardian pid remains stable behind the owner's live Child handle for
     // this raw-pid signal call.
     crate::util::process::request_process_termination(guardian_pid);
-}
-
-#[cfg(windows)]
-fn kill_registered_media(_mpv_pid: u32, guardian_pid: u32) {
-    // The registered target is the guardian. Terminating it closes the last guardian-owned inner
-    // Job handle, so Windows kills mpv and all helpers without allocating in the console handler.
-    crate::util::process::terminate_process_id(guardian_pid);
 }
 
 /// Wrap the current panic hook so a panic (including `panic = "abort"`, where `Drop`
@@ -524,7 +516,6 @@ pub fn install_panic_hook() {
 /// termination signal arrives while the cooperative shutdown is still pending, receives the
 /// shell-convention exit code (`128 + signum` on Unix), and must not return (terminate the
 /// process after any best-effort cleanup such as terminal restore).
-#[cfg(unix)]
 pub fn spawn_signal_handlers<F, H>(
     shutdown: ShutdownLatch,
     emit: F,
@@ -562,86 +553,6 @@ where
             }
         },
     ))
-}
-
-#[cfg(windows)]
-pub fn spawn_signal_handlers<F, H>(
-    shutdown: ShutdownLatch,
-    emit: F,
-    hard_exit: H,
-) -> std::io::Result<crate::util::background_task::BackgroundTask>
-where
-    F: Fn(SignalEvent) + Send + Sync + 'static,
-    H: FnOnce(i32) + Send + 'static,
-{
-    use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close, ctrl_logoff, ctrl_shutdown};
-
-    // Construct every stream synchronously, matching Unix's fail-closed startup contract. The
-    // console callback remains the allocation-free emergency path; these streams coordinate the
-    // ordinary owner shutdown latch and cleanup.
-    let mut ctrl_c = ctrl_c()?;
-    let mut ctrl_break = ctrl_break()?;
-    let mut ctrl_close = ctrl_close()?;
-    let mut ctrl_logoff = ctrl_logoff()?;
-    let mut ctrl_shutdown = ctrl_shutdown()?;
-    // Tokio installs one shared console handler while constructing the streams above. Windows
-    // invokes handlers newest-first, so register the synchronous media kill only afterwards; it
-    // must run before Tokio's close/logoff/shutdown handler parks its callback thread.
-    install_console_ctrl_handler()?;
-    Ok(crate::util::background_task::BackgroundTask::spawn(
-        "termination signal handlers",
-        async move {
-            let mut phase = SignalPhase::Cooperative;
-            let mut hard_exit = Some(hard_exit);
-            loop {
-                // Windows has no `128 + signum` convention; report every forced exit as 130
-                // (the interrupt code shells already associate with a cancelled console app).
-                let name = tokio::select! {
-                    _ = ctrl_c.recv() => "CTRL_C",
-                    _ = ctrl_break.recv() => "CTRL_BREAK",
-                    _ = ctrl_close.recv() => "CTRL_CLOSE",
-                    _ = ctrl_logoff.recv() => "CTRL_LOGOFF",
-                    _ = ctrl_shutdown.recv() => "CTRL_SHUTDOWN",
-                };
-                if let Some(code) = advance_signal_phase(&mut phase, &shutdown, &emit, name, 130)
-                    && let Some(exit) = hard_exit.take()
-                {
-                    exit(code);
-                    return;
-                }
-            }
-        },
-    ))
-}
-
-/// Windows: register the newest console control handler so it kills media before Tokio's handler.
-/// [`crate::util::process_guard::ChildTreeGuard`] already owns the kill-on-close Job Object; this
-/// makes teardown prompt while the OS allows cleanup.
-#[cfg(windows)]
-fn install_console_ctrl_handler() -> std::io::Result<()> {
-    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
-
-    // `windows-sys` models Win32 `BOOL` as a plain `i32` (1 = TRUE, 0 = FALSE).
-    /// # Safety
-    /// Called only by the Windows console subsystem with the documented control-event
-    /// code; the handler does not dereference raw pointers or retain OS-owned state.
-    // SAFETY: registered only through SetConsoleCtrlHandler with the required system
-    // ABI; the body performs only atomic pid access and a best-effort kill.
-    unsafe extern "system" fn handler(_ctrl_type: u32) -> i32 {
-        kill_mpv_now();
-        // Continue to Tokio's already-registered handler. It publishes the async wake and, for
-        // close/logoff/shutdown, keeps the OS callback alive while the owner performs cleanup.
-        0
-    }
-
-    // SAFETY: `handler` has the required system ABI and static lifetime. Registration happens
-    // after Tokio's handler so this callback is guaranteed to run first.
-    unsafe {
-        if SetConsoleCtrlHandler(Some(handler), 1) == 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-    }
-    Ok(())
 }
 
 /// On-disk record tying an mpv pid to the app instance that spawned it.

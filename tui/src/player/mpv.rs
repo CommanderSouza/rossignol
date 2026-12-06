@@ -12,7 +12,6 @@ use std::sync::Mutex;
 use anyhow::{Context, Result, bail};
 
 use crate::config::MpvAudioRuntimeConfig;
-#[cfg(unix)]
 use crate::util::runtime;
 
 /// Whether the installed mpv accepts `flag` — the version-independence gate for any
@@ -86,52 +85,45 @@ pub fn flag_supported(flag: &str) -> bool {
 /// parent-only outer and guardian-only inner kill-on-close Job Objects, so no mpv option gate is
 /// needed there.
 pub fn lifeline_supported() -> bool {
-    #[cfg(any(unix, windows))]
+    static CACHE: Mutex<Option<(String, bool)>> = Mutex::new(None);
+    let program = crate::tools::mpv_program();
+    let mut cached = CACHE.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some((cached_program, supported)) = cached.as_ref()
+        && cached_program == &program
     {
-        static CACHE: Mutex<Option<(String, bool)>> = Mutex::new(None);
-        let program = crate::tools::mpv_program();
-        let mut cached = CACHE.lock().unwrap_or_else(|error| error.into_inner());
-        if let Some((cached_program, supported)) = cached.as_ref()
-            && cached_program == &program
-        {
-            return *supported;
-        }
-        if !crate::deps::on_path(&program) {
-            *cached = Some((program, false));
-            return false;
-        }
-        let stamp = super::mpv_probe_cache::capture_stamp(&program);
-        if let Some(ref stamp) = stamp
-            && let Some(supported) = super::mpv_probe_cache::lookup_lifeline(stamp)
-        {
-            *cached = Some((program, supported));
-            return supported;
-        }
-        // On POSIX the guardian injects its own valid fd:// client immediately before --version.
-        // An old mpv rejects that option, while a supported build proves the exact lease path.
-        let supported = match super::guardian::probe(
-            &program,
-            vec!["--version".to_owned()],
-            std::time::Duration::from_secs(5),
-            64 * 1024,
-        ) {
-            Ok(output) => {
-                if output.exited
-                    && let Some(ref stamp) = stamp
-                {
-                    super::mpv_probe_cache::store_lifeline(&program, stamp, output.success);
-                }
-                output.exited && output.success
-            }
-            Err(_) => false,
-        };
+        return *supported;
+    }
+    if !crate::deps::on_path(&program) {
+        *cached = Some((program, false));
+        return false;
+    }
+    let stamp = super::mpv_probe_cache::capture_stamp(&program);
+    if let Some(ref stamp) = stamp
+        && let Some(supported) = super::mpv_probe_cache::lookup_lifeline(stamp)
+    {
         *cached = Some((program, supported));
-        supported
+        return supported;
     }
-    #[cfg(not(any(unix, windows)))]
-    {
-        false
-    }
+    // On POSIX the guardian injects its own valid fd:// client immediately before --version.
+    // An old mpv rejects that option, while a supported build proves the exact lease path.
+    let supported = match super::guardian::probe(
+        &program,
+        vec!["--version".to_owned()],
+        std::time::Duration::from_secs(5),
+        64 * 1024,
+    ) {
+        Ok(output) => {
+            if output.exited
+                && let Some(ref stamp) = stamp
+            {
+                super::mpv_probe_cache::store_lifeline(&program, stamp, output.success);
+            }
+            output.exited && output.success
+        }
+        Err(_) => false,
+    };
+    *cached = Some((program, supported));
+    supported
 }
 
 /// Fail closed before playback when the required process-lifetime primitive is unavailable.
@@ -141,18 +133,10 @@ pub fn ensure_lifeline_supported() -> Result<()> {
         bail!("mpv is not installed or not executable: {program}");
     }
     if !lifeline_supported() {
-        #[cfg(unix)]
         bail!(
             "mpv lifetime protection unavailable: POSIX playback requires mpv 0.33 or newer \
              with --input-ipc-client=fd:// support"
         );
-        #[cfg(windows)]
-        bail!(
-            "mpv lifetime protection unavailable: Windows outer/inner Job Object guardian \
-             setup or the guarded mpv probe failed"
-        );
-        #[cfg(not(any(unix, windows)))]
-        bail!("mpv lifetime protection unavailable on this platform");
     }
     Ok(())
 }
@@ -191,34 +175,20 @@ pub fn media_controls_flag_supported() -> bool {
 /// Windows. Unique per pid so concurrent instances never collide.
 pub fn ipc_path() -> Result<String> {
     let pid = std::process::id();
-    #[cfg(windows)]
-    {
-        Ok(format!(r"\\.\pipe\yututui-mpv-{pid}"))
-    }
-    #[cfg(unix)]
-    {
-        Ok(runtime::app_runtime_dir()
-            .context("prepare mpv IPC runtime dir")?
-            .join(format!("yututui-mpv-{pid}.sock"))
-            .to_string_lossy()
-            .into_owned())
-    }
+    Ok(runtime::app_runtime_dir()
+        .context("prepare mpv IPC runtime dir")?
+        .join(format!("yututui-mpv-{pid}.sock"))
+        .to_string_lossy()
+        .into_owned())
 }
 
 pub fn deck_ipc_path(generation: u64) -> Result<String> {
     let pid = std::process::id();
-    #[cfg(windows)]
-    {
-        Ok(format!(r"\\.\pipe\yututui-mpv-deck-{pid}-{generation}"))
-    }
-    #[cfg(unix)]
-    {
-        Ok(runtime::app_runtime_dir()
-            .context("prepare mpv IPC runtime dir")?
-            .join(format!("yututui-mpv-deck-{pid}-{generation}.sock"))
-            .to_string_lossy()
-            .into_owned())
-    }
+    Ok(runtime::app_runtime_dir()
+        .context("prepare mpv IPC runtime dir")?
+        .join(format!("yututui-mpv-deck-{pid}-{generation}.sock"))
+        .to_string_lossy()
+        .into_owned())
 }
 
 pub fn second_deck_supported() -> bool {

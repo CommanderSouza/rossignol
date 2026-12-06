@@ -14,27 +14,12 @@
 //! keeps running with media controls disabled and one warning line in the log.
 
 pub mod artwork;
-pub mod identity;
 
-#[cfg(any(target_os = "linux", windows, test))]
 mod delivery;
 
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "linux")]
 mod mpris;
-// Named `smtc` (not `windows`) so paths inside never shadow the `windows` crate.
-#[cfg(windows)]
-mod smtc;
-#[cfg(any(windows, test))]
-mod smtc_lifecycle;
 
-#[cfg(target_os = "macos")]
-use macos as platform_backend;
-#[cfg(target_os = "linux")]
 use mpris as platform_backend;
-#[cfg(windows)]
-use smtc as platform_backend;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -189,7 +174,6 @@ impl MediaSnapshot {
     /// Copy the core-authored discontinuity token into a backend's retained
     /// position clock. This never advances the epoch; App/daemon bump helpers
     /// remain the only writers that create a new discontinuity.
-    #[cfg(any(target_os = "linux", windows, test))]
     pub(super) fn copy_delivery_clock_from_core(&mut self, core_position_epoch: u64) {
         self.position_epoch = core_position_epoch;
     }
@@ -466,12 +450,6 @@ impl MediaSession {
         true
     }
 
-    /// Whether the run loop should drive [`Self::pump`] on a short interval.
-    /// Only macOS needs it (main-thread run-loop delivery of remote commands).
-    pub fn wants_pump(&self) -> bool {
-        cfg!(target_os = "macos") && self.backend.is_some()
-    }
-
     /// Whether a delayed duration update or platform retry is ready to publish.
     pub(crate) fn publish_due(&self) -> bool {
         self.publish_deadline()
@@ -483,14 +461,6 @@ impl MediaSession {
             self.backend_retry_after.or(self.duration_publish_at)
         } else {
             None
-        }
-    }
-
-    /// Service the platform event loop, if this platform needs manual pumping.
-    pub fn pump(&mut self) {
-        #[cfg(target_os = "macos")]
-        if let Some(backend) = self.backend.as_mut() {
-            backend.pump();
         }
     }
 
@@ -700,15 +670,8 @@ impl MediaSession {
 }
 
 fn retryable_backend_init_error(error: &anyhow::Error) -> bool {
-    #[cfg(windows)]
-    {
-        platform_backend::is_worker_retiring(error)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = error;
-        false
-    }
+    let _ = error;
+    false
 }
 
 impl Drop for MediaSession {
@@ -719,34 +682,6 @@ impl Drop for MediaSession {
         self.backend.take();
     }
 }
-
-/// Fallback backend for platforms without a media-session integration.
-#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-mod fallback {
-    use super::{CommandSink, MediaChanges, MediaSnapshot};
-    use crate::util::delivery::{DeliveryReceipt, DeliveryResult};
-
-    pub const EAGER: bool = false;
-
-    pub struct Backend;
-
-    impl Backend {
-        pub fn new(_sink: CommandSink) -> anyhow::Result<Self> {
-            anyhow::bail!("no media-session backend for this platform")
-        }
-
-        pub fn apply(
-            &mut self,
-            _snapshot: &MediaSnapshot,
-            _changes: MediaChanges,
-        ) -> DeliveryResult {
-            Ok(DeliveryReceipt::Enqueued)
-        }
-    }
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-use fallback as platform_backend;
 
 #[cfg(test)]
 mod tests {
@@ -850,26 +785,6 @@ mod tests {
             "the enabled gate must not stop artwork requests"
         );
         assert!(media.backend.is_none(), "no platform session when disabled");
-    }
-
-    /// macOS holds the platform session back until the first Playing snapshot; the
-    /// artwork request must fire ahead of that hold-back (paused-at-rest restore).
-    #[cfg(target_os = "macos")]
-    #[tokio::test]
-    async fn not_yet_activated_session_still_requests_artwork() {
-        let mut media = MediaSession::new_cancellable(
-            true,
-            |_command, _cancellation| Ok(crate::util::delivery::DeliveryReceipt::Enqueued),
-            |_| {},
-        );
-        media.publish(art_snapshot("vid-paused"));
-        assert!(!media.activated, "a paused snapshot must not activate");
-        assert!(media.backend.is_none(), "activation hold-back preserved");
-        assert_eq!(
-            media.art_requested.as_deref(),
-            Some("vid-paused"),
-            "the activation hold-back must not stop artwork requests"
-        );
     }
 
     #[tokio::test]

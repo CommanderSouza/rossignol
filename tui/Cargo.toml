@@ -63,7 +63,7 @@ getrandom = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 interprocess = { version = "2.4.2", features = ["tokio"] }
 # Read embedded cover art out of locally downloaded tracks (m4a/mp3/flac). Pure Rust —
-# no C, so the macOS→Windows cross-build stays clean (same reason native-tls was chosen).
+# no C (same reason native-tls was chosen).
 lofty = "0.24"
 # OpenSubsonic salted-token authentication (md5 per the Subsonic API spec — a format
 # requirement, not a security choice). Pure Rust, tiny (RustCrypto).
@@ -74,14 +74,13 @@ md-5 = "0.10"
 native-tls = "0.2"
 # Native desktop notifications (radio-recording saved) — the *fallback* tier used only when the
 # terminal doesn't support OSC 9/777 escape-sequence notifications (see `crate::notify`). One
-# crate, three backends: pure-Rust zbus/D-Bus on Linux, WinRT toast on Windows, NSUserNotification
-# on macOS. Default features (no `preview-macos-un`, which can't post from an unbundled binary).
+# crate; on Linux it is pure-Rust zbus/D-Bus.
 notify-rust = "4"
 ratatui = "0.30.2"
 # Read music-server credentials without echoing them or placing them in process arguments.
 rpassword = "7"
 # Album art in the player view. `default-features = false` drops `chafa-dyn` (its only C
-# dependency — would break the clean Windows cross-compile) and `image-defaults` (we pull
+# dependency) and `image-defaults` (we pull
 # `image` directly with just the formats we need). The Kitty/Sixel/iTerm2/halfblocks
 # protocol encoders are pure Rust and compiled unconditionally — no feature gates them —
 # so `crossterm` alone is enough. Opt-in feature; nothing renders unless the user enables it.
@@ -90,10 +89,8 @@ rpassword = "7"
 # stale-worker ownership rejection, reliable Sixel/iTerm2 retransmission, and conservative
 # Konsole protocol detection. Same public crate version.
 ratatui-image = { version = "11", default-features = false, features = ["crossterm", "tokio"] }
-# Synced-lyrics fetch (lrclib) + raw browse. `native-tls` uses the OS TLS stack —
-# Security.framework on macOS, SChannel on Windows — so there's no bundled C crypto
-# (no aws-lc-sys/NASM): smaller binary, and Windows builds need no extra toolchain.
-# Neither target uses OpenSSL, so the plan's "no system OpenSSL" intent still holds.
+# Synced-lyrics fetch (lrclib) + raw browse. `native-tls` uses the system TLS stack (OpenSSL),
+# so there is no bundled C crypto (no aws-lc-sys/NASM): smaller binary.
 # `json` decodes responses. Shares ytmapi-rs's TLS stack (one provider, not two).
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "stream", "form"] }
 # YouTube Music metadata client. Same native (system) TLS as above — dropping the
@@ -105,7 +102,7 @@ serde_json = "1.0.150"
 # SHA-256 digests (persistence integrity, SponsorBlock hash prefixes). RustCrypto, pure Rust.
 sha2 = "0.10"
 # Process APIs power the mpv lifetime backstops. Keep the unrelated disk/component/user groups
-# disabled (including objc2-open-directory on macOS).
+# disabled.
 sysinfo = { version = "0.39.5", default-features = false, features = ["system"] }
 # Optional player eye-candy (the Animations settings tab). A ratatui-native spinner used
 # for the "now playing" throbber; nothing renders unless the user enables it. Permissive
@@ -129,91 +126,24 @@ unicode-segmentation = "1.13"
 yututui-core = { path = "crates/yututui-core" }
 # Wipe temporary credential/key buffers. `derive` is compile-time only.
 zeroize = { version = "1.9", features = ["derive"] }
-
-[dev-dependencies]
-tokio = { version = "1.52.3", features = ["test-util"] }
-
-[build-dependencies]
-embed-resource = "3.0.9"
-
 # Unix process groups, Linux parent-death signals/pidfds, and non-reaping child observation power
 # the guardian lifetime boundary and collateral-safe recovery. Out-of-band teardown sends a
 # cooperative SIGTERM only to the still-owned guardian pid; next-start recovery never signals a
 # raw numeric PID.
-[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 # The interactive terminal owns independently reopened nonblocking TTY descriptors. Using
 # rustix keeps open/fstat/poll/write ownership explicit and avoids changing the inherited
 # shell descriptors' shared open-file-description flags.
 rustix = { version = "1", default-features = false, features = ["event", "fs", "std", "termios"] }
 
-[target.'cfg(unix)'.dev-dependencies]
-rustix = { version = "1", default-features = false, features = ["pty"] }
-
-# No-orphan on Windows: an outer owner Job plus a guardian-only nested Job, both
-# KILL_ON_JOB_CLOSE, cover close, logoff, and hard owner death. Pinned process handles make
-# next-start identity-check/termination immune to PID reuse; SetConsoleCtrlHandler is the prompt
-# path. Version 0.61 is already in the tree (via tokio/sysinfo), so no extra copy.
-#
-# `windows` (WinRT) powers the SMTC media session (`src/media/smtc.rs`): the Media/
-# Storage_Streams/Foundation trio is the session + thumbnail surface, Win32_System_WinRT
-# is `GetForWindow` interop + RoInitialize, and the UI/Gdi/LibraryLoader features are
-# just the hidden top-level window SMTC requires (WNDCLASSW lives behind Graphics_Gdi).
-# The Shell/Com quartet (Win32_UI_Shell{,_PropertiesSystem}, Win32_System_Com{,_StructuredStorage})
-# plus Win32_System_Variant is classic COM for the AUMID-stamped Start-Menu shortcut the media
-# flyout resolves our name+icon from (`src/media/identity.rs::write_start_menu_shortcut` —
-# IShellLinkW + IPropertyStore(PKEY_AppUserModel_ID as PROPVARIANT) + IPersistFile).
-# Registry-only registration was proven insufficient on Win11 26200
-# (docs/windows-smtc-qa-results-2026-07-04.md).
-[target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", default-features = false, features = ["Media", "Storage_Streams", "Foundation", "Win32_Foundation", "Win32_System_WinRT", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
-windows-sys = { version = "0.61", features = [
-    "Wdk_Foundation",
-    "Wdk_Storage_FileSystem",
-    "Win32_Foundation",
-    "Win32_Security",
-    "Win32_Security_Authorization",
-    "Win32_Storage_FileSystem",
-    "Win32_System_JobObjects",
-    "Win32_System_Console",
-    "Win32_System_IO",
-    "Win32_System_Registry",
-    "Win32_System_Threading",
-    "Win32_UI_Shell",
-] }
-
-# GSMTC *consumer* side, for `examples/smtc-probe.rs` only (the Windows SMTC QA
-# harness reads back the session ytt publishes and drives it like Phone Link
-# would — docs/windows-smtc-completion-plan.md §5.1). Dev-deps don't participate
-# in `cargo build --bin`, so `Media_Control` never bloats the shipped binaries;
-# cargo unifies these with the [dependencies] features only for examples/tests.
-[target.'cfg(windows)'.dev-dependencies]
-windows = { version = "0.62", default-features = false, features = [
-    "Media_Control",
-    "Foundation",
-    "Foundation_Collections",
-    "Storage_Streams",
-] }
-
-# macOS Now Playing media session (`src/media/macos.rs`): pure-Rust ObjC bindings —
-# no C shims, no build scripts — so the clean cross-build story holds. `objc2-media-player`
-# is MPNowPlayingInfoCenter/MPRemoteCommandCenter, `objc2-app-kit` only supplies the
-# NSImage the artwork wrapper needs, `objc2-core-foundation` the CFRunLoop pump that
-# delivers remote-command callbacks in a TUI (no NSApplication run loop), and `block2`
-# the handler blocks. Unused classes cost binary size ~nothing (LTO strips; msg_send is lazy).
-[target.'cfg(target_os = "macos")'.dependencies]
-block2 = "0.6"
-objc2 = "0.6"
-objc2-app-kit = "0.3"
-objc2-core-foundation = "0.3"
-objc2-foundation = "0.3"
-objc2-media-player = "0.3"
-
 # Linux MPRIS media session (`src/media/mpris.rs`): the maintained zbus-based server-side
 # implementation of org.mpris.MediaPlayer2 (pure Rust; playerctl/GNOME/KDE widgets all
 # speak it). The `tokio` feature rides our existing runtime instead of zbus's async-io.
-[target.'cfg(target_os = "linux")'.dependencies]
 mpris-server = { version = "0.10", features = ["tokio"] }
+
+[dev-dependencies]
+tokio = { version = "1.52.3", features = ["test-util"] }
+rustix = { version = "1", default-features = false, features = ["pty"] }
 
 # Local forks travel with the repo so `cargo install --path .` and CI need no external fork.
 # Their narrow patches and upgrade procedures are documented in each crate's `PATCHES.md`.
@@ -222,7 +152,7 @@ mpris-server = { version = "0.10", features = ["tokio"] }
 ratatui-image = { path = "crates/ratatui-image" }
 crossterm = { path = "crates/crossterm" }
 
-# Keep the large test crate's macOS unwind tables below the linker limit.
+# Keep the large test crate's unwind tables below the linker limit.
 [profile.test.package.rossignol]
 opt-level = 1
 

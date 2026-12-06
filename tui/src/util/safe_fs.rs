@@ -31,16 +31,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
-#[cfg(windows)]
-use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-#[cfg(windows)]
-use std::os::windows::io::AsRawHandle;
 
-#[cfg(unix)]
 const PRIVATE_DIR_MODE: u32 = 0o700;
-#[cfg(unix)]
 const PRIVATE_FILE_MODE: u32 = 0o600;
 
 static DO_NOT_CLOBBER: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
@@ -172,17 +165,14 @@ fn clear_do_not_clobber(path: &Path) {
         .retain(|p| p != path);
 }
 
-#[cfg(unix)]
 fn private_dir_mode() -> u32 {
     PRIVATE_DIR_MODE
 }
 
-#[cfg(unix)]
 fn private_file_mode() -> u32 {
     PRIVATE_FILE_MODE
 }
 
-#[cfg(unix)]
 pub fn is_owned_by_current_user(meta: &fs::Metadata) -> bool {
     // SAFETY: `geteuid` has no preconditions and cannot fail; the returned uid is
     // only compared against metadata ownership.
@@ -190,7 +180,6 @@ pub fn is_owned_by_current_user(meta: &fs::Metadata) -> bool {
     meta.uid() == euid
 }
 
-#[cfg(unix)]
 fn reject_symlink(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => Err(io::Error::new(
@@ -201,10 +190,7 @@ fn reject_symlink(path: &Path) -> io::Result<()> {
     }
 }
 
-#[cfg(windows)]
-const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
-
-#[cfg(any(windows, test))]
+#[cfg(test)]
 fn validate_windows_change_time(change_time: i64) -> io::Result<i64> {
     if change_time > 0 {
         Ok(change_time)
@@ -214,88 +200,6 @@ fn validate_windows_change_time(change_time: i64) -> io::Result<i64> {
             "filesystem did not provide a usable change time",
         ))
     }
-}
-
-#[cfg(windows)]
-fn windows_change_time(file: &File) -> io::Result<i64> {
-    use std::mem::{MaybeUninit, size_of};
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_BASIC_INFO, FileBasicInfo, GetFileInformationByHandleEx,
-    };
-
-    let mut info = MaybeUninit::<FILE_BASIC_INFO>::uninit();
-    // SAFETY: `file` owns a valid handle, `info` points to writable storage of exactly the size
-    // passed, and the buffer is read only after Win32 reports success.
-    let succeeded = unsafe {
-        GetFileInformationByHandleEx(
-            file.as_raw_handle(),
-            FileBasicInfo,
-            info.as_mut_ptr().cast(),
-            size_of::<FILE_BASIC_INFO>() as u32,
-        )
-    };
-    if succeeded == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: a nonzero result guarantees Win32 initialized the FILE_BASIC_INFO buffer.
-    let change_time = unsafe { info.assume_init() }.ChangeTime;
-    validate_windows_change_time(change_time)
-}
-
-/// Query the Windows change timestamp for the directory currently bound to `path`. The handle is
-/// deliberately transient: retaining a share-delete handle can keep observing an old directory
-/// after an ancestor of `path` is atomically replaced.
-#[cfg(windows)]
-pub(crate) fn windows_directory_change_time(path: &Path) -> io::Result<i64> {
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
-        FILE_SHARE_WRITE,
-    };
-
-    let file = OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(path)?;
-    windows_change_time(&file)
-}
-
-/// Query one artifact's Windows change timestamp through a transient handle. The handle is
-/// dropped before this function returns, so fingerprinting never pins imported files open.
-#[cfg(windows)]
-pub(crate) fn windows_file_change_time(path: &Path) -> io::Result<i64> {
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
-        FILE_SHARE_WRITE,
-    };
-
-    let file = OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(path)?;
-    windows_change_time(&file)
-}
-
-#[cfg(windows)]
-fn is_windows_reparse_point(meta: &fs::Metadata) -> bool {
-    meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
-#[cfg(windows)]
-fn reject_symlink(path: &Path) -> io::Result<()> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if is_windows_reparse_point(&meta) => Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("refusing reparse-point path {}", path.display()),
-        )),
-        Ok(_) | Err(_) => Ok(()),
-    }
-}
-
-#[cfg(not(any(unix, windows)))]
-fn reject_symlink(_path: &Path) -> io::Result<()> {
-    Ok(())
 }
 
 /// Ensure `path` exists as a private app directory.
@@ -310,44 +214,28 @@ pub fn ensure_private_dir(path: &Path) -> io::Result<()> {
 /// It must not be used for application data, caches, downloads, or recovery artifacts.
 pub(crate) fn ensure_private_coordination_dir(path: &Path) -> io::Result<()> {
     fs::create_dir_all(path)?;
-    #[cfg(unix)]
-    {
-        let meta = fs::symlink_metadata(path)?;
-        if meta.file_type().is_symlink() || !meta.is_dir() {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                format!(
-                    "refusing symlink or non-directory private path {}",
-                    path.display()
-                ),
-            ));
-        }
-        if !is_owned_by_current_user(&meta) {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                format!(
-                    "private path is not owned by current user: {}",
-                    path.display()
-                ),
-            ));
-        }
-        let mode = meta.permissions().mode() & 0o777;
-        if mode != private_dir_mode() {
-            fs::set_permissions(path, fs::Permissions::from_mode(private_dir_mode()))?;
-        }
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "refusing symlink or non-directory private path {}",
+                path.display()
+            ),
+        ));
     }
-    #[cfg(windows)]
-    {
-        let meta = fs::symlink_metadata(path)?;
-        if is_windows_reparse_point(&meta) || !meta.is_dir() {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                format!(
-                    "refusing symlink or non-directory private path {}",
-                    path.display()
-                ),
-            ));
-        }
+    if !is_owned_by_current_user(&meta) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "private path is not owned by current user: {}",
+                path.display()
+            ),
+        ));
+    }
+    let mode = meta.permissions().mode() & 0o777;
+    if mode != private_dir_mode() {
+        fs::set_permissions(path, fs::Permissions::from_mode(private_dir_mode()))?;
     }
     Ok(())
 }
@@ -437,28 +325,16 @@ pub fn open_private_lock_file(path: &Path) -> io::Result<File> {
         ensure_private_coordination_dir(dir)?;
     }
     reject_symlink(path)?;
-    #[cfg(unix)]
-    {
-        let mut opts = OpenOptions::new();
-        opts.read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(private_file_mode())
-            .custom_flags(libc::O_NOFOLLOW);
-        let file = opts.open(path)?;
-        fs::set_permissions(path, fs::Permissions::from_mode(private_file_mode()))?;
-        Ok(file)
-    }
-    #[cfg(not(unix))]
-    {
-        OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)
-    }
+    let mut opts = OpenOptions::new();
+    opts.read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(private_file_mode())
+        .custom_flags(libc::O_NOFOLLOW);
+    let file = opts.open(path)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(private_file_mode()))?;
+    Ok(file)
 }
 
 /// RAII owner of a non-blocking exclusive advisory lock on a private lock file.
@@ -481,7 +357,6 @@ pub fn try_lock_private_file(path: &Path) -> io::Result<Option<AdvisoryFileLock>
     }
 }
 
-#[cfg(unix)]
 fn try_lock_file(file: &File) -> io::Result<bool> {
     use std::os::fd::AsRawFd;
     // SAFETY: the fd belongs to `file` for this call; flock returns errors via errno.
@@ -497,61 +372,6 @@ fn try_lock_file(file: &File) -> io::Result<bool> {
     }
 }
 
-#[cfg(windows)]
-fn try_lock_file(file: &File) -> io::Result<bool> {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Foundation::ERROR_LOCK_VIOLATION;
-    use windows_sys::Win32::Storage::FileSystem::{
-        LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
-    };
-    // SAFETY: Win32 defines an all-zero OVERLAPPED as offset zero with no event handle, which is
-    // the required synchronous byte-range descriptor for this call.
-    let mut overlapped = unsafe { std::mem::zeroed() };
-    // SAFETY: the handle and OVERLAPPED live for the call; byte range 0..1 is stable for every
-    // holder and FAIL_IMMEDIATELY makes contention non-blocking.
-    let locked = unsafe {
-        LockFileEx(
-            file.as_raw_handle() as _,
-            LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
-            0,
-            1,
-            0,
-            &mut overlapped,
-        )
-    };
-    if locked != 0 {
-        Ok(true)
-    } else {
-        let error = io::Error::last_os_error();
-        if error.raw_os_error() == Some(ERROR_LOCK_VIOLATION as i32) {
-            Ok(false)
-        } else {
-            Err(error)
-        }
-    }
-}
-
-#[cfg(not(any(unix, windows)))]
-fn try_lock_file(_file: &File) -> io::Result<bool> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "private advisory locking is unsupported on this platform",
-    ))
-}
-
-#[cfg(windows)]
-impl Drop for AdvisoryFileLock {
-    fn drop(&mut self) {
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::Storage::FileSystem::UnlockFileEx;
-        // SAFETY: this recreates the same all-zero offset-zero byte range used for acquisition.
-        let mut overlapped = unsafe { std::mem::zeroed() };
-        // SAFETY: this guard owns the locked handle and unlocks exactly the range acquired above.
-        let _ = unsafe { UnlockFileEx(self._file.as_raw_handle() as _, 0, 1, 0, &mut overlapped) };
-    }
-}
-
-#[cfg(unix)]
 impl Drop for AdvisoryFileLock {
     fn drop(&mut self) {
         use std::os::fd::AsRawFd;
@@ -608,14 +428,8 @@ pub(crate) fn create_private_temp_for(path: &Path) -> io::Result<(PathBuf, File)
     ))
 }
 
-#[cfg(unix)]
 fn sync_dir(path: &Path) -> io::Result<()> {
     File::open(path)?.sync_all()
-}
-
-#[cfg(not(unix))]
-fn sync_dir(_path: &Path) -> io::Result<()> {
-    Ok(())
 }
 
 pub(crate) fn sync_parent_dir(path: &Path) -> io::Result<()> {
@@ -642,7 +456,6 @@ pub fn remove_private_file_durable(path: &Path) -> io::Result<()> {
     sync_parent_dir(path)
 }
 
-#[cfg(unix)]
 fn create_private_file(path: &Path) -> io::Result<File> {
     let mut opts = OpenOptions::new();
     opts.read(true)
@@ -651,25 +464,6 @@ fn create_private_file(path: &Path) -> io::Result<File> {
         .mode(private_file_mode())
         .custom_flags(libc::O_NOFOLLOW);
     opts.open(path)
-}
-
-#[cfg(windows)]
-fn create_private_file(path: &Path) -> io::Result<File> {
-    reject_symlink(path)?;
-    OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(path)
-}
-
-#[cfg(not(any(unix, windows)))]
-fn create_private_file(path: &Path) -> io::Result<File> {
-    OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(path)
 }
 
 trait AtomicWriteOps {
@@ -682,65 +476,6 @@ trait AtomicWriteOps {
 
 struct RealAtomicWriteOps;
 
-#[cfg(windows)]
-fn wide_path(path: &Path) -> io::Result<Vec<u16>> {
-    use std::os::windows::ffi::OsStrExt;
-
-    let mut wide = path.as_os_str().encode_wide().collect::<Vec<_>>();
-    if wide.contains(&0) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("path contains a NUL character: {}", path.display()),
-        ));
-    }
-    wide.push(0);
-    Ok(wide)
-}
-
-#[cfg(windows)]
-pub(crate) fn atomic_replace(from: &Path, to: &Path) -> io::Result<()> {
-    ensure_process_mutation_allowed()?;
-    use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION};
-    use windows_sys::Win32::Storage::FileSystem::{
-        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
-    };
-
-    let from = wide_path(from)?;
-    let to = wide_path(to)?;
-    const ATTEMPTS: u32 = 4;
-    for attempt in 0..ATTEMPTS {
-        // SAFETY: both UTF-16 buffers are NUL-terminated and live through the call. The temp
-        // and target are in the same private directory, and REPLACE_EXISTING gives Windows the
-        // atomic overwrite semantics that `std::fs::rename` does not provide there.
-        if unsafe {
-            MoveFileExW(
-                from.as_ptr(),
-                to.as_ptr(),
-                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-            )
-        } != 0
-        {
-            return Ok(());
-        }
-        let error = io::Error::last_os_error();
-        // Windows Defender and other transient scanners can hold a just-written destination open
-        // for a few milliseconds, surfacing as ACCESS_DENIED / SHARING_VIOLATION even though no
-        // application handle is open (every safe_fs reader shares FILE_SHARE_DELETE). Retry
-        // briefly instead of failing a durable state write on a lock the process never holds.
-        let raw = error.raw_os_error();
-        let transient =
-            raw == Some(ERROR_ACCESS_DENIED as i32) || raw == Some(ERROR_SHARING_VIOLATION as i32);
-        if !transient || attempt + 1 == ATTEMPTS {
-            return Err(error);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(
-            25 * u64::from(attempt + 1),
-        ));
-    }
-    unreachable!("the retry loop returns on success or on its final attempt");
-}
-
-#[cfg(not(windows))]
 pub(crate) fn atomic_replace(from: &Path, to: &Path) -> io::Result<()> {
     ensure_process_mutation_allowed()?;
     fs::rename(from, to)
@@ -768,7 +503,6 @@ impl AtomicWriteOps for RealAtomicWriteOps {
     }
 }
 
-#[cfg(unix)]
 fn open_private_append(path: &Path) -> io::Result<File> {
     let mut opts = OpenOptions::new();
     opts.read(true)
@@ -779,25 +513,6 @@ fn open_private_append(path: &Path) -> io::Result<File> {
     let file = opts.open(path)?;
     fs::set_permissions(path, fs::Permissions::from_mode(private_file_mode()))?;
     Ok(file)
-}
-
-#[cfg(windows)]
-fn open_private_append(path: &Path) -> io::Result<File> {
-    reject_symlink(path)?;
-    OpenOptions::new()
-        .read(true)
-        .create(true)
-        .append(true)
-        .open(path)
-}
-
-#[cfg(not(any(unix, windows)))]
-fn open_private_append(path: &Path) -> io::Result<File> {
-    OpenOptions::new()
-        .read(true)
-        .create(true)
-        .append(true)
-        .open(path)
 }
 
 /// Atomically replace `path` with private file contents.
@@ -837,7 +552,6 @@ fn write_private_atomic_with_ops<O: AtomicWriteOps>(
         ops.write_all(&mut file, bytes)?;
         ops.sync_file(&file)?;
         drop(file);
-        #[cfg(unix)]
         fs::set_permissions(&tmp, fs::Permissions::from_mode(private_file_mode()))?;
         ops.rename(&tmp, path)?;
         ops.sync_parent(path)?;
@@ -855,39 +569,11 @@ pub fn write_private_atomic_json<T: Serialize>(path: &Path, value: &T) -> io::Re
     write_private_atomic(path, &json)
 }
 
-#[cfg(unix)]
 fn open_no_symlink(path: &Path) -> io::Result<File> {
     let mut opts = OpenOptions::new();
     opts.read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     opts.open(path)
-}
-
-#[cfg(windows)]
-fn open_no_symlink(path: &Path) -> io::Result<File> {
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    };
-
-    let mut options = OpenOptions::new();
-    options
-        .read(true)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    let file = options.open(path)?;
-    let metadata = file.metadata()?;
-    if is_windows_reparse_point(&metadata) {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("refusing reparse-point path {}", path.display()),
-        ));
-    }
-    Ok(file)
-}
-
-#[cfg(not(any(unix, windows)))]
-fn open_no_symlink(path: &Path) -> io::Result<File> {
-    OpenOptions::new().read(true).open(path)
 }
 
 /// Open a regular file for reading, rejecting symlinks/reparse points.
@@ -915,7 +601,6 @@ pub struct VolumeSpace {
 }
 
 /// User-available and total bytes on the volume containing `path`.
-#[cfg(unix)]
 pub fn volume_space(path: &Path) -> io::Result<VolumeSpace> {
     use std::ffi::CString;
     use std::mem::MaybeUninit;
@@ -942,30 +627,6 @@ pub fn volume_space(path: &Path) -> io::Result<VolumeSpace> {
     })
 }
 
-#[cfg(windows)]
-pub fn volume_space(path: &Path) -> io::Result<VolumeSpace> {
-    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-    let path = wide_path(path)?;
-    let (mut available, mut total) = (0u64, 0u64);
-    // SAFETY: `path` is NUL-terminated and the two output pointers are live `u64` storage;
-    // the unused third result is explicitly null.
-    if unsafe {
-        GetDiskFreeSpaceExW(
-            path.as_ptr(),
-            &mut available,
-            &mut total,
-            std::ptr::null_mut(),
-        )
-    } == 0
-    {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(VolumeSpace {
-        available_bytes: available,
-        total_bytes: total,
-    })
-}
-
 /// Stable kernel identity for one open regular file. Content equality is deliberately not a
 /// substitute: callers use this to prove that two names reference the same inode/file record
 /// before removing either name.
@@ -975,42 +636,12 @@ pub(crate) struct FileObjectId {
     file: u64,
 }
 
-#[cfg(unix)]
 pub(crate) fn file_object_id(file: &File) -> io::Result<FileObjectId> {
     let metadata = file.metadata()?;
     Ok(FileObjectId {
         volume: metadata.dev(),
         file: metadata.ino(),
     })
-}
-
-#[cfg(windows)]
-pub(crate) fn file_object_id(file: &File) -> io::Result<FileObjectId> {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
-    };
-
-    // SAFETY: the structure is plain Win32 output storage and is initialized by the API before
-    // any field is inspected.
-    let mut information: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
-    // SAFETY: `file` owns a live handle for this call and `information` is writable for the full
-    // BY_HANDLE_FILE_INFORMATION result.
-    if unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut information) } == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(FileObjectId {
-        volume: u64::from(information.dwVolumeSerialNumber),
-        file: (u64::from(information.nFileIndexHigh) << 32) | u64::from(information.nFileIndexLow),
-    })
-}
-
-#[cfg(not(any(unix, windows)))]
-pub(crate) fn file_object_id(_file: &File) -> io::Result<FileObjectId> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "stable file identity is unsupported on this platform",
-    ))
 }
 
 /// Read a regular file, rejecting symlinks on Unix.
@@ -1064,7 +695,6 @@ pub(crate) fn read_private_file_limited(path: &Path, max_bytes: u64) -> io::Resu
     })?;
     let parent_meta = fs::symlink_metadata(parent)?;
 
-    #[cfg(unix)]
     if !parent_meta.is_dir()
         || parent_meta.file_type().is_symlink()
         || !is_owned_by_current_user(&parent_meta)
@@ -1079,22 +709,6 @@ pub(crate) fn read_private_file_limited(path: &Path, max_bytes: u64) -> io::Resu
         ));
     }
 
-    #[cfg(windows)]
-    if !parent_meta.is_dir() || is_windows_reparse_point(&parent_meta) {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("refusing non-private parent: {}", parent.display()),
-        ));
-    }
-
-    #[cfg(not(any(unix, windows)))]
-    if !parent_meta.is_dir() {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("refusing non-directory parent: {}", parent.display()),
-        ));
-    }
-
     let file = open_no_symlink(path)?;
     let meta = file.metadata()?;
     if !meta.is_file() {
@@ -1104,15 +718,6 @@ pub(crate) fn read_private_file_limited(path: &Path, max_bytes: u64) -> io::Resu
         ));
     }
 
-    #[cfg(windows)]
-    if is_windows_reparse_point(&meta) {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("refusing private file reparse point: {}", path.display()),
-        ));
-    }
-
-    #[cfg(unix)]
     if !is_owned_by_current_user(&meta) || meta.permissions().mode() & 0o7777 != private_file_mode()
     {
         return Err(io::Error::new(

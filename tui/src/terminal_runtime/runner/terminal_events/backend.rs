@@ -8,7 +8,6 @@ use crate::terminal_policy::CPR_TOTAL_TIMEOUT;
 use super::InputBackend;
 use super::liveness::{EvidenceDomain, LivenessStage, ProbeOutcome};
 use super::output_gate::{LivenessOutputError, OutputRole, TerminalOutputLock};
-#[cfg(unix)]
 use super::owner_probe::{OwnerProbeCheck, OwnerProbeDomain, TerminalOwnerProbe};
 
 #[cfg(not(test))]
@@ -56,7 +55,6 @@ pub(super) struct CrosstermInput {
     output_lock: TerminalOutputLock,
     heartbeat_generation: u64,
     owner_generation: u64,
-    #[cfg(unix)]
     owner: TerminalOwnerProbe,
 }
 
@@ -66,7 +64,6 @@ impl CrosstermInput {
             output_lock,
             heartbeat_generation: 0,
             owner_generation: 0,
-            #[cfg(unix)]
             owner: TerminalOwnerProbe::detect_with(|key| std::env::var_os(key)),
         }
     }
@@ -75,25 +72,18 @@ impl CrosstermInput {
 impl InputBackend for CrosstermInput {
     fn check_owner_attached(&mut self) -> Vec<ProbeOutcome> {
         self.owner_generation = self.owner_generation.wrapping_add(1).max(1);
-        #[cfg(unix)]
-        {
-            match self.owner.check() {
-                OwnerProbeCheck::Direct => vec![ProbeOutcome::NoEvidence],
-                OwnerProbeCheck::Layers(checks) => checks
-                    .into_iter()
-                    .map(|check| {
-                        let domain = owner_domain(check.domain);
-                        match check.result {
-                            Ok(()) => ProbeOutcome::Alive(domain),
-                            Err(error) => ProbeOutcome::owner(domain, error, self.owner_generation),
-                        }
-                    })
-                    .collect(),
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            vec![ProbeOutcome::NoEvidence]
+        match self.owner.check() {
+            OwnerProbeCheck::Direct => vec![ProbeOutcome::NoEvidence],
+            OwnerProbeCheck::Layers(checks) => checks
+                .into_iter()
+                .map(|check| {
+                    let domain = owner_domain(check.domain);
+                    match check.result {
+                        Ok(()) => ProbeOutcome::Alive(domain),
+                        Err(error) => ProbeOutcome::owner(domain, error, self.owner_generation),
+                    }
+                })
+                .collect(),
         }
     }
 
@@ -145,7 +135,6 @@ impl InputBackend for CrosstermInput {
     }
 }
 
-#[cfg(unix)]
 fn owner_domain(domain: OwnerProbeDomain) -> EvidenceDomain {
     match domain {
         OwnerProbeDomain::Environment => EvidenceDomain::OwnerEnvironment,

@@ -753,7 +753,6 @@ mod tests {
         assert!(load_store_set(&fixture.paths).unwrap().is_none());
     }
 
-    #[cfg(unix)]
     #[test]
     fn installed_files_are_owner_only() {
         use std::os::unix::fs::PermissionsExt as _;

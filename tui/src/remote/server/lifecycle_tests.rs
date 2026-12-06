@@ -19,7 +19,6 @@ async fn instance_guard_drop_latches_hub_and_aborts_accept_fallback() {
     let abort_handle = serve_task.abort_handle();
     let endpoint_lease = Arc::new(EndpointLease::new(
         session_socket_tests::test_endpoint("guard-abort-fallback"),
-        #[cfg(unix)]
         None,
     ));
     endpoint_lease.finish_publication(None);

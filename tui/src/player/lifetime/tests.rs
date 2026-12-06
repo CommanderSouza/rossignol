@@ -172,7 +172,6 @@ async fn stale_registration_drop_cannot_clear_a_reused_slot() {
     reset_media_registry_for_test();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn watchdog_kill_between_ready_and_mpv_publication_wins_fail_closed() {
     use std::process::Stdio;
@@ -201,7 +200,6 @@ async fn watchdog_kill_between_ready_and_mpv_publication_wins_fail_closed() {
     reset_media_registry_for_test();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn out_of_band_shutdown_never_signals_the_recorded_actual_pid() {
     use std::process::Stdio;
@@ -343,7 +341,6 @@ fn reap_orphans_discards_corrupt_and_stale_lifelines_without_killing() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn legacy_identityless_record_never_kills_a_live_process() {
     use std::process::Stdio;
@@ -384,7 +381,6 @@ fn legacy_identityless_record_never_kills_a_live_process() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn exact_marker_reaper_pins_kills_and_retains_until_gone() {
     use std::process::Stdio;

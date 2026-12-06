@@ -84,7 +84,6 @@ fn existing_cookies_file_keeps_a_present_file() {
     let _ = std::fs::remove_file(path);
 }
 
-#[cfg(unix)]
 #[test]
 fn existing_cookies_file_rejects_symlink() {
     let root = std::env::temp_dir().join(format!(
@@ -177,12 +176,9 @@ fn external_tool_cookies_are_imported_to_private_data_dir() {
         cfg.download_runtime(Some(imported.clone())).cookies_file,
         Some(imported.clone())
     );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(&imported).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o600);
-    }
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(&imported).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
     let _ = std::fs::remove_dir_all(root);
 }
 

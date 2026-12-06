@@ -51,27 +51,8 @@ fn link_failure_allows_move(error: &io::Error) -> bool {
         return true;
     }
 
-    #[cfg(unix)]
     if error.raw_os_error().is_some_and(|code| {
         code == libc::EOPNOTSUPP || code == libc::ENOTSUP || code == libc::EMLINK
-    }) {
-        return true;
-    }
-
-    #[cfg(windows)]
-    if error.raw_os_error().is_some_and(|code| {
-        use windows_sys::Win32::Foundation::{
-            ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED, ERROR_PRIVILEGE_NOT_HELD,
-            ERROR_TOO_MANY_LINKS,
-        };
-        [
-            ERROR_INVALID_FUNCTION,
-            ERROR_NOT_SUPPORTED,
-            ERROR_PRIVILEGE_NOT_HELD,
-            ERROR_TOO_MANY_LINKS,
-        ]
-        .into_iter()
-        .any(|expected| code == expected as i32)
     }) {
         return true;
     }
@@ -79,7 +60,6 @@ fn link_failure_allows_move(error: &io::Error) -> bool {
     false
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn platform_move_fallback(
     temp: &Path,
     final_path: &Path,
@@ -89,18 +69,6 @@ fn platform_move_fallback(
     Ok(Outcome::Moved)
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn platform_move_fallback(
-    _temp: &Path,
-    _final_path: &Path,
-    hard_link_error: io::Error,
-) -> io::Result<Outcome> {
-    // Other platforms retain the fail-closed hard-link-only behavior until they have a reviewed
-    // atomic exclusive-rename primitive.
-    Err(hard_link_error)
-}
-
-#[cfg(target_os = "linux")]
 fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt as _;
@@ -127,31 +95,6 @@ fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     } else {
         Err(io::Error::last_os_error())
     }
-}
-
-#[cfg(target_os = "macos")]
-fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt as _;
-
-    let from = CString::new(from.as_os_str().as_bytes())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "source path contains NUL"))?;
-    let to = CString::new(to.as_os_str().as_bytes()).map_err(|_| {
-        io::Error::new(io::ErrorKind::InvalidInput, "destination path contains NUL")
-    })?;
-    // SAFETY: both C strings are live and NUL-terminated for this call. RENAME_EXCL makes the
-    // same-directory rename atomic and guarantees an existing destination is never replaced.
-    let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-#[cfg(windows)]
-fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
-    super::windows_private::move_no_replace(from, to)
 }
 
 /// Finish durability and temp-link cleanup after publication has already succeeded.
@@ -234,14 +177,8 @@ where
     final_path.to_path_buf()
 }
 
-#[cfg(unix)]
 pub(super) fn sync_directory(directory: &Path) -> io::Result<()> {
     fs::File::open(directory)?.sync_all()
-}
-
-#[cfg(not(unix))]
-pub(super) fn sync_directory(_directory: &Path) -> io::Result<()> {
-    Ok(())
 }
 
 #[cfg(test)]
@@ -361,7 +298,6 @@ mod tests {
         fs::remove_dir_all(directory).expect("cleanup");
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn platform_exclusive_move_consumes_the_temp_name() {
         let directory = test_directory("exclusive-move");
@@ -376,7 +312,6 @@ mod tests {
         fs::remove_dir_all(directory).expect("cleanup");
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn platform_exclusive_move_never_replaces_an_existing_destination() {
         let directory = test_directory("exclusive-move-collision");

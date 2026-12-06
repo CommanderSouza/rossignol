@@ -210,23 +210,11 @@ pub(super) fn run_json() -> i32 {
 }
 
 fn terminal_input_backend() -> &'static str {
-    if cfg!(unix) {
-        "unix_mio_nonblocking_tty"
-    } else if cfg!(windows) {
-        "windows_console"
-    } else {
-        "unsupported"
-    }
+    "unix_mio_nonblocking_tty"
 }
 
 fn terminal_output_backend() -> &'static str {
-    if cfg!(unix) {
-        "unix_nonblocking_tty"
-    } else if cfg!(windows) {
-        "windows_console"
-    } else {
-        "unsupported"
-    }
+    "unix_nonblocking_tty"
 }
 
 fn terminal_family(
@@ -323,7 +311,6 @@ fn owner_context(term: Option<&str>) -> (Vec<&'static str>, &'static str, Vec<St
     (layers, mode, warnings)
 }
 
-#[cfg(unix)]
 fn same_terminal_device(stdin_is_tty: bool, stdout_is_tty: bool) -> Option<bool> {
     if !stdin_is_tty || !stdout_is_tty {
         return None;
@@ -331,11 +318,6 @@ fn same_terminal_device(stdin_is_tty: bool, stdout_is_tty: bool) -> Option<bool>
     let stdin_stat = rustix::fs::fstat(std::io::stdin()).ok()?;
     let stdout_stat = rustix::fs::fstat(std::io::stdout()).ok()?;
     Some(stdin_stat.st_rdev == stdout_stat.st_rdev)
-}
-
-#[cfg(not(unix))]
-fn same_terminal_device(_stdin_is_tty: bool, _stdout_is_tty: bool) -> Option<bool> {
-    None
 }
 
 pub(super) fn terminal_native_image_hint(

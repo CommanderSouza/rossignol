@@ -1,4 +1,3 @@
-#[cfg(unix)]
 use std::fs::File;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -494,12 +493,10 @@ fn pretty_json(value: &impl Serialize) -> Result<Vec<u8>, PersonalStateError> {
 }
 
 fn write_new_private_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    #[cfg(unix)]
     use std::os::unix::fs::OpenOptionsExt as _;
 
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
-    #[cfg(unix)]
     options.mode(0o600);
     let mut file = options.open(path)?;
     file.write_all(bytes)?;
@@ -509,11 +506,8 @@ fn write_new_private_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 fn ensure_private_directory(path: &Path) -> io::Result<()> {
     ensure_real_directory(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
-    }
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
     Ok(())
 }
 
@@ -536,22 +530,13 @@ fn ensure_real_directory(path: &Path) -> io::Result<()> {
 
 fn ensure_private_directory_new(path: &Path) -> io::Result<()> {
     fs::create_dir(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
-    }
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
     Ok(())
 }
 
-#[cfg(unix)]
 fn sync_directory(path: &Path) -> io::Result<()> {
     File::open(path)?.sync_all()
-}
-
-#[cfg(not(unix))]
-fn sync_directory(_path: &Path) -> io::Result<()> {
-    Ok(())
 }
 
 fn regular_file_exists(path: &Path) -> io::Result<bool> {

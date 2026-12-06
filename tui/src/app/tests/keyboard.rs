@@ -492,26 +492,3 @@ fn any_user_binding_of_backspace_turns_the_alias_off() {
         "Backspace bound to Back must close the popup, not delete a row"
     );
 }
-
-#[cfg(target_os = "macos")]
-#[test]
-fn mac_backspace_removes_the_selected_queue_popup_row() {
-    let mut app = app_playing(3, 0);
-    app.queue_popup.open = true;
-    app.queue_popup.cursor = 2;
-    app.queue_popup.anchor = 2;
-    app.update(Msg::Key(key(KeyCode::Backspace)));
-    assert_eq!(app.queue.len(), 2);
-    assert_eq!(current(&app), "id0");
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn mac_backspace_deletes_a_playlist_like_the_delete_key() {
-    let mut app = app_with_playlists();
-    app.update(Msg::Key(key(KeyCode::Backspace)));
-    assert_eq!(
-        app.library_ui.confirm_playlist_delete.as_deref(),
-        Some("alpha")
-    );
-}

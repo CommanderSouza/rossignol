@@ -6,21 +6,18 @@
 //! state it found it in (RAII guard below).
 
 use std::io;
-#[cfg(unix)]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
 use crate::player::lifetime::ShutdownLatch;
-#[cfg(unix)]
 use crate::terminal_policy::NORMAL_RESTORE_TIMEOUT;
 use crate::terminal_policy::STARTUP_OUTPUT_TIMEOUT;
 use crate::tui::PreTuiOutput;
 
 pub const CHOOSER_TIMEOUT: Duration = Duration::from_secs(30);
 const POLL_TICK: Duration = Duration::from_millis(250);
-#[cfg(unix)]
 const CANCELLATION_POLL: Duration = Duration::from_millis(25);
 const OUTPUT_LABEL: &str = "second-launch chooser output";
 
@@ -87,14 +84,10 @@ impl Drop for RawModeGuard {
 }
 
 fn restore_raw_mode() -> io::Result<()> {
-    #[cfg(unix)]
     return crate::tui::bounded_raw_mode_restore(
         "second-launch chooser raw-mode restore",
         NORMAL_RESTORE_TIMEOUT,
     );
-
-    #[cfg(not(unix))]
-    crossterm::terminal::disable_raw_mode()
 }
 
 /// Render the menu and block for a decision. Timeout, process shutdown, and read errors quit.
@@ -114,17 +107,12 @@ pub fn prompt(
     }
     let output = PreTuiOutput::open_until(deadline, STARTUP_OUTPUT_TIMEOUT)?;
 
-    #[cfg(unix)]
     let cancellation = output.cancellation();
-    #[cfg(unix)]
     return with_shutdown_cancellation(
         shutdown,
         move || cancellation.cancel(),
         move || prompt_with_output(output, deadline, owner, shutdown),
     );
-
-    #[cfg(not(unix))]
-    prompt_with_output(output, deadline, owner, shutdown)
 }
 
 fn prompt_with_output(
@@ -205,20 +193,14 @@ fn write_status_blocking(mut message: String, shutdown: &ShutdownLatch) -> io::R
         })?;
     let mut output = PreTuiOutput::open_until(deadline, STARTUP_OUTPUT_TIMEOUT)?;
 
-    #[cfg(unix)]
     let cancellation = output.cancellation();
-    #[cfg(unix)]
     return with_shutdown_cancellation(
         shutdown,
         move || cancellation.cancel(),
         move || output.write_bytes(OUTPUT_LABEL, message.as_bytes()),
     );
-
-    #[cfg(not(unix))]
-    output.write_bytes(OUTPUT_LABEL, message.as_bytes())
 }
 
-#[cfg(unix)]
 fn with_shutdown_cancellation<T, C>(
     shutdown: &ShutdownLatch,
     cancel: C,

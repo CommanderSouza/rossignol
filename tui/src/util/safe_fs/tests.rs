@@ -105,20 +105,6 @@ fn windows_change_time_requires_a_positive_generation() {
     );
 }
 
-#[cfg(windows)]
-#[test]
-fn windows_file_change_time_uses_a_transient_handle() {
-    let dir = temp_root("file-change-time");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("artifact.json");
-    fs::write(&path, b"{}").unwrap();
-
-    assert!(windows_file_change_time(&path).unwrap() > 0);
-    // The helper's local handle has already been dropped, so the artifact is not pinned.
-    fs::remove_file(&path).unwrap();
-    fs::remove_dir_all(dir).unwrap();
-}
-
 fn atomic_temp_paths(path: &Path) -> Vec<PathBuf> {
     let parent = path.parent().expect("test target has a parent");
     let file_name = path
@@ -148,7 +134,6 @@ fn writes_and_reads_private_file() {
     let _ = fs::remove_dir_all(dir);
 }
 
-#[cfg(unix)]
 #[test]
 fn advisory_lock_drop_unlocks_even_if_a_cloned_descriptor_outlives_the_guard() {
     let dir = temp_root("advisory-lock-cloned-fd");
@@ -180,7 +165,6 @@ fn durable_private_directory_creation_publishes_each_component() {
     ensure_private_dir_durable(&nested).unwrap();
     assert!(nested.is_dir());
     ensure_private_dir_durable(&nested).unwrap();
-    #[cfg(unix)]
     for path in [
         root.as_path(),
         &root.join("one"),
@@ -195,7 +179,6 @@ fn durable_private_directory_creation_publishes_each_component() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[cfg(unix)]
 #[test]
 fn durable_private_directory_creation_does_not_repermission_shared_parent() {
     let shared = temp_root("durable-private-shared-parent");
@@ -218,7 +201,6 @@ fn durable_private_directory_creation_does_not_repermission_shared_parent() {
     let _ = fs::remove_dir_all(shared);
 }
 
-#[cfg(unix)]
 #[test]
 fn durable_private_directory_creation_rejects_requested_symlink() {
     use std::os::unix::fs::symlink;
@@ -248,21 +230,6 @@ fn durable_output_directory_syncs_each_new_component() {
 
     assert_eq!(synced, vec![shared.join("one"), nested]);
     let _ = fs::remove_dir_all(shared);
-}
-
-#[cfg(windows)]
-#[test]
-fn windows_atomic_write_replaces_existing_target() {
-    let dir = temp_root("windows-atomic-replace");
-    let path = dir.join("queue.jsonl");
-    write_private_atomic(&path, b"old queue\n").expect("seed existing target");
-
-    write_private_atomic(&path, b"compacted queue\n")
-        .expect("MoveFileExW atomically replaces an existing target");
-
-    assert_eq!(fs::read(&path).unwrap(), b"compacted queue\n");
-    assert!(atomic_temp_paths(&path).is_empty());
-    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -366,7 +333,6 @@ fn durable_append_separates_valid_tail_without_terminal_newline() {
     let dir = temp_root("append-valid-tail");
     let path = dir.join("queue.jsonl");
     write_private_atomic(&path, br#"{"sequence":1}"#).unwrap();
-    #[cfg(unix)]
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
 
     append_private_jsonl_durable(&path, r#"{"sequence":2}"#).unwrap();
@@ -375,7 +341,6 @@ fn durable_append_separates_valid_tail_without_terminal_newline() {
         fs::read_to_string(&path).unwrap(),
         "{\"sequence\":1}\n{\"sequence\":2}\n"
     );
-    #[cfg(unix)]
     assert_eq!(
         fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         private_file_mode(),
@@ -384,7 +349,6 @@ fn durable_append_separates_valid_tail_without_terminal_newline() {
     let _ = fs::remove_dir_all(dir);
 }
 
-#[cfg(unix)]
 #[test]
 fn private_modes_are_enforced() {
     let dir = temp_root("modes");
@@ -402,7 +366,6 @@ fn private_modes_are_enforced() {
     let _ = fs::remove_dir_all(dir);
 }
 
-#[cfg(unix)]
 #[test]
 fn symlink_reads_and_appends_are_rejected() {
     use std::os::unix::fs::symlink;
@@ -436,7 +399,6 @@ fn bounded_regular_reads_enforce_the_hard_byte_cap() {
     let _ = fs::remove_dir_all(dir);
 }
 
-#[cfg(unix)]
 #[test]
 fn bounded_read_rejects_raced_path_swap_to_symlink() {
     use std::os::unix::fs::symlink;
@@ -458,7 +420,6 @@ fn bounded_read_rejects_raced_path_swap_to_symlink() {
     let _ = fs::remove_dir_all(dir);
 }
 
-#[cfg(unix)]
 #[test]
 fn bounded_read_rejects_fifo_without_blocking_on_open() {
     use std::os::unix::fs::OpenOptionsExt as _;
@@ -492,26 +453,6 @@ fn bounded_read_rejects_fifo_without_blocking_on_open() {
         "a FIFO replacement must be rejected before a blocking read"
     );
     watchdog.join().unwrap();
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[cfg(windows)]
-#[test]
-fn reparse_point_reads_and_appends_are_rejected() {
-    use std::os::windows::fs::symlink_file;
-
-    let dir = temp_root("reparse");
-    fs::create_dir_all(&dir).unwrap();
-    let real = dir.join("real");
-    let link = dir.join("link");
-    fs::write(&real, b"secret").unwrap();
-    if symlink_file(&real, &link).is_err() {
-        let _ = fs::remove_dir_all(dir);
-        return;
-    }
-    assert!(read_no_symlink(&link).is_err());
-    assert!(append_private_jsonl(&link, r#"{"overwrite":true}"#).is_err());
-    assert_eq!(fs::read(&real).unwrap(), b"secret");
     let _ = fs::remove_dir_all(dir);
 }
 

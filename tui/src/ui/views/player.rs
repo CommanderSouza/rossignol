@@ -257,7 +257,7 @@ const MIN_LYRICS_ROWS: u16 = 3;
 /// Compose the central Player stage once, then draw its artwork and lyrics foreground. The
 /// responsive geometry helper preserves the classic Top stack and prefers a side-by-side Bottom
 /// layout; when artwork is unavailable, lyrics receive the whole filler.
-fn render_filler(frame: &mut Frame, app: &App, mut area: Rect) {
+fn render_filler(frame: &mut Frame, app: &App, area: Rect) {
     app.art.rect.set(None);
     if app.lyrics.visible {
         super::player_lyrics::render(frame, app, area);

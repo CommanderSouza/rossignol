@@ -6,7 +6,7 @@ Rossignol is an audio-only terminal player in the Noctalia app family. It brings
 
 ## Build and run
 
-Install Rust, OpenSSL development headers, mpv, yt-dlp, and FFmpeg through your distro. The desktop launcher uses Kitty with the `local.rossignol.Player` app ID for its own app entry and dock icon.
+Install Rust, OpenSSL development headers, mpv, yt-dlp, and FFmpeg through your distro. Rossignol runs the `yt-dlp` and `mpv` found on `PATH`, so keep yt-dlp current with your package manager. The desktop launcher uses Kitty with the `local.rossignol.Player` app ID for its own app entry and dock icon.
 
 ```sh
 cargo build --locked --release --manifest-path tui/Cargo.toml --bin rossignol

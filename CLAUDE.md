@@ -27,7 +27,7 @@ the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher
   `streaming_reducer.rs`, `media_reducer.rs`, `navigation.rs` for tab/music-source switching).
   Tests live in `app/tests/` (helpers in `support.rs`).
 - `runtime/` + `runtime.rs` owner loop: runs `Cmd`s, talks to the actors, feeds results back
-  as `Msg` (`runtime/dispatch.rs`). `rossignol data export|import` lives in `data_cli.rs`.
+  as `Msg` (`runtime/dispatch.rs`).
 - `ui/` rendering: `ui/mod.rs` picks the screen, `ui/views/*` one file per screen (player, search,
   library, local, lyrics in `player_lyrics.rs`, ai, settings/, help, about),
   `ui/control_box/` transport bar and status line, `ui/layout.rs` size tiers, `ui/mascot/` Clawd,
@@ -44,9 +44,10 @@ the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher
   form fields and tabs; `keymap/` actions (`metadata.rs`), default chords (`defaults.rs`), parsing.
 - Persistence: `persist.rs` + `persist/` journaled writes and recovery; `library.rs`, `playlists.rs`,
   `signals.rs`, `session.rs`, `personal_state/` (ledger with multi-device code, left as is),
-  `data_export*`, `paths.rs` (config/data/cache dirs).
-- `tools/` yt-dlp management (`rossignol tools ...`), `doctor/` diagnostics, `util/` helpers,
-  `test_util/` test support.
+  `paths.rs` (config/data/cache dirs).
+- `tools.rs` builds the system `yt-dlp` and `mpv` commands from `PATH` (JS runtime, cookies, failure
+  classification, mpv ytdl options); `doctor/` diagnostics, `util/` helpers, `test_util/` test support.
+- `listening/` and `app/listening_ui*`: bookmarks, resume points and DJ presets (Ctrl+B).
 
 ## Build and test
 
@@ -55,7 +56,7 @@ Rust comes from mise, not pacman: if `cargo` is missing,
 
 - `cargo build --release --locked` (must stay warning-free)
 - `cargo test --release --locked --lib` (about 10 s once built; all tests must pass)
-- `cargo clippy --release --locked` (clean for our own code)
+- `cargo clippy --release --locked --all-targets` (clean for our own code)
 - Target one test: `cargo test --release --locked --lib <filter>`.
 - Manual runs never touch the real profile. Use scratch dirs:
   `YTM_CONFIG_DIR=$d/c YTM_DATA_DIR=$d/d YTM_CACHE_DIR=$d/k XDG_RUNTIME_DIR=$d/r tui/target/release/rossignol`.
@@ -77,7 +78,7 @@ Rust is not a pacman package, so put mise's cargo on PATH first.
 - Old config and state files must keep loading: serde ignores unknown fields (never add
   `deny_unknown_fields` to the config); removed settings just disappear on the next save.
 - Keep on-disk and wire names even when they say yututui/ytt: `.ytt.json` download sidecars,
-  `.ytt-tag-backup`, personal-data export kinds (`yututui_personal_data_export`, ...), digest salts,
+  `.ytt-tag-backup`, the personal-state ledger kind (`yututui_personal_state`), digest salts,
   the `OperationOrigin::WebDav` serde tag, `StoreKind::RomanizedTitles`, all `YTM_*` / `YTM_TUI_*`
   env vars, `yututui-core` crate name.
 - Keep Windows Terminal detection (`WT_SESSION`, Win32 input mode); it is used under WSL.

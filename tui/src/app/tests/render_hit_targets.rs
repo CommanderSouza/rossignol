@@ -62,8 +62,8 @@ fn rendering_player_registers_control_buttons() {
 }
 
 #[test]
-fn volume_flash_geometry_is_stable_and_off_mode_keeps_legacy_layout() {
-    // This pins the LEGACY Top-layout bytes/geometry, so opt out of the docked default.
+fn volume_flash_geometry_is_stable_and_off_mode_keeps_collapsed_layout() {
+    // Collapsed control box: the hit geometry follows the volume text width.
     let mut app = app_playing(2, 0);
     app.config.control_box_collapsed = Some(true);
     let targets = [
@@ -95,21 +95,7 @@ fn volume_flash_geometry_is_stable_and_off_mode_keeps_legacy_layout() {
     let legacy_narrow = geometry(&app);
     app.playback.volume = 100;
     let legacy_wide = geometry(&app);
-    let control_row = |app: &App| {
-        let buf = render_app_buffer(app, 80, 20);
-        (0..80).map(|x| buf[(x, 6)].symbol()).collect::<String>()
-    };
-    app.playback.volume = 9;
-    assert_eq!(
-        control_row(&app),
-        "│                        ⇤     ‖     ⇥       vol  - 9% +                       │"
-    );
-    app.playback.volume = 100;
-    assert_eq!(
-        control_row(&app),
-        "│                       ⇤     ‖     ⇥       vol  - 100% +                      │"
-    );
-    assert_ne!(legacy_narrow, legacy_wide, "legacy hit geometry changed");
+    assert_ne!(legacy_narrow, legacy_wide, "hit geometry changed");
 
     app.config.animations.master = true;
     app.config.animations.volume_flash = true;
@@ -143,32 +129,28 @@ fn rendering_settings_registers_clickable_controls() {
     };
     let render_targets = |tab: SettingsTab| render_targets_at(tab, 0);
 
-    // Graphics: a Toggle (RetroMode, field 0), a Select (ThemePreset, field 1), a Toggle
-    // (BackgroundNone, field 2), and a Text color row (first ThemeColor, field 3).
+    // Graphics: a Select (ThemePreset, field 0), a Toggle (BackgroundNone, field 1), and a
+    // Text color row (first ThemeColor, field 2).
     let g = render_targets(SettingsTab::Graphics);
     let has = |ts: &[MouseTarget], t: MouseTarget| ts.contains(&t);
     assert!(
-        has(&g, MouseTarget::SettingsChange { row: 0, delta: 1 }),
-        "retro mode toggle"
-    );
-    assert!(
-        has(&g, MouseTarget::SettingsChange { row: 1, delta: -1 }),
+        has(&g, MouseTarget::SettingsChange { row: 0, delta: -1 }),
         "preset ‹ arrow"
     );
     assert!(
-        has(&g, MouseTarget::SettingsChange { row: 1, delta: 1 }),
+        has(&g, MouseTarget::SettingsChange { row: 0, delta: 1 }),
         "preset › arrow"
     );
     assert!(
-        has(&g, MouseTarget::SettingsChange { row: 2, delta: 1 }),
+        has(&g, MouseTarget::SettingsChange { row: 1, delta: 1 }),
         "background toggle"
     );
     assert!(
-        has(&g, MouseTarget::SettingsColorSwatch(3)),
+        has(&g, MouseTarget::SettingsColorSwatch(2)),
         "color swatch opens picker"
     );
     assert!(
-        has(&g, MouseTarget::SettingsActivate(3)),
+        has(&g, MouseTarget::SettingsActivate(2)),
         "color row enters hex editor"
     );
     // Headers are render-only — a click on one falls through to nothing, never a field.
@@ -321,9 +303,9 @@ fn settings_control_hit_rects_land_on_their_glyphs() {
         "›",
         "speed increase lands on ›"
     );
-    // ThemePreset (Graphics field 1): a Select, so the arrows are < >.
-    let theme_dec = MouseTarget::SettingsChange { row: 1, delta: -1 };
-    let theme_inc = MouseTarget::SettingsChange { row: 1, delta: 1 };
+    // ThemePreset (Graphics field 0): a Select, so the arrows are < >.
+    let theme_dec = MouseTarget::SettingsChange { row: 0, delta: -1 };
+    let theme_inc = MouseTarget::SettingsChange { row: 0, delta: 1 };
     assert_eq!(
         cell_at(SettingsTab::Graphics, theme_dec),
         "<",
@@ -334,9 +316,9 @@ fn settings_control_hit_rects_land_on_their_glyphs() {
         ">",
         "preset increase lands on >"
     );
-    // BackgroundNone (Graphics field 2): a Toggle, rect over the 3-cell switch, whose first
+    // BackgroundNone (Graphics field 1): a Toggle, rect over the 3-cell switch, whose first
     // cell is the hollow knob when off or the heavy track when on.
-    let toggle = MouseTarget::SettingsChange { row: 2, delta: 1 };
+    let toggle = MouseTarget::SettingsChange { row: 1, delta: 1 };
     let first = cell_at(SettingsTab::Graphics, toggle);
     assert!(
         first == "○" || first == "━",

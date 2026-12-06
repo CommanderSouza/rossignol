@@ -231,19 +231,19 @@ fn settings_keys_lists_radio_normal_mode_binding() {
         "Keys tab should show player bindings"
     );
     assert!(
-        text.contains("Radio/Normal mode"),
+        text.contains("Browse radio stations"),
         "Keys tab should list the mode-switch action"
     );
     assert!(
-        text.contains("Alt+Shift+R"),
+        text.contains("M-⇧r"),
         "Keys tab should show the default mode-switch key"
     );
     assert!(
-        text.contains("Enter / exit Local Deck"),
+        text.contains("Open Local Library"),
         "Keys tab should list the Local Deck mode binding"
     );
     assert!(
-        text.contains("Alt+Shift+L"),
+        text.contains("M-⇧l"),
         "Keys tab should show the default Local Deck key"
     );
 }
@@ -262,11 +262,11 @@ fn help_overlay_shows_player_radio_normal_mode_binding() {
         .collect();
 
     assert!(
-        text.contains("Radio/Normal mode"),
+        text.contains("Browse radio stations"),
         "Help should show the player-only mode-switch action"
     );
     assert!(
-        text.contains("Alt+Shift+R"),
+        text.contains("M-⇧r"),
         "Help should show the default mode-switch key"
     );
 }
@@ -425,7 +425,7 @@ fn settings_context_menu_fallback_is_rendered_rebindable_and_persisted() {
 
     let before = render_app_buffer(&app, 120, 40);
     assert!(buffer_contains(&before, "Open context menu"));
-    assert!(buffer_contains(&before, "Shift+F10"));
+    assert!(buffer_contains(&before, "⇧F10"));
 
     app.update(Msg::Key(key(KeyCode::Enter)));
     assert_eq!(
@@ -712,8 +712,7 @@ fn settings_theme_persists_when_closed_with_back() {
     }
     assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Graphics);
 
-    app.update(Msg::Key(key(KeyCode::Down))); // row 1 = ThemePreset
-    app.update(Msg::Key(key(KeyCode::Right))); // Default -> Midnight
+    app.update(Msg::Key(key(KeyCode::Right))); // row 0 = ThemePreset: Default -> Midnight
     assert_eq!(app.theme.preset, "midnight");
 
     let cmds = update_and_admit(&mut app, Msg::Key(key(KeyCode::Char('q'))));

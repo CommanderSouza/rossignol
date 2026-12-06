@@ -310,7 +310,7 @@ pub(super) fn focus_settings_field(app: &mut App, tab: SettingsTab, field: Field
 
 pub(super) fn focus_reset_all(app: &mut App) {
     app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings (General tab)
-    for _ in 0..SettingsTab::General.fields().len() - 1 {
+    for _ in 0..SettingsTab::General.fields().len() - 2 {
         app.update(Msg::Key(key(KeyCode::Down)));
     }
     assert_eq!(

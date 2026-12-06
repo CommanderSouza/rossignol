@@ -98,7 +98,7 @@ fn tabs_step_and_wrap() {
 #[test]
 fn graphics_tab_groups_theme_colors_and_animations() {
     let f = SettingsTab::Graphics.fields();
-    assert_eq!(f.len(), 2 + ThemeRole::ALL.len() + 29);
+    assert_eq!(f.len(), 2 + ThemeRole::ALL.len() + 28);
     assert_eq!(f[0], Field::ThemePreset);
     assert_eq!(f[1], Field::BackgroundNone);
     assert!(matches!(f[2], Field::ThemeColor(_)));
@@ -119,7 +119,7 @@ fn graphics_tab_groups_theme_colors_and_animations() {
     assert_eq!(total, f.len());
     assert_eq!(
         sections.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
-        vec![2, ThemeRole::ALL.len(), 3, 7, 7, 11, 1]
+        vec![2, ThemeRole::ALL.len(), 3, 7, 7, 11]
     );
     assert_eq!(
         sections

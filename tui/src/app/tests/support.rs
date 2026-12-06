@@ -441,7 +441,6 @@ pub(super) fn bare_local(path: &str, title: &str) -> Song {
         playable: None,
         local_path: Some(PathBuf::from(path)),
         yt_video_id: None,
-        radio_country_code: None,
     }
 }
 

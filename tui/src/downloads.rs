@@ -273,7 +273,6 @@ impl DownloadStore {
                     origin_url: rec.origin_url.clone(),
                     duration_secs: rec.duration_secs,
                     yt_video_id: rec.yt_video_id.clone(),
-                    radio_country_code: None,
                     ..song
                 },
                 None => song,

@@ -21,16 +21,6 @@ pub fn is_valid_uuid(uuid: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// Normalize a station's two-letter country code.
-pub fn normalize_country_code(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.len() == 2 && trimmed.chars().all(|c| c.is_ascii_alphabetic()) {
-        trimmed.to_ascii_uppercase()
-    } else {
-        String::new()
-    }
-}
-
 /// Community-supplied text reaches the panel and toasts directly, so it goes through the
 /// same forbidden-character scrub as every other provider's metadata before whitespace is
 /// collapsed and the length capped.
@@ -65,7 +55,6 @@ pub struct RadioStation {
     pub name: String,
     pub url: String,
     pub country: String,
-    pub country_code: String,
     pub state: String,
     pub language: String,
     pub tags: String,
@@ -98,17 +87,11 @@ impl RadioStation {
                 return None;
             }
         };
-        let country_code = normalize_country_code(
-            e.get("countrycode")
-                .and_then(Value::as_str)
-                .unwrap_or_default(),
-        );
         Some(Self {
             uuid,
             name: text_value(e, "name", 160, Some("Unknown station"))?,
             url,
             country: text_value(e, "country", 100, None).unwrap_or_default(),
-            country_code,
             state: text_value(e, "state", 100, None).unwrap_or_default(),
             language: text_value(e, "language", 120, None).unwrap_or_default(),
             tags: text_value(e, "tags", 500, None).unwrap_or_default(),
@@ -133,17 +116,14 @@ impl RadioStation {
             .filter(|s| !s.trim().is_empty())
             .collect::<Vec<_>>()
             .join(" / ");
-        let country_code = (!self.country_code.is_empty()).then_some(self.country_code.clone());
-        let mut song = Song::from_source(
+        Song::from_source(
             SearchSource::RadioBrowser,
             self.uuid,
             self.name,
             artist,
             String::new(),
             PlayableRef::RadioStream { url: self.url },
-        );
-        song.radio_country_code = country_code;
-        song
+        )
     }
 }
 
@@ -160,7 +140,6 @@ mod tests {
         "name": "  Night\tRadio  Live ",
         "url_resolved": "https://stream.example.org/live",
         "country": "South Korea",
-        "countrycode": "kr",
         "state": "Seoul",
         "language": "korean",
         "tags": "kpop news",
@@ -175,7 +154,6 @@ mod tests {
         let station = RadioStation::parse(&serde_json::from_str(FIXTURE).unwrap()).unwrap();
         assert_eq!(station.uuid, "11111111-2222-3333-4444-555555555555");
         assert_eq!(station.name, "Night Radio Live");
-        assert_eq!(station.country_code, "KR");
         assert_eq!(station.bitrate, 128);
     }
 
@@ -191,17 +169,6 @@ mod tests {
             .unwrap()
             .insert("url_resolved".into(), "ftp://x".into());
         assert!(RadioStation::parse(&v).is_none());
-    }
-
-    #[test]
-    fn parse_string_numbers_and_long_country_code() {
-        let mut v: Value = serde_json::from_str(FIXTURE).unwrap();
-        v.as_object_mut()
-            .unwrap()
-            .insert("countrycode".into(), "usa".into());
-        let station = RadioStation::parse(&v).unwrap();
-        assert_eq!(station.country_code, "");
-        assert_eq!(station.bitrate, 128);
     }
 
     #[test]

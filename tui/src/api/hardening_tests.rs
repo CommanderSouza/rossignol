@@ -62,7 +62,7 @@ fn playable_url_validator_handles_deterministic_fuzz_corpus() {
 
 #[test]
 fn playable_url_validator_accepts_public_http_urls() {
-    let url = validate_playable_url(SearchSource::Jamendo, " HTTPS://Example.com/audio.mp3 ")
+    let url = validate_playable_url(SearchSource::RadioBrowser, " HTTPS://Example.com/audio.mp3 ")
         .expect("public https URL should be accepted");
     assert_eq!(url, "https://example.com/audio.mp3");
 }
@@ -94,12 +94,12 @@ fn playable_url_validator_rejects_unsafe_schemes_and_hosts() {
 #[test]
 fn playable_url_validator_reports_specific_failure_classes() {
     assert_eq!(
-        validate_playable_url(SearchSource::Jamendo, "   ").unwrap_err(),
+        validate_playable_url(SearchSource::RadioBrowser, "   ").unwrap_err(),
         PlayableUrlError::Empty
     );
     assert_eq!(
         validate_playable_url(
-            SearchSource::Jamendo,
+            SearchSource::RadioBrowser,
             &"x".repeat(MAX_PLAYABLE_URL_BYTES + 1)
         )
         .unwrap_err(),
@@ -108,19 +108,19 @@ fn playable_url_validator_reports_specific_failure_classes() {
         }
     );
     assert_eq!(
-        validate_playable_url(SearchSource::Jamendo, "https://user@example.com/a").unwrap_err(),
+        validate_playable_url(SearchSource::RadioBrowser, "https://user@example.com/a").unwrap_err(),
         PlayableUrlError::Credentials
     );
     assert_eq!(
-        validate_playable_url(SearchSource::Jamendo, "https://service.localhost/a").unwrap_err(),
+        validate_playable_url(SearchSource::RadioBrowser, "https://service.localhost/a").unwrap_err(),
         PlayableUrlError::Localhost
     );
     assert_eq!(
-        validate_playable_url(SearchSource::Jamendo, "http://0.0.0.0/a").unwrap_err(),
+        validate_playable_url(SearchSource::RadioBrowser, "http://0.0.0.0/a").unwrap_err(),
         PlayableUrlError::BlockedIp("0.0.0.0".to_owned())
     );
     assert_eq!(
-        validate_playable_url(SearchSource::Jamendo, "mailto:test@example.com").unwrap_err(),
+        validate_playable_url(SearchSource::RadioBrowser, "mailto:test@example.com").unwrap_err(),
         PlayableUrlError::UnsupportedScheme("mailto".to_owned())
     );
 }

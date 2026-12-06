@@ -492,8 +492,7 @@ where
             } => {
                 // Build one pool from the configured streaming source(s), tagged by provenance so
                 // the local engine can weight them. YouTube gets the strongest source first:
-                // YTM's own watch-playlist continuation, then search-based top-up. Other providers
-                // use their Search-screen backends with the same seed query variants.
+                // YTM's own watch-playlist continuation, then search-based top-up.
                 let config = config.normalized();
                 let streaming_source = config.normalized_streaming_source(config.streaming_source);
                 let split_budget = streaming_source == SearchSource::All;
@@ -513,11 +512,7 @@ where
                     limit
                 };
                 let mut pool = CandidatePool::new(exclude_ids, limit);
-                let query = RelatedQuery {
-                    seed: &seed,
-                    config: &config,
-                    mode,
-                };
+                let query = RelatedQuery { seed: &seed, mode };
 
                 if selected_sources.contains(&SearchSource::Youtube) {
                     let yt_added = match api.streaming_continuation(&seed_video_id).await {
@@ -625,7 +620,6 @@ type StreamingCache = HashMap<(String, StreamingMode, SearchSource), (Instant, V
 /// The seed one streaming request expands, shared by every source consulted for it.
 struct RelatedQuery<'a> {
     seed: &'a str,
-    config: &'a SearchConfig,
     mode: StreamingMode,
 }
 
@@ -700,7 +694,7 @@ async fn cached_related_tracks(
     source: SearchSource,
     limit: usize,
 ) -> anyhow::Result<Vec<Song>> {
-    let RelatedQuery { seed, config, mode } = *query;
+    let RelatedQuery { seed, mode } = *query;
     let now = Instant::now();
     cache.retain(|_, (stored, _)| now.duration_since(*stored) < STREAMING_YTDLP_CACHE_TTL);
     let cache_key = (seed.to_owned(), mode, source);
@@ -713,7 +707,7 @@ async fn cached_related_tracks(
     }
     let empty = HashSet::new();
     let songs =
-        ytmusic::related_tracks_from_source(seed, source, config, limit, &empty, mode).await?;
+        ytmusic::related_tracks_from_source(seed, source, limit, &empty, mode).await?;
     cache.insert(cache_key, (now, songs.clone()));
     enforce_streaming_cache_cap(cache);
     Ok(songs)

@@ -1571,7 +1571,7 @@ mod remote_owner {
             SettingsSnapshot {
                 autoplay_streaming: true,
                 streaming_mode: StreamingMode::Discovery,
-                streaming_source: SearchSource::InternetArchive,
+                streaming_source: SearchSource::All,
                 speed_tenths: 15,
                 seek_seconds: 12,
                 normalize: true,
@@ -1681,7 +1681,7 @@ mod remote_owner {
         assert!(settings.status.success(), "{}", stderr(&settings));
         assert_eq!(
             stdout(&settings).trim(),
-            "autoplay=on  •  source=internet_archive  •  mode=discovery  •  speed=1.5x  •  seek=12s  •  normalize=on  •  gapless=off  •  crossfade=off  •  ai=on  •  radio-mode=off"
+            "autoplay=on  •  source=all  •  mode=discovery  •  speed=1.5x  •  seek=12s  •  normalize=on  •  gapless=off  •  crossfade=off  •  ai=on  •  radio-mode=off"
         );
         assert_credentials_hidden(&settings, &instance.endpoint);
 

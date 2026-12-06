@@ -109,7 +109,7 @@ mod tests {
             artist: "A".to_string(),
             album: None,
             duration_ms: None,
-            source: SearchSource::Audius,
+            source: SearchSource::RadioBrowser,
             is_local: false,
             downloaded: false,
             favorite: false,
@@ -123,7 +123,7 @@ mod tests {
         let line = serde_json::to_string(&track).unwrap();
         assert_eq!(
             line,
-            r#"{"video_id":"v","title":"T","artist":"A","source":"audius","is_local":false,"downloaded":false,"favorite":false,"disliked":false}"#
+            r#"{"video_id":"v","title":"T","artist":"A","source":"radio_browser","is_local":false,"downloaded":false,"favorite":false,"disliked":false}"#
         );
     }
 

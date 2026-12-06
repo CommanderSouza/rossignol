@@ -93,7 +93,7 @@ fn settings_search_provider_toggles_normalize_selected_sources() {
         draft.source = SearchSource::Youtube;
         draft.streaming_source = SearchSource::Youtube;
         draft.youtube = true;
-        draft.soundcloud = true;
+        draft.radio_browser = true;
     }
 
     focus_settings_field(&mut app, SettingsTab::General, Field::SearchYoutube);
@@ -101,8 +101,8 @@ fn settings_search_provider_toggles_normalize_selected_sources() {
 
     let draft = &app.settings.as_ref().unwrap().draft.search;
     assert!(!draft.youtube);
-    assert_eq!(draft.source, SearchSource::SoundCloud);
-    assert_eq!(draft.streaming_source, SearchSource::SoundCloud);
+    assert_eq!(draft.source, SearchSource::RadioBrowser);
+    assert_eq!(draft.streaming_source, SearchSource::Youtube);
 
     focus_settings_field(&mut app, SettingsTab::General, Field::SearchYoutube);
     app.settings_change(1);
@@ -155,31 +155,9 @@ fn settings_playback_changes_emit_live_player_commands() {
 }
 
 #[test]
-fn settings_text_fields_persist_provider_ids_and_download_dir() {
+fn settings_text_fields_persist_download_dir() {
     let mut app = App::new(100);
     app.open_settings();
-
-    focus_settings_field(&mut app, SettingsTab::General, Field::AudiusAppName);
-    app.settings.as_mut().unwrap().draft.search.audius_app_name = Some("  custom-app  ".to_owned());
-    let cmds = app.settings_persist_text_field(Field::AudiusAppName);
-    assert_eq!(
-        app.config.search.audius_app_name.as_deref(),
-        Some("custom-app")
-    );
-    let saved = save_config(&cmds).expect("audius app name change saves config");
-    assert_eq!(saved.search.audius_app_name.as_deref(), Some("custom-app"));
-
-    focus_settings_field(&mut app, SettingsTab::General, Field::JamendoClientId);
-    app.settings
-        .as_mut()
-        .unwrap()
-        .draft
-        .search
-        .jamendo_client_id = Some("  ".to_owned());
-    let cmds = app.settings_persist_text_field(Field::JamendoClientId);
-    assert!(app.config.search.jamendo_client_id.is_none());
-    let saved = save_config(&cmds).expect("blank Jamendo client id saves config");
-    assert_eq!(saved.search.jamendo_client_id, None);
 
     let new_dir = std::env::temp_dir().join(format!("ytt-downloads-{}", std::process::id()));
     focus_settings_field(&mut app, SettingsTab::General, Field::DownloadDir);
@@ -534,10 +512,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         draft.search.source = SearchSource::Youtube;
         draft.search.streaming_source = SearchSource::Youtube;
         draft.search.youtube = true;
-        draft.search.soundcloud = true;
-        draft.search.audius = true;
-        draft.search.jamendo = true;
-        draft.search.internet_archive = true;
         draft.search.radio_browser = true;
         draft.mouse = true;
         draft.album_art = true;
@@ -571,17 +545,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
     change_stored!(SettingsTab::General, Field::EnqueueNext);
     assert!(!app.settings.as_ref().unwrap().draft.enqueue_next);
 
-    change_stored!(SettingsTab::General, Field::SearchSoundCloud);
-    let search = &app.settings.as_ref().unwrap().draft.search;
-    assert!(!search.soundcloud);
-    assert_ne!(search.source, SearchSource::SoundCloud);
-    assert_ne!(search.streaming_source, SearchSource::SoundCloud);
-    change_stored!(SettingsTab::General, Field::SearchAudius);
-    assert!(!app.settings.as_ref().unwrap().draft.search.audius);
-    change_stored!(SettingsTab::General, Field::SearchJamendo);
-    assert!(!app.settings.as_ref().unwrap().draft.search.jamendo);
-    change_stored!(SettingsTab::General, Field::SearchInternetArchive);
-    assert!(!app.settings.as_ref().unwrap().draft.search.internet_archive);
     change_stored!(SettingsTab::General, Field::SearchRadioBrowser);
     assert!(!app.settings.as_ref().unwrap().draft.search.radio_browser);
 

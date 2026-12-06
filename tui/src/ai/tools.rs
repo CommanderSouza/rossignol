@@ -352,7 +352,6 @@ async fn tool_related_tracks(seed: &str, limit: usize, ctx: &AiContext) -> Vec<S
         let Ok(songs) = related_tracks_from_source(
             seed,
             source,
-            &config,
             source_limit,
             &emitted_ids,
             crate::streaming::StreamingMode::Balanced,

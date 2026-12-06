@@ -14,8 +14,6 @@ impl Field {
             | Field::AudioMpvDevice
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
-            | Field::AudiusAppName
-            | Field::JamendoClientId
             | Field::ListenBrainzToken
             | Field::SpotifyClientId
             | Field::SpotifyRedirectPort
@@ -28,10 +26,6 @@ impl Field {
             | Field::AutoplayOnStart
             | Field::EnqueueNext
             | Field::SearchYoutube
-            | Field::SearchSoundCloud
-            | Field::SearchAudius
-            | Field::SearchJamendo
-            | Field::SearchInternetArchive
             | Field::SearchRadioBrowser
             | Field::MouseWheelVolume
             | Field::Gapless
@@ -144,12 +138,6 @@ impl Field {
             Field::Language => "Language".to_owned(),
             Field::StreamingSource => "Streaming source".to_owned(),
             Field::SearchYoutube => "YouTube".to_owned(),
-            Field::SearchSoundCloud => "SoundCloud".to_owned(),
-            Field::SearchAudius => "Audius".to_owned(),
-            Field::AudiusAppName => "Audius app name".to_owned(),
-            Field::SearchJamendo => "Jamendo".to_owned(),
-            Field::JamendoClientId => "Jamendo client_id".to_owned(),
-            Field::SearchInternetArchive => "Internet Archive".to_owned(),
             Field::SearchRadioBrowser => "Radio Browser".to_owned(),
             Field::CookiesFile => "Cookies file".to_owned(),
             Field::DownloadDir => "Download dir".to_owned(),

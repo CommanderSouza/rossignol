@@ -194,26 +194,7 @@ impl CloneBudget {
     fn add_playable(&mut self, playable: &PlayableRef) -> Result<(), SizeError> {
         match playable {
             PlayableRef::YoutubeVideo { id } => self.add_text(id),
-            PlayableRef::DirectUrl { url, .. }
-            | PlayableRef::YtdlpUrl { url, .. }
-            | PlayableRef::RadioStream { url } => self.add_text(url),
-            PlayableRef::AudiusTrackId { id, app_name } => {
-                self.add_text(id)?;
-                self.add_text(app_name)
-            }
-            PlayableRef::JamendoTrackId { id, url } => {
-                self.add_text(id)?;
-                self.add_text(url)
-            }
-            PlayableRef::ArchiveFile {
-                identifier,
-                file,
-                url,
-            } => {
-                self.add_text(identifier)?;
-                self.add_text(file)?;
-                self.add_text(url)
-            }
+            PlayableRef::RadioStream { url } => self.add_text(url),
             PlayableRef::OpenSubsonic { item, cover_art_id } => {
                 self.add_text(item.backend_id().as_str())?;
                 self.add_text(item.account_scope_id().as_str())?;

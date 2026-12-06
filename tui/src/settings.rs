@@ -244,16 +244,9 @@ pub enum Field {
     BeginnerMode,
     /// The UI language (English / 한국어), cycled like any other Select field.
     Language,
-    /// Default source selected in the search box.
     /// Source used for autoplay/DJAI streaming candidate search.
     StreamingSource,
     SearchYoutube,
-    SearchSoundCloud,
-    SearchAudius,
-    AudiusAppName,
-    SearchJamendo,
-    JamendoClientId,
-    SearchInternetArchive,
     SearchRadioBrowser,
     CookiesFile,
     DownloadDir,
@@ -544,8 +537,6 @@ impl SettingsDraft {
             Field::AudioMpvDevice => Some(&self.audio_mpv_device),
             Field::AudioMpvCacheForward => Some(&self.audio_mpv_cache_forward),
             Field::AudioMpvCacheBack => Some(&self.audio_mpv_cache_back),
-            Field::AudiusAppName => self.search.audius_app_name.as_deref(),
-            Field::JamendoClientId => self.search.jamendo_client_id.as_deref(),
             Field::ListenBrainzToken => Some(&self.listenbrainz_token),
             Field::SpotifyClientId => Some(&self.spotify_client_id),
             Field::SpotifyRedirectPort => Some(&self.spotify_redirect_port),

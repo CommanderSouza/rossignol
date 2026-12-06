@@ -77,42 +77,6 @@ fn playable_refs_cover_watch_prefetch_and_share_edges() {
     assert!(channel.prefetch_target().is_none());
     assert!(channel.share_url().is_none());
 
-    let jamendo = Song::from_source(
-        SearchSource::Jamendo,
-        "jam-42",
-        "Jam",
-        "Artist",
-        "2:00",
-        PlayableRef::JamendoTrackId {
-            id: "jam-42".to_owned(),
-            url: "https://usercontent.jamendo.com/track.mp3".to_owned(),
-        },
-    );
-    assert_eq!(jamendo.video_id, "ja:jam-42");
-    assert_eq!(
-        jamendo.playback_target_checked().unwrap(),
-        "https://usercontent.jamendo.com/track.mp3"
-    );
-    assert!(jamendo.prefetch_target().is_none());
-
-    let archive = Song::from_source(
-        SearchSource::InternetArchive,
-        "archive-1",
-        "Archive",
-        "Curator",
-        "4:00",
-        PlayableRef::ArchiveFile {
-            identifier: "collection".to_owned(),
-            file: "track.mp3".to_owned(),
-            url: "https://archive.org/download/collection/track.mp3".to_owned(),
-        },
-    );
-    assert_eq!(
-        archive.watch_url_checked().unwrap(),
-        "https://archive.org/download/collection/track.mp3"
-    );
-    assert!(archive.prefetch_target().is_none());
-
     let radio = Song::from_source(
         SearchSource::RadioBrowser,
         "station-1",
@@ -129,23 +93,22 @@ fn playable_refs_cover_watch_prefetch_and_share_edges() {
     );
     assert!(radio.prefetch_target().is_none());
 
-    let invalid_direct = Song::from_source(
-        SearchSource::Jamendo,
+    let invalid_radio = Song::from_source(
+        SearchSource::RadioBrowser,
         "bad",
         "Bad",
-        "Artist",
-        "1:00",
-        PlayableRef::DirectUrl {
-            source: SearchSource::Jamendo,
+        "Country",
+        "LIVE",
+        PlayableRef::RadioStream {
             url: "http://127.0.0.1/private.mp3".to_owned(),
         },
     );
     assert!(matches!(
-        invalid_direct.watch_url_checked(),
+        invalid_radio.watch_url_checked(),
         Err(PlayableUrlError::BlockedIp(ip)) if ip == "127.0.0.1"
     ));
-    assert_eq!(invalid_direct.watch_url(), "");
-    assert_eq!(invalid_direct.playback_target(), "");
+    assert_eq!(invalid_radio.watch_url(), "");
+    assert_eq!(invalid_radio.playback_target(), "");
 }
 
 #[test]
@@ -283,57 +246,6 @@ fn with_local_path_preserves_catalog_identity_for_share_and_prefetch_rules() {
     assert!(local.prefetch_target().is_none());
     assert_eq!(local.album.as_deref(), Some("Album"));
     assert_eq!(local.duration_secs, Some(225));
-}
-
-#[test]
-fn playback_target_branches_match_playable_ref_kind() {
-    let ytdlp = Song::from_source(
-        SearchSource::SoundCloud,
-        "track-1",
-        "Cloud",
-        "Artist",
-        "2:00",
-        PlayableRef::YtdlpUrl {
-            source: SearchSource::SoundCloud,
-            url: "https://soundcloud.com/a/t".to_owned(),
-        },
-    );
-    assert_eq!(ytdlp.video_id, "sc:track-1");
-    assert_eq!(ytdlp.watch_url(), "https://soundcloud.com/a/t");
-    assert_eq!(
-        ytdlp.prefetch_target().as_deref(),
-        Some("https://soundcloud.com/a/t")
-    );
-
-    let direct = Song::from_source(
-        SearchSource::Jamendo,
-        "jam-1",
-        "Jam",
-        "Artist",
-        "2:00",
-        PlayableRef::DirectUrl {
-            source: SearchSource::Jamendo,
-            url: "https://cdn.example.org/audio.mp3".to_owned(),
-        },
-    );
-    assert_eq!(direct.watch_url(), "https://cdn.example.org/audio.mp3");
-    assert!(direct.prefetch_target().is_none());
-
-    let audius = Song::from_source(
-        SearchSource::Audius,
-        "au-1",
-        "Audius",
-        "Artist",
-        "2:00",
-        PlayableRef::AudiusTrackId {
-            id: "au-1".to_owned(),
-            app_name: "ytm tui".to_owned(),
-        },
-    );
-    let target = audius.watch_url();
-    assert!(target.starts_with("https://discoveryprovider.audius.co/v1/tracks/au-1/stream?"));
-    assert!(target.contains("app_name=ytm+tui"));
-    assert_eq!(audius.prefetch_target().as_deref(), Some(target.as_str()));
 }
 
 #[test]

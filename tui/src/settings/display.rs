@@ -21,12 +21,6 @@ impl SettingsDraft {
             | Field::About => self.value_display_general(field),
             Field::StreamingSource
             | Field::SearchYoutube
-            | Field::SearchSoundCloud
-            | Field::SearchAudius
-            | Field::AudiusAppName
-            | Field::SearchJamendo
-            | Field::JamendoClientId
-            | Field::SearchInternetArchive
             | Field::SearchRadioBrowser => self.value_display_search(field),
             Field::Speed
             | Field::SeekInterval
@@ -151,20 +145,6 @@ impl SettingsDraft {
                 .label()
                 .to_owned(),
             Field::SearchYoutube => toggle_str(self.search.youtube),
-            Field::SearchSoundCloud => toggle_str(self.search.soundcloud),
-            Field::SearchAudius => toggle_str(self.search.audius),
-            Field::AudiusAppName => self
-                .search
-                .audius_app_name
-                .clone()
-                .unwrap_or_else(|| "(default: yututui)".to_owned()),
-            Field::SearchJamendo => toggle_str(self.search.jamendo),
-            Field::JamendoClientId => self
-                .search
-                .jamendo_client_id
-                .clone()
-                .unwrap_or_else(|| "(none)".to_owned()),
-            Field::SearchInternetArchive => toggle_str(self.search.internet_archive),
             Field::SearchRadioBrowser => toggle_str(self.search.radio_browser),
             _ => unreachable!("non-Search field delegated to Search display"),
         }

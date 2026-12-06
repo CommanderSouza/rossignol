@@ -16,14 +16,13 @@ use ytmapi_rs::auth::BrowserToken;
 use ytmapi_rs::common::{VideoID, YoutubeID};
 
 use super::radio_browser::parse_radio_station;
-use super::{PlayableRef, Song};
+use super::Song;
 use crate::search_source::{SearchConfig, SearchSource};
 use crate::streaming::{self, StreamingConfig, StreamingMode};
 use crate::util::{format, http, sanitize};
 
 mod artist;
 mod official_video_search;
-mod provider_search;
 mod search_fallback;
 mod transfer_api;
 mod video_metadata;
@@ -475,18 +474,6 @@ impl YtMusicApi {
         }
         match source {
             SearchSource::Youtube => self.search_youtube(query).await,
-            SearchSource::SoundCloud => {
-                ytdlp_flat_search(
-                    SearchSource::SoundCloud,
-                    "scsearch",
-                    query,
-                    SEARCH_RESULT_LIMIT,
-                )
-                .await
-            }
-            SearchSource::Audius => audius_search(query, config, SEARCH_RESULT_LIMIT).await,
-            SearchSource::Jamendo => jamendo_search(query, config, SEARCH_RESULT_LIMIT).await,
-            SearchSource::InternetArchive => archive_search(query, SEARCH_RESULT_LIMIT).await,
             SearchSource::OpenSubsonic => {
                 bail!("music server search is handled by the OpenSubsonic actor")
             }
@@ -568,28 +555,12 @@ impl YtMusicApi {
 pub(crate) async fn ytdlp_search(query: &str, limit: usize) -> Result<Vec<Song>> {
     // Boxed: this future's debug-mode state is large enough to matter on the runtime's
     // deliberately small worker stacks (see the runtime builder in main.rs).
-    Box::pin(ytdlp_flat_search(
-        SearchSource::Youtube,
-        "ytsearch",
-        query,
-        limit,
-    ))
-    .await
+    Box::pin(ytdlp_flat_search(query, limit)).await
 }
 
-async fn ytdlp_flat_search(
-    source: SearchSource,
-    prefix: &str,
-    query: &str,
-    limit: usize,
-) -> Result<Vec<Song>> {
+async fn ytdlp_flat_search(query: &str, limit: usize) -> Result<Vec<Song>> {
     let limit = limit.clamp(1, 50);
     let spec = format!("ytsearch{limit}:{query}");
-    let spec = if prefix == "ytsearch" {
-        spec
-    } else {
-        format!("{prefix}{limit}:{query}")
-    };
     let mut cmd = ytmusic_ytdlp_command();
     cmd.arg(&spec)
         .arg("--flat-playlist")
@@ -617,7 +588,7 @@ async fn ytdlp_flat_search(
         .unwrap_or_default();
     Ok(entries
         .iter()
-        .filter_map(|entry| parse_ytdlp_entry(source, entry))
+        .filter_map(parse_ytdlp_entry)
         .collect())
 }
 
@@ -666,60 +637,17 @@ pub(crate) async fn related_tracks(
     Ok(out)
 }
 
-/// Related-track search through one configured Search-screen source.
-///
-/// This is intentionally search-based rather than a provider-specific recommendation API: the app
-/// already has playable search adapters for these sources, while recommendation endpoints differ
-/// wildly by provider or do not exist. The local streaming engine still ranks and filters the
-/// merged pool before anything is queued.
+/// Related-track search through one configured streaming source. Only YouTube Music supplies
+/// track recommendations; live radio and the music server are refused before any network call.
 pub(crate) async fn related_tracks_from_source(
     seed: &str,
     source: SearchSource,
-    config: &SearchConfig,
     limit: usize,
     excluded: &HashSet<String>,
     mode: StreamingMode,
 ) -> Result<Vec<Song>> {
     match source {
         SearchSource::Youtube => related_tracks(seed, limit, excluded, mode).await,
-        SearchSource::SoundCloud
-        | SearchSource::Audius
-        | SearchSource::Jamendo
-        | SearchSource::InternetArchive => {
-            if !config.is_enabled(source) {
-                bail!("{} is disabled in Settings → General", source.label());
-            }
-            let limit = limit.clamp(1, 50);
-            let mut out = Vec::with_capacity(limit);
-            let mut accepted_ids = excluded.clone();
-            let mut had_success = false;
-            let mut last_err = None;
-
-            for query in streaming_queries(seed, mode) {
-                let search_limit = (limit * 2).clamp(limit, 50);
-                match provider_search::search(source, &query, config, search_limit).await {
-                    Ok(songs) => {
-                        had_success = true;
-                        for song in songs {
-                            if accepted_ids.insert(song.video_id.clone()) {
-                                out.push(song);
-                                if out.len() >= limit {
-                                    return Ok(out);
-                                }
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        last_err = Some(e);
-                    }
-                }
-            }
-
-            if !had_success && let Some(e) = last_err {
-                return Err(e).context("provider related-track search failed");
-            }
-            Ok(out)
-        }
         SearchSource::RadioBrowser => {
             bail!("Radio Browser streams are not used for track recommendations")
         }
@@ -1089,159 +1017,6 @@ fn push_query(queries: &mut Vec<String>, query: String) {
     }
 }
 
-async fn audius_search(query: &str, config: &SearchConfig, limit: usize) -> Result<Vec<Song>> {
-    let app_name = config.effective_audius_app_name();
-    let client = provider_client()?;
-    let limit = limit.clamp(1, 50).to_string();
-    let resp = client
-        .get("https://discoveryprovider.audius.co/v1/tracks/search")
-        .query(&[
-            ("query", query),
-            ("app_name", app_name.as_str()),
-            ("limit", limit.as_str()),
-        ])
-        .send()
-        .await
-        .context("Audius search request failed")?
-        .error_for_status()
-        .context("Audius search returned an error")?;
-    let json: serde_json::Value = http::json_limited(resp, PROVIDER_JSON_MAX)
-        .await
-        .context("could not parse Audius search response")?;
-    let entries = json
-        .get("data")
-        .and_then(serde_json::Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    Ok(entries
-        .iter()
-        .filter_map(|entry| parse_audius_track(entry, &app_name))
-        .collect())
-}
-
-async fn jamendo_search(query: &str, config: &SearchConfig, limit: usize) -> Result<Vec<Song>> {
-    let Some(client_id) = config.jamendo_client_id() else {
-        bail!("Jamendo client_id is missing. Add it in Settings → General.");
-    };
-    let client = provider_client()?;
-    let limit = limit.clamp(1, 50).to_string();
-    let resp = client
-        .get("https://api.jamendo.com/v3.0/tracks/")
-        .query(&[
-            ("client_id", client_id),
-            ("format", "json"),
-            ("limit", limit.as_str()),
-            ("namesearch", query),
-            ("audioformat", "mp32"),
-        ])
-        .send()
-        .await
-        .context("Jamendo search request failed")?
-        .error_for_status()
-        .context("Jamendo search returned an error")?;
-    let json: serde_json::Value = http::json_limited(resp, PROVIDER_JSON_MAX)
-        .await
-        .context("could not parse Jamendo search response")?;
-    if json
-        .pointer("/headers/status")
-        .and_then(serde_json::Value::as_str)
-        == Some("failed")
-    {
-        let msg = json
-            .pointer("/headers/error_message")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("Jamendo API error");
-        bail!("{msg}");
-    }
-    let entries = json
-        .get("results")
-        .and_then(serde_json::Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    Ok(entries.iter().filter_map(parse_jamendo_track).collect())
-}
-
-async fn archive_search(query: &str, limit: usize) -> Result<Vec<Song>> {
-    let client = provider_client()?;
-    let rows = limit.clamp(1, 20).to_string();
-    let q = format!("{query} AND mediatype:audio");
-    let resp = client
-        .get("https://archive.org/advancedsearch.php")
-        .query(&[
-            ("q", q.as_str()),
-            ("fl[]", "identifier"),
-            ("fl[]", "title"),
-            ("fl[]", "creator"),
-            ("rows", rows.as_str()),
-            ("page", "1"),
-            ("output", "json"),
-        ])
-        .send()
-        .await
-        .context("Internet Archive search request failed")?
-        .error_for_status()
-        .context("Internet Archive search returned an error")?;
-    let json: serde_json::Value = http::json_limited(resp, PROVIDER_JSON_MAX)
-        .await
-        .context("could not parse Internet Archive search response")?;
-    let docs = json
-        .pointer("/response/docs")
-        .and_then(serde_json::Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    // Resolve each result's audio file with bounded, order-preserving concurrency instead of
-    // one-at-a-time: the per-row lookup is a network round-trip, so a serial loop over up to 20
-    // docs multiplied the wall time. Each future captures only owned data (so it stays `Send`),
-    // and running them in fixed-size chunks with `join_all` preserves the relevance order the
-    // search returned while bounding concurrency; the per-source search timeout still caps the
-    // whole thing.
-    const ARCHIVE_LOOKUP_CONCURRENCY: usize = 6;
-    let mut lookups = Vec::new();
-    for doc in docs {
-        let Some(identifier) = json_string(doc, &["identifier"]) else {
-            continue;
-        };
-        let title = json_string(doc, &["title"]).unwrap_or_else(|| identifier.clone());
-        let artist = json_string(doc, &["creator"]).unwrap_or_default();
-        let client = client.clone();
-        lookups.push(async move {
-            let (file, duration) = archive_audio_file(&client, &identifier).await?;
-            let url = archive_file_url(&identifier, &file);
-            let url = match super::validate_playable_url(SearchSource::InternetArchive, &url) {
-                Ok(url) => url,
-                Err(error) => {
-                    tracing::debug!(identifier = %identifier, file = %file, %error, "skipping archive result with invalid audio URL");
-                    return None;
-                }
-            };
-            Some(Song::from_source(
-                SearchSource::InternetArchive,
-                format!("{identifier}:{file}"),
-                title,
-                artist,
-                duration.unwrap_or_default(),
-                PlayableRef::ArchiveFile {
-                    identifier,
-                    file,
-                    url,
-                },
-            ))
-        });
-    }
-    let mut out = Vec::new();
-    let mut iter = lookups.into_iter();
-    loop {
-        let chunk: Vec<_> = iter.by_ref().take(ARCHIVE_LOOKUP_CONCURRENCY).collect();
-        if chunk.is_empty() {
-            break;
-        }
-        for song in futures::future::join_all(chunk).await.into_iter().flatten() {
-            out.push(song);
-        }
-    }
-    Ok(out)
-}
-
 async fn radio_browser_search(query: &str, limit: usize) -> Result<Vec<Song>> {
     let client = provider_client()?;
     let limit = limit.clamp(1, 50).to_string();
@@ -1275,7 +1050,7 @@ fn provider_client() -> Result<reqwest::Client> {
 }
 
 /// Map one yt-dlp flat-playlist entry to a [`Song`]. Skips entries without an id.
-fn parse_ytdlp_entry(source: SearchSource, e: &serde_json::Value) -> Option<Song> {
+fn parse_ytdlp_entry(e: &serde_json::Value) -> Option<Song> {
     let id = e.get("id")?.as_str()?.to_owned();
     let title = e
         .get("title")
@@ -1293,139 +1068,11 @@ fn parse_ytdlp_entry(source: SearchSource, e: &serde_json::Value) -> Option<Song
         .and_then(serde_json::Value::as_f64)
         .map(format::time)
         .unwrap_or_default();
-    if source == SearchSource::Youtube {
-        if !super::is_youtube_video_id(&id) {
-            tracing::debug!(id = %id, title = %title, "skipping non-video YouTube search entry");
-            return None;
-        }
-        return Some(Song::remote(id, title, artist, duration));
+    if !super::is_youtube_video_id(&id) {
+        tracing::debug!(id = %id, title = %title, "skipping non-video YouTube search entry");
+        return None;
     }
-    let raw_url = e
-        .get("webpage_url")
-        .or_else(|| e.get("url"))
-        .and_then(serde_json::Value::as_str)?
-        .to_owned();
-    let url = match super::validate_playable_url(source, &raw_url) {
-        Ok(url) => url,
-        Err(error) => {
-            tracing::debug!(source = ?source, id = %id, %error, "skipping search entry with invalid playable URL");
-            return None;
-        }
-    };
-    Some(Song::from_source(
-        source,
-        id,
-        title,
-        artist,
-        duration,
-        PlayableRef::YtdlpUrl { source, url },
-    ))
-}
-
-fn parse_audius_track(e: &serde_json::Value, app_name: &str) -> Option<Song> {
-    let id = e.get("id")?.as_str()?.to_owned();
-    let title = json_string(e, &["title"]).unwrap_or_else(|| "Unknown".to_owned());
-    let artist = e
-        .get("user")
-        .and_then(|u| json_string(u, &["name", "handle"]))
-        .unwrap_or_default();
-    let duration = e
-        .get("duration")
-        .and_then(serde_json::Value::as_f64)
-        .map(format::time)
-        .unwrap_or_default();
-    Some(Song::from_source(
-        SearchSource::Audius,
-        id.clone(),
-        title,
-        artist,
-        duration,
-        PlayableRef::AudiusTrackId {
-            id,
-            app_name: app_name.to_owned(),
-        },
-    ))
-}
-
-fn parse_jamendo_track(e: &serde_json::Value) -> Option<Song> {
-    let id = json_string(e, &["id"])?;
-    let raw_url = json_string(e, &["audio"])?;
-    let url = match super::validate_playable_url(SearchSource::Jamendo, &raw_url) {
-        Ok(url) => url,
-        Err(error) => {
-            tracing::debug!(id = %id, %error, "skipping Jamendo track with invalid audio URL");
-            return None;
-        }
-    };
-    let title = json_string(e, &["name"]).unwrap_or_else(|| "Unknown".to_owned());
-    let artist = json_string(e, &["artist_name"]).unwrap_or_default();
-    let duration = e
-        .get("duration")
-        .and_then(serde_json::Value::as_f64)
-        .map(format::time)
-        .unwrap_or_default();
-    Some(Song::from_source(
-        SearchSource::Jamendo,
-        id.clone(),
-        title,
-        artist,
-        duration,
-        PlayableRef::JamendoTrackId { id, url },
-    ))
-}
-
-async fn archive_audio_file(
-    client: &reqwest::Client,
-    identifier: &str,
-) -> Option<(String, Option<String>)> {
-    let url = format!("https://archive.org/metadata/{identifier}");
-    let resp = client.get(url).send().await.ok()?.error_for_status().ok()?;
-    let json: serde_json::Value = http::json_limited(resp, PROVIDER_JSON_MAX).await.ok()?;
-    let files = json.get("files")?.as_array()?;
-    files
-        .iter()
-        .filter_map(|file| {
-            let name = json_string(file, &["name"])?;
-            let lower = name.to_ascii_lowercase();
-            let format_name = json_string(file, &["format"])
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            let playable = ["mp3", "m4a", "ogg", "opus", "flac"]
-                .iter()
-                .any(|ext| lower.ends_with(&format!(".{ext}")))
-                || ["mp3", "mpeg", "ogg", "flac", "opus", "audio"]
-                    .iter()
-                    .any(|needle| format_name.contains(needle));
-            if !playable {
-                return None;
-            }
-            let duration = json_string(file, &["length"]).and_then(|s| {
-                s.parse::<f64>()
-                    .ok()
-                    .filter(|d| d.is_finite() && *d > 0.0)
-                    .map(format::time)
-            });
-            let rank = if lower.ends_with(".mp3") {
-                0
-            } else if lower.ends_with(".m4a") {
-                1
-            } else if lower.ends_with(".ogg") || lower.ends_with(".opus") {
-                2
-            } else {
-                3
-            };
-            Some((rank, name, duration))
-        })
-        .min_by_key(|(rank, _, _)| *rank)
-        .map(|(_, name, duration)| (name, duration))
-}
-
-fn archive_file_url(identifier: &str, file: &str) -> String {
-    let mut url = reqwest::Url::parse("https://archive.org/download").unwrap();
-    if let Ok(mut segments) = url.path_segments_mut() {
-        segments.push(identifier).push(file);
-    }
-    url.to_string()
+    Some(Song::remote(id, title, artist, duration))
 }
 
 #[cfg(test)]

@@ -438,9 +438,8 @@ fn apply_to_persists_every_settings_field() {
         local_music_root: "/Users/listener/Music".to_owned(),
         local_music_root_recursive: false,
         search: SearchConfig {
-            source: SearchSource::SoundCloud,
+            source: SearchSource::RadioBrowser,
             streaming_source: SearchSource::All,
-            jamendo_client_id: Some("jam-id".to_owned()),
             ..SearchConfig::default()
         },
         mouse: false,
@@ -536,9 +535,8 @@ fn apply_to_persists_every_settings_field() {
     );
     assert!(cfg.local.roots[0].enabled());
     assert!(!cfg.local.roots[0].recursive());
-    assert_eq!(cfg.search.source, SearchSource::SoundCloud);
+    assert_eq!(cfg.search.source, SearchSource::RadioBrowser);
     assert_eq!(cfg.search.streaming_source, SearchSource::All);
-    assert_eq!(cfg.search.jamendo_client_id.as_deref(), Some("jam-id"));
     assert_eq!(cfg.mouse, Some(false));
     assert_eq!(cfg.album_art, Some(true));
     assert_eq!(

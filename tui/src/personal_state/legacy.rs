@@ -550,10 +550,6 @@ pub(crate) fn portable_track_to_song(track: PortableTrack) -> crate::api::Song {
 fn source_from_provider(provider: &str) -> Option<crate::search_source::SearchSource> {
     use crate::search_source::SearchSource;
     match provider {
-        "sc" | "soundcloud" => Some(SearchSource::SoundCloud),
-        "au" | "audius" => Some(SearchSource::Audius),
-        "ja" | "jamendo" => Some(SearchSource::Jamendo),
-        "ia" | "internet_archive" => Some(SearchSource::InternetArchive),
         "rad" | "radio_browser" => Some(SearchSource::RadioBrowser),
         _ => None,
     }

@@ -22,23 +22,6 @@ impl App {
                     settings::blank_to_none(&value).map(std::path::PathBuf::from);
                 self.status.text = "Settings saved".to_owned();
             }
-            Field::AudiusAppName => {
-                self.config.search.audius_app_name = settings::blank_to_none(&value);
-                if let Some(st) = self.settings.as_mut() {
-                    st.draft.search.audius_app_name = self.config.search.audius_app_name.clone();
-                    st.draft.search = st.draft.search.clone().normalized();
-                }
-                self.status.text = "Settings saved".to_owned();
-            }
-            Field::JamendoClientId => {
-                self.config.search.jamendo_client_id = settings::blank_to_none(&value);
-                if let Some(st) = self.settings.as_mut() {
-                    st.draft.search.jamendo_client_id =
-                        self.config.search.jamendo_client_id.clone();
-                    st.draft.search = st.draft.search.clone().normalized();
-                }
-                self.status.text = "Settings saved".to_owned();
-            }
             Field::DownloadDir => {
                 let old_dir = self.config.effective_download_dir();
                 let old_roots = self.local_scan_roots();

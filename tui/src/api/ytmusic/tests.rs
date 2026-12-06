@@ -1,6 +1,7 @@
 //! Tests for the YouTube Music API integration.
 
 use super::*;
+use crate::api::PlayableRef;
 
 #[cfg(unix)]
 struct FakeYtdlpGuard {
@@ -304,33 +305,19 @@ fn push_query_keeps_first_occurrence_order() {
 #[tokio::test]
 async fn disabled_sources_and_non_track_recommendation_sources_fail_before_network() {
     let mut cfg = SearchConfig::default();
-    cfg.set_enabled(SearchSource::SoundCloud, false);
+    cfg.set_enabled(SearchSource::RadioBrowser, false);
 
     let err = YtMusicApi::Anonymous
-        .search_one_source("artist", SearchSource::SoundCloud, &cfg)
+        .search_one_source("artist", SearchSource::RadioBrowser, &cfg)
         .await
         .unwrap_err()
         .to_string();
-    assert!(err.contains("SoundCloud is disabled"));
+    assert!(err.contains("Radio is disabled"));
 
     let excluded = HashSet::new();
     let err = related_tracks_from_source(
         "Song - Artist",
-        SearchSource::SoundCloud,
-        &cfg,
-        5,
-        &excluded,
-        StreamingMode::Balanced,
-    )
-    .await
-    .unwrap_err()
-    .to_string();
-    assert!(err.contains("SoundCloud is disabled"));
-
-    let err = related_tracks_from_source(
-        "Song - Artist",
         SearchSource::RadioBrowser,
-        &SearchConfig::default(),
         5,
         &excluded,
         StreamingMode::Balanced,
@@ -354,7 +341,6 @@ async fn disabled_sources_and_non_track_recommendation_sources_fail_before_netwo
     let err = related_tracks_from_source(
         "Song - Artist",
         SearchSource::OpenSubsonic,
-        &server_cfg,
         5,
         &excluded,
         StreamingMode::Balanced,
@@ -367,7 +353,6 @@ async fn disabled_sources_and_non_track_recommendation_sources_fail_before_netwo
     let err = related_tracks_from_source(
         "Song - Artist",
         SearchSource::All,
-        &SearchConfig::default(),
         5,
         &excluded,
         StreamingMode::Balanced,
@@ -379,43 +364,9 @@ async fn disabled_sources_and_non_track_recommendation_sources_fail_before_netwo
 }
 
 #[tokio::test]
-async fn provider_source_helpers_reject_unusable_config_without_provider_calls() {
-    let cfg = SearchConfig::default();
-    let err = provider_search::search(SearchSource::RadioBrowser, "q", &cfg, 5)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("not a track recommendation source"));
-
-    let err = provider_search::search(SearchSource::All, "q", &cfg, 5)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("not a track recommendation source"));
-
-    let mut server_cfg = cfg.clone();
-    server_cfg.open_subsonic = true;
-    let err = provider_search::search(SearchSource::OpenSubsonic, "q", &server_cfg, 5)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("not a track recommendation source"));
-
-    let err = provider_search::search(SearchSource::Jamendo, "q", &cfg, 5)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("Jamendo client_id is missing"));
-}
-
-#[tokio::test]
 async fn all_source_search_with_no_enabled_sources_is_an_empty_complete_result() {
     let cfg = SearchConfig {
         youtube: false,
-        soundcloud: false,
-        audius: false,
-        jamendo: false,
-        internet_archive: false,
         radio_browser: false,
         ..SearchConfig::default()
     };
@@ -649,7 +600,7 @@ fn youtube_flat_search_skips_non_video_entries() {
         "title": "Lauv",
         "uploader": "Lauv"
     });
-    assert!(parse_ytdlp_entry(SearchSource::Youtube, &channel).is_none());
+    assert!(parse_ytdlp_entry(&channel).is_none());
 
     let video = serde_json::json!({
         "id": "TAfHyXrULiM",
@@ -657,7 +608,7 @@ fn youtube_flat_search_skips_non_video_entries() {
         "uploader": "Lauv",
         "duration": 198.0
     });
-    let song = parse_ytdlp_entry(SearchSource::Youtube, &video).expect("video entry");
+    let song = parse_ytdlp_entry(&video).expect("video entry");
     assert_eq!(song.youtube_id(), Some("TAfHyXrULiM"));
     assert_eq!(song.duration, "3:18");
 }
@@ -668,7 +619,7 @@ fn ytdlp_flat_search_defaults_missing_youtube_metadata() {
         "id": "TAfHyXrULiM"
     });
 
-    let song = parse_ytdlp_entry(SearchSource::Youtube, &video).expect("video entry");
+    let song = parse_ytdlp_entry(&video).expect("video entry");
 
     assert_eq!(song.title, "Unknown");
     assert_eq!(song.artist, "");
@@ -676,84 +627,7 @@ fn ytdlp_flat_search_defaults_missing_youtube_metadata() {
 }
 
 #[test]
-fn ytdlp_flat_search_maps_soundcloud_to_ytdlp_url() {
-    let entry = serde_json::json!({
-        "id": "tracks-123",
-        "title": "Cloud Song",
-        "channel": "Cloud Artist",
-        "duration": 65.0,
-        "webpage_url": "https://soundcloud.com/artist/cloud-song"
-    });
-
-    let song = parse_ytdlp_entry(SearchSource::SoundCloud, &entry).expect("soundcloud entry");
-    assert_eq!(song.video_id, "sc:tracks-123");
-    assert_eq!(song.source, SearchSource::SoundCloud);
-    assert_eq!(song.title, "Cloud Song");
-    assert_eq!(song.artist, "Cloud Artist");
-    assert_eq!(song.duration, "1:05");
-    assert_eq!(
-        song.playable,
-        Some(PlayableRef::YtdlpUrl {
-            source: SearchSource::SoundCloud,
-            url: "https://soundcloud.com/artist/cloud-song".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn ytdlp_flat_search_drops_external_entries_without_safe_url() {
-    for entry in [
-        serde_json::json!({
-            "id": "tracks-123",
-            "title": "Missing URL",
-        }),
-        serde_json::json!({
-            "id": "tracks-123",
-            "title": "Local URL",
-            "url": "http://127.0.0.1/audio.mp3",
-        }),
-    ] {
-        assert!(parse_ytdlp_entry(SearchSource::SoundCloud, &entry).is_none());
-    }
-}
-
-#[test]
-fn audius_track_preserves_track_id_and_app_name() {
-    let entry = serde_json::json!({
-        "id": "AUD123",
-        "title": "Audius Song",
-        "user": { "handle": "producer" },
-        "duration": 121.0
-    });
-
-    let song = parse_audius_track(&entry, "yututui-test").expect("audius track");
-    assert_eq!(song.video_id, "au:AUD123");
-    assert_eq!(song.artist, "producer");
-    assert_eq!(song.duration, "2:01");
-    assert_eq!(
-        song.playable,
-        Some(PlayableRef::AudiusTrackId {
-            id: "AUD123".to_owned(),
-            app_name: "yututui-test".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn provider_parsers_apply_display_defaults_and_name_precedence() {
-    let audius = parse_audius_track(
-        &serde_json::json!({
-            "id": "AUD999",
-            "user": { "name": "Display Name", "handle": "handle-name" },
-            "duration": null
-        }),
-        "app",
-    )
-    .expect("audius track with id");
-    assert_eq!(audius.title, "Unknown");
-    assert_eq!(audius.artist, "Display Name");
-    assert_eq!(audius.duration, "");
-
+fn radio_station_parser_applies_display_defaults_and_drops_unsafe_urls() {
     let radio = parse_radio_station(&serde_json::json!({
         "stationuuid": "station-min",
         "url": "https://stream.example.org/live",
@@ -761,47 +635,13 @@ fn provider_parsers_apply_display_defaults_and_name_precedence() {
     .expect("minimal radio station");
     assert_eq!(radio.title, "Unknown station");
     assert_eq!(radio.artist, "");
-}
 
-#[test]
-fn provider_parsers_drop_missing_ids_and_unsafe_urls() {
-    assert!(parse_audius_track(&serde_json::json!({"title": "No ID"}), "app").is_none());
-    assert!(
-        parse_jamendo_track(&serde_json::json!({
-            "id": "jam-1",
-            "audio": "file:///tmp/song.mp3"
-        }))
-        .is_none()
-    );
     assert!(
         parse_radio_station(&serde_json::json!({
             "stationuuid": "station-1",
             "url": "http://localhost/radio"
         }))
         .is_none()
-    );
-}
-
-#[test]
-fn jamendo_track_maps_public_audio_url() {
-    let entry = serde_json::json!({
-        "id": "jam-42",
-        "name": "Jam Song",
-        "artist_name": "Jam Artist",
-        "duration": 242.0,
-        "audio": "https://cdn.jamendo.com/audio.mp3"
-    });
-
-    let song = parse_jamendo_track(&entry).expect("jamendo track");
-    assert_eq!(song.video_id, "ja:jam-42");
-    assert_eq!(song.title, "Jam Song");
-    assert_eq!(song.duration, "4:02");
-    assert_eq!(
-        song.playable,
-        Some(PlayableRef::JamendoTrackId {
-            id: "jam-42".to_owned(),
-            url: "https://cdn.jamendo.com/audio.mp3".to_owned(),
-        })
     );
 }
 
@@ -826,14 +666,6 @@ fn radio_station_builds_artist_from_country_codec_and_bitrate() {
         Some(PlayableRef::RadioStream {
             url: "https://stream.example.org/live".to_owned(),
         })
-    );
-}
-
-#[test]
-fn archive_file_url_escapes_path_segments() {
-    assert_eq!(
-        archive_file_url("collection id", "Disc 1/song name.flac"),
-        "https://archive.org/download/collection%20id/Disc%201%2Fsong%20name.flac"
     );
 }
 

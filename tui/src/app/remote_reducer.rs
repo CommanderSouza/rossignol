@@ -873,7 +873,7 @@ mod tests {
 
         let (resp, cmds) = app.apply_remote(RemoteCommand::SetSetting {
             change: RemoteSettingChange::StreamingSource {
-                value: SearchSource::Jamendo,
+                value: SearchSource::Youtube,
             },
         });
 
@@ -941,10 +941,10 @@ mod tests {
 
         app.apply_remote(RemoteCommand::SetSetting {
             change: RemoteSettingChange::StreamingSource {
-                value: SearchSource::Jamendo,
+                value: SearchSource::Youtube,
             },
         });
-        assert_eq!(app.config.search.streaming_source, SearchSource::Jamendo);
+        assert_eq!(app.config.search.streaming_source, SearchSource::Youtube);
     }
 
     #[test]

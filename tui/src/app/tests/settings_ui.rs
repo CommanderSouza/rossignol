@@ -461,37 +461,6 @@ fn streaming_mode_cycles_on_the_ai_tab_and_persists() {
     );
 }
 
-
-
-
-
-
-#[test]
-fn streaming_source_cycles_on_general_tab_and_persists() {
-    let _guard = crate::i18n::lock_for_test();
-    let mut app = app_playing(1, 0);
-    app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings (General)
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::General);
-    focus_current_settings_field(&mut app, Field::StreamingSource);
-    app.update(Msg::Key(key(KeyCode::Right))); // YouTube -> SoundCloud
-    assert_eq!(
-        app.settings.as_ref().unwrap().draft.search.streaming_source,
-        SearchSource::SoundCloud
-    );
-    assert!(app.status.text.contains("Streaming source: SoundCloud"));
-
-    let cmds = update_and_admit(&mut app, Msg::Key(key(KeyCode::Esc)));
-    assert_eq!(app.config.search.streaming_source, SearchSource::SoundCloud);
-    assert!(
-        cmds.iter()
-            .any(|c| matches!(c, Cmd::Persist(PersistCmd::Config(_))))
-    );
-}
-
-
-
-
-
 #[test]
 fn settings_key_capture_accepts_ctrl_chords() {
     let mut app = app_playing(1, 0);

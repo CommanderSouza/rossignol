@@ -50,16 +50,9 @@ impl Field {
                 "Language for menus and messages. DJAI's reply language is set separately."
             }
             Field::StreamingSource => "Where autoplay and DJAI look for the next tracks.",
-            Field::SearchYoutube
-            | Field::SearchSoundCloud
-            | Field::SearchAudius
-            | Field::SearchJamendo
-            | Field::SearchInternetArchive
-            | Field::SearchRadioBrowser => "Show this source in the search source list.",
-            Field::AudiusAppName => {
-                "App name sent with Audius API requests. Leave empty to use yututui."
+            Field::SearchYoutube | Field::SearchRadioBrowser => {
+                "Show this source in the search source list."
             }
-            Field::JamendoClientId => "Your Jamendo API client_id. Jamendo search needs it.",
             Field::CookiesFile => {
                 "Netscape cookies.txt used for YouTube sign-in. Empty uses the default path."
             }

@@ -114,13 +114,7 @@ pub struct StreamingSettingsModel {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SearchSettingsModel {
     pub default_source: SearchSource,
-    pub soundcloud_enabled: bool,
-    pub audius_enabled: bool,
-    pub jamendo_enabled: bool,
-    pub internet_archive_enabled: bool,
     pub radio_browser_enabled: bool,
-    pub audius_app_name: Option<String>,
-    pub jamendo_client_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -7,8 +7,6 @@ use crate::station::{Explore, StationProfile};
 
 const SECRET: &str = "sk-secret-export-sentinel-123456789";
 const SPOTIFY_CLIENT_ID: &str = "spotify-personal-app-export-sentinel";
-const JAMENDO_CLIENT_ID: &str = "jamendo-private-client-export-sentinel";
-const AUDIUS_APP_NAME: &str = "audius-personal-app-export-sentinel";
 const PRIVATE_PATH: &str = "/Users/alice/private/music/secret.flac";
 const PLAYABLE_URL: &str = "https://user:password@example.invalid/private-stream";
 
@@ -58,8 +56,6 @@ fn secret_config() -> Config {
     config.scrobble.listenbrainz.token = Some(SECRET.to_owned());
     config.scrobble.listenbrainz.api_url = Some(PLAYABLE_URL.to_owned());
     config.spotify.client_id = Some(SPOTIFY_CLIENT_ID.to_owned());
-    config.search.jamendo_client_id = Some(JAMENDO_CLIENT_ID.to_owned());
-    config.search.audius_app_name = Some(AUDIUS_APP_NAME.to_owned());
     config.tools.ytdlp_path = Some(PathBuf::from(PRIVATE_PATH));
     config.tools.mpv_path = Some(PathBuf::from(PRIVATE_PATH));
     config.audio.mpv.output = Some(SECRET.to_owned());
@@ -252,8 +248,6 @@ fn projection_is_fail_closed_for_secrets_paths_urls_and_transfer_fields() {
         "api_secret",
         "private-user",
         SPOTIFY_CLIENT_ID,
-        JAMENDO_CLIENT_ID,
-        AUDIUS_APP_NAME,
     ] {
         assert!(!text.contains(forbidden), "export leaked {forbidden:?}");
     }

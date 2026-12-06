@@ -222,27 +222,6 @@ pub enum PlayableRef {
     YoutubeVideo {
         id: String,
     },
-    DirectUrl {
-        source: SearchSource,
-        url: String,
-    },
-    YtdlpUrl {
-        source: SearchSource,
-        url: String,
-    },
-    AudiusTrackId {
-        id: String,
-        app_name: String,
-    },
-    JamendoTrackId {
-        id: String,
-        url: String,
-    },
-    ArchiveFile {
-        identifier: String,
-        file: String,
-        url: String,
-    },
     /// Exact server/account/item identity. Upstream URLs and credentials deliberately stay in
     /// the OpenSubsonic owner; playback must first mint a short-lived loopback proxy route.
     OpenSubsonic {
@@ -675,22 +654,11 @@ impl Song {
                 SearchSource::Youtube,
                 &format!("https://music.youtube.com/channel/{id}"),
             ),
-            Some(PlayableRef::DirectUrl { source, url })
-            | Some(PlayableRef::YtdlpUrl { source, url }) => validate_playable_url(*source, url),
-            Some(PlayableRef::JamendoTrackId { url, .. }) => {
-                validate_playable_url(SearchSource::Jamendo, url)
-            }
-            Some(PlayableRef::ArchiveFile { url, .. }) => {
-                validate_playable_url(SearchSource::InternetArchive, url)
-            }
             Some(PlayableRef::OpenSubsonic { .. }) => Err(PlayableUrlError::Invalid(
                 "OpenSubsonic playback requires the local proxy".to_owned(),
             )),
             Some(PlayableRef::RadioStream { url }) => {
                 validate_playable_url(SearchSource::RadioBrowser, url)
-            }
-            Some(PlayableRef::AudiusTrackId { id, app_name }) => {
-                validate_playable_url(SearchSource::Audius, &audius_stream_url(id, app_name))
             }
             None if !is_definitely_non_video_youtube_ref(&self.video_id) => validate_playable_url(
                 SearchSource::Youtube,
@@ -709,22 +677,16 @@ impl Song {
         !self.is_local() && matches!(self.playable, Some(PlayableRef::YoutubeVideo { .. }) | None)
     }
 
-    /// Direct streams/radio URLs do not benefit from yt-dlp pre-resolution. YouTube and
-    /// yt-dlp-backed sources do, so the skip-ahead resolver can ask only for those.
+    /// Radio streams and music-server tracks do not benefit from yt-dlp pre-resolution. YouTube
+    /// does, so the skip-ahead resolver can ask only for those.
     pub fn prefetch_target(&self) -> Option<String> {
         if self.is_local() {
             return None;
         }
         match &self.playable {
-            Some(PlayableRef::DirectUrl { .. })
-            | Some(PlayableRef::JamendoTrackId { .. })
-            | Some(PlayableRef::ArchiveFile { .. })
-            | Some(PlayableRef::OpenSubsonic { .. })
+            Some(PlayableRef::OpenSubsonic { .. })
             | Some(PlayableRef::RadioStream { .. }) => None,
-            Some(PlayableRef::YoutubeVideo { .. })
-            | Some(PlayableRef::YtdlpUrl { .. })
-            | Some(PlayableRef::AudiusTrackId { .. })
-            | None => self
+            Some(PlayableRef::YoutubeVideo { .. }) | None => self
                 .unplayable_youtube_ref_reason()
                 .is_none()
                 .then(|| self.watch_url_checked().ok())
@@ -738,13 +700,3 @@ impl Song {
     }
 }
 
-fn audius_stream_url(id: &str, app_name: &str) -> String {
-    reqwest::Url::parse_with_params(
-        &format!("https://discoveryprovider.audius.co/v1/tracks/{id}/stream"),
-        &[("app_name", app_name)],
-    )
-    .map(|u| u.to_string())
-    .unwrap_or_else(|_| {
-        format!("https://discoveryprovider.audius.co/v1/tracks/{id}/stream?app_name={app_name}")
-    })
-}

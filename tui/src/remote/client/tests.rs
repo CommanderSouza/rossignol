@@ -804,7 +804,7 @@ fn settings_formatter_includes_only_summary_fields() {
     status.settings = crate::remote::proto::SettingsSnapshot {
         autoplay_streaming: true,
         streaming_mode: StreamingMode::Discovery,
-        streaming_source: SearchSource::InternetArchive,
+        streaming_source: SearchSource::All,
         speed_tenths: 15,
         seek_seconds: 12,
         normalize: true,
@@ -817,7 +817,7 @@ fn settings_formatter_includes_only_summary_fields() {
 
     assert_eq!(
         settings_human(&status),
-        "autoplay=on  •  source=internet_archive  •  mode=discovery  •  speed=1.5x  •  seek=12s  •  normalize=on  •  gapless=off  •  crossfade=1.5s  •  ai=on  •  radio-mode=off"
+        "autoplay=on  •  source=all  •  mode=discovery  •  speed=1.5x  •  seek=12s  •  normalize=on  •  gapless=off  •  crossfade=1.5s  •  ai=on  •  radio-mode=off"
     );
 }
 

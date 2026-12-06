@@ -160,7 +160,6 @@ fn local_import_manual_search_rejects_invalid_query_before_exit_confirmation() {
 fn local_import_manual_search_requires_youtube_before_exit_confirmation() {
     let mut app = app_on_manual_search_import_row("sp2yt-local-manual-search-youtube-disabled");
     app.config.search.youtube = false;
-    app.config.search.soundcloud = true;
 
     assert!(app.update(Msg::Key(key(KeyCode::Char('s')))).is_empty());
     assert!(app.local_dedicated_mode);

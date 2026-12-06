@@ -741,10 +741,6 @@ fn project_search(search: &SearchConfig) -> Value {
         "source": search.source,
         "streaming_source": search.streaming_source,
         "youtube": search.youtube,
-        "soundcloud": search.soundcloud,
-        "audius": search.audius,
-        "jamendo": search.jamendo,
-        "internet_archive": search.internet_archive,
         "radio_browser": search.radio_browser,
     })
 }
@@ -1096,10 +1092,6 @@ fn catalog_for_signal(
 fn source_sort_key(source: SearchSource) -> &'static str {
     match source {
         SearchSource::Youtube => "youtube",
-        SearchSource::SoundCloud => "soundcloud",
-        SearchSource::Audius => "audius",
-        SearchSource::Jamendo => "jamendo",
-        SearchSource::InternetArchive => "internet_archive",
         SearchSource::OpenSubsonic => "open_subsonic",
         SearchSource::RadioBrowser => "radio_browser",
         SearchSource::All => "all",

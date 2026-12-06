@@ -138,8 +138,6 @@ impl App {
             Field::AudioMpvDevice => Some(&mut st.draft.audio_mpv_device),
             Field::AudioMpvCacheForward => Some(&mut st.draft.audio_mpv_cache_forward),
             Field::AudioMpvCacheBack => Some(&mut st.draft.audio_mpv_cache_back),
-            Field::AudiusAppName => st.draft.search.audius_app_name.as_mut(),
-            Field::JamendoClientId => st.draft.search.jamendo_client_id.as_mut(),
             Field::ListenBrainzToken => Some(&mut st.draft.listenbrainz_token),
             Field::SpotifyClientId => Some(&mut st.draft.spotify_client_id),
             Field::SpotifyRedirectPort => Some(&mut st.draft.spotify_redirect_port),

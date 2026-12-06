@@ -620,13 +620,7 @@ pub(crate) fn settings_model(view: &CoreView<'_>, rev: u64) -> super::proto::Set
         },
         search: SearchSettingsModel {
             default_source: c.search.source,
-            soundcloud_enabled: c.search.soundcloud,
-            audius_enabled: c.search.audius,
-            jamendo_enabled: c.search.jamendo,
-            internet_archive_enabled: c.search.internet_archive,
             radio_browser_enabled: c.search.radio_browser,
-            audius_app_name: c.search.audius_app_name.clone(),
-            jamendo_client_id: c.search.jamendo_client_id.clone(),
         },
         ui: UiSettingsModel {
             language: "en".to_string(),

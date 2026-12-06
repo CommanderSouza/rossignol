@@ -57,10 +57,6 @@ fn draft_toggle_flag(field: Field, draft: &mut SettingsDraft) -> Option<&mut boo
 fn search_source_for(field: Field) -> Option<SearchSource> {
     Some(match field {
         Field::SearchYoutube => SearchSource::Youtube,
-        Field::SearchSoundCloud => SearchSource::SoundCloud,
-        Field::SearchAudius => SearchSource::Audius,
-        Field::SearchJamendo => SearchSource::Jamendo,
-        Field::SearchInternetArchive => SearchSource::InternetArchive,
         Field::SearchRadioBrowser => SearchSource::RadioBrowser,
         _ => return None,
     })
@@ -513,10 +509,6 @@ impl App {
                 Vec::new()
             }
             Field::SearchYoutube
-            | Field::SearchSoundCloud
-            | Field::SearchAudius
-            | Field::SearchJamendo
-            | Field::SearchInternetArchive
             | Field::SearchRadioBrowser => {
                 let s = self.settings_mut();
                 let source = search_source_for(field)
@@ -676,8 +668,6 @@ impl App {
             | Field::AudioMpvDevice
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
-            | Field::AudiusAppName
-            | Field::JamendoClientId
             | Field::ListenBrainzToken
             | Field::SpotifyClientId
             | Field::SpotifyRedirectPort
@@ -704,12 +694,6 @@ impl App {
                 let st = self.settings_mut();
                 if let Field::ThemeColor(role) = field {
                     st.draft.theme.ensure_override_for_edit(role);
-                }
-                if field == Field::AudiusAppName && st.draft.search.audius_app_name.is_none() {
-                    st.draft.search.audius_app_name = Some(String::new());
-                }
-                if field == Field::JamendoClientId && st.draft.search.jamendo_client_id.is_none() {
-                    st.draft.search.jamendo_client_id = Some(String::new());
                 }
                 // A secret field (the API key) is masked, so editing in place is blind —
                 // appending to the hidden value silently corrupts it. Start fresh: clear

@@ -199,10 +199,6 @@ impl App {
     ) -> SearchConfig {
         if streaming_mode {
             search.youtube = false;
-            search.soundcloud = false;
-            search.audius = false;
-            search.jamendo = false;
-            search.internet_archive = false;
             search.open_subsonic = false;
             search.radio_browser = true;
             search.source = SearchSource::RadioBrowser;

@@ -827,7 +827,7 @@ fn runtime_event_to_msg_preserves_ai_api_and_transport_payloads() {
     let msg = Msg::from(RuntimeEvent::Api(crate::api::ApiEvent::SearchResults {
         request_id: 3,
         query: "query".to_owned(),
-        source: crate::search_source::SearchSource::SoundCloud,
+        source: crate::search_source::SearchSource::RadioBrowser,
         songs: vec![song("v1")],
         timed_out: true,
     }));
@@ -836,7 +836,7 @@ fn runtime_event_to_msg_preserves_ai_api_and_transport_payloads() {
         Msg::Search(SearchMsg::Results {
             request_id: 3,
             query,
-            source: crate::search_source::SearchSource::SoundCloud,
+            source: crate::search_source::SearchSource::RadioBrowser,
             songs,
             timed_out: true,
         }) if query == "query" && songs[0].video_id == "v1"

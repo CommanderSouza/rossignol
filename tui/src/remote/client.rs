@@ -757,10 +757,6 @@ fn streaming_mode_name(mode: StreamingMode) -> &'static str {
 fn search_source_name(source: SearchSource) -> &'static str {
     match source {
         SearchSource::Youtube => "youtube",
-        SearchSource::SoundCloud => "soundcloud",
-        SearchSource::Audius => "audius",
-        SearchSource::Jamendo => "jamendo",
-        SearchSource::InternetArchive => "internet_archive",
         SearchSource::OpenSubsonic => "open_subsonic",
         SearchSource::RadioBrowser => "radio_browser",
         SearchSource::All => "all",

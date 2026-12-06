@@ -103,7 +103,8 @@ fn hash32(x: u64) -> u32 {
 }
 
 /// Resolve any [`Color`] to RGB so two theme colours can be blended. Named/indexed colours fall
-/// back to a neutral grey (themes here are RGB, so the precise table only matters for safety).
+/// back to a neutral grey. The Noctalia palette is ANSI, so the table approximates a typical
+/// terminal's colours for blending.
 fn to_rgb(c: Color) -> (u8, u8, u8) {
     match c {
         Color::Rgb(r, g, b) => (r, g, b),

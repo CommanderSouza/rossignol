@@ -26,7 +26,7 @@ mod field_help;
 mod field_meta;
 mod sections;
 pub use actions::FieldKind;
-use sections::{ai_sections, general_sections, graphics_sections, playback_sections};
+use sections::{ai_sections, general_sections, playback_sections};
 
 /// Per-band gain keyboard step (dB) for the EQ sliders. The gain limits and the clamp
 /// live in [`crate::eq`] (re-exported below) so band semantics have a single home.
@@ -44,17 +44,14 @@ pub enum SettingsTab {
     Playback,
     /// The remappable-keybinding editor (its own render/navigation path).
     Keys,
-    /// Theme preset, color roles, and animation toggles grouped by feature and expected cost.
-    Graphics,
     Ai,
 }
 
 impl SettingsTab {
-    pub const ALL: [SettingsTab; 5] = [
+    pub const ALL: [SettingsTab; 4] = [
         SettingsTab::General,
         SettingsTab::Playback,
         SettingsTab::Keys,
-        SettingsTab::Graphics,
         SettingsTab::Ai,
     ];
 
@@ -63,7 +60,6 @@ impl SettingsTab {
             SettingsTab::General => "General",
             SettingsTab::Playback => "Playback",
             SettingsTab::Keys => "Hotkeys",
-            SettingsTab::Graphics => "Graphics",
             SettingsTab::Ai => "DJAI",
         }
     }
@@ -125,7 +121,6 @@ impl SettingsTab {
                 f.push(Field::Normalize);
                 f
             }
-            SettingsTab::Graphics => Vec::new(),
             SettingsTab::Ai => vec![Field::AiEnabled, Field::DjAiSignIn, Field::StreamingMode],
             // The Keys tab is a list of remappable bindings, not `Field`s; it has its own
             // navigation and rendering paths (see `crate::keymap::editable_entries`).
@@ -140,7 +135,6 @@ impl SettingsTab {
         match self {
             SettingsTab::General => general_sections(),
             SettingsTab::Playback => playback_sections(),
-            SettingsTab::Graphics => graphics_sections(),
             SettingsTab::Ai => ai_sections(),
             SettingsTab::Keys => Vec::new(),
         }

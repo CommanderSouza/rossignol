@@ -28,7 +28,7 @@ cargo build --locked --release --manifest-path tui/Cargo.toml --bin rossignol
 | `F2` | About |
 | `Ctrl+Q` | Quit |
 
-Linux media keys can control `org.mpris.MediaPlayer2.rossignol`. New profiles start with the **Noctalia** theme, which uses the terminal's ANSI colors. Profile data is under `rossignol` in the XDG config, data, and cache directories. Local folders can be reindexed; the previous Wayland app's playlist and playback position are not imported.
+Linux media keys can control `org.mpris.MediaPlayer2.rossignol`. Rossignol uses the **Noctalia** palette, drawn with the terminal's ANSI colors, and its animations are always on. Profile data is under `rossignol` in the XDG config, data, and cache directories. Local folders can be reindexed; the previous Wayland app's playlist and playback position are not imported.
 
 ## DJAI
 

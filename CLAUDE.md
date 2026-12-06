@@ -31,7 +31,8 @@ the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher
 - `ui/` rendering: `ui/mod.rs` picks the screen, `ui/views/*` one file per screen (player, search,
   library, local, lyrics in `player_lyrics.rs`, ai, settings/, help, about),
   `ui/control_box/` transport bar and status line, `ui/layout.rs` size tiers, `ui/mascot/` Clawd,
-  `theme.rs` Noctalia palette, `ui/anim/` animations.
+  `theme.rs` the fixed Noctalia palette (ANSI colors, no presets or overrides), `ui/anim/` animations
+  (always on, fixed at 60 fps; no toggles, no config section).
 - `player/` mpv control (spawn, IPC, guardian, cache, long-form seek); `queue/`, `queue.rs`.
 - `api/` YouTube Music (`ytmusic/`) and Radio Browser (`radio_browser.rs`), `Song` model in
   `api/domain.rs`; `resolver.rs` stream URLs; `search_source.rs`; `station.rs`, `streaming/` local

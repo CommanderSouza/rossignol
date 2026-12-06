@@ -80,8 +80,7 @@ fn ai_sections_partition_the_fields() {
 fn tabs_step_and_wrap() {
     assert_eq!(SettingsTab::General.stepped(true), SettingsTab::Playback);
     assert_eq!(SettingsTab::Playback.stepped(true), SettingsTab::Keys);
-    assert_eq!(SettingsTab::Keys.stepped(true), SettingsTab::Graphics);
-    assert_eq!(SettingsTab::Graphics.stepped(true), SettingsTab::Ai);
+    assert_eq!(SettingsTab::Keys.stepped(true), SettingsTab::Ai);
     assert_eq!(SettingsTab::Ai.stepped(true), SettingsTab::General); // wraps
     assert_eq!(SettingsTab::General.stepped(false), SettingsTab::Ai); // wraps back
 }

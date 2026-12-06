@@ -676,7 +676,7 @@ impl App {
         // 5. Settings fields (jump directly to tab + row).
         for tab in SettingsTab::ALL {
             for field in tab.fields() {
-                // Color-role overrides and individual animation flags have dedicated entries/pickers.
+                // The EQ bands have dedicated preset entries.
                 if matches!(field, Field::Band(_)) {
                     continue;
                 }

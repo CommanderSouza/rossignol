@@ -22,17 +22,6 @@ pub(super) fn playback_sections() -> Vec<(&'static str, usize)> {
     ]
 }
 
-pub(super) fn graphics_sections() -> Vec<(&'static str, usize)> {
-    // Animation sections and the fields within each are ordered by average resource
-    // usage under typical use, lightest first (the user-facing sorting contract).
-    vec![
-        ("Animation controls", 3),
-        ("Event feedback", 7),
-        ("Interface motion", 7),
-        ("Now playing", 11),
-    ]
-}
-
 pub(super) fn ai_sections() -> Vec<(&'static str, usize)> {
     vec![("Assistant", 2), ("Curation", 1)]
 }

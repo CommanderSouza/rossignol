@@ -15,8 +15,7 @@
 //!   text (konsole requires the halves to match).
 //!
 //! At 100% every method delegates verbatim to the wrapped [`CrosstermBackend`]; the
-//! escape-byte stream is byte-identical to running without this wrapper (same contract as
-//! the animation flags: off means indistinguishable from before the feature existed).
+//! escape-byte stream is byte-identical to running without this wrapper.
 //!
 //! Support is detected once at startup ([`detect_mode`]): OSC 66 via the protocol's
 //! documented cursor-position handshake, DECDHL via an autowrap-geometry probe (on a

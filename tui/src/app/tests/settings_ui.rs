@@ -334,8 +334,8 @@ fn streaming_mode_cycles_on_the_ai_tab_and_persists() {
     use crate::streaming::StreamingMode;
     let mut app = app_playing(1, 0);
     app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings (General)
-    for _ in 0..4 {
-        app.update(Msg::Key(key(KeyCode::Tab))); // → DJAI tab (index 4)
+    for _ in 0..3 {
+        app.update(Msg::Key(key(KeyCode::Tab))); // → DJAI tab (index 3)
     }
     assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Ai);
     // The DJAI tab ends with the streaming fields; StreamingMode is one of them.
@@ -765,8 +765,6 @@ fn settings_tab_cycles_through_all_tabs() {
     assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Playback);
     app.update(Msg::Key(key(KeyCode::Tab)));
     assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Keys);
-    app.update(Msg::Key(key(KeyCode::Tab)));
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Graphics);
     app.update(Msg::Key(key(KeyCode::Tab)));
     assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Ai);
     app.update(Msg::Key(key(KeyCode::Tab)));

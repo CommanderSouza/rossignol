@@ -13,8 +13,6 @@ pub fn render(
     area: Rect,
     asset: &'static MascotAsset,
 ) -> Option<Rect> {
-    let asset = asset;
-
     if asset.frames.is_empty() || area.width < asset.width || area.height < asset.height {
         return None;
     }

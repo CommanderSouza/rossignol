@@ -22,10 +22,9 @@ pub(crate) fn notification_body(instance: Option<&InstanceFile>, focused: bool) 
     let hint = instance.and_then(|instance| instance.host_terminal.as_ref());
     let location = if hint.is_some_and(|h| h.tmux.is_some()) {
         "tmux"
-    } else if let Some(name) = hint.and_then(|h| pretty_terminal_name(h.term_program.as_deref())) {
-        name
     } else {
-        "another terminal"
+        hint.and_then(|h| pretty_terminal_name(h.term_program.as_deref()))
+            .unwrap_or("another terminal")
     };
     let mut body = format!("Rossignol is already running in {location}.");
     if focused {

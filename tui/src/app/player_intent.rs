@@ -341,11 +341,8 @@ impl App {
                 if persist {
                     self.config.normalize = Some(normalize);
                 }
-                self.status.text = format!(
-                    "{}: {}",
-                    if persist { "Normalize" } else { "Normalize" },
-                    if normalize { "✓" } else { "✗" }
-                );
+                self.status.text =
+                    format!("Normalize: {}", if normalize { "✓" } else { "✗" });
                 if persist {
                     self.dirty = true;
                     return vec![Cmd::Persist(PersistCmd::Config(Box::new(

@@ -10,7 +10,7 @@ pub(super) fn run(verbose: bool) -> i32 {
     let backend = status.backend.id();
     let ok = status.mpv_lifetime_supported && crate::tools::ytdlp_selection().is_some();
 
-    println!("{}", "Audio backend");
+    println!("Audio backend");
     println!("  backend: {backend}");
     println!(
         "  mpv: {}",
@@ -24,8 +24,7 @@ pub(super) fn run(verbose: bool) -> i32 {
         }
     );
     println!(
-        "  {}: {}",
-        "mpv lifetime protection",
+        "  mpv lifetime protection: {}",
         mpv_lifetime_report(
             status.mpv_lifetime_supported,
             status.mpv_lifetime_error.as_deref(),
@@ -67,18 +66,17 @@ pub(super) fn run(verbose: bool) -> i32 {
         }
     );
     println!(
-        "  extra mpv args: {}{}",
+        "  extra mpv args: {} · config `audio.mpv.extra_args` (next launch)",
         if status.extra_args_count == 0 {
             "none".to_owned()
         } else {
             status.extra_args_count.to_string()
-        },
-        " · config `audio.mpv.extra_args` (next launch)"
+        }
     );
 
     if verbose {
         println!();
-        println!("{}", "Capabilities");
+        println!("Capabilities");
         println!("  gapless: {}", yes_no(status.caps.supports_gapless));
         println!("  overlap: {}", yes_no(status.overlap.is_available()));
         println!("  eq: {}", yes_no(status.caps.supports_eq));

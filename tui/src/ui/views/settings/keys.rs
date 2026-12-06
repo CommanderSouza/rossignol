@@ -218,7 +218,7 @@ fn build_keys_column(
                     } else {
                         st.keymap
                             .chord(context, action)
-                            .map_or_else(|| "—".to_owned(), |chord| keymap::format_chord(chord))
+                            .map_or_else(|| "—".to_owned(), keymap::format_chord)
                     };
                     (action.human_label_for(context), value)
                 }

@@ -85,19 +85,17 @@ fn status(why: bool) -> i32 {
             tools::ytdlp_selection_error().unwrap_or_default()
         ),
         None => println!(
-            "yt-dlp: {}",
-            "none found — fetch one with `rossignol tools update`"
+            "yt-dlp: none found — fetch one with `rossignol tools update`"
         ),
     }
 
     let state = tools::ytdlp::load_state();
     let channel = state.channel.unwrap_or_else(|| cfg.tools.channel());
     if !cfg.tools.managed_enabled() {
-        println!("managed: {}", "disabled (tools.ytdlp_managed = false)");
+        println!("managed: disabled (tools.ytdlp_managed = false)");
     } else if tools::ytdlp::asset_name().is_none() {
         println!(
-            "managed: {}",
-            "unsupported on this platform (system yt-dlp is used)"
+            "managed: unsupported on this platform (system yt-dlp is used)"
         );
     } else {
         match tools::ytdlp::installed_managed_path() {
@@ -111,7 +109,7 @@ fn status(why: bool) -> i32 {
                     path.display()
                 );
             }
-            None => println!("managed: {} — {}", channel.label(), "not installed"),
+            None => println!("managed: {} — not installed", channel.label()),
         }
         let last_check = "last check";
         match state.last_check_unix {
@@ -119,7 +117,7 @@ fn status(why: bool) -> i32 {
                 let age_h = tools::ytdlp::now_unix().saturating_sub(at) / 3600;
                 println!("{last_check}: {age_h}h");
             }
-            None => println!("{last_check}: {}", "never"),
+            None => println!("{last_check}: never"),
         }
     }
 
@@ -159,10 +157,9 @@ fn same_path(a: &Path, b: &Path) -> bool {
 
 fn print_status_why(cfg: &config::Config) {
     println!();
-    println!("{}", "Selection reasons");
+    println!("Selection reasons");
     println!(
-        "  - {}",
-        "policy: override > newest enabled managed/system; equal versions prefer managed"
+        "  - policy: override > newest enabled managed/system; equal versions prefer managed"
     );
 
     let ignored_managed = "ignored (tools.ytdlp_managed = false)";
@@ -170,15 +167,14 @@ fn print_status_why(cfg: &config::Config) {
         Some(path) => {
             let version = probe_ytdlp_path(&path).unwrap_or_else(|| "?".to_owned());
             println!(
-                "  - override: {} {} · {}",
-                "active",
+                "  - override: active {} · {}",
                 version,
                 path.display()
             );
             print_js_runtime_why();
             return;
         }
-        None => println!("  - override: {}", "not set"),
+        None => println!("  - override: not set"),
     }
 
     if !cfg.tools.managed_enabled() {
@@ -192,8 +188,7 @@ fn print_status_why(cfg: &config::Config) {
         }
     } else if tools::ytdlp::asset_name().is_none() {
         println!(
-            "  - managed candidate: {}",
-            "no official managed build for this platform"
+            "  - managed candidate: no official managed build for this platform"
         );
     } else {
         match tools::ytdlp::installed_managed_path() {
@@ -201,13 +196,13 @@ fn print_status_why(cfg: &config::Config) {
                 let version = probe_ytdlp_path(&path).unwrap_or_else(|| "?".to_owned());
                 println!("  - managed candidate: {version} · {}", path.display());
             }
-            None => println!("  - managed candidate: {}", "not installed"),
+            None => println!("  - managed candidate: not installed"),
         }
     }
 
     let system_candidates = deps::resolve_all_on_path("yt-dlp");
     if system_candidates.is_empty() {
-        println!("  - system candidates: {}", "not found on PATH");
+        println!("  - system candidates: not found on PATH");
     } else {
         println!("  - system candidates:");
         for (idx, path) in system_candidates.iter().enumerate() {
@@ -301,7 +296,6 @@ fn unpin_ytdlp() -> i32 {
     }
 
     println!(
-        "{}",
         "yt-dlp unpinned. The normal managed/system selection policy is active."
     );
     warn_env_override();
@@ -317,8 +311,8 @@ fn reset(args: &[String]) -> i32 {
 
     let mut ok = true;
     match session::SessionCache::clear() {
-        Ok(true) => println!("{}", "session cache: cleared"),
-        Ok(false) => println!("{}", "session cache: not present"),
+        Ok(true) => println!("session cache: cleared"),
+        Ok(false) => println!("session cache: not present"),
         Err(e) => {
             ok = false;
             eprintln!("session cache: {e}");
@@ -326,11 +320,11 @@ fn reset(args: &[String]) -> i32 {
     }
 
     tools::ytdlp::clear_probe_cache();
-    println!("{}", "yt-dlp probe cache: cleared");
+    println!("yt-dlp probe cache: cleared");
 
     match tools::ytdlp::remove_update_lock_if_free() {
-        Ok(true) => println!("{}", "yt-dlp update lock: stale lock removed"),
-        Ok(false) => println!("{}", "yt-dlp update lock: absent or busy"),
+        Ok(true) => println!("yt-dlp update lock: stale lock removed"),
+        Ok(false) => println!("yt-dlp update lock: absent or busy"),
         Err(e) => {
             ok = false;
             eprintln!("yt-dlp update lock: {e}");
@@ -512,7 +506,7 @@ fn diagnose() -> i32 {
         );
         return 1;
     }
-    println!("{} {}", "diagnostic file:", path.display());
+    println!("diagnostic file: {}", path.display());
     0
 }
 
@@ -619,10 +613,7 @@ fn warn_env_override() {
         return;
     };
 
-    eprintln!(
-        "{}",
-        format!("note: YTM_YTDLP={value} is set and still overrides config.")
-    );
+    eprintln!("note: YTM_YTDLP={value} is set and still overrides config.");
 }
 
 fn active_env_ytdlp_override() -> Option<String> {
@@ -663,7 +654,7 @@ fn print_js_runtime_why() {
             probe.reason.unwrap_or("unsupported version")
         );
     } else {
-        println!("  - JS runtime: {}", "none found");
+        println!("  - JS runtime: none found");
     }
 }
 
@@ -678,7 +669,7 @@ fn update() -> i32 {
                 percent: Some(p),
             } => println!("  … {p:>3}% ({})", channel.label()),
             tools::ToolsEvent::Progress { channel, .. } => {
-                println!("{} ({})…", "downloading yt-dlp", channel.label())
+                println!("downloading yt-dlp ({})…", channel.label())
             }
             // Installed/Failed become the outcome lines below.
             tools::ToolsEvent::Installed { .. } | tools::ToolsEvent::Failed { .. } => {}
@@ -692,17 +683,14 @@ fn update() -> i32 {
 
     match outcome {
         tools::ytdlp::UpdateOutcome::Installed { version } => {
-            println!("{}", format!("yt-dlp {version} installed."));
+            println!("yt-dlp {version} installed.");
             0
         }
         tools::ytdlp::UpdateOutcome::AlreadyCurrent => {
             let state = tools::ytdlp::load_state();
             println!(
-                "{}",
-                format!(
-                    "Already up to date ({}).",
-                    state.version.as_deref().unwrap_or("?")
-                )
+                "Already up to date ({}).",
+                state.version.as_deref().unwrap_or("?")
             );
             0
         }

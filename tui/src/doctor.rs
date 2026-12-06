@@ -119,8 +119,7 @@ fn run_privacy(cleanup: bool) -> i32 {
                 Err(e) => {
                     ok = false;
                     eprintln!(
-                        "{} {}: {e}",
-                        "privacy backup cleanup failed for",
+                        "privacy backup cleanup failed for {}: {e}",
                         privacy_path(&file.path)
                     );
                 }
@@ -128,12 +127,9 @@ fn run_privacy(cleanup: bool) -> i32 {
         }
     }
 
-    println!("{}", "Privacy-sensitive files");
+    println!("Privacy-sensitive files");
     if cleanup {
-        println!(
-            "  {}",
-            format!("cleanup: removed {removed_total} old secret recovery backups")
-        );
+        println!("  cleanup: removed {removed_total} old secret recovery backups");
     }
 
     let mut over_retention = false;
@@ -157,18 +153,15 @@ fn run_privacy(cleanup: bool) -> i32 {
             }
             Err(e) => {
                 ok = false;
-                println!("    {}: {e}", "could not inspect backups");
+                println!("    could not inspect backups: {e}");
             }
         }
     }
 
     if over_retention && !cleanup {
         println!(
-            "{}",
-            format!(
-                "Run `rossignol doctor privacy --cleanup` to keep only the newest {} secret recovery backups.",
-                crate::util::safe_fs::SECRET_BACKUP_RETENTION
-            )
+            "Run `rossignol doctor privacy --cleanup` to keep only the newest {} secret recovery backups.",
+            crate::util::safe_fs::SECRET_BACKUP_RETENTION
         );
     }
 
@@ -282,7 +275,7 @@ fn run_inner(verbose: bool) -> i32 {
     println!();
 
     // 1) External tools.
-    println!("{}", "External tools");
+    println!("External tools");
     for &(bin, need) in deps::TOOLS {
         let role = tool_role(bin);
         match bin {
@@ -384,16 +377,12 @@ fn run_inner(verbose: bool) -> i32 {
             .unwrap_or_default();
         let reason = probe.reason.unwrap_or("unsupported version");
         println!(
-            "{}",
-            format!(
-                "JS runtime: ✗ {}{} unsupported — {reason}; install `deno`.",
-                probe.runtime.label(),
-                version
-            )
+            "JS runtime: ✗ {}{} unsupported — {reason}; install `deno`.",
+            probe.runtime.label(),
+            version
         );
     } else {
         println!(
-            "{}",
             "JS runtime: ✗ none — YouTube playback may degrade over time; install `deno`."
         );
     }
@@ -405,7 +394,7 @@ fn run_inner(verbose: bool) -> i32 {
     println!();
 
     // 2) Directories the app needs to write into.
-    println!("{}", "Directories");
+    println!("Directories");
     ok &= report_dir("downloads", &cfg.effective_download_dir());
     if let Some(data) = data_dir() {
         ok &= report_dir("data", &data);
@@ -414,7 +403,7 @@ fn run_inner(verbose: bool) -> i32 {
 
     // 3) Linux-only optional helpers (open-in-browser, clipboard). Informational: their
     //    absence degrades two niceties but never stops playback, so it doesn't fail `doctor`.
-    println!("{}", "Linux helpers (optional)");
+    println!("Linux helpers (optional)");
     let mark = |present: bool| if present { "✓" } else { "✗" };
     println!("  {} xdg-open", mark(deps::on_path("xdg-open")));
     let clip = ["wl-copy", "xclip", "xsel"]
@@ -432,10 +421,10 @@ fn run_inner(verbose: bool) -> i32 {
 
     // Result line + exit code.
     if ok {
-        println!("{}", "OK: all required tools and directories are ready.");
+        println!("OK: all required tools and directories are ready.");
         0
     } else {
-        println!("{}", "Problems found: install or fix the ✗ items above.");
+        println!("Problems found: install or fix the ✗ items above.");
         1
     }
 }
@@ -559,7 +548,6 @@ fn linux_wsl_detected() -> bool {
 /// loads and the cookies file the app would actually use.
 fn print_potoken_readiness(cfg: &config::Config) {
     println!(
-        "{}",
         "YouTube bot protection / sign-in readiness (advisory)"
     );
 
@@ -589,16 +577,15 @@ fn print_potoken_readiness(cfg: &config::Config) {
 fn print_managed_ytdlp(cfg: &config::Config) {
     use crate::tools::ytdlp;
 
-    println!("{}", "Managed yt-dlp");
+    println!("Managed yt-dlp");
     if !cfg.tools.managed_enabled() {
-        println!("  - {}", "disabled (tools.ytdlp_managed = false)");
+        println!("  - disabled (tools.ytdlp_managed = false)");
         println!();
         return;
     }
     if ytdlp::asset_name().is_none() {
         println!(
-            "  - {}",
-            "no official standalone build for this platform; the system yt-dlp is used"
+            "  - no official standalone build for this platform; the system yt-dlp is used"
         );
         println!();
         return;
@@ -614,8 +601,7 @@ fn print_managed_ytdlp(cfg: &config::Config) {
             path.display()
         ),
         None => println!(
-            "  - {}",
-            "not installed — fetch with `rossignol tools update` (the app also fetches it automatically)"
+            "  - not installed — fetch with `rossignol tools update` (the app also fetches it automatically)"
         ),
     }
     let checked = "last check";
@@ -624,7 +610,7 @@ fn print_managed_ytdlp(cfg: &config::Config) {
             let age_h = ytdlp::now_unix().saturating_sub(at) / 3600;
             println!("  - {checked}: {age_h}h");
         }
-        None => println!("  - {checked}: {}", "never"),
+        None => println!("  - {checked}: never"),
     }
     println!();
 }

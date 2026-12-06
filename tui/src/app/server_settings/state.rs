@@ -49,11 +49,12 @@ impl MusicServerSummary {
     pub fn display_name(&self) -> &str {
         self.display_name
             .as_deref()
-            .unwrap_or_else(|| "Music server")
+            .unwrap_or("Music server")
     }
 }
 
 /// Settings/UI state. It intentionally has no `Debug`/`Clone` because `wizard` may own secrets.
+#[derive(Default)]
 pub struct MusicServerSettingsState {
     pub selected: usize,
     pub generation: u64,
@@ -63,18 +64,6 @@ pub struct MusicServerSettingsState {
     pub wizard: Option<MusicServerWizard>,
 }
 
-impl Default for MusicServerSettingsState {
-    fn default() -> Self {
-        Self {
-            selected: 0,
-            generation: 0,
-            busy: None,
-            summary: MusicServerSummary::default(),
-            failure: None,
-            wizard: None,
-        }
-    }
-}
 
 impl MusicServerSettingsState {
     pub fn row_count(&self) -> usize {

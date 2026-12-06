@@ -787,7 +787,7 @@ impl App {
                 let shortcut = self
                     .keymap
                     .chord(ctx, action)
-                    .map(|chord| crate::keymap::format_chord(chord));
+                    .map(crate::keymap::format_chord);
                 let availability = self.palette_action_availability(ctx, action, active_ctx);
                 let (enabled, disabled_reason) = match availability {
                     Ok(()) => (true, None),

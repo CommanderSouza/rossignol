@@ -618,7 +618,7 @@ pub fn render_help_button(frame: &mut Frame, app: &App, area: Rect) {
         )
         .map_or_else(
             || "Ctrl+K".to_owned(),
-            |chord| crate::keymap::format_chord(chord),
+            crate::keymap::format_chord,
         );
     let palette_label = format!("{palette_key} {}", "commands");
     let used: u16 = segs.iter().map(|segment| text_width(segment.text)).sum();

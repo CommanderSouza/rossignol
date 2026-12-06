@@ -279,7 +279,7 @@ fn help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
             .map(|action| {
                 let key = keymap
                     .chord(ctx, action)
-                    .map_or_else(|| "—".to_owned(), |chord| keymap::format_chord(chord));
+                    .map_or_else(|| "—".to_owned(), keymap::format_chord);
                 (key, action.human_label_for(ctx).to_owned())
             })
             .collect();
@@ -300,7 +300,7 @@ fn help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
         let mapped = |action| {
             keymap
                 .chord(KeyContext::Common, action)
-                .map_or_else(|| "—".to_owned(), |chord| keymap::format_chord(chord))
+                .map_or_else(|| "—".to_owned(), keymap::format_chord)
         };
         out.push((
             "Music server library".to_owned(),
@@ -346,7 +346,7 @@ fn fixed_enter_row(label: &str) -> (String, String) {
 fn mouse_help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
     let context_menu_key = visible_keymap(app)
         .chord(KeyContext::Global, Action::OpenContextMenu)
-        .map_or_else(|| "—".to_owned(), |chord| keymap::format_chord(chord));
+        .map_or_else(|| "—".to_owned(), keymap::format_chord);
     let context_menu_fallback = (
         format!(
             "{} · {context_menu_key}",

@@ -287,7 +287,6 @@ fn local_exit_clears_find_transients_only_after_admission_and_stales_workers() {
     app.local_mode.find.refine_popup.open = true;
     app.local_mode.find.refine_popup.row = 2;
 
-    app.request_local_mode_switch();
     let rejected = app.apply_local_mode_confirm(LocalModeConfirm::Exit);
     assert!(reject_player_transition(&mut app, rejected, DeliveryError::Busy).is_empty());
     assert_eq!(app.local_mode.find.query, "Exit");

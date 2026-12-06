@@ -194,6 +194,9 @@ enum JournalIntent {
         path: PathBuf,
         bytes: Vec<u8>,
     },
+    /// Production no longer deletes stores; tests write delete journals to cover recovery of
+    /// the ones an older build may have left behind.
+    #[cfg(test)]
     Delete {
         order: JournalOrder,
         kind: StoreKind,
@@ -204,7 +207,9 @@ enum JournalIntent {
 impl JournalIntent {
     fn order(&self) -> JournalOrder {
         match self {
-            Self::Replace { order, .. } | Self::Delete { order, .. } => *order,
+            Self::Replace { order, .. } => *order,
+            #[cfg(test)]
+            Self::Delete { order, .. } => *order,
         }
     }
 }
@@ -454,7 +459,9 @@ async fn journal_pending_operations(pending: &SharedPending) {
 impl JournalIntent {
     fn kind(&self) -> StoreKind {
         match self {
-            Self::Replace { kind, .. } | Self::Delete { kind, .. } => *kind,
+            Self::Replace { kind, .. } => *kind,
+            #[cfg(test)]
+            Self::Delete { kind, .. } => *kind,
         }
     }
 }
@@ -544,9 +551,9 @@ fn write_journal_intent_if_current(
 
 fn intent_kind_path(intent: &JournalIntent) -> (StoreKind, &Path) {
     match intent {
-        JournalIntent::Replace { kind, path, .. } | JournalIntent::Delete { kind, path, .. } => {
-            (*kind, path)
-        }
+        JournalIntent::Replace { kind, path, .. } => (*kind, path),
+        #[cfg(test)]
+        JournalIntent::Delete { kind, path, .. } => (*kind, path),
     }
 }
 
@@ -586,6 +593,7 @@ fn prepare_journal_record(intent: &JournalIntent) -> std::io::Result<PreparedJou
                 created_sidecar: created.then_some(sidecar_path),
             })
         }
+        #[cfg(test)]
         JournalIntent::Delete { .. } => {
             Ok(PreparedJournalRecord::without_sidecar(serde_json::json!({
                 "v": 1,

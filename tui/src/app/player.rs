@@ -799,7 +799,7 @@ impl App {
         if full {
             self.signals_mut()
                 .record_play(&song.video_id, &artist_key, 1.0, now);
-            self.record_session_event(&artist_key, Outcome::FullPlay, 1.0);
+            self.record_session_event(&artist_key, Outcome::FullPlay);
         } else {
             let completion = self.playback_completion();
             let scale = self.skip_feedback_scale();
@@ -812,7 +812,7 @@ impl App {
             } else {
                 Outcome::Skip
             };
-            self.record_session_event(&artist_key, outcome, completion);
+            self.record_session_event(&artist_key, outcome);
         }
         cmds.push(Cmd::Persist(PersistCmd::Signals));
         cmds
@@ -830,17 +830,11 @@ impl App {
 
     /// Push one ordered session outcome (newest at the back), bounded to the last
     /// [`SESSION_EVENTS_CAP`]. Feeds the DJAI reranker's recovery context.
-    pub(in crate::app) fn record_session_event(
-        &mut self,
-        artist_key: &str,
-        outcome: Outcome,
-        completion: f32,
-    ) {
+    pub(in crate::app) fn record_session_event(&mut self, artist_key: &str, outcome: Outcome) {
         let buf = &mut self.streaming.session_events;
         buf.push_back(SessionEvent {
             artist_key: artist_key.to_owned(),
             outcome,
-            completion,
         });
         while buf.len() > SESSION_EVENTS_CAP {
             buf.pop_front();
@@ -859,11 +853,7 @@ impl App {
             crate::rating::SessionRatingSignal::Like => Outcome::Like,
             crate::rating::SessionRatingSignal::Dislike => Outcome::Dislike,
         };
-        self.record_session_event(
-            &signals::normalize_artist(&song.artist),
-            outcome,
-            self.playback_completion(),
-        );
+        self.record_session_event(&signals::normalize_artist(&song.artist), outcome);
     }
 
     /// How much to trust a skip as a dislike signal: lower early in / in short sessions

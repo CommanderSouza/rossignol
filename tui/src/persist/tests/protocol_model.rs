@@ -671,20 +671,16 @@ fn referenced_sidecars(state: &ProtocolState) -> BTreeSet<String> {
 }
 
 fn assert_replayable(path: &Path, state: &ProtocolState) {
-    let expected = match state
+    if let Some(OperationView::Replace { sidecar, sha256 }) = state
         .candidate
         .as_ref()
         .map(|candidate| &candidate.operation)
     {
-        Some(OperationView::Replace { sidecar, sha256 }) => {
-            let bytes = std::fs::read(path.parent().expect("test path has parent").join(sidecar))
-                .expect("every accepted replace candidate retains its sidecar");
-            assert_eq!(sha256_hex(&bytes), *sha256);
-            serde_json::from_slice(&bytes).expect("generated sidecar decodes")
-        }
-        Some(OperationView::Delete) => TinyState::default(),
-        None => TinyState { value: 0xfe },
-    };
+        let bytes = std::fs::read(path.parent().expect("test path has parent").join(sidecar))
+            .expect("every accepted replace candidate retains its sidecar");
+        assert_eq!(sha256_hex(&bytes), *sha256);
+        let _: TinyState = serde_json::from_slice(&bytes).expect("generated sidecar decodes");
+    }
 }
 
 fn assert_referenced_sidecar_available(path: &Path, state: &ProtocolState) {
@@ -772,27 +768,6 @@ fn write_base_with_one_shot_fault(
             crate::util::safe_fs::write_private_atomic(path, bytes)?;
             Err(std::io::Error::other(
                 "fault injection after store base publish",
-            ))
-        }
-    }
-}
-
-fn remove_base_with_one_shot_fault(
-    path: &Path,
-    fault: PublishFault,
-    fail_once: &std::sync::atomic::AtomicBool,
-) -> std::io::Result<()> {
-    if !fail_once.swap(false, std::sync::atomic::Ordering::SeqCst) {
-        return remove_store_file(path).map(|_| ());
-    }
-    match fault {
-        PublishFault::BeforeVisible => Err(std::io::Error::other(
-            "fault injection before store base unlink",
-        )),
-        PublishFault::AfterVisible => {
-            remove_store_file(path)?;
-            Err(std::io::Error::other(
-                "fault injection after store base unlink",
             ))
         }
     }
@@ -913,40 +888,6 @@ fn assert_failed_base_write_remains_pending(
     };
     assert_eq!(std::fs::read(path).unwrap(), expected_base);
     drop(acquire_intent_lock(path).expect("failed full transaction released its lock"));
-}
-
-fn assert_failed_delete_remains_pending(
-    path: &Path,
-    order: JournalOrder,
-    fault: PublishFault,
-    base_bytes: &[u8],
-) {
-    let pending = read_journal_state(StoreKind::RomanizedTitles, path).unwrap();
-    assert_eq!(pending.committed_through, None);
-    assert_eq!(
-        pending
-            .candidate
-            .as_ref()
-            .and_then(|candidate| candidate.order),
-        Some(order)
-    );
-    assert!(matches!(
-        pending
-            .candidate
-            .as_ref()
-            .map(|candidate| &candidate.operation),
-        Some(JournalOperation::Delete)
-    ));
-    match fault {
-        PublishFault::BeforeVisible => assert_eq!(std::fs::read(path).unwrap(), base_bytes),
-        PublishFault::AfterVisible => {
-            assert!(!path.exists());
-            crate::util::safe_fs::write_private_atomic(path, base_bytes)
-                .expect("simulate crash rollback restoring the unlinked base name");
-        }
-    }
-
-    drop(acquire_intent_lock(path).expect("failed delete transaction released its lock"));
 }
 
 #[test]

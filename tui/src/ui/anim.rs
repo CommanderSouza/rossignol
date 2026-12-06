@@ -989,8 +989,6 @@ pub fn about_brand_line(app: &App, name: &str, version: &str) -> Option<Line<'st
 mod tests {
     use super::*;
     use crate::app::{App, Msg, ScrollSurface};
-    use ratatui::Terminal;
-    use ratatui::backend::TestBackend;
     use std::time::{Duration, Instant};
 
     fn advance_frames(app: &mut App, frames: u64) {
@@ -1080,19 +1078,6 @@ mod tests {
             col += UnicodeWidthChar::width(ch).unwrap_or(1) as f64;
         }
         cells
-    }
-
-    fn render_with(
-        app: &App,
-        width: u16,
-        height: u16,
-        draw: impl FnOnce(&mut Frame, &App, Rect),
-    ) -> Buffer {
-        let backend = TestBackend::new(width, height);
-        let mut terminal = Terminal::new(backend).unwrap();
-        let area = Rect::new(0, 0, width, height);
-        terminal.draw(|f| draw(f, app, area)).unwrap();
-        terminal.backend().buffer().clone()
     }
 
     /// The core promise: with every animation toggle off (the default), the element-level helpers

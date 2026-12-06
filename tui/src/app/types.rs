@@ -539,9 +539,6 @@ pub struct SessionEvent {
     /// engine already excludes the just-played track via history/cooldown).
     pub(crate) artist_key: String,
     pub(crate) outcome: Outcome,
-    /// Fraction of the track that played, [0,1] (meaningful for plays/skips; ~current position
-    /// for likes/dislikes).
-    pub(crate) completion: f32,
 }
 
 /// The kind of a [`SessionEvent`]. `QuickSkip` is a skip below [`crate::signals::STRONG_SKIP_FRAC`]

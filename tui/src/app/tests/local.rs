@@ -72,18 +72,6 @@ pub(super) fn admit_local_mode_confirm(app: &mut App, confirm: LocalModeConfirm)
     cmds
 }
 
-fn admit_radio_mode_confirm(app: &mut App, confirm: RadioModeConfirm) -> Vec<Cmd> {
-    let before = mode_switch_projection(app);
-    let mut cmds = app.apply_radio_mode_confirm(confirm);
-    assert_eq!(
-        mode_switch_projection(app),
-        before,
-        "radio mode switch state must wait for player admission"
-    );
-    admit_player_transition(app, &mut cmds);
-    cmds
-}
-
 fn assert_stop_before_load(cmds: &[Cmd]) {
     let commands: Vec<_> = cmds.iter().flat_map(Cmd::player_commands).collect();
     let stop = commands
@@ -146,32 +134,6 @@ pub(super) fn assert_local_cached_render_matches_legacy(app: &App, width: u16, h
     let legacy_render = render_local_snapshot(app, &legacy, width, height);
     let cached_render = render_local_snapshot(app, &cached, width, height);
     assert_eq!(legacy_render, cached_render);
-}
-
-#[test]
-fn local_deck_and_radio_mode_are_mutually_exclusive() {
-    let mut app = App::new(100);
-    app.mode = Mode::Library;
-    admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
-    assert!(app.local_dedicated_mode);
-
-    app.mode = Mode::Player;
-    let cmds = app.request_radio_mode_switch();
-    assert!(cmds.is_empty());
-    assert!(app.radio_mode.pending_radio_mode_confirm.is_none());
-    assert!(!app.radio_dedicated_mode);
-    assert!(!app.status.text.is_empty());
-
-    admit_local_mode_confirm(&mut app, LocalModeConfirm::Exit);
-    assert!(!app.local_dedicated_mode);
-    admit_radio_mode_confirm(&mut app, RadioModeConfirm::Enter);
-    assert!(app.radio_dedicated_mode);
-
-    app.mode = Mode::Library;
-    let cmds = app.request_local_mode_switch();
-    assert!(cmds.is_empty());
-    assert!(app.local_mode.pending_confirm.is_none());
-    assert!(app.radio_dedicated_mode);
 }
 
 #[test]

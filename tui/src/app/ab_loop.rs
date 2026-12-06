@@ -134,7 +134,7 @@ impl App {
                         || "b".to_owned(),
                         |chord| crate::keymap::format_chord(chord),
                     );
-                { format!("A–B loop: A set at {a} (press {key} again for B)") }
+                format!("A–B loop: A set at {a} (press {key} again for B)")
             }
             AbLoopState::Active { a_secs, b_secs } => {
                 let a = crate::util::format::time(a_secs);

@@ -1,11 +1,6 @@
 use super::*;
 
 impl PersistHandle {
-    #[cfg(test)]
-    pub(crate) fn has_pending_for_test(&self, kind: StoreKind) -> bool {
-        lock(&self.pending).contains_key(&kind)
-    }
-
     pub fn save(&self, snapshot: Snapshot) -> crate::util::delivery::DeliveryResult {
         if ensure_persistence_writes_allowed().is_err() {
             return Err(crate::util::delivery::DeliveryError::Closed);

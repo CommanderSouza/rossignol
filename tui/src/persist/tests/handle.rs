@@ -87,15 +87,6 @@ fn injected_snapshot(kind: StoreKind, label: &'static str) -> Snapshot {
     }
 }
 
-fn failing_snapshot(kind: StoreKind, label: &'static str) -> Snapshot {
-    Snapshot::Test {
-        kind,
-        label,
-        storage_path: None,
-        writer: Arc::new(|| Err(std::io::Error::other("injected target failure"))),
-    }
-}
-
 fn detached_test_handle() -> PersistHandle {
     PersistHandle {
         tx: crate::util::backpressure::bounded_channel(

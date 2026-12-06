@@ -30,33 +30,6 @@ impl App {
         self.local_mode.next_transition_token
     }
 
-    pub(in crate::app) fn request_local_mode_switch(&mut self) -> Vec<Cmd> {
-        if !self.local_dedicated_mode && self.radio_dedicated_mode {
-            self.status.kind = StatusKind::Error;
-            self.status.text = "Leave Radio mode before entering Local Player.".to_owned();
-            self.dirty = true;
-            return Vec::new();
-        }
-
-        let confirmation_token = self.allocate_local_transition_token();
-        self.local_mode.pending_confirm = Some(if self.local_dedicated_mode {
-            LocalModeConfirm::Exit
-        } else {
-            LocalModeConfirm::Enter
-        });
-        self.local_mode.pending_confirm_token = Some(confirmation_token);
-        // A new confirmation invalidates any older deferred plan. The runtime will reject that
-        // plan at its preflight; token-scoped cleanup keeps it from touching this request.
-        self.local_mode.pending_intent_token = None;
-        self.dropdowns.eq_open = false;
-        self.dropdowns.streaming_open = false;
-        self.dropdowns.search_source_open = false;
-        self.queue_popup.open = false;
-        self.search_filter.close();
-        self.dirty = true;
-        Vec::new()
-    }
-
     pub(in crate::app) fn cancel_local_mode_switch(&mut self) {
         self.local_mode.pending_confirm = None;
         self.local_mode.pending_confirm_token = None;

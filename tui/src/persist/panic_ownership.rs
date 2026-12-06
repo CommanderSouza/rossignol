@@ -2,8 +2,6 @@ use super::*;
 
 #[cfg(test)]
 type PanicReplaceWriter = Arc<dyn Fn(&Path, &[u8]) -> std::io::Result<()> + Send + Sync>;
-#[cfg(test)]
-type PanicDeleteRemover = Arc<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync>;
 
 impl PendingOperation {
     pub(super) fn panic_operation(&self) -> std::io::Result<PanicOperation> {
@@ -63,14 +61,6 @@ enum PanicAction {
         bytes: Vec<u8>,
         writer: PanicReplaceWriter,
     },
-    Delete {
-        path: PathBuf,
-    },
-    #[cfg(test)]
-    DeleteWithRemover {
-        path: PathBuf,
-        remover: PanicDeleteRemover,
-    },
     #[cfg(test)]
     Direct(Arc<dyn Fn() -> std::io::Result<()> + Send + Sync>),
     Noop,
@@ -102,19 +92,6 @@ impl PanicOperation {
                 bytes,
                 writer,
             },
-        }
-    }
-
-    pub(super) fn delete_with_remover_for_test(
-        order: JournalOrder,
-        path: PathBuf,
-        remover: PanicDeleteRemover,
-    ) -> Self {
-        Self {
-            order,
-            kind: StoreKind::RomanizedTitles,
-            label: "fault-injected panic delete",
-            action: PanicAction::DeleteWithRemover { path, remover },
         }
     }
 }
@@ -192,27 +169,6 @@ fn write_panic_replace(
     commit_journal_generation_locked(operation.kind, path, operation.order)
 }
 
-fn write_panic_delete(
-    operation: &PanicOperation,
-    path: &Path,
-    remover: impl FnOnce(&Path) -> std::io::Result<()>,
-) -> std::io::Result<()> {
-    ensure_persistence_writes_allowed()?;
-    let _lock = acquire_intent_lock(path)?;
-    let intent = JournalIntent::Delete {
-        order: operation.order,
-        kind: operation.kind,
-        path: path.to_path_buf(),
-    };
-    let record = prepare_journal_record(&intent)?;
-    let state = replace_journal_with_record_locked(operation.kind, path, &record)?;
-    if verify_intent_state(&state, operation.order)? == IntentState::Superseded {
-        return Ok(());
-    }
-    remover(path)?;
-    commit_journal_generation_locked(operation.kind, path, operation.order)
-}
-
 /// Panic-time writes must never panic recursively out of the panic hook, so the whole dispatch is
 /// wrapped in `catch_unwind`. As with `write_operation_caught`, that containment only exists in
 /// unwind builds; under the release `panic = "abort"` profile a nested panic aborts immediately
@@ -239,15 +195,6 @@ pub(super) fn write_panic_operation(operation: &PanicOperation) -> std::io::Resu
             bytes,
             writer,
         } => write_panic_replace(operation, path, bytes, |path, bytes| writer(path, bytes)),
-        PanicAction::Delete { path } => write_panic_delete(operation, path, |path| {
-            // Do not publish a committed delete frontier until the parent directory has crossed
-            // the same durability boundary as an ordinary actor deletion.
-            super::remove_store_file(path).map(|_| ())
-        }),
-        #[cfg(test)]
-        PanicAction::DeleteWithRemover { path, remover } => {
-            write_panic_delete(operation, path, |path| remover(path))
-        }
         #[cfg(test)]
         PanicAction::Direct(writer) => {
             ensure_persistence_writes_allowed()?;

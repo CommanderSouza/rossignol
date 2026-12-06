@@ -48,27 +48,6 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn request_radio_mode_switch(&mut self) -> Vec<Cmd> {
-        if !self.radio_dedicated_mode && self.local_dedicated_mode {
-            self.status.kind = StatusKind::Error;
-            self.status.text = "Leave Local Player before entering Radio mode.".to_owned();
-            self.dirty = true;
-            return Vec::new();
-        }
-        self.radio_mode.pending_radio_mode_confirm = Some(if self.radio_dedicated_mode {
-            RadioModeConfirm::Exit
-        } else {
-            RadioModeConfirm::Enter
-        });
-        self.dropdowns.eq_open = false;
-        self.dropdowns.streaming_open = false;
-        self.dropdowns.search_source_open = false;
-        self.queue_popup.open = false;
-        self.search_filter.close();
-        self.dirty = true;
-        Vec::new()
-    }
-
     pub(in crate::app) fn apply_radio_mode_confirm(
         &mut self,
         confirm: RadioModeConfirm,

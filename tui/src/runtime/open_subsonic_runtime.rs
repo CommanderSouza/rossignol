@@ -1,6 +1,6 @@
 //! Owner-lane lifetime for the credential-owning OpenSubsonic actor and playback proxy.
 
-use super::{RuntimeEvent, RuntimeHandles};
+use super::RuntimeHandles;
 
 impl RuntimeHandles {
     /// Mark a reload generation before its network work starts.
@@ -9,29 +9,6 @@ impl RuntimeHandles {
     /// including the process-start load racing a settings save.
     pub(crate) fn begin_open_subsonic_reload(&mut self, generation: u64) {
         self.open_subsonic_reload_generation = generation;
-    }
-
-    /// Load the configured profile without blocking first-frame/player startup.
-    pub(crate) fn spawn_open_subsonic_reload(
-        &mut self,
-        generation: u64,
-        paths: crate::open_subsonic::OpenSubsonicPaths,
-    ) -> bool {
-        self.begin_open_subsonic_reload(generation);
-        let read_only = self.persistence_read_only.is_some();
-        let emitter = self.background_tasks.emitter(self.worker_tx.clone());
-        self.background_tasks
-            .spawn_cancellable("open_subsonic_startup", async move {
-                let result = if read_only {
-                    crate::open_subsonic::load_actor_read_only(&paths).await
-                } else {
-                    let sink = super::open_subsonic_bridge_sink(emitter.clone());
-                    crate::open_subsonic::load_actor_with_bridge_sink(&paths, Some(sink)).await
-                };
-                emitter
-                    .emit_terminal(RuntimeEvent::OpenSubsonicReloaded { generation, result })
-                    .await;
-            })
     }
 
     /// Install one owner-approved load result. Returns `false` for a stale generation.

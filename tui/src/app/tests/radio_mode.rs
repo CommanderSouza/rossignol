@@ -24,12 +24,6 @@ fn apply_radio_mode_and_admit(app: &mut App, confirm: RadioModeConfirm) -> Vec<C
     cmds
 }
 
-fn confirm_pending_radio_mode_and_admit(app: &mut App) -> Vec<Cmd> {
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    admit_player_transition(app, &mut cmds);
-    cmds
-}
-
 fn ordered_player_commands(cmds: &[Cmd]) -> Vec<&PlayerCmd> {
     cmds.iter().flat_map(Cmd::player_commands).collect()
 }

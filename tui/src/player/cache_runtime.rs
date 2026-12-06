@@ -120,6 +120,8 @@ pub(crate) struct CacheRuntime {
     raw_input_rate: VecDeque<RateSample>,
     file_rate: VecDeque<RateSample>,
     last_file_sample: Option<(u64, u64)>,
+    /// Test-only stand-in for measured throughput, so admission tests need no live samples.
+    #[cfg(test)]
     fixture_max_bytes_per_sec: Option<u64>,
     session: Arc<OwnerSessionAccounting>,
     disable_control_started_ms: Option<u64>,
@@ -142,36 +144,25 @@ impl CacheRuntime {
         support: CacheSpawnSupport,
         requested: LongFormSeekOptimization,
     ) -> Self {
-        Self::with_session(support, requested, process_session_accounting(), None)
+        Self::with_session(support, requested, process_session_accounting())
     }
 
     pub(crate) fn for_standby_process(
         support: CacheSpawnSupport,
         requested: LongFormSeekOptimization,
     ) -> Self {
-        Self::with_session(
-            support,
-            requested,
-            Arc::new(OwnerSessionAccounting::new()),
-            None,
-        )
+        Self::with_session(support, requested, Arc::new(OwnerSessionAccounting::new()))
     }
 
     #[cfg(test)]
     pub(crate) fn new(support: CacheSpawnSupport, requested: LongFormSeekOptimization) -> Self {
-        Self::with_session(
-            support,
-            requested,
-            Arc::new(OwnerSessionAccounting::new()),
-            None,
-        )
+        Self::with_session(support, requested, Arc::new(OwnerSessionAccounting::new()))
     }
 
     fn with_session(
         support: CacheSpawnSupport,
         requested: LongFormSeekOptimization,
         session: Arc<OwnerSessionAccounting>,
-        fixture_max_bytes_per_sec: Option<u64>,
     ) -> Self {
         let rolling_budget = RollingWriteBudget::open(support.cache_dir.as_deref());
         let rolling_written_bytes = rolling_budget.bytes();
@@ -185,7 +176,8 @@ impl CacheRuntime {
             raw_input_rate: VecDeque::new(),
             file_rate: VecDeque::new(),
             last_file_sample: None,
-            fixture_max_bytes_per_sec,
+            #[cfg(test)]
+            fixture_max_bytes_per_sec: None,
             session,
             disable_control_started_ms: None,
             rolling_written_bytes,
@@ -756,10 +748,12 @@ impl CacheRuntime {
             rolling_written_bytes: self.rolling_written_bytes,
             control_latency_ms: self.session.control_latency_ms(),
             rate: RateEvidence {
+                #[cfg(test)]
                 fixture_max_bytes_per_sec: self.fixture_max_bytes_per_sec,
                 measured_file_delta_bytes_per_sec: proven_rate(&self.file_rate),
                 cache_speed_bytes_per_sec: proven_rate(&self.cache_speed),
                 raw_input_rate_bytes_per_sec: proven_rate(&self.raw_input_rate),
+                ..RateEvidence::default()
             },
         })
     }
@@ -914,8 +908,8 @@ mod tests {
             support,
             LongFormSeekOptimization::On,
             Arc::new(OwnerSessionAccounting::new()),
-            Some(1024 * 1024),
         );
+        runtime.fixture_max_bytes_per_sec = Some(1024 * 1024);
         runtime.volume_space_override = Some(crate::util::safe_fs::VolumeSpace {
             available_bytes: 8 * 1024 * 1024 * 1024,
             total_bytes: 100 * 1024 * 1024 * 1024,
@@ -1069,7 +1063,6 @@ mod tests {
             support_without_root(),
             LongFormSeekOptimization::On,
             Arc::clone(&session),
-            None,
         );
         assert!(matches!(
             first
@@ -1084,7 +1077,6 @@ mod tests {
             support_without_root(),
             LongFormSeekOptimization::On,
             Arc::clone(&session),
-            None,
         );
         assert!(matches!(
             recycled
@@ -1199,7 +1191,6 @@ mod tests {
             support_without_root(),
             LongFormSeekOptimization::Off,
             Arc::clone(&session),
-            None,
         );
         runtime.observe_file_cache_bytes(64 * 1024 * 1024);
         assert_eq!(session.written(), 0);

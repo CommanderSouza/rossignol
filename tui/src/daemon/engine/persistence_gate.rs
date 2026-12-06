@@ -258,16 +258,6 @@ impl DaemonEngine {
 }
 
 impl DaemonEngine {
-    #[cfg(test)]
-    pub(super) fn playlists_rev(&self) -> u64 {
-        self.playlists_rev
-    }
-
-    #[cfg(test)]
-    pub(super) fn library_invalidations(&self) -> u64 {
-        self.library_invalidations
-    }
-
     pub(super) fn bump_playlists_rev(&mut self) {
         self.playlists_rev = self.playlists_rev.wrapping_add(1);
     }

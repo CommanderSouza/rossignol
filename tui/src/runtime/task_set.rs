@@ -14,10 +14,7 @@ const TERMINAL_RETRY_DELAY: Duration = Duration::from_millis(5);
 #[must_use]
 pub enum BackgroundShutdown {
     Drained,
-    TimedOut {
-        blocking_remaining: usize,
-        cancellable_remaining: usize,
-    },
+    TimedOut { blocking_remaining: usize },
 }
 
 impl BackgroundShutdown {
@@ -133,7 +130,6 @@ enum TerminalAttempt {
 pub(super) struct RuntimeTaskSet {
     admission: RuntimeTaskAdmission,
     blocking: JoinSet<TaskLabel>,
-    cancellable: JoinSet<TaskLabel>,
     shutdown_outbox: Arc<Mutex<VecDeque<RuntimeEvent>>>,
 }
 
@@ -142,7 +138,6 @@ impl RuntimeTaskSet {
         Self {
             admission: RuntimeTaskAdmission::default(),
             blocking: JoinSet::new(),
-            cancellable: JoinSet::new(),
             shutdown_outbox: Arc::new(Mutex::new(VecDeque::new())),
         }
     }
@@ -184,28 +179,23 @@ impl RuntimeTaskSet {
 
     /// Reap completed joins without awaiting so long-running owner loops retain no stale handles.
     pub(super) fn reap_finished(&mut self) {
-        while let Some(result) = self.cancellable.try_join_next() {
-            // This set only cancels async tasks during its own shutdown protocol.
-            report_join("cancellable", result, true);
-        }
         while let Some(result) = self.blocking.try_join_next() {
             report_join("blocking", result, false);
         }
     }
 
-    /// Abort cancellable work, then join both task classes within one shared deadline.
+    /// Join blocking work within one deadline.
     ///
     /// Tokio cannot abort a `spawn_blocking` closure once it has started. Timed-out blocking
     /// handles therefore remain in this set and can be reaped or waited on by a later call.
     pub(super) async fn shutdown(&mut self, budget: Duration) -> BackgroundShutdown {
         self.close_admission();
         self.reap_finished();
-        self.cancellable.abort_all();
 
         let deadline = Instant::now() + budget;
         loop {
             self.reap_after_abort();
-            if self.blocking.is_empty() && self.cancellable.is_empty() {
+            if self.blocking.is_empty() {
                 return BackgroundShutdown::Drained;
             }
             if Instant::now() >= deadline {
@@ -213,14 +203,8 @@ impl RuntimeTaskSet {
             }
 
             let blocking_pending = !self.blocking.is_empty();
-            let cancellable_pending = !self.cancellable.is_empty();
             tokio::select! {
                 biased;
-                result = self.cancellable.join_next(), if cancellable_pending => {
-                    if let Some(result) = result {
-                        report_join("cancellable", result, true);
-                    }
-                }
                 result = self.blocking.join_next(), if blocking_pending => {
                     if let Some(result) = result {
                         report_join("blocking", result, false);
@@ -231,12 +215,11 @@ impl RuntimeTaskSet {
         }
 
         self.reap_after_abort();
-        if self.blocking.is_empty() && self.cancellable.is_empty() {
+        if self.blocking.is_empty() {
             BackgroundShutdown::Drained
         } else {
             BackgroundShutdown::TimedOut {
                 blocking_remaining: self.blocking.len(),
-                cancellable_remaining: self.cancellable.len(),
             }
         }
     }
@@ -245,17 +228,10 @@ impl RuntimeTaskSet {
     /// exact terminal completions which finished after owner ingress admission closed.
     pub(super) async fn finalize(&mut self) -> Vec<RuntimeEvent> {
         self.close_admission();
-        self.cancellable.abort_all();
-        while !self.blocking.is_empty() || !self.cancellable.is_empty() {
+        while !self.blocking.is_empty() {
             let blocking_pending = !self.blocking.is_empty();
-            let cancellable_pending = !self.cancellable.is_empty();
             tokio::select! {
                 biased;
-                result = self.cancellable.join_next(), if cancellable_pending => {
-                    if let Some(result) = result {
-                        report_join("cancellable", result, true);
-                    }
-                }
                 result = self.blocking.join_next(), if blocking_pending => {
                     if let Some(result) = result {
                         report_join("blocking", result, false);
@@ -271,17 +247,14 @@ impl RuntimeTaskSet {
     }
 
     fn reap_after_abort(&mut self) {
-        while let Some(result) = self.cancellable.try_join_next() {
-            report_join("cancellable", result, true);
-        }
         while let Some(result) = self.blocking.try_join_next() {
             report_join("blocking", result, false);
         }
     }
 
     #[cfg(test)]
-    pub(super) fn pending_counts(&self) -> (usize, usize) {
-        (self.blocking.len(), self.cancellable.len())
+    pub(super) fn pending_counts(&self) -> usize {
+        self.blocking.len()
     }
 }
 

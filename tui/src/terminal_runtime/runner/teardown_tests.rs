@@ -104,7 +104,6 @@ async fn owner_draw_error_runs_the_full_barrier_before_returning_the_original_er
 async fn background_timeout_is_reaped_again_before_persistence_flush() {
     let first = runtime::BackgroundShutdown::TimedOut {
         blocking_remaining: 1,
-        cancellable_remaining: 0,
     };
     let mut teardown = RecordingTeardown {
         background_outcomes: VecDeque::from([first, runtime::BackgroundShutdown::Drained]),
@@ -138,11 +137,9 @@ async fn background_timeout_is_reaped_again_before_persistence_flush() {
 async fn repeated_background_timeout_still_joins_without_a_final_deadline_before_flush() {
     let first = runtime::BackgroundShutdown::TimedOut {
         blocking_remaining: 2,
-        cancellable_remaining: 1,
     };
     let retry = runtime::BackgroundShutdown::TimedOut {
         blocking_remaining: 1,
-        cancellable_remaining: 0,
     };
     let mut teardown = RecordingTeardown {
         background_outcomes: VecDeque::from([first, retry]),

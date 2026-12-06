@@ -50,7 +50,7 @@ async fn close_admission_is_monotonic_and_rejects_new_tasks() {
 
     tokio::task::yield_now().await;
     assert!(!blocking_ran.load(Ordering::SeqCst));
-    assert_eq!(tasks.pending_counts(), (0, 0));
+    assert_eq!(tasks.pending_counts(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -68,7 +68,7 @@ async fn dispatch_reap_removes_all_completed_task_handles() {
         .recv_timeout(WAIT)
         .expect("blocking task completed");
     tokio::time::timeout(WAIT, async {
-        while tasks.pending_counts() != (0, 0) {
+        while tasks.pending_counts() != 0 {
             tasks.reap_finished();
             tokio::task::yield_now().await;
         }
@@ -122,10 +122,9 @@ async fn blocking_timeout_is_reported_and_the_real_work_remains_tracked() {
         tasks.shutdown(Duration::ZERO).await,
         BackgroundShutdown::TimedOut {
             blocking_remaining: 1,
-            cancellable_remaining: 0,
         }
     );
-    assert_eq!(tasks.pending_counts(), (1, 0));
+    assert_eq!(tasks.pending_counts(), 1);
 
     release.release();
     assert_eq!(tasks.shutdown(WAIT).await, BackgroundShutdown::Drained);

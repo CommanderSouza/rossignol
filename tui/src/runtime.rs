@@ -602,12 +602,8 @@ impl RuntimeHandles {
             BackgroundShutdown::Drained => {
                 tracing::debug!("runtime background tasks drained during shutdown")
             }
-            BackgroundShutdown::TimedOut {
+            BackgroundShutdown::TimedOut { blocking_remaining } => tracing::warn!(
                 blocking_remaining,
-                cancellable_remaining,
-            } => tracing::warn!(
-                blocking_remaining,
-                cancellable_remaining,
                 "runtime background task shutdown timed out"
             ),
         }

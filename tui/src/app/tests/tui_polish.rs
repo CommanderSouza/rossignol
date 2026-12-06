@@ -111,7 +111,7 @@ fn a_clipped_cursor_row_marks_the_cut_then_crawls_to_its_end_keeping_the_duratio
 }
 
 #[test]
-fn local_deck_home_states_the_empty_index_once() {
+fn local_deck_states_the_empty_index_once() {
     let mut app = App::new(100);
     app.local_dedicated_mode = true;
     app.mode = Mode::Library;

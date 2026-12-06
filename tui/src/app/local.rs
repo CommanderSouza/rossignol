@@ -277,10 +277,6 @@ impl App {
     }
 
     fn local_activate_selected(&mut self) -> Vec<Cmd> {
-        if self.local_mode.ui.section == LocalSection::Home {
-            self.switch_local_section(LocalSection::Tracks);
-            return Vec::new();
-        }
         let Some(row) = self
             .local_visible_rows()
             .get(self.local_mode.ui.selected)
@@ -569,11 +565,6 @@ impl App {
     }
 
     fn clamp_local_after_index_change(&mut self) {
-        if !self.local_mode.index.index.is_empty()
-            && self.local_mode.ui.section == LocalSection::Home
-        {
-            self.local_mode.ui.section = LocalSection::Tracks;
-        }
         self.local_mode.ui.drill.clear();
         let len = self.local_rows_len();
         self.local_mode.ui.selected = self.local_mode.ui.selected.min(len.saturating_sub(1));
@@ -646,7 +637,6 @@ impl App {
             return self.local_drill_rows(drill, query);
         }
         match self.local_mode.ui.section {
-            LocalSection::Home => Vec::new(),
             LocalSection::Tracks => self.local_track_rows_for_query(query),
             LocalSection::Albums => self.local_album_rows_for_query(query),
             LocalSection::Artists => self.local_artist_rows_for_query(query),

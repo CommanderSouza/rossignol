@@ -84,7 +84,6 @@ fn local_refreshes_an_existing_index_and_shows_tracks_instead_of_home() {
         ..Default::default()
     });
     app.local_mode.index.loaded = true;
-    app.local_mode.ui.section = LocalSection::Home;
     let effects = app.open_music_source(MusicSource::Local);
     assert_eq!(app.local_mode.ui.section, LocalSection::Tracks);
     assert!(matches!(

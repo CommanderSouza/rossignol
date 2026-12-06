@@ -389,8 +389,7 @@ fn init_platform(mouse: bool, zoom: ZoomHandle) -> io::Result<(AppTerminal, Keyb
 
 /// Draw one frame wrapped in a synchronized update (DECSET ?2026), so the terminal swaps the
 /// whole frame atomically instead of revealing it mid-paint. This removes tearing on the
-/// full-screen canvas effects (matrix rain / donut / visualizer), which touch most of the screen
-/// each frame. `Begin`/`End` are unsupported-terminal-safe — a terminal that doesn't grok the
+/// full-screen overlay effects, which touch most of the screen each frame. `Begin`/`End` are unsupported-terminal-safe — a terminal that doesn't grok the
 /// private mode simply ignores both, leaving behaviour identical to a bare `draw`. `End` is always
 /// emitted, even if `draw` errors, so a failed frame can't leave the terminal stuck mid-update.
 pub fn draw_synced<F>(terminal: &mut AppTerminal, render: F) -> io::Result<()>

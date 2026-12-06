@@ -44,11 +44,6 @@ pub const PLAYER_CMD_QUEUE: QueuePolicy = QueuePolicy::Bounded {
     capacity: 256,
 };
 
-pub const VIDEO_CMD_QUEUE: QueuePolicy = QueuePolicy::Bounded {
-    name: "video-cmd",
-    capacity: 32,
-};
-
 pub const ART_RESIZE_QUEUE: QueuePolicy = QueuePolicy::CoalescedByKey {
     name: "art-resize",
     capacity: 8,
@@ -107,7 +102,6 @@ mod tests {
         assert_eq!(OWNER_EVENT_QUEUE.capacity(), Some(4096));
         assert_eq!(DAEMON_EVENT_QUEUE.capacity(), Some(4096));
         assert_eq!(PLAYER_CMD_QUEUE.capacity(), Some(256));
-        assert_eq!(VIDEO_CMD_QUEUE.capacity(), Some(32));
         assert_eq!(ART_RESIZE_QUEUE.capacity(), Some(8));
         assert_eq!(MEDIA_ARTWORK_QUEUE.capacity(), Some(128));
         assert_eq!(PERSIST_CONTROL_QUEUE.capacity(), Some(32));

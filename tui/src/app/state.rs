@@ -1033,7 +1033,7 @@ impl Default for LocalFindState {
             scope: crate::local::find::LocalFindScope::All,
             sort: crate::local::find::LocalFindSort::Relevance,
             selected: 0,
-            return_section: LocalSection::Home,
+            return_section: LocalSection::default(),
             parse_error: None,
             searching: false,
             reset_selection_on_result: false,

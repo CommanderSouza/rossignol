@@ -1,7 +1,7 @@
 use rossignol::{
     api::Song,
     cli_capability::{OneShotCommand, collect_lossy_cli_args, interactive_persistence_capability},
-    daemon, doctor, i18n, local, media, persist, player, remote, second_launch,
+    daemon, doctor, local, media, persist, player, remote, second_launch,
     terminal_runtime::{self, StartupTrace},
     tools, tui, zoom,
 };

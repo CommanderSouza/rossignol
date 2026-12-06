@@ -15,9 +15,6 @@
 //!   popup fade-in). Each reads its start frame from [`App::fx`](crate::app::FxState) and its
 //!   window from [`fx_window`]; the window is defined in wall-clock ms and converted through
 //!   [`App::anim_ms_frames`], so a one-shot feels the same length at 5 fps and at 60 fps.
-//! * **Canvas** — drawn straight into the back buffer through [`render_canvas_composite`]. Field
-//!   effects share the Player interior, scenes use the filler stage, focal effects receive safe
-//!   regions, and every write hard-masks album art.
 //! * **Overlay** — the About card's sparkles and brand gradient.
 //!
 //! All phase comes from [`App::anim_frame`] (a frame counter frozen while paused, except while a

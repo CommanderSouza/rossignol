@@ -176,7 +176,7 @@ pub enum Msg {
     // DJAI assistant: intents emitted by the DJAI actor, applied here by `update()`.
     /// A DJAI assistant intent or off-path result — thinking, chat, errors, play/enqueue,
     /// suggestions, autoplay, station-profile shaping, playlist mutations, the feedback-summary
-    /// station patch, and batch romanized titles. See [`AiMsg`].
+    /// station patch. See [`AiMsg`].
     Ai(AiMsg),
     /// A command from a one-shot or persistent remote client. Applied through the same reducer
     /// path as a keypress (see [`App::apply_remote`]) so it is independent of the current input
@@ -372,7 +372,7 @@ pub enum Cmd {
 
 /// Which persisted store a [`Cmd::Persist`] targets. The marker variants carry no data — the
 /// runtime clones the live snapshot from `App` at dispatch time — while `Config` carries its
-/// own owned snapshot (settings save) and `ClearRomanizedTitles` deletes rather than saves.
+/// own owned snapshot (settings save).
 pub enum PersistCmd {
     /// Persist the library (song favorites/history and radio stations) to disk.
     Library,
@@ -668,7 +668,6 @@ impl LocalModeConfirm {
 /// The primary section visible in the Local Deck shell.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum LocalSection {
-    Home,
     #[default]
     Tracks,
     Albums,
@@ -691,7 +690,6 @@ impl LocalSection {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Home => "Home",
             Self::Tracks => "Tracks",
             Self::Albums => "Albums",
             Self::Artists => "Artists",

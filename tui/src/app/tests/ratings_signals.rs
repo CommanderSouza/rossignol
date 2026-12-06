@@ -65,12 +65,8 @@ fn rating_radio_toggles_radio_favorite_without_signals() {
         Some("rad:station-like")
     );
 
-    app.mode = Mode::Library;
-    app.library_ui.tab = LibraryTab::RadioFavorites;
-    assert!(app.library_rows().is_empty());
-
-    let mut cmds = app.apply_radio_mode_confirm(RadioModeConfirm::Enter);
-    admit_player_transition(&mut app, &mut cmds);
+    // The radio tabs are part of Collection: the liked station shows under Radio Likes and
+    // is not in the plain history.
     app.mode = Mode::Library;
     app.library_ui.tab = LibraryTab::RadioFavorites;
     assert_eq!(row_ids(&app), vec!["rad:station-like"]);

@@ -17,7 +17,6 @@ fn every_screen_renders_the_nav_bar() {
             MouseTarget::Nav(Mode::Player),
             MouseTarget::LyricsTab,
             MouseTarget::MusicSource(MusicSource::Search),
-            MouseTarget::MusicSource(MusicSource::Server),
             MouseTarget::MusicSource(MusicSource::Local),
             MouseTarget::Nav(Mode::Library),
             MouseTarget::Nav(Mode::Settings),

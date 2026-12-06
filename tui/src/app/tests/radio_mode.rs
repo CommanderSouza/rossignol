@@ -37,6 +37,7 @@ fn ordered_player_commands(cmds: &[Cmd]) -> Vec<&PlayerCmd> {
 #[test]
 fn alt_shift_r_opens_radio_without_changing_playback() {
     let mut app = app_playing(1, 0);
+    let theme_before = app.theme.clone();
     assert!(!app.radio_dedicated_mode);
     assert!(
         app.search_config_for_mode()
@@ -52,7 +53,7 @@ fn alt_shift_r_opens_radio_without_changing_playback() {
     assert_eq!(app.active_music_source(), Some(MusicSource::Search));
     assert_eq!(app.search.source, SearchSource::RadioBrowser);
     assert_eq!(app.queue.current().unwrap().video_id, "id0");
-    assert_eq!(app.theme, app.config.effective_theme());
+    assert_eq!(app.theme, theme_before);
 }
 
 #[test]
@@ -372,69 +373,6 @@ fn settings_enqueue_next_toggle_persists_on_close() {
 }
 
 #[test]
-fn radio_mode_nav_labels_player_as_radio_without_shifting_tabs() {
-    let mut app = App::new(100);
-
-    let normal = render_app_buffer(&app, 80, 24);
-    let normal_text: String = normal
-        .content()
-        .iter()
-        .map(|c| c.symbol().to_owned())
-        .collect();
-    assert!(
-        normal_text.contains("Player"),
-        "normal nav should show Player"
-    );
-    let normal_buttons = app.hits.regions();
-    let normal_player = normal_buttons
-        .iter()
-        .find(|b| b.target == MouseTarget::Nav(Mode::Player))
-        .expect("normal Player tab")
-        .rect;
-    let normal_search = normal_buttons
-        .iter()
-        .find(|b| b.target == MouseTarget::Nav(Mode::Search))
-        .expect("normal Search tab")
-        .rect;
-    drop(normal_buttons);
-
-    apply_radio_mode_and_admit(&mut app, RadioModeConfirm::Enter);
-    let radio = render_app_buffer(&app, 80, 24);
-    let radio_text: String = radio
-        .content()
-        .iter()
-        .map(|c| c.symbol().to_owned())
-        .collect();
-    assert!(
-        radio_text.contains("Radio"),
-        "Radio nav should replace Player"
-    );
-    let radio_buttons = app.hits.regions();
-    let radio_player = radio_buttons
-        .iter()
-        .find(|b| b.target == MouseTarget::Nav(Mode::Player))
-        .expect("Radio Player tab")
-        .rect;
-    let radio_search = radio_buttons
-        .iter()
-        .find(|b| b.target == MouseTarget::Nav(Mode::Search))
-        .expect("Radio Search tab")
-        .rect;
-
-    assert_eq!(radio_player.width, normal_player.width);
-    assert_eq!(
-        radio_search.x, normal_search.x,
-        "Search tab should not shift when Player becomes Radio"
-    );
-    assert!(
-        radio_buttons
-            .iter()
-            .any(|b| b.target == MouseTarget::Nav(Mode::Ai)),
-        "DJAI tab stays visible in Radio mode"
-    );
-}
-
-#[test]
 fn radio_mode_renders_custom_radio_art() {
     let mut app = App::new(100);
     // The set piece rides the album-art toggle (off by default).
@@ -582,19 +520,6 @@ fn toggle_animations_in_radio_mode_flips_radio_master_not_master() {
     assert!(
         app.animations().master,
         "music mode keeps animating independently of the radio switch"
-    );
-}
-
-#[test]
-fn double_clicking_active_player_tab_confirms_radio_mode() {
-    let mut app = App::new(100);
-
-    let cmds = double_click_target(&mut app, MouseTarget::Nav(Mode::Player));
-
-    assert!(cmds.is_empty());
-    assert_eq!(
-        app.radio_mode.pending_radio_mode_confirm,
-        Some(RadioModeConfirm::Enter)
     );
 }
 

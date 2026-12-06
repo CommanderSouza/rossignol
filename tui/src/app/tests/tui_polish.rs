@@ -116,11 +116,7 @@ fn local_deck_states_the_empty_index_once() {
     app.local_dedicated_mode = true;
     app.mode = Mode::Library;
     let buffer = render_app_buffer(&app, 100, 30);
-    assert!(buffer_contains(&buffer, "Not indexed yet"));
-    assert!(buffer_contains(
-        &buffer,
-        "Press r to scan the download folder."
-    ));
+    assert!(buffer_contains(&buffer, "No tracks indexed."));
     assert!(!buffer_contains(&buffer, "No local downloads indexed yet"));
 }
 

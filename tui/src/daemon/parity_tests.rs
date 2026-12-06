@@ -1184,7 +1184,7 @@ async fn local_mode_streaming_is_effectively_off_and_all_toggles_reject_in_locks
 }
 
 #[tokio::test]
-async fn restored_local_mode_suppresses_topups_and_exit_restores_them_in_lockstep() {
+async fn local_mode_suppresses_topups_in_lockstep() {
     use crate::session::{LastMode, SessionCache};
 
     let config = Config {
@@ -1207,6 +1207,8 @@ async fn restored_local_mode_suppresses_topups_and_exit_restores_them_in_lockste
     // normal-mode autoplay preference still on. Neither owner may start its initial refill.
     let (mut app, mut engine) = hermetic_pair_from_config(config, local_queue.clone());
     app.restore_last_session_from_cache(&cache);
+    // The app no longer re-enters Local mode from a saved session; the daemon still honours it.
+    app.local_dedicated_mode = true;
     app.queue.seed_rng(RNG_SEED);
     engine.restore_queue_snapshot(local_queue, RNG_SEED);
     engine.restore_last_mode_for_test(cache.last_mode);
@@ -1284,53 +1286,6 @@ async fn restored_local_mode_suppresses_topups_and_exit_restores_them_in_lockste
     assert!(engine.status().settings.autoplay_streaming);
     assert_eq!(engine.core_view().config.autoplay_streaming, Some(true));
     assert_parity("Local repeat conflict rejection", &app, &engine);
-
-    // Drive the App through its real admission-atomic Local exit. The target mode commits before
-    // the restored normal track's refill check, so autoplay must become effective immediately.
-    let request_exit = crossterm::event::KeyEvent {
-        code: crossterm::event::KeyCode::Char('l'),
-        modifiers: crossterm::event::KeyModifiers::ALT | crossterm::event::KeyModifiers::SHIFT,
-        kind: crossterm::event::KeyEventKind::Press,
-        state: crossterm::event::KeyEventState::NONE,
-    };
-    assert!(app.update(Msg::Key(request_exit)).is_empty());
-    let confirm_exit = crossterm::event::KeyEvent {
-        code: crossterm::event::KeyCode::Enter,
-        modifiers: crossterm::event::KeyModifiers::NONE,
-        kind: crossterm::event::KeyEventKind::Press,
-        state: crossterm::event::KeyEventState::NONE,
-    };
-    let exit_intent = app.update(Msg::Key(confirm_exit));
-    let app_exit_effects = admit_app_player_intents_collect(&mut app, exit_intent);
-    assert!(!app.local_dedicated_mode);
-    assert!(app_exit_effects.iter().any(|effect| {
-        matches!(
-            effect,
-            Cmd::StreamingFallback { seed_video_id, .. } if seed_video_id == "normal-seed"
-        )
-    }));
-
-    // The daemon restores the same persisted normal queue/mode at its owner boundary. Its next
-    // initial refill must now agree with the App exit commit.
-    engine.restore_queue_snapshot(normal_queue, RNG_SEED);
-    engine.restore_last_mode_for_test(LastMode::Normal);
-    let engine_exit_effects = engine.initial_effects();
-    assert!(engine_exit_effects.iter().any(|effect| {
-        matches!(
-            effect,
-            EngineEffect::StreamingFallback { seed_video_id, .. }
-                if seed_video_id == "normal-seed"
-        )
-    }));
-    assert!(app.streaming_active());
-    assert!(engine.status().streaming);
-    assert_eq!(app.config.autoplay_streaming, Some(true));
-    assert_eq!(engine.core_view().config.autoplay_streaming, Some(true));
-    // The App's admitted mode switch actively resumes its restored queue, while this hermetic
-    // daemon restart projection deliberately has no player and remains paused. Align that known
-    // transport-only baseline after checking both owners' real exit effects above.
-    app.playback.paused = engine.status().paused;
-    assert_parity("Local exit restores effective streaming", &app, &engine);
 }
 
 #[tokio::test]

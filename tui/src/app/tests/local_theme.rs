@@ -209,8 +209,7 @@ fn persisted_local_theme_survives_restart_and_last_local_session_restore() {
 
     let mut app = App::new(100);
     app.apply_config(&config);
-    let cache = crate::session::SessionCache::from_last_mode(crate::session::LastMode::Local);
-    app.restore_last_session_from_cache(&cache);
+    super::local::admit_local_mode_confirm(&mut app, LocalModeConfirm::Enter);
 
     assert!(app.local_dedicated_mode);
     assert_eq!(theme_bytes(&app.theme), theme_bytes(&local));

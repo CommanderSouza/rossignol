@@ -94,29 +94,23 @@ pub use server_settings::{
     MusicServerBusy, MusicServerCommand, MusicServerCredentialMode, MusicServerEvent,
     MusicServerFailure, MusicServerHealth, MusicServerHistoryHealth, MusicServerIdentityIntent,
     MusicServerRefreshOutcome, MusicServerSettingsState, MusicServerSetupField,
-    MusicServerSetupForm, MusicServerSetupInput, MusicServerSummary, MusicServerWizard, SyncArea,
+    MusicServerSetupForm, MusicServerSetupInput, MusicServerSummary, MusicServerWizard,
     TrackPublishOutcome, TrackPublishReport,
 };
 mod server;
 pub use server::{ServerEvent, ServerUiState};
 
 mod ab_loop;
-mod automatic_sync;
 mod bootstrap;
 mod data_export;
 mod feedback;
 mod helpers;
 mod open_subsonic_bridge;
-mod personal_sync;
+mod personal_state_runtime;
 mod rating_action;
 pub(crate) use helpers::open_in_browser;
 pub(in crate::app) use helpers::{fetch_lyrics_cmd, rect_contains, song_label};
-pub(crate) use personal_sync::PersonalStateRuntime;
-pub use personal_sync::{
-    PersonalSyncAction, PersonalSyncCommit, PersonalSyncPersisted, PersonalSyncPrepared,
-    PersonalSyncReply,
-};
-pub(crate) use personal_sync::{PersonalSyncCommitStage, PersonalSyncPersistOutcome};
+pub(crate) use personal_state_runtime::PersonalStateRuntime;
 mod mode_switch;
 mod navigation;
 mod onboarding;
@@ -197,18 +191,8 @@ mod settings_reducer;
 mod station_taste;
 mod stream_metadata;
 mod streaming_reducer;
-mod sync_activation;
-mod sync_ui;
 pub(in crate::app) use clipboard::copy_to_clipboard;
 pub use streaming_reducer::StreamingMsg;
-pub use sync_activation::{SyncActivationCommit, SyncActivationPersisted};
-pub(crate) use sync_activation::{
-    SyncActivationCommitStage, SyncActivationKind, SyncActivationPersistOutcome,
-};
-pub(crate) use sync_ui::{
-    ConnectionField as SyncConnectionField, FormError as SyncFormError, SyncConnectionForm,
-    SyncJoinRequest, SyncRecoveryForm, SyncUiCommand, SyncUiEvent, SyncUiState, SyncWizard,
-};
 
 /// Autoplay/streaming and play-error breaker thresholds used by App reducers. Re-exported so
 /// this module's submodules keep resolving the names; refill admission itself lives in the

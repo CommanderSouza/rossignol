@@ -275,14 +275,13 @@ impl App {
             self.dirty = true;
         }
         match self.settings.as_ref().map(|st| st.tab) {
-            Some(SettingsTab::MusicServer) => self.select_sync_area(SyncArea::MusicServer),
-            Some(SettingsTab::Sync) => {
-                let area = self.server.settings.area;
-                self.select_sync_area(if area == SyncArea::MusicServer {
-                    SyncArea::Status
+            Some(SettingsTab::MusicServer) => {
+                if self.server.settings.modal_open() {
+                    Vec::new()
                 } else {
-                    area
-                })
+                    self.bridges.settings_scroll.reset();
+                    self.request_music_server_status()
+                }
             }
             _ => Vec::new(),
         }

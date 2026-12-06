@@ -639,10 +639,6 @@ impl super::RuntimeHandles {
     /// Repeated calls are harmless, which lets every owner-exit branch latch teardown eagerly and
     /// the common cleanup path enforce it once more defensively.
     pub fn begin_player_shutdown(&mut self, app: &mut App) {
-        // Manual WebDAV preparation is deliberately detached from the joined runtime task set.
-        // Settle its retained caller before remote wire shutdown; a late candidate is discarded by
-        // the reducer and cannot install after this owner boundary.
-        app.settle_personal_sync_shutdown();
         let follow_ups =
             begin_player_shutdown_state(&mut self.player, &mut self.pending_player_intents, app);
         for follow_up in follow_ups {

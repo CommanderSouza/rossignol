@@ -149,7 +149,7 @@ mod tests {
         let _guard = crate::i18n::lock_for_test();
         crate::i18n::set_language(Language::English);
         assert_eq!(
-            visible_range(SettingsTab::Sync.index(), 200),
+            visible_range(SettingsTab::MusicServer.index(), 200),
             0..SettingsTab::ALL.len()
         );
     }

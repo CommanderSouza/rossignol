@@ -13,8 +13,6 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
         Cmd::SummarizeFeedback { .. } | Cmd::AskAi { .. } | Cmd::AiRerank { .. } => {
             Some("AI usage")
         }
-        Cmd::Data(DataCmd::PersonalSync { .. }) => Some("personal sync"),
-        Cmd::Data(DataCmd::SyncUi(command)) if !command.is_read_only() => Some("personal sync"),
         Cmd::MusicServer(
             crate::app::MusicServerCommand::TestAndPrepare { .. }
             | crate::app::MusicServerCommand::Commit { .. }
@@ -36,9 +34,7 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
             | crate::app::ServerLibraryCommand::LoadDetail { .. }
             | crate::app::ServerLibraryCommand::PreparePlaylist { .. },
         )
-        | Cmd::Data(
-            DataCmd::ScanDownloads(_) | DataCmd::PersonalDataExport(_) | DataCmd::SyncUi(_),
-        )
+        | Cmd::Data(DataCmd::ScanDownloads(_) | DataCmd::PersonalDataExport(_))
         | Cmd::Download(DownloadCmd::Scan(_))
         | Cmd::Fetch(_)
         | Cmd::Resolve { .. }
@@ -70,41 +66,6 @@ pub(super) fn reject_mutation(app: &mut App, cmd: &Cmd, component: &str, reason:
         Cmd::SummarizeFeedback { .. } => {
             app.streaming.feedback_in_flight = false;
             Vec::new()
-        }
-        Cmd::Persist(crate::app::PersistCmd::PersonalSyncCommit(commit)) => {
-            app.personal_state.sync.in_progress = false;
-            app.personal_state.sync.pending_reply = None;
-            commit
-                .reply
-                .respond(crate::remote::proto::RemoteResponse::err_with_message(
-                    "read_only_secondary",
-                    "the read-only secondary cannot change personal sync state".to_owned(),
-                ));
-            Vec::new()
-        }
-        Cmd::Persist(crate::app::PersistCmd::SyncActivationCommit(commit)) => {
-            app.personal_state.sync.in_progress = false;
-            if app.personal_state.sync_ui.is_current(commit.flow_id) {
-                app.personal_state.sync_ui.busy = None;
-                app.queue_sync_ui_refresh();
-            }
-            app.start_pending_sync_ui_refresh()
-        }
-        Cmd::Data(DataCmd::PersonalSync { reply, .. }) => {
-            app.personal_state.sync.in_progress = false;
-            app.personal_state.sync.pending_reply = None;
-            reply.respond(crate::remote::proto::RemoteResponse::err_with_message(
-                "read_only_secondary",
-                "the read-only secondary cannot change personal sync state".to_owned(),
-            ));
-            Vec::new()
-        }
-        Cmd::Data(DataCmd::SyncUi(command)) => {
-            if app.personal_state.sync_ui.is_current(command.flow_id()) {
-                app.personal_state.sync_ui.busy = None;
-                app.queue_sync_ui_refresh();
-            }
-            app.start_pending_sync_ui_refresh()
         }
         Cmd::MusicServer(_) => {
             app.server.settings.busy = None;
@@ -152,31 +113,7 @@ pub(super) fn reject_mutation(app: &mut App, cmd: &Cmd, component: &str, reason:
 
 #[cfg(test)]
 mod tests {
-    use tokio::sync::oneshot;
-
     use super::*;
-
-    #[test]
-    fn read_only_secondary_settles_manual_sync_reply_without_worker_start() {
-        let mut app = App::new(50);
-        app.personal_state.sync.in_progress = true;
-        let (reply, mut response) = oneshot::channel();
-        let command = Cmd::Data(DataCmd::PersonalSync {
-            action: crate::app::PersonalSyncAction::SyncNow,
-            attempt: 1,
-            personal_state: Box::new(crate::personal_state::PersonalStateV2::default()),
-            revision_guard: crate::sync::OwnerRevisionGuard::default(),
-            reply: crate::app::PersonalSyncReply::new(reply.into()),
-        });
-
-        assert_eq!(durable_mutation_component(&command), Some("personal sync"));
-        assert!(reject_mutation(&mut app, &command, "personal sync", "test").is_empty());
-        assert_eq!(
-            response.try_recv().unwrap().reason.as_deref(),
-            Some("read_only_secondary")
-        );
-        assert!(!app.personal_state.sync.in_progress);
-    }
 
     #[test]
     fn publishing_a_track_is_a_durable_mutation_a_secondary_must_refuse() {

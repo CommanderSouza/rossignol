@@ -125,11 +125,6 @@ pub enum MouseTarget {
     MouseHelp,
     /// A Settings tab header, by index into [`SettingsTab::ALL`].
     SettingsTab(usize),
-    /// An action or detail row in the privacy-safe Sync settings projection. Clicking selects
-    /// the row and delegates to the same action path as Enter; informational rows safely no-op.
-    SettingsSyncRow(usize),
-    /// One of the four plain-language areas inside the top-level Sync settings tab.
-    SettingsSyncArea(SyncArea),
     /// A redacted music-server settings action row.
     SettingsMusicServerRow(usize),
     /// A field/action in the move-only music-server setup wizard.
@@ -137,14 +132,6 @@ pub enum MouseTarget {
     MusicServerWizardPrimary,
     MusicServerWizardSecondary,
     MusicServerWizardReveal,
-    /// A field in the move-only Sync setup/join/recovery wizard.
-    SyncWizardField(usize),
-    /// The wizard's affirmative action (continue, approve, merge, remove, or finish).
-    SyncWizardPrimary,
-    /// The wizard's non-affirmative action (back, cancel, or reject).
-    SyncWizardSecondary,
-    /// Reveal or mask the currently focused secret field. The target carries no secret value.
-    SyncWizardReveal,
     /// A clickable value control on a Settings field row — the checkbox of a toggle or the
     /// `<` / `>` arrow of a Select/Slider. Carries the field-row index and the nudge direction,
     /// so a click is the mouse equivalent of ←/→ on that row.

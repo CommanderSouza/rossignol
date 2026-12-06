@@ -6,14 +6,10 @@ mod dialogs;
 mod footer;
 mod keys;
 mod music_server;
-mod sync;
-mod sync_wizard;
 mod tabs;
 
 pub use dialogs::{render_confirm, render_conflict};
 pub(crate) use music_server::render_music_server_wizard;
-pub(crate) use sync::render_sync;
-pub(crate) use sync_wizard::render_sync_wizard;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -87,30 +83,10 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     app.bridges.settings_list_len.set(None);
     app.bridges.settings_focus.set(None);
     render_tabs(frame, app, st, rows[0]);
-    if st.tab == SettingsTab::Sync {
-        music_server::render_sync_area_selector(frame, app, st, rows[1]);
-    }
     if st.tab == SettingsTab::Keys {
         render_keys(frame, app, st, rows[2]);
     } else if st.tab == SettingsTab::MusicServer {
         music_server::render_music_server(frame, app, st, rows[2]);
-    } else if st.tab == SettingsTab::Sync {
-        // The area selector takes the spacer row, so the pane leaves one blank row under it.
-        // Each pane is a list whose marker gutter lines its text up with the field tabs.
-        let pane = Rect {
-            y: rows[2].y.saturating_add(1),
-            height: rows[2].height.saturating_sub(1),
-            ..rows[2]
-        };
-        match app.server.settings.area {
-            crate::app::SyncArea::Status | crate::app::SyncArea::MusicServer => {
-                music_server::render_status(frame, app, st, pane);
-            }
-            crate::app::SyncArea::PersonalState | crate::app::SyncArea::DevicesRecovery => {
-                let model = app.sync_settings_model();
-                render_sync(frame, app, st, &model, pane);
-            }
-        }
     } else {
         render_fields(frame, app, st, rows[2]);
     }

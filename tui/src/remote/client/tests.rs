@@ -269,7 +269,6 @@ async fn send_to_instance_round_trips_status_response() {
         track_id: None,
         position_epoch: 0,
         artwork: None,
-        personal_sync: None,
         sleep_remaining_secs: None,
         banned_tracks: 0,
         banned_artists: 0,
@@ -681,18 +680,6 @@ fn capability_gate_distinguishes_old_and_capable_instances() {
     old.capabilities
         .push(super::super::PERSONAL_EXPORT_CAPABILITY.to_string());
     assert!(require_capability(old.clone(), super::super::PERSONAL_EXPORT_CAPABILITY).is_ok());
-    let sync_error =
-        require_capability(old.clone(), super::super::WEB_DAV_SYNC_CAPABILITY).unwrap_err();
-    assert_eq!(
-        sync_error,
-        MissingCapability {
-            capability: super::super::WEB_DAV_SYNC_CAPABILITY.to_string()
-        }
-    );
-
-    old.capabilities
-        .push(super::super::WEB_DAV_SYNC_CAPABILITY.to_string());
-    assert!(require_capability(old.clone(), super::super::WEB_DAV_SYNC_CAPABILITY).is_ok());
 
     let server_error =
         require_capability(old.clone(), super::super::OPEN_SUBSONIC_CAPABILITY).unwrap_err();
@@ -761,7 +748,6 @@ fn snapshot(queue: Vec<crate::remote::proto::QueueItemSnapshot>) -> StatusSnapsh
         track_id: None,
         position_epoch: 0,
         artwork: None,
-        personal_sync: None,
         sleep_remaining_secs: None,
         banned_tracks: 0,
         banned_artists: 0,

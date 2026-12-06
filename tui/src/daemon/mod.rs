@@ -16,7 +16,7 @@ use crate::remote::proto::{
 use crate::remote::server::RemoteEvent;
 use crate::remote::{
     LONG_FORM_SEEK_OPTIMIZATION_CAPABILITY, PERSONAL_EXPORT_CAPABILITY,
-    PERSONAL_STATE_V2_CAPABILITY, WEB_DAV_SYNC_CAPABILITY,
+    PERSONAL_STATE_V2_CAPABILITY,
 };
 use crate::util::process::{self, ProcessProfile};
 mod capabilities;
@@ -29,7 +29,6 @@ mod observer_plan;
 #[cfg(test)]
 mod parity_tests;
 mod personal_export;
-mod personal_sync;
 mod serve_setup;
 mod shutdown_drain;
 
@@ -351,7 +350,6 @@ async fn run_owner_loop(
 
     let mut effect_tasks = DaemonEffectTasks::new();
     let mut personal_export = personal_export::PersonalExport::default();
-    let mut personal_sync = personal_sync::PersonalSync::default();
     let mut pending_events: VecDeque<DaemonEvent> = VecDeque::new();
     macro_rules! dispatch_effects {
         ($effects:expr) => {
@@ -368,7 +366,6 @@ async fn run_owner_loop(
         let initial_effects = engine.initial_effects();
         dispatch_effects!(initial_effects);
     }
-    personal_sync.enable_automatic(&mut engine, &event_tx, &shutdown);
     'owner: loop {
         effect_tasks.reap_finished();
         if shutdown.is_triggered() {
@@ -381,10 +378,6 @@ async fn run_owner_loop(
                 biased;
                 _ = shutdown.wait() => {
                     break 'owner;
-                },
-                wake = personal_sync.wait_for_automatic_wake() => {
-                    personal_sync.handle_automatic_wake(wake, &mut engine, &event_tx, &shutdown);
-                    continue;
                 },
                 _ = tokio::time::sleep_until(tokio::time::Instant::from_std(
                     media.publish_deadline().unwrap_or_else(Instant::now)
@@ -450,9 +443,6 @@ async fn run_owner_loop(
                         &shutdown,
                         &mut effect_tasks,
                     );
-                }
-                command @ (RemoteCommand::SyncNow | RemoteCommand::SyncRevokeDevice { .. }) => {
-                    personal_sync.start_command(command, reply, &mut engine, &event_tx, &shutdown);
                 }
                 command => {
                     let Some((response, wants_shutdown, effects)) =
@@ -561,9 +551,6 @@ async fn run_owner_loop(
                 dispatch_effects!(effects);
             }
             DaemonEvent::PersonalExportFinished(finished) => personal_export.finish(finished),
-            DaemonEvent::PersonalSyncFinished(finished) => {
-                personal_sync.finish(*finished, &mut engine, &event_tx, &shutdown)
-            }
             DaemonEvent::OpenSubsonicBridge(import) => {
                 engine.accept_open_subsonic_bridge_import(&import);
             }
@@ -598,7 +585,6 @@ async fn run_owner_loop(
             break 'owner;
         }
         engine.maintain_open_subsonic_bridge();
-        personal_sync.observe(&mut engine, &event_tx, &shutdown);
         // Queue/session/settings mutations can invalidate an in-flight autoplay request even
         // when the seed id still exists. Settle that owner generation before publishing this
         // turn so a later pool/preflight result cannot mutate the replacement session.
@@ -696,7 +682,6 @@ async fn run_owner_loop(
     // A worker that completed before the admission frontier was settled by the drain above.
     // Anything still retained cannot re-enter now, so release its wire settlement explicitly.
     personal_export.shutdown();
-    personal_sync.shutdown();
     drain.log_summary();
     if !publisher.wait_for_wire_settlements().await {
         // Only a last scheduler margin after the structural writer budget timed out (and logged).

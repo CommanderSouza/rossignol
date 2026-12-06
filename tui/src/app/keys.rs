@@ -46,11 +46,6 @@ impl App {
         if self.server.settings.modal_open() {
             return self.on_key_music_server_settings(k);
         }
-        // Sync setup and pairing are Settings-owned, top-level modals. They keep ownership even
-        // if the terminal shrinks to Mini or the underlying Settings screen is closed.
-        if self.personal_state.sync_ui.modal_open() {
-            return self.on_key_sync_wizard(k);
-        }
         if self.server.library.playlist_create.is_some() {
             return self.on_key_server_playlist_create(k);
         }
@@ -568,11 +563,9 @@ impl App {
     fn mini_mode_owns_modal(&self) -> bool {
         match self.mode {
             Mode::Settings => {
-                self.personal_state.sync_ui.modal_open()
-                    || self
-                        .settings
-                        .as_ref()
-                        .is_some_and(|s| s.color_picker.is_some())
+                self.settings
+                    .as_ref()
+                    .is_some_and(|s| s.color_picker.is_some())
             }
             Mode::Library => !self.local_dedicated_mode && self.library_ui.create_input.is_some(),
             _ => false,
@@ -658,12 +651,6 @@ impl App {
             return true;
         }
         if self.overlays.station_card.is_some() {
-            return true;
-        }
-        if matches!(
-            self.personal_state.sync_ui.wizard.as_ref(),
-            Some(SyncWizard::Setup { .. } | SyncWizard::Join { .. } | SyncWizard::Recovery(_))
-        ) {
             return true;
         }
         if self

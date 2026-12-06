@@ -357,14 +357,9 @@ pub fn spinner_prefix(app: &App) -> Option<&'static str> {
 /// eighth-blocks (all but ▄/█) are outside a 256-glyph console font — level reads as density
 /// instead of height, which is how DOS-era meters drew it anyway.
 const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-const RETRO_BLOCKS: [char; 8] = ['.', ':', '░', '░', '▒', '▒', '▓', '█'];
 const EQ_BAR_COUNT: usize = 5;
 const EQ_SEPARATOR_MAX_BYTES: usize = 4;
 const EQ_BARS_UTF8_CAPACITY: usize = EQ_BAR_COUNT * 3 + EQ_SEPARATOR_MAX_BYTES;
-
-fn bar_blocks(app: &App) -> &'static [char; 8] {
-    &BLOCKS
-}
 
 /// A row of faux VU bars (`▁▂▃▅▇`) for the status line, or `None` when the `eq_bars` flag is off.
 /// Procedural (no real audio tap) — each bar mixes two out-of-phase waves so it looks lively.
@@ -373,7 +368,7 @@ pub fn eq_bars(app: &App) -> Option<String> {
     if !(a.master && a.eq_bars) {
         return None;
     }
-    let blocks = bar_blocks(app);
+    let blocks = &BLOCKS;
     let f = app.anim_frame();
     // Every normal/retro bar glyph is at most three UTF-8 bytes. Reserving columns (`5`) made
     // the normal five-glyph string grow twice (5 -> 10 -> 20); reserve its byte ceiling plus the
@@ -915,7 +910,7 @@ pub fn queue_marker(app: &App) -> Option<String> {
     if !(a.master && a.eq_bars) || app.playback.paused {
         return None;
     }
-    let blocks = bar_blocks(app);
+    let blocks = &BLOCKS;
     let f = app.anim_frame();
     let mut s = String::with_capacity(8);
     for i in 0..2u64 {
@@ -1299,7 +1294,7 @@ mod tests {
         for retro in [false, true] {
             
             for _ in 0..80 {
-                let blocks = bar_blocks(&app);
+                let blocks = &BLOCKS;
                 let f = app.anim_frame();
                 let expected: String = (0..EQ_BAR_COUNT as u64)
                     .map(|i| {

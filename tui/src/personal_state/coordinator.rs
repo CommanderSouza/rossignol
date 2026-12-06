@@ -9,7 +9,7 @@ use super::legacy::{
 use super::{
     CausalStamp, DeviceId, Dot, EngagementKind, Operation, OperationEnvelope, OperationOrigin,
     PERSONAL_STATE_LISTENING_SCHEMA_VERSION, PersonalStateError, PersonalStateV2, PlaylistEntryId,
-    PlaylistId, PortableTrack, PortableTrackKey, VersionVector, project, refresh_device_registry,
+    PlaylistId, PortableTrack, PortableTrackKey, project, refresh_device_registry,
 };
 
 const MAX_EXTERNAL_OPERATION_BATCH: usize = 4_096;
@@ -122,62 +122,6 @@ pub(crate) fn append_local_operation(
         recorded_at_unix,
         local_device_id.is_some(),
     )
-}
-
-/// Re-author a detached local operation without claiming observation of newly downloaded dots.
-pub(crate) fn append_rebased_operation_as(
-    state: &PersonalStateV2,
-    local_device_id: &DeviceId,
-    operation: Operation,
-    recorded_at_unix: i64,
-    observed: VersionVector,
-) -> Result<PersonalStateV2, PersonalStateError> {
-    state.validate()?;
-    validate_local_device_binding(state, local_device_id, true)?;
-    if matches!(
-        &operation,
-        Operation::AddDevice { .. } | Operation::RevokeDevice { .. }
-    ) || observed
-        .0
-        .iter()
-        .any(|(device, sequence)| state.version_vector.observed(device) < *sequence)
-    {
-        return Err(PersonalStateError::InvalidOperation(
-            "invalid detached local operation",
-        ));
-    }
-    let sequence = state
-        .version_vector
-        .observed(local_device_id)
-        .checked_add(1)
-        .ok_or(PersonalStateError::InvalidOperation(
-            "operation sequence exhausted",
-        ))?;
-    if observed.observed(local_device_id) >= sequence {
-        return Err(PersonalStateError::InvalidVersionVector);
-    }
-    let dot = Dot {
-        device_id: local_device_id.clone(),
-        sequence,
-    };
-    let mut candidate = state.clone();
-    if matches!(&operation, Operation::Listening { .. }) {
-        candidate.schema_version = PERSONAL_STATE_LISTENING_SCHEMA_VERSION;
-    }
-    candidate.operations.push(OperationEnvelope {
-        operation_id: format!("{}:{sequence}", local_device_id.as_str()),
-        stamp: CausalStamp {
-            dot: dot.clone(),
-            observed,
-            recorded_at_unix,
-        },
-        origin: OperationOrigin::Local,
-        operation,
-    });
-    candidate.version_vector.observe(&dot);
-    candidate.projection_fingerprint = None;
-    candidate.normalize()?;
-    Ok(candidate)
 }
 
 /// Append one operation observed from an external bridge under the local device's causal dot.

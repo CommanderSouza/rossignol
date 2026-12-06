@@ -37,17 +37,11 @@ impl RuntimeHandles {
             // store is a couple ms of memcpy at worst; the fsync it replaces on this task was
             // 5-50ms. The marker variants clone the live snapshot from `app` here; `Config`
             // carries its own owned snapshot.
-            Cmd::Persist(PersistCmd::PersonalSyncCommit(commit)) => {
-                self.dispatch_personal_sync_commit(app, commit);
-            }
-            Cmd::Persist(PersistCmd::SyncActivationCommit(commit)) => {
-                self.dispatch_sync_activation_commit(app, commit);
-            }
             Cmd::Persist(p) => {
                 let result = persist_delivery::admit(&self.persist, app, p);
                 report_actor_delivery(app, "persistence", result);
             }
-            Cmd::Data(cmd) => self.dispatch_data(app, cmd),
+            Cmd::Data(cmd) => self.dispatch_data(cmd),
             Cmd::Download(cmd) => self.dispatch_download(app, cmd),
             Cmd::Local(cmd) => self.dispatch_local(cmd),
             Cmd::Fetch(FetchCmd::Lyrics(request)) => {

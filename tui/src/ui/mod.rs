@@ -186,11 +186,6 @@ pub fn render(frame: &mut Frame, app: &App) {
     if app.sleep.popup.is_some() {
         views::sleep_timer::render(frame, app, area);
     }
-    // Sync setup and device lifecycle are Settings-owned but remain visible in Mini layout.
-    // Draw this move-only wizard at the top level so its fields and actions always win z-order.
-    if app.personal_state.sync_ui.modal_open() {
-        views::settings::render_sync_wizard(frame, app, area);
-    }
     if app.server.settings.modal_open() {
         views::settings::render_music_server_wizard(frame, app, area);
     }

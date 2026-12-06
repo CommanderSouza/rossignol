@@ -351,10 +351,33 @@ mod tests {
         assert!(decode_profile(&vec![b'x'; MAX_PROFILE_BYTES as usize + 1]).is_err());
     }
 
+    const TEST_CA_PEM: &[u8] = br#"
+-----BEGIN CERTIFICATE-----
+MIIDMzCCAhugAwIBAgIUJAshzf3omUZUBEdLf8H+87tiuFQwDQYJKoZIhvcNAQEL
+BQAwITEfMB0GA1UEAwwWWXV0dXR1aSBXZWJEQVYgVGVzdCBDQTAeFw0yNjA3MjYx
+NTMyMjlaFw0zNjA3MjMxNTMyMjlaMCExHzAdBgNVBAMMFll1dHV0dWkgV2ViREFW
+IFRlc3QgQ0EwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQD4WyRghC42
+WhkbLi/jedkbd7qH0AyjOQwVOao/9o9gDNbCirBQXMojOMgg/cKokg7QP8WsOr0m
+bgCYLcojamvSZGMf2JpNZ8IY+90ZM7GqeIqHzwU7AiBIhacClqEtZ7X5j5E7tdPG
+vmD22/9aTUlAp+LWiWyjzvA0S3m7wkCSYXIPvZ+3SOGrZifuL3gw+ubkplTjgTpB
+UVcAzlVBukDfW3MuOx3oeKrYSf7x8O1ki4w1/3dGO7HXa3mp/EtJ5gKFHqa1EnsC
+od7+BcetjYofiVGjGKtoDX65OSyl7/vJZsESn8J6bPYuSQL/fijw2W5whQZ3IcWy
+gx773Hymz609AgMBAAGjYzBhMB0GA1UdDgQWBBRDVBj0wcDObY7B2GgX9eOCowJ7
++DAfBgNVHSMEGDAWgBRDVBj0wcDObY7B2GgX9eOCowJ7+DAPBgNVHRMBAf8EBTAD
+AQH/MA4GA1UdDwEB/wQEAwIBBjANBgkqhkiG9w0BAQsFAAOCAQEAemXRpbCgFUJs
+Db3iHytnfwnC4XVDo0Kvf3xoH+vR3ozrajPCwYkXXbnnZQD9WzAe3YbMceLcObEl
+jGd3ZJ1C+qCUyisNW9qObNi4P/a2b1qH2PU06KKajrVECTV2mwFExUdHrYEv3IJR
+SN+VRsJo7kgL2pj/Kt8er7Z5OcfON31TYj/994Vle/5cIz+X6US37h457Ig51AVY
+4WlOc7CprtjbUtGL2L2wHwIEMKNE4Ppp+jWuubYbsGQHDPfj1OVfDizTScxkzF9C
+qnLeZFYm7hyqDmCwQjhXF5XYenUyHMhYbuoihiM+KsUbPYqjH2Lm80MafZe0VKXK
+ntr8u/fUdw==
+-----END CERTIFICATE-----
+"#;
+
     #[test]
     fn maximum_accepted_ca_bundle_fits_the_profile_store() {
         const MAX_CA_BYTES: usize = 192 * 1024;
-        let certificate = crate::sync::webdav::tls_tests::TEST_CA_PEM;
+        let certificate = TEST_CA_PEM;
         let mut bundle = Vec::with_capacity(MAX_CA_BYTES);
         while bundle.len().saturating_add(certificate.len()) <= MAX_CA_BYTES {
             bundle.extend_from_slice(certificate);

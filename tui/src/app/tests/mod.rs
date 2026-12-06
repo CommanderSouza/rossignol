@@ -69,7 +69,6 @@ mod sponsorblock;
 mod startup_playback;
 mod station_taste;
 mod streaming_extend;
-mod sync_settings;
 mod text_cursor_rendering;
 mod track_transitions;
 mod transport_recovery;

@@ -151,9 +151,9 @@ fn history_context_menu_removes_and_persists_the_clicked_track() {
 
 #[test]
 fn history_removes_a_projected_local_track_with_an_old_catalog_alias() {
+    use crate::personal_state::legacy::portable_track;
     use crate::personal_state::{
         EngagementKind, Operation, PersonalStateCommit, append_local_operation, legacy_state,
-        portable_track,
     };
 
     let mut app = App::new(100);

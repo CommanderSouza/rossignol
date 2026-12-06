@@ -13,19 +13,13 @@ mod server_playlist;
 mod server_rating;
 mod transaction;
 
-pub(crate) use compaction::operation_survives_checkpoint;
-pub use compaction::{
-    EngagementCompactionPlan, engagement_compaction_leader, plan_engagement_compaction,
-};
 pub use coordinator::{
     ExternalOperationInput, append_external_operation, append_external_operation_as,
     append_external_operations, append_external_operations_as, append_listening,
     append_operation_as, external_operation_envelope_id, listening_device_id, reconcile_runtime_as,
 };
-pub(crate) use coordinator::{append_local_operation, append_rebased_operation_as, reconcile_runtime};
-pub(crate) use legacy::portable_track;
-pub(crate) use import::validate_join_import_extension;
-pub use import::{ImportPlan, ImportSummary, plan_import, plan_join_import};
+pub(crate) use coordinator::{append_local_operation, reconcile_runtime};
+pub use import::{ImportPlan, ImportSummary, plan_import};
 pub use legacy::{LegacyProjection, legacy_state};
 #[cfg(test)]
 pub(crate) use model::derive_device_registry;

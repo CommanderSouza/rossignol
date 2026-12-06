@@ -15,33 +15,17 @@ pub(super) async fn flush_owner_persistence(
         return Ok(());
     }
 
-    let personal_paths = crate::personal_state::PersonalStatePaths::current()
+    let personal_state = app
+        .reconcile_personal_state(&app.playlists)
+        .and_then(|state| {
+            crate::personal_state::PersonalStateCommit::prepare_for_runtime(
+                state,
+                app.playlists.revision(),
+            )
+        })
         .map_err(anyhow::Error::msg)
-        .context("could not resolve the final personal-state transaction")?;
-    let sync_paths = crate::sync::SyncPaths::current()
-        .map_err(anyhow::Error::msg)
-        .context("could not resolve the final personal-sync transaction")?;
-    let personal_snapshot = match app.personal_sync_shutdown_persistence(personal_paths, sync_paths)
-    {
-        Ok(Some(writer)) => persist::Snapshot::PersonalSync(writer),
-        Ok(None) => {
-            let personal_state = app
-                .reconcile_personal_state(&app.playlists)
-                .and_then(|state| {
-                    crate::personal_state::PersonalStateCommit::prepare_for_runtime(
-                        state,
-                        app.playlists.revision(),
-                    )
-                })
-                .map_err(anyhow::Error::msg)
-                .context("could not prepare the final personal-state transaction")?;
-            persist::Snapshot::PersonalState(Box::new(personal_state))
-        }
-        Err(error) => {
-            return Err(anyhow::Error::msg(error))
-                .context("could not preserve the accepted personal-sync candidate at quit");
-        }
-    };
+        .context("could not prepare the final personal-state transaction")?;
+    let personal_snapshot = persist::Snapshot::PersonalState(Box::new(personal_state));
 
     // Always publish every authoritative store. A store that happened not to receive a
     // runtime mutation is still part of the quit transaction; omitting it makes a flush timeout

@@ -57,16 +57,6 @@ impl PinnedDir {
         Self::open_existing_with_policy(trusted_root, relative, false)
     }
 
-    /// Pin an app-owned private directory chain suitable for identity-checked cleanup.
-    ///
-    /// Unix requires every opened component, including `trusted_root`, to be owned by the
-    /// effective uid and mode 0700. Windows retains the app-data writer-lease trust boundary and
-    /// rejects every reparse component. Never use this constructor for a user-selected output
-    /// directory.
-    pub(crate) fn open_private_existing(trusted_root: &Path, relative: &Path) -> io::Result<Self> {
-        Self::open_existing_with_policy(trusted_root, relative, true)
-    }
-
     fn open_existing_with_policy(
         trusted_root: &Path,
         relative: &Path,
@@ -147,49 +137,6 @@ impl PinnedDir {
         })
     }
 
-    /// Create a crash-cleaned destination generation for copy-then-promote publication.
-    ///
-    /// Linux prefers `O_TMPFILE`; Windows and other Unix filesystems use an exclusive recoverable
-    /// name. Callers must promote or retain any named fallback under their durable transaction
-    /// before dropping it.
-    pub(crate) fn create_ephemeral(
-        &self,
-        fallback_basename: &OsStr,
-    ) -> io::Result<OwnedGeneration> {
-        self.create_ephemeral_with(fallback_basename, platform::create_ephemeral_file_at)
-    }
-
-    fn create_ephemeral_with(
-        &self,
-        fallback_basename: &OsStr,
-        create_ephemeral: impl FnOnce(&File, &OsStr) -> io::Result<(File, GenerationResidence)>,
-    ) -> io::Result<OwnedGeneration> {
-        ensure_process_mutation_allowed()?;
-        validate_basename(fallback_basename)?;
-        self.verify()?;
-        let (file, residence) = match create_ephemeral(&self.inner.handle, fallback_basename) {
-            Ok(ephemeral) => ephemeral,
-            Err(error)
-                if error.kind() == io::ErrorKind::Unsupported && self.inner.private_namespace =>
-            {
-                (
-                    platform::create_new_file_at(&self.inner.handle, fallback_basename)?,
-                    GenerationResidence::Named,
-                )
-            }
-            Err(error) => return Err(error),
-        };
-        ensure_regular_handle(&file)?;
-        let identity = file_object_id(&file)?;
-        Ok(OwnedGeneration {
-            parent: self.clone(),
-            file,
-            identity,
-            basename: fallback_basename.to_owned(),
-            residence,
-        })
-    }
-
     /// Open one existing regular child relative to the pinned directory and capture its identity.
     pub(crate) fn open_child(&self, basename: &OsStr) -> io::Result<OwnedGeneration> {
         validate_basename(basename)?;
@@ -225,23 +172,6 @@ impl PinnedDir {
         })
     }
 
-    /// Open one existing child only if it is the exact persisted kernel object.
-    pub(crate) fn open_existing_child(
-        &self,
-        basename: &OsStr,
-        expected: FileObjectId,
-    ) -> io::Result<OwnedGeneration> {
-        let generation = self.open_child(basename)?;
-        if generation.identity == expected {
-            Ok(generation)
-        } else {
-            Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "existing child does not match its persisted object identity",
-            ))
-        }
-    }
-
     /// Reopen a journal-owned Windows stage while preserving its recoverable residence marker.
     #[cfg(windows)]
     pub(crate) fn open_existing_recoverable_child(
@@ -252,23 +182,6 @@ impl PinnedDir {
         let mut generation = self.open_existing_child(basename, expected)?;
         generation.residence = GenerationResidence::NamedRecoverable;
         Ok(generation)
-    }
-
-    /// Open one existing child read-only only if it is the exact persisted kernel object.
-    pub(crate) fn open_existing_child_readonly(
-        &self,
-        basename: &OsStr,
-        expected: FileObjectId,
-    ) -> io::Result<OwnedGeneration> {
-        let generation = self.open_child_readonly(basename)?;
-        if generation.identity == expected {
-            Ok(generation)
-        } else {
-            Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "existing child does not match its persisted object identity",
-            ))
-        }
     }
 
     /// Durably flush directory metadata through the pinned directory handle.
@@ -298,11 +211,6 @@ impl OwnedGeneration {
         Ok(&mut self.file)
     }
 
-    /// The single directory-entry name exclusively created for this generation.
-    pub(crate) fn basename(&self) -> &OsStr {
-        &self.basename
-    }
-
     /// Stable identity of the open child file.
     pub(crate) fn identity(&self) -> FileObjectId {
         self.identity
@@ -318,17 +226,6 @@ impl OwnedGeneration {
         self.file
             .set_permissions(std::fs::Permissions::from_mode(mode & 0o777))?;
         self.verify()
-    }
-
-    /// Whether dropping this handle before promotion leaves a named recovery generation.
-    pub(crate) fn retains_name_on_drop(&self) -> bool {
-        match self.residence {
-            GenerationResidence::Named => true,
-            #[cfg(windows)]
-            GenerationResidence::NamedRecoverable => true,
-            #[cfg(target_os = "linux")]
-            GenerationResidence::Anonymous => false,
-        }
     }
 
     /// Publish this open generation under a new name in `destination` without replacing a name.
@@ -429,54 +326,6 @@ impl OwnedGeneration {
             ));
         }
         Ok(published)
-    }
-
-    /// Remove this exact generation from an app-owned private parent.
-    ///
-    /// POSIX has no conditional unlink-by-handle operation. Safety therefore relies on the
-    /// private 0700 namespace and its process writer/owner lease being the only writer. The exact
-    /// object is reopened and compared immediately before handle-relative unlink; Windows marks
-    /// the already-open object itself for deletion. User-selected destination directories can
-    /// never call this API because they cannot construct a private `PinnedDir`.
-    pub(crate) fn remove_from_private_parent(self) -> io::Result<()> {
-        ensure_process_mutation_allowed()?;
-        if !self.parent.inner.private_namespace {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "exact-generation cleanup requires a pinned private namespace",
-            ));
-        }
-        if self.residence != GenerationResidence::Named {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "anonymous generation has no private directory entry to remove",
-            ));
-        }
-        self.parent.verify()?;
-        self.verify()?;
-        let removal_file =
-            platform::open_file_at_delete(&self.parent.inner.handle, &self.basename)?;
-        ensure_regular_handle(&removal_file)?;
-        if file_object_id(&removal_file)? != self.identity {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "private cleanup name no longer matches the owned generation",
-            ));
-        }
-        platform::remove_file_at(&removal_file, &self.parent.inner.handle, &self.basename)?;
-        let parent = self.parent.clone();
-        let basename = self.basename.clone();
-        drop(removal_file);
-        drop(self.file);
-        parent.sync_directory()?;
-        match parent.open_child_readonly(&basename) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Ok(_) => Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "private cleanup name was repopulated after exact removal",
-            )),
-            Err(error) => Err(error),
-        }
     }
 
     /// Flush file contents and metadata, then flush the containing pinned directory handle.
@@ -682,40 +531,6 @@ mod platform {
         owned_fd(fd)
     }
 
-    #[cfg(target_os = "linux")]
-    pub(super) fn create_ephemeral_file_at(
-        parent: &File,
-        name: &OsStr,
-    ) -> io::Result<(File, super::GenerationResidence)> {
-        // SAFETY: `parent` is a live directory descriptor. `.` selects that exact directory and
-        // O_TMPFILE creates an unnamed inode which is reclaimed automatically on interruption.
-        let fd = unsafe {
-            libc::openat(
-                parent.as_raw_fd(),
-                c".".as_ptr(),
-                libc::O_TMPFILE | libc::O_RDWR | libc::O_CLOEXEC,
-                0o600,
-            )
-        };
-        if fd >= 0 {
-            return owned_fd(fd).map(|file| (file, super::GenerationResidence::Anonymous));
-        }
-        let error = io::Error::last_os_error();
-        if matches!(
-            error.raw_os_error(),
-            Some(libc::EOPNOTSUPP | libc::EINVAL | libc::EISDIR | libc::ENOENT)
-        ) {
-            return Err(io::Error::new(
-                io::ErrorKind::Unsupported,
-                format!(
-                    "destination filesystem does not support anonymous no-replace staging for {}",
-                    Path::new(name).display()
-                ),
-            ));
-        }
-        Err(error)
-    }
-
     #[cfg(not(target_os = "linux"))]
     pub(super) fn create_ephemeral_file_at(
         _parent: &File,
@@ -757,22 +572,6 @@ mod platform {
             )
         };
         owned_fd(fd)
-    }
-
-    pub(super) fn open_file_at_delete(parent: &File, name: &OsStr) -> io::Result<File> {
-        open_file_at_readonly(parent, name)
-    }
-
-    pub(super) fn remove_file_at(_exact: &File, parent: &File, name: &OsStr) -> io::Result<()> {
-        let encoded = component_cstring(name)?;
-        // SAFETY: the caller has pinned and verified the private parent and exact child under its
-        // sole-writer lease immediately before this handle-relative unlink.
-        let result = unsafe { libc::unlinkat(parent.as_raw_fd(), encoded.as_ptr(), 0) };
-        if result == 0 {
-            Ok(())
-        } else {
-            Err(io::Error::last_os_error())
-        }
     }
 
     #[cfg(target_os = "linux")]

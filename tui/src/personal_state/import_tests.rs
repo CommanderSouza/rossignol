@@ -3,7 +3,7 @@
 use super::tests::state_with_keyed_devices;
 use super::{
     DeviceId, OperationOrigin, PersonalStateError, PortableTrack, PortableTrackKey,
-    append_listening, legacy_state, merge, plan_import, plan_join_import,
+    append_listening, legacy_state, merge, plan_import,
 };
 
 fn bookmark_change() -> crate::listening::ListeningOperation {
@@ -99,66 +99,6 @@ fn foreign_import_is_owned_by_a_registry_device_so_sync_can_publish_it() {
             "local device binding is not in the registry"
         ))
     ));
-}
-
-#[test]
-fn foreign_and_join_imports_reauthor_listening_records_without_dropping_them() {
-    let empty = || {
-        legacy_state(
-            &crate::library::Library::default(),
-            &crate::playlists::Playlists::default(),
-            &crate::signals::Signals::default(),
-            &crate::station::StationStore::default(),
-        )
-        .unwrap()
-    };
-    let initial = append_listening(&empty(), None, bookmark_change(), 1).unwrap();
-    let deleted = append_listening(
-        &initial,
-        None,
-        crate::listening::ListeningOperation::DeleteBookmark {
-            bookmark_id: crate::listening::BookmarkId::new("imported-bookmark").unwrap(),
-        },
-        2,
-    )
-    .unwrap();
-    let mut imported = append_listening(&deleted, None, bookmark_change(), 3).unwrap();
-    imported.dataset_id = "foreign-listening".to_owned();
-
-    let current = empty();
-    let foreign = plan_import(&current, &imported, None).unwrap().candidate;
-    let projected = crate::listening::ListeningProjection::from_ledger(&foreign).unwrap();
-    assert!(
-        projected
-            .bookmarks
-            .contains_key(&crate::listening::BookmarkId::new("imported-bookmark").unwrap())
-    );
-    assert!(foreign.operations.iter().any(|operation| {
-        operation.origin == OperationOrigin::Imported
-            && matches!(operation.operation, super::Operation::Listening { .. })
-    }));
-    assert!(foreign.operations.iter().any(|operation| {
-        operation.origin == OperationOrigin::Imported
-            && matches!(
-                operation.operation,
-                super::Operation::Listening {
-                    change: crate::listening::ListeningOperation::DeleteBookmark { .. }
-                }
-            )
-    }));
-
-    let device = DeviceId::new("device-a").unwrap();
-    let remote = state_with_keyed_devices(&[device.as_str()]);
-    let joined = plan_join_import(&remote, &imported, &device)
-        .unwrap()
-        .candidate;
-    let projected = crate::listening::ListeningProjection::from_ledger(&joined).unwrap();
-    assert!(
-        projected
-            .bookmarks
-            .contains_key(&crate::listening::BookmarkId::new("imported-bookmark").unwrap())
-    );
-    super::validate_join_import_extension(&remote, &joined, &device).unwrap();
 }
 
 #[test]

@@ -118,8 +118,6 @@ pub enum Msg {
     /// Periodic wake-up while transient status or lyric-sync OSD state is showing. Lets the
     /// reducer expire the status after [`STATUS_TTL`] and collapse the OSD after three seconds.
     StatusTick,
-    /// Monotonic owner-lane wake for a due automatic personal-state synchronization.
-    AutomaticSyncTick,
     /// 100 ms synced-lyrics clock. The runtime arms it only while the full Player lyric panel is
     /// visible and actively playing; the reducer redraws only when the stored active row changes.
     LyricsTick,
@@ -228,13 +226,6 @@ pub enum DataMsg {
     DownloadsScanned(crate::library::DownloadScan),
     /// A portable personal-data export worker event.
     PersonalDataExport(PersonalDataExportMsg),
-    /// Detached WebDAV preparation completed and is ready for the primary owner to revision-check
-    /// and atomically install.
-    PersonalSyncPrepared(Box<PersonalSyncPrepared>),
-    /// Exact persistence-actor result for a detached WebDAV candidate or its local rebase.
-    PersonalSyncPersisted(Box<PersonalSyncPersisted>),
-    SyncActivationPersisted(Box<SyncActivationPersisted>),
-    SyncUi(SyncUiEvent),
 }
 
 /// Events produced by the portable personal-data export worker.
@@ -281,16 +272,6 @@ pub enum DataCmd {
     ScanDownloads(PathBuf),
     /// Run one portable personal-data export.
     PersonalDataExport(PersonalDataExportCmd),
-    /// Prepare a manual encrypted sync on a blocking worker. Only the owner-lane completion may
-    /// install the detached candidate.
-    PersonalSync {
-        action: PersonalSyncAction,
-        attempt: u8,
-        personal_state: Box<crate::personal_state::PersonalStateV2>,
-        revision_guard: crate::sync::OwnerRevisionGuard,
-        reply: PersonalSyncReply,
-    },
-    SyncUi(SyncUiCommand),
 }
 
 /// Effects in the portable personal-data export domain.
@@ -405,9 +386,6 @@ pub enum PersistCmd {
     Playlists,
     /// Persist the active natural-language station profile to disk (after vibe-shaped streaming).
     StationProfile,
-    /// Install one WebDAV candidate through the PersonalState persistence ordering lane.
-    PersonalSyncCommit(Box<PersonalSyncCommit>),
-    SyncActivationCommit(Box<SyncActivationCommit>),
 }
 
 /// Blocking Local Deck work requested by the reducer.

@@ -88,7 +88,7 @@ pub fn apply_plan(
     commit.commit(paths).map_err(ImportError::from)
 }
 
-/// The installed frontier plus the device this installation syncs as, when sync is configured.
+/// The installed frontier plus the local device, when one is bound.
 fn load_current_state(
     paths: &PersonalStatePaths,
     recover_pending: bool,
@@ -111,8 +111,7 @@ fn load_current_state(
     }
     match loaded {
         Some(state) => {
-            let local_device = crate::persist::load_personal_state_device_id(&state)
-                .map_err(|error| ImportError::LegacySource(error.to_string()))?;
+            let local_device: Option<crate::personal_state::DeviceId> = None;
             let reconciled = crate::data_export::reconcile_v2_sources(
                 &state,
                 local_device.as_ref(),

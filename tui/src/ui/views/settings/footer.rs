@@ -88,35 +88,13 @@ pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> 
             fixed("saved, but this build cannot overlap two files"),
             fixed("transitions stay as today"),
         ]
-    } else if st.tab == SettingsTab::Sync {
-        let mut hints = if app.server.settings.area == crate::app::SyncArea::Status {
-            // Nothing to select here: the arrows and page keys all scroll the text.
-            vec![hint(
-                format!(
-                    "{}/{} {page_keys} {scroll}",
-                    k(Action::MoveUp),
-                    k(Action::MoveDown)
-                ),
-                true,
-            )]
-        } else {
-            let mut hints = vec![hint(
-                format!("{}/{} {}", k(Action::MoveUp), k(Action::MoveDown), "select"),
-                false,
-            )];
-            hints.extend(scroll_hint());
-            hints.push(hint(format!("{} {}", k(Action::Confirm), "open"), true));
-            hints
-        };
-        hints.push(hint(
-            format!(
-                "{}/{} {}",
-                k(Action::ChangeDecrease),
-                k(Action::ChangeIncrease),
-                "area"
-            ),
-            true,
-        ));
+    } else if st.tab == SettingsTab::MusicServer {
+        let mut hints = vec![hint(
+            format!("{}/{} {}", k(Action::MoveUp), k(Action::MoveDown), "select"),
+            false,
+        )];
+        hints.extend(scroll_hint());
+        hints.push(hint(format!("{} {}", k(Action::Confirm), "open"), true));
         hints.push(switch_tab());
         hints.push(hint(
             format!("{} {}", k(Action::SettingsCancel), "close"),

@@ -39,7 +39,6 @@ mod open_subsonic_bridge;
 mod open_subsonic_runtime;
 mod persistence_gate;
 mod personal_export;
-pub(super) mod personal_sync;
 mod remote_dispatch;
 mod sponsorblock;
 mod streaming;
@@ -154,10 +153,8 @@ pub struct DaemonEngine {
     signals: Signals,
     station: StationStore,
     personal_state: crate::personal_state::PersonalStateV2,
-    personal_state_revision_guard: crate::sync::OwnerRevisionGuard,
     personal_state_device_id: Option<crate::personal_state::DeviceId>,
     listening: crate::listening::ListeningPlaybackState,
-    personal_sync_in_progress: bool,
     #[cfg(test)]
     personal_state_paths: crate::personal_state::PersonalStatePaths,
     loaded_video_id: Option<String>,
@@ -267,7 +264,6 @@ impl DaemonEngine {
             crate::persist::load_verified_startup_state().map_err(EngineError::from)?;
         let crate::persist::StartupStoreSet {
             personal_state,
-            personal_state_device_id,
             library,
             playlists,
             session_cache,
@@ -288,8 +284,7 @@ impl DaemonEngine {
             player::lifetime::reap_orphans(&dir);
         }
         let mut engine = Self::with_state(state, Arc::new(emit));
-        engine.install_personal_state(personal_state);
-        engine.personal_state_device_id = personal_state_device_id;
+        engine.personal_state = personal_state;
         // Optional server discovery must not hold local restore or player startup hostage.
         open_subsonic_runtime::initialize(&mut engine, Arc::new(bridge_emit), ready_emit);
         // External tool discovery remains required for ordinary YouTube/local playback.
@@ -365,11 +360,9 @@ impl DaemonEngine {
             library_invalidations: 0,
             signals,
             station,
-            personal_state_revision_guard: Default::default(),
             personal_state,
             personal_state_device_id: None,
             listening: Default::default(),
-            personal_sync_in_progress: false,
             #[cfg(test)]
             personal_state_paths: tests::personal_state_paths(),
             loaded_video_id: None,
@@ -735,7 +728,6 @@ impl DaemonEngine {
                         mime: None,
                     })
             }),
-            personal_sync: Some(self.personal_sync_status()),
             sleep_remaining_secs: self
                 .sleep_timer
                 .and_then(|timer| timer.remaining_secs(Instant::now())),

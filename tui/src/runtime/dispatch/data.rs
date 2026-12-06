@@ -1,87 +1,10 @@
-//! Runtime dispatch for data, sync, and export commands.
+//! Runtime dispatch for data and export commands.
 
 use super::super::*;
 
 impl RuntimeHandles {
-    pub(super) fn dispatch_data(&mut self, app: &mut App, cmd: DataCmd) {
+    pub(super) fn dispatch_data(&mut self, cmd: DataCmd) {
         match cmd {
-            DataCmd::SyncUi(command) => {
-                let emitter = self.background_tasks.emitter(self.worker_tx.clone());
-                self.background_tasks
-                    .spawn_blocking("sync_settings", move || {
-                        let event = crate::runtime::sync_ui_worker::run(command);
-                        emitter.emit_terminal_blocking(RuntimeEvent::App(Msg::Data(
-                            crate::app::DataMsg::SyncUi(event),
-                        )));
-                    });
-            }
-            DataCmd::PersonalSync {
-                action,
-                attempt,
-                personal_state,
-                revision_guard,
-                reply,
-            } => {
-                let emitter = self.background_tasks.emitter(self.worker_tx.clone());
-                let rejected_action = action.clone();
-                let rejected_reply = reply.clone();
-                let completed_action = action.clone();
-                let spawned = crate::sync::spawn_detached_prepare(
-                    move || {
-                        crate::sync::SyncPaths::current()
-                            .map_err(crate::sync::service::SyncServiceError::from)
-                            .and_then(|paths| {
-                                let revoke_target = match &action {
-                                    crate::app::PersonalSyncAction::SyncNow
-                                    | crate::app::PersonalSyncAction::AutomaticSync => None,
-                                    crate::app::PersonalSyncAction::Revoke(device_id) => {
-                                        Some(device_id)
-                                    }
-                                };
-                                let kind = if matches!(
-                                    action,
-                                    crate::app::PersonalSyncAction::AutomaticSync
-                                ) {
-                                    crate::sync::service::SyncAttemptKind::Automatic
-                                } else {
-                                    crate::sync::service::SyncAttemptKind::Manual
-                                };
-                                crate::sync::service::prepare_owner_sync_as(
-                                    &personal_state,
-                                    revoke_target,
-                                    &paths,
-                                    kind,
-                                    &revision_guard,
-                                )
-                            })
-                    },
-                    move |result| {
-                        emitter.emit_terminal_blocking(RuntimeEvent::App(Msg::Data(
-                            crate::app::DataMsg::PersonalSyncPrepared(Box::new(
-                                crate::app::PersonalSyncPrepared {
-                                    action: completed_action,
-                                    attempt,
-                                    result,
-                                    reply,
-                                },
-                            )),
-                        )));
-                    },
-                );
-                if !spawned {
-                    self.reduce_owner_msg(
-                        app,
-                        Msg::Data(crate::app::DataMsg::PersonalSyncPrepared(Box::new(
-                            crate::app::PersonalSyncPrepared {
-                                action: rejected_action,
-                                attempt,
-                                result: Err(crate::sync::service::SyncServiceError::Storage),
-                                reply: rejected_reply,
-                            },
-                        ))),
-                    );
-                }
-            }
             DataCmd::PersonalDataExport(PersonalDataExportCmd::Export {
                 directory,
                 schema,

@@ -5,7 +5,6 @@
 use ratatui_image::thread::ResizeResponse;
 use std::sync::atomic::AtomicU64;
 
-use crate::app::PersistCmd;
 use crate::app::{
     AiMsg, App, Cmd, DataCmd, DownloadCmd, Msg, PersonalDataExportCmd, PlayerControl, PlayerMsg,
     SearchCmd, SearchMsg, StreamingMsg,
@@ -28,12 +27,9 @@ mod local_find;
 mod open_subsonic_bridge;
 mod open_subsonic_runtime;
 mod persist_delivery;
-mod personal_sync_commit;
 pub(crate) mod player_delivery;
 mod publish_track_task;
 mod read_only;
-mod sync_activation_commit;
-mod sync_ui_worker;
 mod task_set;
 
 #[cfg(test)]

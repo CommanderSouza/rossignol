@@ -162,10 +162,10 @@ impl App {
             .settings
             .as_ref()
             .is_some_and(|s| s.tab == SettingsTab::Keys);
-        let on_sync_tab = self
+        let on_server_tab = self
             .settings
             .as_ref()
-            .is_some_and(|s| matches!(s.tab, SettingsTab::Sync | SettingsTab::MusicServer));
+            .is_some_and(|s| s.tab == SettingsTab::MusicServer);
         let on_mouse_binding = self.settings_current_mouse_binding().is_some();
         // A color row can now live anywhere (the Graphics tab), so the "reset color" key gates
         // on the focused field's type rather than a dedicated Colors tab.
@@ -185,8 +185,7 @@ impl App {
             .keymap
             .action(KeyContext::Settings, k.into())
             .or_else(|| Self::settings_safety_action(k));
-        // Page and jump keys scroll the view itself (the field list's detail rows, the Sync
-        // panes' text); ↑/↓ keep walking the selection.
+        // Page and jump keys scroll the view itself (the field list's detail rows); ↑/↓ keep walking the selection.
         if !on_keys_tab
             && let Some(
                 scroll @ (Action::PageUp | Action::PageDown | Action::JumpTop | Action::JumpBottom),
@@ -198,14 +197,14 @@ impl App {
         let acts_on_cursor = match action {
             Some(Action::Confirm) => !on_keys_tab,
             Some(Action::ChangeDecrease | Action::ChangeIncrease | Action::DeleteChar) => {
-                !on_keys_tab && !on_sync_tab
+                !on_keys_tab && !on_server_tab
             }
             _ => false,
         };
         if acts_on_cursor && self.settings_reveal_hidden_cursor() {
             return Vec::new();
         }
-        if on_sync_tab && let Some(commands) = self.on_sync_settings_action(action) {
+        if on_server_tab && let Some(commands) = self.on_music_server_settings_action(action) {
             return commands;
         }
         match action {

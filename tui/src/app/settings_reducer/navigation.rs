@@ -22,11 +22,6 @@ impl App {
 
     pub(in crate::app) fn settings_move_row(&mut self, delta: i32) {
         if let Some(st) = self.settings.as_mut() {
-            if st.tab == SettingsTab::Sync {
-                self.personal_state.sync_ui.move_row(delta);
-                self.dirty = true;
-                return;
-            }
             // The Keys tab is a list of remappable bindings rather than `Field`s.
             let n = match st.tab {
                 SettingsTab::Keys => {
@@ -43,28 +38,20 @@ impl App {
     }
 
     /// Move the selection one step within whatever the Settings screen is showing: the field
-    /// list, the Keys list, or the active Sync area's actions. Sync Status has nothing to select.
+    /// list, the Keys list, or the music-server actions.
     pub(in crate::app) fn settings_step_selection(&mut self, delta: i32) {
-        let on_sync = self
+        let on_server = self
             .settings
             .as_ref()
-            .is_some_and(|st| matches!(st.tab, SettingsTab::Sync | SettingsTab::MusicServer));
-        if !on_sync {
+            .is_some_and(|st| st.tab == SettingsTab::MusicServer);
+        if !on_server {
             self.settings_move_row(delta);
             return;
         }
-        match self.server.settings.area {
-            crate::app::SyncArea::MusicServer => {
-                let last = self.server.settings.row_count().saturating_sub(1);
-                let selected = self.server.settings.selected as i32 + delta;
-                self.server.settings.selected = selected.clamp(0, last as i32) as usize;
-                self.dirty = true;
-            }
-            crate::app::SyncArea::PersonalState | crate::app::SyncArea::DevicesRecovery => {
-                self.settings_move_row(delta);
-            }
-            crate::app::SyncArea::Status => {}
-        }
+        let last = self.server.settings.row_count().saturating_sub(1);
+        let selected = self.server.settings.selected as i32 + delta;
+        self.server.settings.selected = selected.clamp(0, last as i32) as usize;
+        self.dirty = true;
     }
 
     /// Scroll the Settings view without moving the selection, for reading detail rows and Sync

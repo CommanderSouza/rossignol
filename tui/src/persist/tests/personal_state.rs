@@ -92,25 +92,6 @@ fn actor_emits_a_mutation_only_for_an_ordinary_personal_state_commit() {
                             && state_identity == &expected_identity
                     ));
                 }
-
-                events.lock().unwrap().clear();
-                let personal_paths = crate::personal_state::PersonalStatePaths::current().unwrap();
-                let sync_paths = crate::sync::SyncPaths::current().unwrap();
-                let targeted = crate::sync::service::PersonalSyncPersistence::reconcile(
-                    committed_state.clone(),
-                    committed_state.clone(),
-                    committed_state,
-                    0,
-                    personal_paths,
-                    sync_paths,
-                )
-                .unwrap();
-                assert!(
-                    OwnedSnapshot::from(Snapshot::PersonalSync(targeted))
-                        .ordinary_personal_state_commit()
-                        .is_none(),
-                    "targeted sync persistence must not re-arm automatic sync"
-                );
             });
     });
     let _ = std::fs::remove_dir_all(directory);

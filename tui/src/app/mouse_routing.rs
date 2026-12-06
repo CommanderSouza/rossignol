@@ -44,19 +44,6 @@ impl App {
                 _ => Vec::new(),
             };
         }
-        // The Sync wizard is rendered last and owns the whole screen while open. Only its
-        // explicit controls act; every other click is consumed to prevent click-through.
-        if self.personal_state.sync_ui.modal_open() {
-            return match self.mouse_target_at(col, row) {
-                Some(
-                    target @ (MouseTarget::SyncWizardField(_)
-                    | MouseTarget::SyncWizardPrimary
-                    | MouseTarget::SyncWizardSecondary
-                    | MouseTarget::SyncWizardReveal),
-                ) => self.on_sync_wizard_mouse_target(target),
-                _ => Vec::new(),
-            };
-        }
         if self.server.library.playlist_create.is_some() {
             return match self.mouse_target_at(col, row) {
                 Some(
@@ -704,36 +691,12 @@ impl App {
                 self.settings_select_tab(i)
             }
             MouseTarget::SettingsTab(_) => Vec::new(),
-            MouseTarget::SettingsSyncRow(index)
-                if self.mode == Mode::Settings
-                    && self
-                        .settings
-                        .as_ref()
-                        .is_some_and(|settings| settings.tab == SettingsTab::Sync)
-                    && index < self.sync_settings_model().rows.len() =>
-            {
-                self.personal_state.sync_ui.row = index;
-                self.dirty = true;
-                self.activate_sync_row()
-            }
-            MouseTarget::SettingsSyncRow(_) => Vec::new(),
-            MouseTarget::SettingsSyncArea(area)
-                if self.mode == Mode::Settings
-                    && self
-                        .settings
-                        .as_ref()
-                        .is_some_and(|settings| settings.tab == SettingsTab::Sync) =>
-            {
-                self.select_sync_area(area)
-            }
-            MouseTarget::SettingsSyncArea(_) => Vec::new(),
             MouseTarget::SettingsMusicServerRow(index)
                 if self.mode == Mode::Settings
                     && self
                         .settings
                         .as_ref()
-                        .is_some_and(|settings| settings.tab == SettingsTab::MusicServer)
-                    && self.server.settings.area == SyncArea::MusicServer =>
+                        .is_some_and(|settings| settings.tab == SettingsTab::MusicServer) =>
             {
                 self.activate_music_server_row(index)
             }
@@ -743,18 +706,6 @@ impl App {
             | MouseTarget::MusicServerWizardSecondary
             | MouseTarget::MusicServerWizardReveal) => {
                 self.on_music_server_wizard_mouse_target(target)
-            }
-            target @ (MouseTarget::SyncWizardField(_)
-            | MouseTarget::SyncWizardPrimary
-            | MouseTarget::SyncWizardSecondary
-            | MouseTarget::SyncWizardReveal) => {
-                if self.personal_state.sync_ui.modal_open() {
-                    self.on_sync_wizard_mouse_target(target)
-                } else {
-                    // A stale hit map after the modal closes must fail closed instead of
-                    // reaching the Settings surface underneath it.
-                    Vec::new()
-                }
             }
             MouseTarget::SettingsChange { row, delta } if self.mode == Mode::Settings => {
                 self.settings_focus_row(row);

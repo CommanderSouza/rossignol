@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::PinnedDir;
 use crate::util::safe_fs::{
-    clear_process_mutation_revoke_for_test, ensure_private_dir, revoke_process_mutations,
+    clear_process_mutation_revoke_for_test, revoke_process_mutations,
 };
 
 struct MutationRevokeReset;
@@ -23,34 +23,6 @@ impl Drop for MutationRevokeReset {
     fn drop(&mut self) {
         clear_process_mutation_revoke_for_test();
     }
-}
-
-#[test]
-fn creates_and_durably_syncs_owned_generation() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("owned-generation");
-    let destination = root.join("destination");
-    fs::create_dir_all(&destination).unwrap();
-
-    let pinned = PinnedDir::open_existing(&root, PathBuf::from("destination").as_path())
-        .expect("pin destination");
-    let mut generation = pinned
-        .create_new(OsStr::new("artifact.part"))
-        .expect("create owned generation");
-    assert_eq!(generation.basename(), OsStr::new("artifact.part"));
-    assert_eq!(pinned.identity(), generation.parent.identity());
-    generation
-        .file_mut()
-        .unwrap()
-        .write_all(b"payload")
-        .unwrap();
-    generation.sync_durable().expect("sync generation");
-
-    assert_eq!(
-        fs::read(destination.join("artifact.part")).unwrap(),
-        b"payload"
-    );
-    let _ = fs::remove_dir_all(root);
 }
 
 #[cfg(windows)]
@@ -119,84 +91,6 @@ fn read_only_child_opens_without_write_or_delete_access() {
         permissions.set_readonly(false);
         fs::set_permissions(root.join("source.audio"), permissions).unwrap();
     }
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn private_generation_cleanup_removes_only_the_exact_owned_name() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("private-remove");
-    ensure_private_dir(&root).unwrap();
-    let pinned = PinnedDir::open_private_existing(&root, PathBuf::new().as_path()).unwrap();
-    let mut generation = pinned.create_new(OsStr::new("owned.audio")).unwrap();
-    generation.file_mut().unwrap().write_all(b"owned").unwrap();
-    generation.sync_durable().unwrap();
-
-    generation.remove_from_private_parent().unwrap();
-
-    assert!(!root.join("owned.audio").exists());
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn private_named_stage_promotes_without_a_residual_stage() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("private-promote");
-    ensure_private_dir(&root).unwrap();
-    let pinned = PinnedDir::open_private_existing(&root, PathBuf::new().as_path()).unwrap();
-    let mut stage = pinned.create_new(OsStr::new("owned.stage")).unwrap();
-    stage.file_mut().unwrap().write_all(b"published").unwrap();
-    stage.sync_durable().unwrap();
-
-    let published = stage
-        .promote_noreplace(&pinned, OsStr::new("final.audio"))
-        .unwrap();
-
-    assert_eq!(published.file().unwrap().metadata().unwrap().len(), 9);
-    assert!(!root.join("owned.stage").exists());
-    assert_eq!(fs::read(root.join("final.audio")).unwrap(), b"published");
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn private_named_stage_collision_remains_owned_for_recovery() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("private-promote-collision");
-    ensure_private_dir(&root).unwrap();
-    fs::write(root.join("final.audio"), b"foreign").unwrap();
-    let pinned = PinnedDir::open_private_existing(&root, PathBuf::new().as_path()).unwrap();
-    let mut stage = pinned.create_new(OsStr::new("owned.stage")).unwrap();
-    stage.file_mut().unwrap().write_all(b"published").unwrap();
-    stage.sync_durable().unwrap();
-
-    let error = stage
-        .promote_noreplace(&pinned, OsStr::new("final.audio"))
-        .expect_err("no-replace promotion must preserve both generations");
-
-    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
-    assert_eq!(fs::read(root.join("owned.stage")).unwrap(), b"published");
-    assert_eq!(fs::read(root.join("final.audio")).unwrap(), b"foreign");
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn unsupported_ephemeral_creation_never_falls_back_in_an_untrusted_directory() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("untrusted-ephemeral-unsupported");
-    fs::create_dir_all(&root).unwrap();
-    let pinned = PinnedDir::open_existing(&root, PathBuf::new().as_path()).unwrap();
-
-    let error = pinned
-        .create_ephemeral_with(OsStr::new("must-not-exist.stage"), |_, _| {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "forced unsupported ephemeral primitive",
-            ))
-        })
-        .expect_err("untrusted named fallback must stay disabled");
-
-    assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
-    assert!(!root.join("must-not-exist.stage").exists());
     let _ = fs::remove_dir_all(root);
 }
 
@@ -292,72 +186,6 @@ fn untrusted_same_directory_promotion_rejects_a_stage_name_swap() {
         b"owned"
     );
     assert!(!root.join("final.audio").exists());
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn private_named_promotion_rejects_a_stage_name_swap() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("private-promote-stage-swap");
-    ensure_private_dir(&root).unwrap();
-    let pinned = PinnedDir::open_private_existing(&root, PathBuf::new().as_path()).unwrap();
-    let mut stage = pinned.create_new(OsStr::new("owned.stage")).unwrap();
-    stage.file_mut().unwrap().write_all(b"owned").unwrap();
-    stage.sync_durable().unwrap();
-    fs::rename(root.join("owned.stage"), root.join("displaced-owned.stage")).unwrap();
-    fs::write(root.join("owned.stage"), b"foreign").unwrap();
-
-    let error = stage
-        .promote_noreplace(&pinned, OsStr::new("final.audio"))
-        .expect_err("a foreign stage name must not be promoted");
-
-    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
-    assert_eq!(fs::read(root.join("owned.stage")).unwrap(), b"foreign");
-    assert_eq!(
-        fs::read(root.join("displaced-owned.stage")).unwrap(),
-        b"owned"
-    );
-    assert!(!root.join("final.audio").exists());
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn private_generation_cleanup_preserves_a_replacement() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("private-remove-swap");
-    ensure_private_dir(&root).unwrap();
-    fs::write(root.join("owned.audio"), b"owned").unwrap();
-    let pinned = PinnedDir::open_private_existing(&root, PathBuf::new().as_path()).unwrap();
-    let generation = pinned
-        .open_child_readonly(OsStr::new("owned.audio"))
-        .unwrap();
-    fs::rename(root.join("owned.audio"), root.join("moved-owned.audio")).unwrap();
-    fs::write(root.join("owned.audio"), b"foreign").unwrap();
-
-    let error = generation
-        .remove_from_private_parent()
-        .expect_err("foreign replacement must not be removed");
-
-    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
-    assert_eq!(fs::read(root.join("owned.audio")).unwrap(), b"foreign");
-    assert_eq!(fs::read(root.join("moved-owned.audio")).unwrap(), b"owned");
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn ordinary_pinned_directory_cannot_claim_private_cleanup_authority() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("nonprivate-remove");
-    fs::create_dir_all(&root).unwrap();
-    let pinned = PinnedDir::open_existing(&root, PathBuf::new().as_path()).unwrap();
-    let generation = pinned.create_new(OsStr::new("owned.audio")).unwrap();
-
-    let error = generation
-        .remove_from_private_parent()
-        .expect_err("ordinary user directory must not authorize cleanup");
-
-    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
-    assert!(root.join("owned.audio").is_file());
     let _ = fs::remove_dir_all(root);
 }
 

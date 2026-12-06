@@ -317,7 +317,7 @@ impl App {
         self.interaction.context_menu_press = false;
         self.interaction.drag_selection = None;
         self.interaction.drag_scrollbar = None;
-        if self.personal_state.sync_ui.modal_open() || self.overlay_blocks_pointer_drag() {
+        if self.overlay_blocks_pointer_drag() {
             self.cancel_seekbar_scrub();
             self.interaction.ai_transcript_drag = None;
             return Vec::new();

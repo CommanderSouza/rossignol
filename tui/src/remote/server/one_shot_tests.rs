@@ -116,10 +116,6 @@ async fn v7_one_shot_rejects_additive_v8_commands_before_owner_admission() {
             directory: std::env::temp_dir().to_string_lossy().into_owned(),
             schema: None,
         },
-        RemoteCommand::SyncNow,
-        RemoteCommand::SyncRevokeDevice {
-            device_id: "device-a".to_owned(),
-        },
     ] {
         let request = RemoteRequest {
             version: PROTOCOL_VERSION_V7,
@@ -135,7 +131,7 @@ async fn v7_one_shot_rejects_additive_v8_commands_before_owner_admission() {
 }
 
 #[tokio::test]
-async fn unauthenticated_personal_sync_is_rejected_before_owner_admission() {
+async fn unauthenticated_command_is_rejected_before_owner_admission() {
     let emits = Arc::new(AtomicUsize::new(0));
     let sink_emits = Arc::clone(&emits);
     let emit: EventSink = Arc::new(move |_| {
@@ -145,8 +141,8 @@ async fn unauthenticated_personal_sync_is_rejected_before_owner_admission() {
     let request = RemoteRequest {
         version: PROTOCOL_VERSION,
         token: "wrong-token".to_owned(),
-        request_id: Some("unauthenticated-sync".to_owned()),
-        command: RemoteCommand::SyncNow,
+        request_id: Some("unauthenticated-command".to_owned()),
+        command: RemoteCommand::ToggleShuffle,
     };
 
     let response = build_response(request, "secret", &emit, &test_hub()).await;
@@ -181,7 +177,7 @@ async fn one_shot_reports_server_busy_when_retained_request_cache_is_saturated()
 }
 
 #[tokio::test]
-async fn one_shot_personal_sync_replays_one_retained_same_id_outcome() {
+async fn one_shot_replays_one_retained_same_id_outcome() {
     let path = crate::test_util::isolated_socket_path("remote-replay-proof");
     let listener = bind(&path).unwrap();
 
@@ -203,8 +199,8 @@ async fn one_shot_personal_sync_replays_one_retained_same_id_outcome() {
     let request = RemoteRequest {
         version: PROTOCOL_VERSION,
         token: "secret".to_owned(),
-        request_id: Some("same-sync-mutation".to_owned()),
-        command: RemoteCommand::SyncNow,
+        request_id: Some("same-id-mutation".to_owned()),
+        command: RemoteCommand::ToggleShuffle,
     };
     let line = serde_json::to_string(&request).unwrap();
     let first: RemoteResponseEnvelope =

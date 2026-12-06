@@ -83,13 +83,9 @@ pub(in crate::daemon) fn engine_with_queue(ids: &[&str]) -> DaemonEngine {
             cookies_file: Some(crate::paths::test_base().join("no-cookies.txt")),
             ..Config::default()
         },
-        personal_state_revision_guard: crate::sync::OwnerRevisionGuard::new(
-            personal_state.revision,
-        ),
         personal_state,
         personal_state_device_id: None,
         listening: Default::default(),
-        personal_sync_in_progress: false,
         personal_state_paths: personal_state_paths(),
         library: Library::default(),
         playlists: crate::playlists::Playlists::default(),

@@ -192,7 +192,7 @@ impl DaemonEngine {
 
         let (library, mut playlists, signals, station) = commit.runtime_stores();
         let playlists_changed = playlists.inherit_revision_from(&self.playlists);
-        self.install_personal_state(installed);
+        self.personal_state = installed;
         self.library = library;
         self.playlists = playlists;
         self.signals = signals;

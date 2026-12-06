@@ -39,10 +39,6 @@ Enable **Settings → Playback → Autoplay** to keep listening after the queue 
 
 Rossignol plays audio only, including tracks from YouTube Music.
 
-## Sync
-
-**Sync** is optional encrypted WebDAV sync for personal data such as playlists, ratings, radio favorites, bookmarks, and resume points. **Personal state** configures the sync store and lets you run sync; **Devices & recovery** pairs or revokes devices and manages recovery. Audio files and Music Server setup are separate.
-
 ## Arch package
 
 ```sh

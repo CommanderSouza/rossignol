@@ -455,11 +455,7 @@ pub fn export_from_disk_with_schema(
         let mut state =
             match loaded {
                 Some(state) => {
-                    let local_device = crate::persist::load_personal_state_device_id(&state)
-                        .map_err(|error| ExportError::SourceStore {
-                            store: "personal state",
-                            detail: error.to_string(),
-                        })?;
+                    let local_device: Option<crate::personal_state::DeviceId> = None;
                     reconcile_v2_sources(
                         &state,
                         local_device.as_ref(),
@@ -560,31 +556,6 @@ fn export_serializable(
         }
         limited.flush()?;
         Ok(limited.into_inner())
-    })
-}
-
-/// Publish a bounded owner-only file into an existing user-selected directory without changing
-/// that directory's permissions or replacing a racing destination.
-pub(crate) fn write_private_export_noreplace(
-    path: &Path,
-    bytes: &[u8],
-    max_bytes: u64,
-) -> Result<PathBuf, ExportError> {
-    if bytes.len() as u64 > max_bytes {
-        return Err(ExportError::TooLarge { max_bytes });
-    }
-    let parent = path.parent().ok_or_else(|| {
-        ExportError::InvalidDestination("the export path has no parent directory".to_owned())
-    })?;
-    let name = path.file_name().ok_or_else(|| {
-        ExportError::InvalidDestination("the export path has no file name".to_owned())
-    })?;
-    let destination = validate_destination(parent)?;
-    let final_path = destination.join(name);
-    publish_private_file(&destination, &final_path, |mut file| {
-        file.write_all(bytes)?;
-        file.flush()?;
-        Ok(file)
     })
 }
 

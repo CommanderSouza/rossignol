@@ -229,7 +229,6 @@ impl App {
     /// excluded: their semantic rows are valid context-menu targets.
     fn context_menu_blocked(&self) -> bool {
         self.blocking_modal_open()
-            || self.personal_state.sync_ui.modal_open()
             || self.server.settings.modal_open()
             || self.overlays.now_playing_overlay.is_some()
             || self.overlays.audio_output_picker.is_some()

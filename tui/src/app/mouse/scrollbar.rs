@@ -178,9 +178,6 @@ impl App {
         if let Some(len) = self.bridges.settings_list_len.get() {
             return Some(len);
         }
-        if st.tab == SettingsTab::Sync {
-            return Some(self.sync_settings_model().rows.len());
-        }
         let fields = st.fields();
         // `st.sections()` (not `st.tab.sections()`) so the scroll length matches the
         // visibility-filtered field list in every mode.

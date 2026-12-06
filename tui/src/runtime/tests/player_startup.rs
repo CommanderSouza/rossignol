@@ -709,6 +709,6 @@ async fn admitted_intent_returns_commit_follow_ups_to_the_runtime() {
     ));
     assert!(matches!(
         follow_ups.as_slice(),
-        [Cmd::Persist(PersistCmd::Config(_))]
+        [Cmd::Persist(crate::app::PersistCmd::Config(_))]
     ));
 }

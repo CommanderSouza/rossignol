@@ -164,35 +164,6 @@ impl DaemonEngine {
         }
     }
 
-    /// Make every mutation currently visible in the daemon projections durable before a
-    /// detached personal-sync worker observes it.
-    ///
-    /// The exact enrolled device authors any synthesized operation. The live ledger and
-    /// projections are swapped only after the multi-store transaction is confirmed, so a
-    /// transient write failure leaves the user's in-memory mutation available for a later retry.
-    pub(super) fn persist_live_personal_state_for_sync(
-        &mut self,
-    ) -> Result<crate::personal_state::PersonalStateV2, crate::sync::service::SyncServiceError>
-    {
-        if let Err(error) = current_recovery_status() {
-            self.record_persistence_failure(
-                "daemon personal sync preflight",
-                std::io::Error::other(error.to_string()),
-            );
-            return Err(crate::sync::service::SyncServiceError::Storage);
-        }
-        if self.should_skip_remote_save() {
-            return Err(crate::sync::service::SyncServiceError::Storage);
-        }
-        match self.commit_live_personal_state(StoreKind::PersonalState) {
-            Ok(state) => Ok(state),
-            Err(error) => {
-                self.record_persistence_failure("daemon personal sync source", error);
-                Err(crate::sync::service::SyncServiceError::Storage)
-            }
-        }
-    }
-
     fn commit_live_personal_state(
         &mut self,
         failure_kind: StoreKind,
@@ -223,7 +194,7 @@ impl DaemonEngine {
         }
         let (library, mut playlists, signals, station) = commit.runtime_stores();
         let playlists_changed = playlists.inherit_revision_from(&self.playlists);
-        self.install_personal_state(installed.clone());
+        self.personal_state = installed.clone();
         self.library = library;
         self.playlists = playlists;
         self.signals = signals;

@@ -40,7 +40,6 @@ impl App {
         if !quitting_before && self.should_quit {
             cmds.extend(self.snapshot_listening_progress());
         }
-        cmds.extend(self.start_pending_sync_ui_refresh());
         // A refill is scoped to the exact queue membership/order snapshot it started from.
         // Observe revisions after every owner reduction so an admitted manual replacement cannot
         // leave an old same-seed chain eligible merely because that video id is still present.
@@ -129,23 +128,6 @@ impl App {
                 Some(reply),
             );
         }
-        match cmd {
-            crate::remote::proto::RemoteCommand::SyncNow => {
-                return self.start_personal_sync(PersonalSyncAction::SyncNow, reply);
-            }
-            crate::remote::proto::RemoteCommand::SyncRevokeDevice { device_id } => {
-                let device_id = match crate::personal_state::DeviceId::new(device_id) {
-                    Ok(device_id) => device_id,
-                    Err(_) => {
-                        let _ =
-                            reply.send(crate::remote::proto::RemoteResponse::err("bad_device_id"));
-                        return Vec::new();
-                    }
-                };
-                return self.start_personal_sync(PersonalSyncAction::Revoke(device_id), reply);
-            }
-            _ => {}
-        }
         let deferred = Self::remote_reply_plan(&cmd);
         let (resp, mut cmds) = self.apply_remote(cmd);
         // Admission-sensitive success snapshots wait for their player intent, while a
@@ -179,7 +161,7 @@ impl App {
         if self.expire_lyrics_delay_osd(Instant::now()) {
             self.dirty = true;
         }
-        self.poll_sync_ui_if_due()
+        Vec::new()
     }
 
     fn handle_player(&mut self, pm: PlayerMsg) -> Vec<Cmd> {
@@ -930,20 +912,6 @@ impl App {
         {
             return Vec::new();
         }
-        // The Settings-owned Sync wizard captures every pointer event. Ordinary clicks keep
-        // flowing through its hit-tested modal route. The paired double-click is consumed so the
-        // first press cannot both open and immediately confirm a destructive step.
-        if self.personal_state.sync_ui.modal_open() {
-            match &msg {
-                Msg::MouseDoubleClick { .. }
-                | Msg::MouseRightClick { .. }
-                | Msg::MouseRightDoubleClick { .. }
-                | Msg::MouseDrag { .. }
-                | Msg::MouseMove { .. }
-                | Msg::MouseScroll { .. } => return Vec::new(),
-                _ => {}
-            }
-        }
         if self.server.settings.modal_open() {
             match &msg {
                 Msg::MouseDoubleClick { .. }
@@ -1025,18 +993,6 @@ impl App {
             })) => {
                 return self.finish_personal_export(result, reply);
             }
-            Msg::Data(DataMsg::PersonalSyncPrepared(prepared)) => {
-                return self.finish_personal_sync(*prepared);
-            }
-            Msg::Data(DataMsg::PersonalSyncPersisted(persisted)) => {
-                return self.finish_personal_sync_persistence(*persisted);
-            }
-            Msg::Data(DataMsg::SyncActivationPersisted(persisted)) => {
-                return self.finish_sync_activation_persistence(*persisted);
-            }
-            Msg::Data(DataMsg::SyncUi(event)) => {
-                return self.finish_sync_ui_event(event);
-            }
             Msg::Server(ServerEvent::Settings(event)) => {
                 return self.finish_music_server_event(event);
             }
@@ -1053,7 +1009,6 @@ impl App {
                 return self.handle_api_mode_resolved(mode, had_cookie);
             }
             Msg::StatusTick => return self.handle_status_tick(),
-            Msg::AutomaticSyncTick => return self.poll_automatic_sync(),
             Msg::LyricsTick => {
                 if self.lyrics_tick_at(Instant::now()) {
                     self.dirty = true;
@@ -1131,22 +1086,8 @@ impl App {
             Msg::PersistFailed { store, error } => {
                 return self.handle_persist_failed(store, error);
             }
-            Msg::PersonalStatePersisted {
-                revision,
-                state_identity,
-            } => {
-                return if self.personal_state.ledger.revision == revision
-                    && self
-                        .personal_state
-                        .ledger
-                        .identity()
-                        .is_ok_and(|identity| identity == state_identity)
-                {
-                    self.note_personal_state_mutation()
-                } else {
-                    Vec::new()
-                };
-            }
+            // The open-subsonic bridge consumes the commit event before it reaches the reducer.
+            Msg::PersonalStatePersisted { .. } => {}
             Msg::Streaming(sm) => return self.handle_streaming(sm),
             Msg::Ai(am) => return self.handle_ai(am),
             Msg::Scrobble(event) => return self.on_scrobble_event(event),

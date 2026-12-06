@@ -325,7 +325,7 @@ impl DaemonEngine {
             change,
             crate::signals::unix_now(),
         )?;
-        self.install_personal_state(state);
+        self.personal_state = state;
         self.save_personal_state(
             "daemon listening records",
             crate::persist::StoreKind::PersonalState,
@@ -513,7 +513,7 @@ impl DaemonEngine {
         ) else {
             return false;
         };
-        self.install_personal_state(state);
+        self.personal_state = state;
 
         let stale = portable_track(stale_song, self.config.listening_local_scope.as_deref());
         self.listening.begin_track(stale.clone(), false, None);

@@ -96,7 +96,6 @@ fn initialize_interactive_persistence_with_retry(
 
 mod data_cli;
 mod server_cli;
-mod sync_cli;
 
 fn cli_identity() -> (&'static str, &'static str) {
     match option_env!("CARGO_BIN_NAME") {
@@ -184,7 +183,6 @@ fn run() -> Result<()> {
                 println!("       {bin} -r <command>     Control a running instance");
                 println!("       {bin} daemon <command> Manage the headless music daemon");
                 println!("       {bin} data <cmd>       Export portable personal data");
-                println!("       {bin} sync <cmd>       Encrypted personal-state sync");
                 println!("       {bin} server <cmd>     Connect an OpenSubsonic music server");
                 println!("       {bin} doctor [-v]      Check your environment and exit");
                 println!("       {bin} doctor audio [-v]");
@@ -225,12 +223,6 @@ fn run() -> Result<()> {
             "data" => {
                 let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
                 std::process::exit(data_cli::run(&rest));
-            }
-            // Always-encrypted WebDAV personal-state synchronization. This one-shot surface
-            // prompts for credentials rather than accepting them in process arguments.
-            "sync" => {
-                let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
-                std::process::exit(sync_cli::run(&rest));
             }
             // OpenSubsonic/Navidrome connection setup. Credentials are prompted with echo
             // disabled and are never accepted in process arguments.

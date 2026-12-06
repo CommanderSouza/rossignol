@@ -28,42 +28,6 @@ const MAX_SETUP_PASSWORD_BYTES: usize = 64 * 1_024;
 const MAX_SETUP_API_KEY_BYTES: usize = 2_048;
 const MAX_SETUP_CA_PATH_BYTES: usize = 16 * 1_024;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SyncArea {
-    #[default]
-    Status,
-    PersonalState,
-    MusicServer,
-    DevicesRecovery,
-}
-
-impl SyncArea {
-    pub const ALL: [Self; 3] = [
-        Self::Status,
-        Self::PersonalState,
-        Self::DevicesRecovery,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Status => "Status",
-            Self::PersonalState => "Personal state",
-            Self::MusicServer => "Music server",
-            Self::DevicesRecovery => "Devices & recovery",
-        }
-    }
-
-    fn stepped(self, forward: bool) -> Self {
-        let index = Self::ALL.iter().position(|area| *area == self).unwrap_or(0);
-        let next = if forward {
-            (index + 1) % Self::ALL.len()
-        } else {
-            (index + Self::ALL.len() - 1) % Self::ALL.len()
-        };
-        Self::ALL[next]
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MusicServerFailure {
     Authentication,
@@ -403,87 +367,24 @@ pub enum MusicServerWizard {
 }
 
 impl App {
-    pub(in crate::app) fn on_sync_settings_action(
+    pub(in crate::app) fn on_music_server_settings_action(
         &mut self,
         action: Option<Action>,
     ) -> Option<Vec<Cmd>> {
-        let area = self.server.settings.area;
         match action {
             // The already-resolved action, so a remapped MoveUp/MoveDown/Confirm works here too;
             // the literal arrows and Enter still arrive through the Settings safety keys.
-            Some(Action::MoveUp) if area == SyncArea::MusicServer => {
+            Some(Action::MoveUp) => {
                 self.settings_step_selection(-1);
                 Some(Vec::new())
             }
-            Some(Action::MoveDown) if area == SyncArea::MusicServer => {
+            Some(Action::MoveDown) => {
                 self.settings_step_selection(1);
                 Some(Vec::new())
             }
-            Some(Action::MoveUp | Action::MoveDown)
-                if matches!(area, SyncArea::PersonalState | SyncArea::DevicesRecovery) =>
-            {
-                let delta = if matches!(action, Some(Action::MoveUp)) {
-                    -1
-                } else {
-                    1
-                };
-                self.personal_state.sync_ui.move_row(delta);
-                self.dirty = true;
-                Some(Vec::new())
-            }
-            // Status has nothing to select, so ↑/↓ scroll its text.
-            Some(scroll @ (Action::MoveUp | Action::MoveDown)) => {
-                self.settings_scroll_view(scroll);
-                Some(Vec::new())
-            }
-            Some(Action::ChangeDecrease | Action::ChangeIncrease) if area == SyncArea::MusicServer => Some(Vec::new()),
-            Some(Action::ChangeDecrease) => Some(self.switch_sync_area(false)),
-            Some(Action::ChangeIncrease) => Some(self.switch_sync_area(true)),
-            Some(Action::Confirm) if area == SyncArea::MusicServer => {
-                Some(self.activate_music_server_row(self.server.settings.selected))
-            }
-            Some(Action::Confirm)
-                if matches!(area, SyncArea::PersonalState | SyncArea::DevicesRecovery) =>
-            {
-                Some(self.activate_sync_row())
-            }
-            Some(Action::Confirm) => Some(Vec::new()),
+            Some(Action::ChangeDecrease | Action::ChangeIncrease) => Some(Vec::new()),
+            Some(Action::Confirm) => Some(self.activate_music_server_row(self.server.settings.selected)),
             _ => None,
-        }
-    }
-
-    pub(in crate::app) fn switch_sync_area(&mut self, forward: bool) -> Vec<Cmd> {
-        if self.server.settings.modal_open() {
-            return Vec::new();
-        }
-        let next = self.server.settings.area.stepped(forward);
-        self.select_sync_area(next)
-    }
-
-    pub(in crate::app) fn select_sync_area(&mut self, area: SyncArea) -> Vec<Cmd> {
-        if self.server.settings.modal_open() {
-            return Vec::new();
-        }
-        self.server.settings.area = area;
-        self.bridges.settings_scroll.reset();
-        self.dirty = true;
-        match area {
-            SyncArea::Status => {
-                self.personal_state.sync_ui.page = super::sync_ui::SyncPage::Overview;
-                self.personal_state.sync_ui.row = 0;
-                self.request_sync_ui_refresh()
-            }
-            SyncArea::PersonalState => {
-                self.personal_state.sync_ui.page = super::sync_ui::SyncPage::Overview;
-                self.personal_state.sync_ui.row = 0;
-                self.request_sync_ui_refresh()
-            }
-            SyncArea::MusicServer => self.request_music_server_status(),
-            SyncArea::DevicesRecovery => {
-                self.personal_state.sync_ui.page = super::sync_ui::SyncPage::Devices;
-                self.personal_state.sync_ui.row = 0;
-                self.request_sync_ui_refresh()
-            }
         }
     }
 
@@ -1438,20 +1339,5 @@ mod tests {
             app.server.settings.summary.health,
             MusicServerHealth::NeedsAttention
         );
-    }
-
-    #[test]
-    fn sync_area_labels_exist_in_all_languages() {
-        let _guard = crate::i18n::lock_for_test();
-        let original = crate::i18n::current();
-        for language in [
-            crate::i18n::Language::English,
-            crate::i18n::Language::Korean,
-            crate::i18n::Language::Japanese,
-        ] {
-            crate::i18n::set_language(language);
-            assert!(SyncArea::ALL.iter().all(|area| !area.label().is_empty()));
-        }
-        crate::i18n::set_language(original);
     }
 }

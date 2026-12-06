@@ -46,19 +46,14 @@ anyhow = "1.0.103"
 # URL-safe base64 for personal-state identifiers. Pure Rust, tiny.
 base64 = "0.22"
 crossterm = "0.29"
-# Human-entered, no-padding Base32 pairing codes. Already shared with lofty.
 data-encoding = "2.11"
-directories = "6.0.0"
-# Device operation signatures. Version 2 shares curve25519-dalek 4 and sha2 0.10
-# with age; v3 would duplicate the curve implementation in every shipped binary.
+# Validates the device public keys stored in the personal-state ledger.
 ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std", "zeroize"] }
+directories = "6.0.0"
 # Tiny, dependency-free RNG for queue shuffling (no `rand` pull-in).
 fastrand = "2"
 futures = "0.3.32"
 getrandom = "0.4"
-# Recovery signing-key derivation. Both are pure Rust and share age's RustCrypto graph.
-hkdf = "0.12"
-hmac = "0.12"
 # Decode album art / thumbnails ourselves (off the render thread) and hand a ready
 # `DynamicImage` to ratatui-image. Default features are off so only the formats we
 # actually fetch are compiled in — JPEG (i.ytimg thumbnails + yt-dlp embedded covers),
@@ -82,11 +77,8 @@ native-tls = "0.2"
 # crate, three backends: pure-Rust zbus/D-Bus on Linux, WinRT toast on Windows, NSUserNotification
 # on macOS. Default features (no `preview-macos-un`, which can't post from an unbundled binary).
 notify-rust = "4"
-# Bounded streaming WebDAV Multi-Status parsing. Default features are unnecessary: sync only
-# consumes namespaced XML events and never serializes application data as XML.
-quick-xml = { version = "0.41", default-features = false }
 ratatui = "0.30.2"
-# Read WebDAV credentials without echoing them or placing them in process arguments.
+# Read music-server credentials without echoing them or placing them in process arguments.
 rpassword = "7"
 # Album art in the player view. `default-features = false` drops `chafa-dyn` (its only C
 # dependency — would break the clean Windows cross-compile) and `image-defaults` (we pull
@@ -112,10 +104,9 @@ serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
 # SHA-256 digests (persistence integrity, SponsorBlock hash prefixes). RustCrypto, pure Rust.
 sha2 = "0.10"
-# Process APIs power the mpv lifetime backstops; network APIs provide local interface addresses
-# for the parked automatic-sync reconnect watcher. Keep the unrelated disk/component/user groups
+# Process APIs power the mpv lifetime backstops. Keep the unrelated disk/component/user groups
 # disabled (including objc2-open-directory on macOS).
-sysinfo = { version = "0.39.5", default-features = false, features = ["network", "system"] }
+sysinfo = { version = "0.39.5", default-features = false, features = ["system"] }
 # Optional player eye-candy (the Animations settings tab). A ratatui-native spinner used
 # for the "now playing" throbber; nothing renders unless the user enables it. Permissive
 # (Zlib) and pinned to ratatui 0.30, so it shares our ratatui copy — no second tree.

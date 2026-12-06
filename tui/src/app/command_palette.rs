@@ -491,15 +491,9 @@ impl App {
     }
 
     fn jump_to_playlist(&mut self, id: String) -> Vec<Cmd> {
-        let songs = self
-            .playlists
-            .list()
-            .iter()
-            .find(|p| p.id == id)
-            .map(|p| p.songs.clone());
-        let Some(songs) = songs else {
+        if !self.playlists.list().iter().any(|p| p.id == id) {
             return Vec::new();
-        };
+        }
         self.mode = Mode::Library;
         self.library_ui.tab = LibraryTab::Playlists;
         self.clear_library_filter();

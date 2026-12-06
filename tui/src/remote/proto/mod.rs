@@ -240,11 +240,6 @@ pub struct StatusSnapshot {
     /// the freeze goldens) stay byte-identical when it is absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artwork: Option<ArtworkRef>,
-    /// Privacy-safe encrypted personal-state sync health. Older owners omit this additive v8
-    /// field; endpoints, filesystem paths, credentials, and raw upstream errors are never
-    /// included.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub personal_sync: Option<crate::sync::service::SyncStatusReport>,
     /// Whole seconds until the armed sleep timer pauses playback; `None` when no timer is
     /// armed. Additive (post-v8); skip-serialized so older shapes stay byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -749,7 +744,6 @@ mod tests {
             track_id: None,
             position_epoch: 0,
             artwork: None,
-            personal_sync: None,
             sleep_remaining_secs: None,
             banned_tracks: 0,
             banned_artists: 0,
@@ -783,7 +777,6 @@ mod tests {
             track_id: None,
             position_epoch: 0,
             artwork: None,
-            personal_sync: None,
             sleep_remaining_secs: None,
             banned_tracks: 0,
             banned_artists: 0,

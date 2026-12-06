@@ -1,89 +1,22 @@
-//! Plain-language Sync area selector and music-server settings/wizard rendering.
+//! Music-server settings pane and wizard rendering.
 
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, ListItem, Paragraph, Wrap};
+use ratatui::widgets::{
+    Block, Borders, Clear, HighlightSpacing, List, ListItem, ListState, Paragraph, Wrap,
+};
 use zeroize::Zeroizing;
 
 use crate::app::{
     App, MouseTarget, MusicServerBusy, MusicServerCredentialMode, MusicServerHealth,
-    MusicServerHistoryHealth, MusicServerSetupField, MusicServerWizard, SyncArea,
+    MusicServerHistoryHealth, MusicServerSetupField, MusicServerWizard, ScrollSurface,
 };
 use crate::open_subsonic::{PlaylistCreateAttention, PlaylistCreateRecoveryState};
 use crate::settings::SettingsState;
-use crate::settings::sync::health_label;
 use crate::theme::ThemeRole as R;
 use crate::ui::buttons;
-
-pub(crate) fn render_sync_area_selector(
-    frame: &mut Frame,
-    app: &App,
-    settings: &SettingsState,
-    area: Rect,
-) {
-    if area.is_empty() {
-        return;
-    }
-    let theme = &settings.draft.theme;
-    // Full names when all four fit; the compact names otherwise (they fit 28 columns).
-    let separators = 3 * (SyncArea::ALL.len() - 1);
-    let full_width: usize = SyncArea::ALL
-        .iter()
-        .map(|area| usize::from(buttons::text_width(area.label())))
-        .sum::<usize>()
-        + separators;
-    let full = full_width <= usize::from(area.width);
-    let mut x = area.x;
-    let mut spans = Vec::new();
-    for (index, sync_area) in SyncArea::ALL.iter().copied().enumerate() {
-        if index > 0 {
-            spans.push(Span::styled(" · ", theme.style(R::TextMuted)));
-            x = x.saturating_add(3);
-        }
-        let label = if full {
-            sync_area.label()
-        } else {
-            compact_area_label(sync_area)
-        };
-        let width = buttons::text_width(label).min(area.right().saturating_sub(x));
-        let selected = app.server.settings.area == sync_area;
-        spans.push(Span::styled(
-            label,
-            if selected {
-                Style::default()
-                    .fg(theme.color(R::SelectionFg))
-                    .bg(theme.color(R::SelectionBg))
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                theme.style(R::TextMuted)
-            },
-        ));
-        if width > 0 {
-            app.register_mouse_button(
-                Rect {
-                    x,
-                    y: area.y,
-                    width,
-                    height: 1,
-                },
-                MouseTarget::SettingsSyncArea(sync_area),
-            );
-        }
-        x = x.saturating_add(width);
-    }
-    frame.render_widget(Paragraph::new(Line::from(spans)), area);
-}
-
-fn compact_area_label(area: SyncArea) -> &'static str {
-    match area {
-        SyncArea::Status => "Status",
-        SyncArea::PersonalState => "Data",
-        SyncArea::MusicServer => "Server",
-        SyncArea::DevicesRecovery => "Dev",
-    }
-}
 
 /// A block heading: bold title, then a colored dot and the state in the same color.
 fn state_heading(settings: &SettingsState, title: &str, state: &str, role: R) -> Line<'static> {
@@ -148,39 +81,6 @@ fn server_attention(summary: &crate::app::MusicServerSummary) -> Option<String> 
     }
 }
 
-pub(crate) fn render_status(frame: &mut Frame, app: &App, settings: &SettingsState, area: Rect) {
-    if area.is_empty() {
-        return;
-    }
-    let theme = &settings.draft.theme;
-    let personal = app.sync_settings_model();
-    let muted = theme.style(R::TextMuted);
-    let width = super::sync::pane_text_width(area);
-    let mut lines = vec![state_heading(
-        settings,
-        "Personal state",
-        health_label(personal.health),
-        super::sync::health_role(personal.health),
-    )];
-    lines.extend(wrapped(
-        "Encrypted changes stay local when the network is unavailable.",
-        width,
-        muted,
-        muted,
-    ));
-    // Text only: the pane scrolls with the wheel and scrollbar when it runs past the bottom.
-    super::sync::render_pane(
-        frame,
-        app,
-        settings,
-        area,
-        lines,
-        Vec::new(),
-        None,
-        MouseTarget::SettingsMusicServerRow,
-    );
-}
-
 /// One `key  value` row of the server connection summary, the value wrapped under itself.
 fn summary_rows(
     settings: &SettingsState,
@@ -230,7 +130,7 @@ pub(crate) fn render_music_server(
     } else {
         server_health_label(summary.health)
     };
-    let width = super::sync::pane_text_width(area);
+    let width = pane_text_width(area);
     let mut lines = vec![state_heading(settings, summary.display_name(), state, role)];
     if let Some(failure) = app.server.settings.failure {
         // The problem and its recovery step on separate lines, each wrapped whole.
@@ -323,7 +223,7 @@ pub(crate) fn render_music_server(
             ListItem::new(Line::from(Span::styled(format!("↵ {label}"), style)))
         })
         .collect();
-    super::sync::render_pane(
+    render_pane(
         frame,
         app,
         settings,
@@ -853,25 +753,6 @@ mod tests {
     }
 
     #[test]
-    fn compact_area_labels_cover_three_languages() {
-        let _guard = crate::i18n::lock_for_test();
-        let original = crate::i18n::current();
-        for language in [
-            crate::i18n::Language::English,
-            crate::i18n::Language::Korean,
-            crate::i18n::Language::Japanese,
-        ] {
-            crate::i18n::set_language(language);
-            assert!(
-                SyncArea::ALL
-                    .iter()
-                    .all(|area| !compact_area_label(*area).is_empty())
-            );
-        }
-        crate::i18n::set_language(original);
-    }
-
-    #[test]
     fn history_health_labels_cover_every_state_and_language() {
         let _guard = crate::i18n::lock_for_test();
         let original = crate::i18n::current();
@@ -1111,25 +992,6 @@ mod tests {
     }
 
     #[test]
-    fn compact_area_labels_fit_one_inner_row_in_every_language() {
-        let _guard = crate::i18n::lock_for_test();
-        let original = crate::i18n::current();
-        for language in [
-            crate::i18n::Language::English,
-            crate::i18n::Language::Korean,
-            crate::i18n::Language::Japanese,
-        ] {
-            crate::i18n::set_language(language);
-            let labels = SyncArea::ALL
-                .iter()
-                .map(|area| usize::from(buttons::text_width(compact_area_label(*area))))
-                .sum::<usize>();
-            assert!(labels + 3 * (SyncArea::ALL.len() - 1) <= 28);
-        }
-        crate::i18n::set_language(original);
-    }
-
-    #[test]
     fn removal_progress_does_not_render_a_cancel_action() {
         let mut app = App::new(50);
         app.server.settings.wizard = Some(MusicServerWizard::Waiting);
@@ -1175,4 +1037,109 @@ mod tests {
         assert!(ca.contains("custom.pem│"));
         crate::i18n::set_language(original);
     }
+}
+
+/// Cells a settings pane's text can use: the pane minus the list's marker gutter.
+pub(super) fn pane_text_width(area: Rect) -> usize {
+    usize::from(area.width).saturating_sub(2).max(1)
+}
+
+/// Draw a settings pane as one scrolling list: the `head` text rows, a blank row, then the
+/// `actions`. Keeping text and actions in one list means nothing is clipped on a short
+/// terminal: the wheel and scrollbar reach every row, and keyboard focus scrolls its action
+/// just into view (at the bottom edge when it starts below), keeping as much of the text above
+/// it as fits. Visible actions publish `target(index)` click rects.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_pane(
+    frame: &mut Frame,
+    app: &App,
+    settings: &SettingsState,
+    area: Rect,
+    head: Vec<Line<'static>>,
+    actions: Vec<ListItem<'static>>,
+    selected: Option<usize>,
+    target: impl Fn(usize) -> MouseTarget,
+) {
+    let theme = &settings.draft.theme;
+    let action_count = actions.len();
+    let first_action = if action_count > 0 && !head.is_empty() {
+        head.len() + 1
+    } else {
+        head.len()
+    };
+    let mut items: Vec<ListItem<'static>> = head.into_iter().map(ListItem::new).collect();
+    if first_action > items.len() {
+        items.push(ListItem::new(Line::default()));
+    }
+    items.extend(actions);
+    let len = items.len();
+    app.bridges.settings_list_len.set(Some(len));
+    let selected = selected
+        .filter(|_| action_count > 0)
+        .map(|index| first_action + index.min(action_count - 1));
+    app.bridges
+        .settings_focus
+        .set(selected.map(|row| (first_action, row, row)));
+    let offset = match selected {
+        Some(row) => super::resolve_keeping_cursor_on_resize(
+            &app.bridges.settings_scroll,
+            row,
+            area.height,
+            len,
+            0,
+        ),
+        None => app.bridges.settings_scroll.view(area.height, len),
+    };
+    let list = List::new(items)
+        .style(theme.style(R::TextPrimary))
+        .highlight_style(
+            theme
+                .style(R::SettingsValueFocused)
+                .add_modifier(Modifier::BOLD),
+        )
+        .highlight_symbol("▶ ")
+        .highlight_spacing(HighlightSpacing::Always);
+    // Select only while the focused action is inside the window: ratatui scrolls any
+    // selection back into view (overriding a wheel offset that moved past it), and
+    // `select(None)` resets the offset to 0.
+    let mut state = ListState::default().with_offset(offset);
+    if let Some(row) = selected
+        && (offset..offset + usize::from(area.height)).contains(&row)
+    {
+        state.select(Some(row));
+    }
+    frame.render_stateful_widget(list, area, &mut state);
+    let offset = state.offset();
+    for visible in 0..area.height {
+        let Some(action) = (offset + usize::from(visible)).checked_sub(first_action) else {
+            continue;
+        };
+        if action >= action_count {
+            break;
+        }
+        app.register_mouse_button(
+            Rect {
+                x: area.x,
+                y: area.y + visible,
+                width: area.width,
+                height: 1,
+            },
+            target(action),
+        );
+    }
+    // A scrollbar on the frame border, like the field tabs; a no-op when every row fits.
+    buttons::render_list_scrollbar(
+        frame,
+        app,
+        Rect {
+            x: area.right(),
+            y: area.y,
+            width: 1,
+            height: area.height,
+        },
+        ScrollSurface::Settings,
+        len,
+        offset,
+        usize::from(area.height),
+    );
 }

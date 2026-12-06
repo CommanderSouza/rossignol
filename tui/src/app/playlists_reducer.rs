@@ -46,10 +46,7 @@ impl App {
     /// Enter the drill-down for the playlist under the cursor: its songs become the
     /// Library rows. Clears the filter (like a tab switch) and resets cursor/scroll.
     pub(in crate::app) fn open_selected_playlist(&mut self) -> Vec<Cmd> {
-        let Some((id, songs)) = self
-            .selected_root_playlist()
-            .map(|p| (p.id.clone(), p.songs.clone()))
-        else {
+        let Some(id) = self.selected_root_playlist().map(|p| p.id.clone()) else {
             return Vec::new();
         };
         self.clear_library_filter();

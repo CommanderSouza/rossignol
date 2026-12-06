@@ -3,7 +3,7 @@
 use crate::open_subsonic::PlaylistCreateAttention;
 
 use super::{
-    MusicServerBusy, MusicServerCredentialMode, MusicServerFailure, MusicServerWizard, SyncArea,
+    MusicServerBusy, MusicServerCredentialMode, MusicServerFailure, MusicServerWizard,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -57,7 +57,6 @@ impl MusicServerSummary {
 
 /// Settings/UI state. It intentionally has no `Debug`/`Clone` because `wizard` may own secrets.
 pub struct MusicServerSettingsState {
-    pub area: SyncArea,
     pub selected: usize,
     pub generation: u64,
     pub busy: Option<MusicServerBusy>,
@@ -69,7 +68,6 @@ pub struct MusicServerSettingsState {
 impl Default for MusicServerSettingsState {
     fn default() -> Self {
         Self {
-            area: SyncArea::Status,
             selected: 0,
             generation: 0,
             busy: None,

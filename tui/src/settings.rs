@@ -31,7 +31,6 @@ mod field_meta;
 mod sections;
 pub use field_help::anim_cost;
 use sections::{ai_sections, general_sections, graphics_sections, playback_sections};
-pub mod sync;
 pub use actions::{FieldKind, PersonalDataExportStatus};
 pub use color_picker::{
     COLOR_PICKER_CHOICE_COUNT, ColorPickerChoice, ColorPickerSelection, ColorPickerState,
@@ -61,19 +60,16 @@ pub enum SettingsTab {
     Graphics,
     Ai,
     MusicServer,
-    /// Encrypted personal-state sync. This tab has its own render/navigation path.
-    Sync,
 }
 
 impl SettingsTab {
-    pub const ALL: [SettingsTab; 7] = [
+    pub const ALL: [SettingsTab; 6] = [
         SettingsTab::General,
         SettingsTab::Playback,
         SettingsTab::Keys,
         SettingsTab::Graphics,
         SettingsTab::Ai,
         SettingsTab::MusicServer,
-        SettingsTab::Sync,
     ];
 
     pub fn label(self) -> &'static str {
@@ -84,7 +80,6 @@ impl SettingsTab {
             SettingsTab::Graphics => "Graphics",
             SettingsTab::Ai => "DJAI",
             SettingsTab::MusicServer => "Music Server",
-            SettingsTab::Sync => "Sync",
         }
     }
 
@@ -186,7 +181,7 @@ impl SettingsTab {
             SettingsTab::Ai => vec![Field::AiEnabled, Field::DjAiSignIn, Field::StreamingMode],
             // The Keys tab is a list of remappable bindings, not `Field`s; it has its own
             // navigation and rendering paths (see `crate::keymap::editable_entries`).
-            SettingsTab::Keys | SettingsTab::Sync | SettingsTab::MusicServer => Vec::new(),
+            SettingsTab::Keys | SettingsTab::MusicServer => Vec::new(),
         }
     }
 
@@ -199,7 +194,7 @@ impl SettingsTab {
             SettingsTab::Playback => playback_sections(),
             SettingsTab::Graphics => graphics_sections(),
             SettingsTab::Ai => ai_sections(),
-            SettingsTab::Keys | SettingsTab::Sync | SettingsTab::MusicServer => Vec::new(),
+            SettingsTab::Keys | SettingsTab::MusicServer => Vec::new(),
         }
     }
 }
@@ -545,7 +540,7 @@ impl SettingsState {
         self.tab.sections()
     }
 
-    /// The field the cursor is on, or `None` when the tab has no `Field`s (Keys and Sync use
+    /// The field the cursor is on, or `None` when the tab has no `Field`s (Keys and Music Server use
     /// dedicated presentation paths). `saturating_sub` matches the view's row clamp; `get`
     /// keeps this panic-free even for an empty tab, so callers reached on any tab (e.g. the
     /// per-keystroke "is this a color row?" check) stay sound.

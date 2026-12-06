@@ -545,7 +545,6 @@ fn default_capabilities() -> Vec<String> {
         "queue-control".to_string(),
         super::PERSONAL_EXPORT_CAPABILITY.to_string(),
         super::PERSONAL_STATE_V2_CAPABILITY.to_string(),
-        super::WEB_DAV_SYNC_CAPABILITY.to_string(),
         super::OPEN_SUBSONIC_CAPABILITY.to_string(),
         super::CHAPTER_JUMP_CAPABILITY.to_string(),
         super::AB_LOOP_CAPABILITY.to_string(),
@@ -559,10 +558,7 @@ fn default_capabilities() -> Vec<String> {
 fn secondary_capabilities() -> Vec<String> {
     default_capabilities()
         .into_iter()
-        .filter(|capability| {
-            capability != super::WEB_DAV_SYNC_CAPABILITY
-                && capability != super::OPEN_SUBSONIC_CAPABILITY
-        })
+        .filter(|capability| capability != super::OPEN_SUBSONIC_CAPABILITY)
         .collect()
 }
 
@@ -577,17 +573,12 @@ fn standalone_capabilities_advertise_retained_request_outcomes() {
 fn standalone_capabilities_advertise_personal_export() {
     assert!(default_capabilities().contains(&super::PERSONAL_EXPORT_CAPABILITY.to_string()));
     assert!(default_capabilities().contains(&super::PERSONAL_STATE_V2_CAPABILITY.to_string()));
-    assert!(default_capabilities().contains(&super::WEB_DAV_SYNC_CAPABILITY.to_string()));
     assert!(default_capabilities().contains(&super::OPEN_SUBSONIC_CAPABILITY.to_string()));
 }
 
 #[cfg(test)]
 #[test]
 fn secondary_capabilities_do_not_advertise_owner_bound_integrations() {
-    assert!(
-        !secondary_capabilities().contains(&super::WEB_DAV_SYNC_CAPABILITY.to_string()),
-        "a read-only --new-instance must not invite a WebDAV mutation"
-    );
     assert!(
         !secondary_capabilities().contains(&super::OPEN_SUBSONIC_CAPABILITY.to_string()),
         "a read-only --new-instance must not advertise the primary owner's music server"

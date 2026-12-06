@@ -979,7 +979,6 @@ mod tests {
                 track_id: None,
                 position_epoch: 0,
                 artwork: None,
-                personal_sync: None,
                 sleep_remaining_secs: None,
                 banned_tracks: 0,
                 banned_artists: 0,

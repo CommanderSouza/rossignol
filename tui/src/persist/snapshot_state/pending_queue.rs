@@ -19,9 +19,6 @@ impl JournalCompletion {
 pub(in crate::persist) struct PendingQueue {
     admission: SnapshotAdmission,
     operations: HashMap<StoreKind, ShadowCoveredOperation>,
-    /// Monotonic acceptance frontier retained even after an operation leaves pending. Reading
-    /// this under the same mutex as insertion linearizes targeted confirmation with admission.
-    latest_accepted: HashMap<StoreKind, JournalOrder>,
 }
 
 impl PendingQueue {
@@ -29,7 +26,6 @@ impl PendingQueue {
         Self {
             admission: SnapshotAdmission::Open,
             operations: HashMap::new(),
-            latest_accepted: HashMap::new(),
         }
     }
 
@@ -45,15 +41,7 @@ impl PendingQueue {
         &mut self,
         operation: ShadowCoveredOperation,
     ) -> Option<ShadowCoveredOperation> {
-        self.latest_accepted
-            .entry(operation.kind())
-            .and_modify(|order| *order = (*order).max(operation.order))
-            .or_insert(operation.order);
         self.operations.insert(operation.kind(), operation)
-    }
-
-    pub(in crate::persist) fn latest_accepted(&self, kind: &StoreKind) -> Option<JournalOrder> {
-        self.latest_accepted.get(kind).copied()
     }
 
     pub(in crate::persist) fn resolve_journal(&mut self, completion: JournalCompletion) -> bool {

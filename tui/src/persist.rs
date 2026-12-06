@@ -92,7 +92,6 @@ use snapshot_state::{
     JournalCompletion, PendingAction, PendingOperation, PendingQueue, ShadowCoveredOperation,
     SnapshotAdmission, publish_pending_batch, publish_pending_operation,
 };
-pub(crate) use startup::load_personal_state_device_id;
 pub use startup::{
     StartupStoreSet, load_startup_store_set, load_verified_startup_state,
     preflight_all_startup_stores,
@@ -212,27 +211,6 @@ impl JournalIntent {
 
 enum PersistMsg {
     Flush(oneshot::Sender<bool>),
-    FlushTarget {
-        target: PersistTarget,
-        ack: oneshot::Sender<TargetFlushOutcome>,
-    },
-}
-
-/// Exact persistence acceptance identity used by owner-mediated targeted commits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct PersistTarget {
-    kind: StoreKind,
-    order: JournalOrder,
-}
-
-/// Whether this exact target committed, was replaced by a newer same-store operation, or could
-/// not be confirmed. Supersession is deliberately not success: the replacement may not contain
-/// an owner patch which was never installed into live state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TargetFlushOutcome {
-    CommittedExact,
-    Superseded,
-    Unconfirmed,
 }
 
 #[derive(Clone)]
@@ -320,25 +298,16 @@ async fn run_actor(
             biased;
             msg = rx.recv() => match msg {
                 Some(PersistMsg::Flush(ack)) => {
-                    journal_pending_operations(&pending, WriteSelection::All).await;
+                    journal_pending_operations(&pending).await;
                     let clean = write_stores_with_inflight_tracking(
                         &pending, &inflight, &panic_shadow, &mut due, &mut retries, &events,
                         WriteSelection::All, &mut completions,
                     ).await;
                     let _ = ack.send(clean);
                 }
-                Some(PersistMsg::FlushTarget { target, ack }) => {
-                    journal_pending_operations(&pending, WriteSelection::Store(target.kind)).await;
-                    write_stores_with_inflight_tracking(
-                        &pending, &inflight, &panic_shadow, &mut due, &mut retries, &events,
-                        WriteSelection::Store(target.kind), &mut completions,
-                    ).await;
-                    let latest_accepted = lock(&pending).latest_accepted(&target.kind);
-                    let _ = ack.send(completions.outcome(target, latest_accepted));
-                }
                 // All senders dropped (quit already flushed; this is a backstop).
                 None => {
-                    journal_pending_operations(&pending, WriteSelection::All).await;
+                    journal_pending_operations(&pending).await;
                     write_stores_with_inflight_tracking(
                         &pending, &inflight, &panic_shadow, &mut due, &mut retries, &events,
                         WriteSelection::All, &mut completions,
@@ -347,7 +316,7 @@ async fn run_actor(
                 }
             },
             _ = dirty.notified() => {
-                journal_pending_operations(&pending, WriteSelection::All).await;
+                journal_pending_operations(&pending).await;
                 arm_due_for_pending(&pending, &mut due);
             },
             _ = tokio::time::sleep_until(next_due.unwrap_or_else(tokio::time::Instant::now)),
@@ -383,30 +352,6 @@ impl CompletionLedger {
         }
     }
 
-    fn outcome(
-        &self,
-        target: PersistTarget,
-        latest_accepted: Option<JournalOrder>,
-    ) -> TargetFlushOutcome {
-        let frontier = self.frontier.get(&target.kind).copied();
-        if latest_accepted.is_some_and(|latest| {
-            latest > target.order && frontier.is_none_or(|frontier| latest > frontier)
-        }) {
-            TargetFlushOutcome::Unconfirmed
-        } else if frontier.is_some_and(|frontier| frontier > target.order) {
-            TargetFlushOutcome::Superseded
-        } else if latest_accepted == Some(target.order)
-            && frontier == Some(target.order)
-            && self
-                .exact
-                .get(&target.kind)
-                .is_some_and(|orders| orders.contains(&target.order))
-        {
-            TargetFlushOutcome::CommittedExact
-        } else {
-            TargetFlushOutcome::Unconfirmed
-        }
-    }
 }
 
 fn lock(pending: &SharedPending) -> std::sync::MutexGuard<'_, PendingQueue> {
@@ -463,15 +408,11 @@ fn emit_persist_event(events: &EventSinkSlot, event: PersistEvent) {
     }
 }
 
-async fn journal_pending_operations(pending: &SharedPending, selection: WriteSelection) {
+async fn journal_pending_operations(pending: &SharedPending) {
     let intents: Vec<JournalIntent> = {
         let guard = lock(pending);
         guard
             .values()
-            .filter(|operation| match selection {
-                WriteSelection::Store(kind) => operation.kind() == kind,
-                WriteSelection::All | WriteSelection::Due => true,
-            })
             .filter(|operation| operation.publication().needs_journal())
             .filter_map(|operation| operation.journal_intent())
             .collect()
@@ -1389,7 +1330,6 @@ async fn write_stores_with_inflight(
 enum WriteSelection {
     All,
     Due,
-    Store(StoreKind),
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1413,11 +1353,6 @@ async fn write_stores_with_inflight_tracking(
             .iter()
             .filter(|(_, deadline)| **deadline <= now)
             .map(|(kind, _)| *kind)
-            .collect(),
-        WriteSelection::Store(kind) => lock(pending)
-            .contains_key(&kind)
-            .then_some(kind)
-            .into_iter()
             .collect(),
     };
     for kind in kinds {

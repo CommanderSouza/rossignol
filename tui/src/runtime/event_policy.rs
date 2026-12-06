@@ -59,7 +59,6 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
         },
         Msg::Noop
         | Msg::StatusTick
-        | Msg::AutomaticSyncTick
         | Msg::LyricsTick
         | Msg::AnimTick
         | Msg::SleepTick => EventPolicy::BestEffort {

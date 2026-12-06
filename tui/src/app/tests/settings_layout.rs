@@ -40,12 +40,11 @@ fn frame(app: &App, width: u16, height: u16) -> Frame {
 
 /// A position the Settings view reports between frames: scroll offset plus every selection
 /// the input could move. Input that changes none of these has reached the end.
-fn view_state(app: &App) -> (usize, usize, usize, usize) {
+fn view_state(app: &App) -> (usize, usize, usize) {
     (
         app.bridges.settings_scroll.offset(),
         app.settings.as_ref().map_or(0, |st| st.row),
         app.server.settings.selected,
-        app.personal_state.sync_ui.row,
     )
 }
 
@@ -185,43 +184,17 @@ fn keyboard_focus_scrolls_the_detail_rows_into_view() {
 }
 
 #[test]
-fn short_sync_panes_reach_every_message_and_action_by_keyboard_and_wheel() {
+fn short_music_server_pane_reaches_every_message_and_action_by_keyboard_and_wheel() {
     let _guard = crate::i18n::lock_for_test();
     for language in LANGUAGES {
         crate::i18n::set_language(language);
         let mut app = App::new(100);
         app.open_settings();
-        app.settings.as_mut().unwrap().tab = SettingsTab::Sync;
-
-        // Status has nothing to select: ↓ and the wheel scroll its text to the CLI command.
-        app.server.settings.area = crate::app::SyncArea::Status;
-        app.server
-            .settings
-            .summary
-            .playback_reports_needing_decision = 2;
-        for (width, height) in [(40, 14), (40, 24)] {
-            for (how, input) in [
-                (
-                    "Down",
-                    Box::new(press(KeyCode::Down)) as Box<dyn FnMut(&mut App)>,
-                ),
-                ("wheel", Box::new(wheel_down)),
-            ] {
-                app.bridges.settings_scroll.reset();
-                let context = format!("{language:?} status {width}x{height} {how}");
-                let frames = frames_by_input(&mut app, width, height, input);
-                assert_reachable(&frames, "ytt server scrobbles list", &context);
-            }
-        }
+        app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
 
         // Music server: the failure, its recovery step, the summary, and every action.
-        app.server
-            .settings
-            .summary
-            .playback_reports_needing_decision = 0;
         app.server.settings.summary.configured = true;
         app.server.settings.summary.custom_ca = true;
-        app.server.settings.area = crate::app::SyncArea::MusicServer;
         let failure = crate::app::MusicServerFailure::Certificate;
         app.server.settings.failure = Some(failure);
         for (width, height) in [(40, 14), (40, 24)] {
@@ -245,58 +218,17 @@ fn short_sync_panes_reach_every_message_and_action_by_keyboard_and_wheel() {
             }
         }
 
-        // Personal state, configured and failing: the failure, its recovery step, every row.
-        app.server.settings.area = crate::app::SyncArea::PersonalState;
-        app.personal_state.sync_ui.lifecycle = crate::sync::service::SyncLifecycleState::Active;
-        app.personal_state.sync_ui.status.configured = true;
-        app.personal_state.sync_ui.status.state = crate::sync::SyncHealthState::NeedsAttention;
-        let sync_failure = crate::sync::SyncFailureKind::Certificate;
-        app.personal_state.sync_ui.status.failure = Some(sync_failure);
-        assert_eq!(app.sync_settings_model().failure, Some(sync_failure));
-        let rows = app.sync_settings_model().rows.len();
-        for (width, height) in [(40, 14), (40, 24)] {
-            app.personal_state.sync_ui.row = 0;
-            app.bridges.settings_scroll.reset();
-            let context = format!("{language:?} personal {width}x{height}");
-            let mut frames = frames_by_paging(&mut app, width, height);
-            frames.extend(frames_by_input(
-                &mut app,
-                width,
-                height,
-                press(KeyCode::Down),
-            ));
-            frames.extend(frames_by_wheel(&mut app, width, height));
-            assert_reachable(
-                &frames,
-                crate::settings::sync::failure_label(sync_failure),
-                &context,
-            );
-            assert_reachable(
-                &frames,
-                crate::settings::sync::failure_recovery_label(sync_failure),
-                &context,
-            );
-            for row in 0..rows {
-                assert_clickable(&frames, MouseTarget::SettingsSyncRow(row), &context);
-            }
-        }
     }
     crate::i18n::set_language(crate::i18n::Language::English);
 }
 
 #[test]
-fn status_footer_names_the_scroll_keys() {
+fn field_footer_names_the_scroll_keys() {
     let _guard = crate::i18n::lock_for_test();
     crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     app.open_settings();
-    app.settings.as_mut().unwrap().tab = SettingsTab::Sync;
-    app.server.settings.area = crate::app::SyncArea::Status;
-    let (text, _) = frame(&app, 100, 30);
-    assert!(text.contains("↑/↓PgUp/PgDnscroll"), "{text}");
-    assert!(text.contains("area"), "{text}");
-
-    // A field list that overflows names the page keys too.
+    // A field list that overflows names the page keys.
     focus_settings_field(&mut app, SettingsTab::General, Field::CookiesFile);
     let (text, _) = frame(&app, 100, 30);
     assert!(text.contains("PgUp/PgDnscroll"), "{text}");
@@ -357,8 +289,7 @@ fn music_server_click_targets_match_their_rows_after_scrolling() {
     crate::i18n::set_language(crate::i18n::Language::English);
     let mut app = App::new(100);
     app.open_settings();
-    app.settings.as_mut().unwrap().tab = SettingsTab::Sync;
-    app.server.settings.area = crate::app::SyncArea::MusicServer;
+    app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
     app.server.settings.summary.configured = true;
     app.server.settings.failure = Some(crate::app::MusicServerFailure::Certificate);
     let labels = [
@@ -470,8 +401,7 @@ fn music_server_list_follows_remapped_move_and_confirm_keys() {
             .unwrap();
     }
     app.open_settings();
-    app.settings.as_mut().unwrap().tab = SettingsTab::Sync;
-    app.server.settings.area = crate::app::SyncArea::MusicServer;
+    app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
     let _ = frame(&app, 80, 24);
 
     app.update(Msg::Key(key(KeyCode::F(5))));
@@ -506,7 +436,6 @@ fn narrow_footer_keeps_every_essential_hint_in_every_language() {
     for language in LANGUAGES {
         crate::i18n::set_language(language);
         let mut app = App::new(100);
-        let area = format!("←/→{}", "area");
         let tab = format!("Tab{}", compact("switch tab"));
         let close = format!("q{}", "close");
         let quit = format!("q{}", compact("save + quit"));
@@ -519,28 +448,7 @@ fn narrow_footer_keeps_every_essential_hint_in_every_language() {
             "General",
             vec![edit.clone(), tab.clone(), quit.clone(), keys.clone()],
         )];
-        let mut sync_cases = vec![
-            (
-                crate::app::SyncArea::Status,
-                "Status",
-                vec![
-                    "PgUp/PgDn".to_owned(),
-                    area.clone(),
-                    tab.clone(),
-                    close.clone(),
-                ],
-            ),
-            (
-                crate::app::SyncArea::MusicServer,
-                "Music server",
-                vec![open.clone(), area.clone(), tab.clone(), close.clone()],
-            ),
-            (
-                crate::app::SyncArea::PersonalState,
-                "Personal state",
-                vec![open.clone(), area.clone(), tab.clone(), close.clone()],
-            ),
-        ];
+        let server_case = vec![open.clone(), tab.clone(), close.clone()];
         let footer_of = |app: &App| {
             let buffer = render_app_buffer(app, 40, 24);
             // The footer is the last one or two rows above the bottom border; drop the frame
@@ -572,16 +480,13 @@ fn narrow_footer_keeps_every_essential_hint_in_every_language() {
                 );
             }
         }
-        app.settings.as_mut().unwrap().tab = SettingsTab::Sync;
-        for (sync_area, name, needles) in sync_cases.drain(..) {
-            app.server.settings.area = sync_area;
-            let footer = footer_of(&app);
-            for needle in needles {
-                assert!(
-                    footer.contains(&needle),
-                    "{language:?} {name}: {needle} in {footer}"
-                );
-            }
+        app.settings.as_mut().unwrap().tab = SettingsTab::MusicServer;
+        let footer = footer_of(&app);
+        for needle in server_case {
+            assert!(
+                footer.contains(&needle),
+                "{language:?} Music server: {needle} in {footer}"
+            );
         }
     }
     crate::i18n::set_language(crate::i18n::Language::English);

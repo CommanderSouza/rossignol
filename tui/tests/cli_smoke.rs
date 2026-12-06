@@ -1183,7 +1183,6 @@ mod remote_owner {
             track_id: None,
             position_epoch: 0,
             artwork: None,
-            personal_sync: None,
             sleep_remaining_secs: None,
             banned_tracks: 0,
             banned_artists: 0,
@@ -1396,63 +1395,6 @@ mod remote_owner {
         assert!(queue_play.status.success(), "{}", stderr(&queue_play));
         assert_eq!(stdout(&queue_play), "played queue item 1\n");
         assert_credentials_hidden(&queue_play, &instance.endpoint);
-
-        owner.join().expect("fake owner thread should complete");
-        clean_isolated_remote(&root);
-    }
-
-    #[test]
-    fn sync_status_uses_the_live_owner_and_sanitizes_human_output() {
-        let root = short_root("sync-status-owner");
-        clean_isolated_remote(&root);
-        let instance = isolated_instance(
-            &root,
-            PROTOCOL_VERSION,
-            vec!["status".to_owned(), "webdav-sync-v1".to_owned()],
-        );
-        write_current_descriptor(&root, &instance);
-        let report = rossignol::sync::service::SyncStatusReport {
-            state: rossignol::sync::SyncHealthState::NeedsAttention,
-            label: "Needs\n\u{1b}[31mattention".to_owned(),
-            configured: true,
-            device_id: Some("device-a".to_owned()),
-            last_attempt_unix: Some(10),
-            last_success_unix: None,
-            failure: Some(rossignol::sync::SyncFailureKind::Storage),
-            recovery_action: Some("Retry\r\u{202e}now".to_owned()),
-        };
-        let mut status = snapshot(Vec::new(), Default::default());
-        status.personal_sync = Some(report.clone());
-        let response = RemoteResponse::status(status);
-        let owner = spawn_fake_owner(
-            instance.endpoint.clone(),
-            vec![
-                Exchange {
-                    command: RemoteCommand::Status,
-                    response: response.clone(),
-                },
-                Exchange {
-                    command: RemoteCommand::Status,
-                    response,
-                },
-            ],
-        );
-
-        let human = run_isolated_with_timeout(&root, &["sync", "status"]);
-        assert!(human.status.success(), "stderr={}", stderr(&human));
-        let human_text = stdout(&human);
-        assert_eq!(human_text.lines().count(), 2, "stdout={human_text}");
-        assert!(!human_text.contains('\u{1b}'));
-        assert!(!human_text.contains('\r'));
-        assert!(!human_text.contains('\u{202e}'));
-        assert_credentials_hidden(&human, &instance.endpoint);
-
-        let json = run_isolated_with_timeout(&root, &["sync", "status", "--json"]);
-        assert!(json.status.success(), "stderr={}", stderr(&json));
-        let projected: rossignol::sync::service::SyncStatusReport =
-            serde_json::from_slice(&json.stdout).unwrap();
-        assert_eq!(projected, report);
-        assert_credentials_hidden(&json, &instance.endpoint);
 
         owner.join().expect("fake owner thread should complete");
         clean_isolated_remote(&root);

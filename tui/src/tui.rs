@@ -1,5 +1,4 @@
-//! Terminal setup/teardown. Unix uses an independently reopened, nonblocking TTY; Windows keeps
-//! ratatui's native console setup and restoration.
+//! Terminal setup/teardown, using an independently reopened, nonblocking TTY.
 //! Mouse capture is opt-in (config `mouse`, default on) and drives buttons + seekbar.
 //! `player::lifetime` wraps the panic hook to kill mpv before restoring the terminal.
 

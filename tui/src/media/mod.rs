@@ -1,4 +1,4 @@
-//! OS media-session integration: macOS Now Playing, Windows SMTC, Linux MPRIS.
+//! OS media-session integration (Linux MPRIS).
 //!
 //! This is the platform-independent layer. The core (TUI reducer or headless daemon
 //! engine) stays the single source of truth: it builds a [`MediaSnapshot`] after projected

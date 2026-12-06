@@ -1041,10 +1041,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[cfg_attr(
-        windows,
-        ignore = "GitHub Windows loopback can abort or stall this raw-socket fixture"
-    )]
     async fn forwards_single_range_and_only_safe_response_headers() {
         let (upstream_url, upstream_task) = static_upstream(
             b"HTTP/1.1 206 Partial Content\r\nContent-Type: audio/mpeg\r\nContent-Length: 4\r\nContent-Range: bytes 2-5/10\r\nAccept-Ranges: bytes\r\nX-Upstream-Secret: hidden\r\nConnection: close\r\n\r\ndata",
@@ -1075,10 +1071,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[cfg_attr(
-        windows,
-        ignore = "GitHub Windows loopback can abort or stall this raw-socket fixture"
-    )]
     async fn structured_error_body_never_reaches_mpv_route() {
         let (upstream_url, upstream_task) = static_upstream(
             b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 25\r\nConnection: close\r\n\r\n{\"token\":\"server-secret\"}",
@@ -1210,10 +1202,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[cfg_attr(
-        windows,
-        ignore = "GitHub Windows loopback can abort or stall this raw-socket fixture"
-    )]
     async fn dropping_episode_lease_closes_an_open_body_stream() {
         let (upstream_url, upstream_task) = lingering_upstream().await;
         let origin = ProxyOrigin::from_url(&upstream_url).unwrap();
@@ -1243,10 +1231,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[cfg_attr(
-        windows,
-        ignore = "GitHub Windows loopback can abort or stall this raw-socket fixture"
-    )]
     async fn stalled_upstream_body_is_closed_after_idle_timeout() {
         let (upstream_url, upstream_task) = lingering_upstream().await;
         let origin = ProxyOrigin::from_url(&upstream_url).unwrap();

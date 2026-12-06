@@ -1,9 +1,8 @@
 //! Media-session artwork: async fetch → square-crop → disk cache.
 //!
-//! Windows (SMTC) and macOS (Now Playing) consume artwork as local data, so remote
-//! thumbnails are cached on disk once per track and re-used across sessions; Linux
-//! (MPRIS) prefers the cached `file://` URI and falls back to the remote URL while
-//! the fetch is in flight. Independent of the TUI's opt-in album-art feature — the
+//! Remote thumbnails are cached on disk once per track and re-used across sessions; MPRIS
+//! prefers the cached `file://` URI and falls back to the remote URL while the fetch is in
+//! flight. Independent of the TUI's opt-in album-art feature — the
 //! OS widget gets art even when in-terminal art is off (and in the headless daemon).
 //!
 //! YouTube thumbnails are 4:3/16:9 frames with the square release art letterboxed in

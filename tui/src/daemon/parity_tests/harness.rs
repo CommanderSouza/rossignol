@@ -133,7 +133,7 @@ pub(super) fn seed_snapshot() -> QueueSnapshot {
 ///
 /// Under `#[cfg(test)]` every store resolves inside one process-wide sandbox, so the engine's
 /// `save_session` — which `queue_remove` ends in — targets one `<cache dir>/session.json` shared by
-/// the whole suite. On Windows a concurrent replace there can fail, and a daemon command whose save
+/// the whole suite. A concurrent replace there can fail, and a daemon command whose save
 /// fails does not merely lose a write: `finish_remote_persistence` replaces its success-shaped
 /// response with `durability_unconfirmed`. The App owner has no such gate and still reports
 /// success, so the parity assertion reads it as the two owners disagreeing about a queue edit when
@@ -328,7 +328,7 @@ mod persistence_isolation_tests {
     use super::*;
 
     /// `queue_remove` ends in `save_session`, and under `#[cfg(test)]` that targets the one
-    /// `<cache dir>/session.json` the whole suite shares. On Windows a concurrent replace there can
+    /// `<cache dir>/session.json` the whole suite shares. A concurrent replace there can
     /// fail, and `finish_remote_persistence` then answers `durability_unconfirmed` instead of the
     /// command's success — which the parity assertion reads as the two owners disagreeing.
     ///

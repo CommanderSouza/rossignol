@@ -181,7 +181,7 @@ impl App {
         }
     }
 
-    /// Submit the typed prompt to the assistant (or show onboarding if no key).
+    /// Submit the typed prompt to the assistant (or show the setup error if DJAI is not ready).
     pub(in crate::app) fn submit_ai_prompt(&mut self) -> Vec<Cmd> {
         let prompt = self.ai.input.trim().to_owned();
         if prompt.is_empty() {

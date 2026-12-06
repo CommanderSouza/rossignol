@@ -248,13 +248,11 @@ async fn serve(_from_tray: bool, resume: bool) -> i32 {
     });
     let publisher = crate::remote::publish::Publisher::new(session_hub);
 
-    // OS media session: the headless daemon publishes Now Playing / SMTC / MPRIS too,
+    // OS media session: the headless daemon publishes MPRIS too,
     // so media keys and OS widgets control background playback without a terminal.
     //
-    // `YTM_NO_MEDIA_SESSION` force-disables it. Escape hatch for GUI-less contexts —
-    // CI smoke tests, `ssh`, a launchd daemon — where macOS has no login/Aqua session
-    // to attach MPNowPlayingInfoCenter/MPRemoteCommandCenter to; there the activation
-    // wedges the daemon's event loop (Linux MPRIS degrades gracefully, macOS does not).
+    // `YTM_NO_MEDIA_SESSION` force-disables it. Escape hatch for GUI-less contexts such as
+    // CI smoke tests or `ssh`, where there is no session bus to publish on.
     let media_cmd_tx = event_tx.clone();
     let media_art_tx = event_tx.clone();
     let media_session_allowed = std::env::var_os("YTM_NO_MEDIA_SESSION").is_none();
@@ -328,8 +326,6 @@ async fn run_owner_loop(
             media.publish(startup_snapshot);
         }
     }
-    // macOS delivers remote-command callbacks through the main run loop; pump it on a
-    // short interval while the session is live (the guard parks the timer elsewhere).
     let mut scrobble_retry_tick = tokio::time::interval(Duration::from_millis(250));
     scrobble_retry_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     // 1 Hz while a sleep timer is armed (parked otherwise); drives the fade and the fire.
@@ -578,7 +574,7 @@ async fn run_owner_loop(
             break 'owner;
         }
 
-        // Progress turns only rebase the platform clock: Linux/Windows backends interpolate their
+        // Progress turns only rebase the platform clock: the MPRIS backend interpolates its
         // own position and need every time-pos sample to correct it, while rebuilding the owned
         // media projection for a scalar update would allocate on the hottest turn. When a
         // progress turn applies a seek (e.g. SponsorBlock skip), skip the stale-epoch rebase and
@@ -841,7 +837,7 @@ fn spawn_daemon_process(options: &StartOptions) -> Result<(), DaemonError> {
         .stderr(Stdio::null());
 
     use std::os::unix::process::CommandExt;
-    // Become a real background daemon on Unix/macOS too. Without a new session, the child
+    // Become a real background daemon. Without a new session, the child
     // stays tied to the launching shell and can receive SIGHUP when that shell exits.
     // SAFETY: `pre_exec` runs in the child after fork and before exec; `setsid` is
     // an async-signal-safe syscall and reports failure through errno.

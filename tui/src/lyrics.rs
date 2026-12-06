@@ -1112,10 +1112,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[cfg_attr(
-        windows,
-        ignore = "GitHub Windows loopback can abort or stall this raw-socket fixture"
-    )]
     async fn lookup_falls_back_exact_then_fielded_then_clean_title() {
         let candidate = serde_json::json!({
             "trackName": "Song",
@@ -1189,10 +1185,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[cfg_attr(
-        windows,
-        ignore = "GitHub Windows loopback can abort or stall this raw-socket fixture"
-    )]
     async fn lookup_distinguishes_resolved_miss_from_transient_failure() {
         let request = request("id", "Artist", "Song");
         let (base, server) = local_http_server(vec![

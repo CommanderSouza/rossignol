@@ -14,8 +14,6 @@ fn show_native(title: &str, body: &str) {
 /// Show a native toast on the calling thread: `show()` completes (or fails) before this returns.
 /// The second-launch no-tty path exits the process immediately afterwards, so a detached notify
 /// thread would be killed before the D-Bus round-trip finishes and the toast would vanish.
-/// The macOS `NSUserNotification` backend can panic on some OS versions, which `panic = "abort"`
-/// builds cannot contain, so those builds skip the native toast.
 pub(crate) fn emit_native_notification_blocking(title: &str, body: &str) {
     show_native(title, body);
 }

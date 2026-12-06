@@ -63,7 +63,7 @@ impl ServerLibraryFailure {
             Self::Authentication => "Server sign-in needs attention.",
             Self::Unsupported => "This server does not support this section.",
             Self::InvalidResponse => "The server returned an unreadable response.",
-            Self::Unavailable => "Set up a music server in Settings → Sync.",
+            Self::Unavailable => "Set up a music server in Settings → Music Server.",
         }
     }
 }

@@ -336,7 +336,7 @@ impl App {
         Vec::new()
     }
 
-    /// macOS like/dislike commands: a targeted set/clear of the same tri-state the
+    /// OS media like/dislike commands: a targeted set/clear of the same tri-state the
     /// `f` key cycles (favorite ↔ dislike, mutually exclusive), with the same signal
     /// bookkeeping so the streaming engine learns from OS-widget feedback too.
     fn media_set_rating(&mut self, like: bool) -> Vec<Cmd> {

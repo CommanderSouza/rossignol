@@ -1,4 +1,4 @@
-//! Bounded ordered media-event delivery shared by Linux and Windows workers.
+//! Bounded ordered media-event delivery for the MPRIS worker.
 //!
 //! Metadata, status, option, capability, feedback, and position-discontinuity
 //! publications retain a complete snapshot in FIFO order. Pure playback progress

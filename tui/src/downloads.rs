@@ -648,9 +648,8 @@ where
                 "audio staging name no longer binds the rewritten generation",
             ));
         }
-        // Windows cannot replace a destination while these validation handles still reference
-        // its current generation, even though every open permits delete sharing. The durable
-        // backup name already retains that exact object for recovery.
+        // Release the validation handles before the replace; the durable backup name already
+        // retains the current generation's exact object for recovery.
         drop(current_stage);
         drop(current);
         drop(original);

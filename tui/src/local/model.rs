@@ -102,13 +102,6 @@ pub enum FileFingerprint {
         mtime: i64,
         size: u64,
     },
-    /// Reserved model shape for Windows scanners that can capture file IDs.
-    WindowsFileId {
-        volume: u64,
-        file_id: u128,
-        mtime: i64,
-        size: u64,
-    },
 }
 
 impl FileFingerprint {
@@ -133,21 +126,6 @@ impl FileFingerprint {
                 mtime,
                 size,
             } => stable_hash_u64s(0x20, &[*dev, *ino, *mtime as u64, *size]),
-            Self::WindowsFileId {
-                volume,
-                file_id,
-                mtime,
-                size,
-            } => stable_hash_u64s(
-                0x30,
-                &[
-                    *volume,
-                    (*file_id >> 64) as u64,
-                    *file_id as u64,
-                    *mtime as u64,
-                    *size,
-                ],
-            ),
         }
     }
 }

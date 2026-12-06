@@ -81,9 +81,7 @@ pub fn flag_supported(flag: &str) -> bool {
 
 /// Whether this platform can enforce the guardian-to-mpv hard-death lease.
 ///
-/// POSIX uses mpv's `--input-ipc-client=fd://N` (introduced in 0.33). Windows instead uses
-/// parent-only outer and guardian-only inner kill-on-close Job Objects, so no mpv option gate is
-/// needed there.
+/// This uses mpv's `--input-ipc-client=fd://N` (introduced in 0.33).
 pub fn lifeline_supported() -> bool {
     static CACHE: Mutex<Option<(String, bool)>> = Mutex::new(None);
     let program = crate::tools::mpv_program();
@@ -162,17 +160,16 @@ pub fn version_line(program: &str) -> Option<String> {
 
 /// Whether mpv accepts `--media-controls` (added in mpv 0.39).
 ///
-/// mpv ≥ 0.39 registers its **own** OS media session by default — Windows SMTC
-/// and macOS Now Playing — even in headless/audio-only mode, which would sit in
-/// the flyout next to the session `crate::media` publishes as a duplicate entry
-/// with raw stream metadata. Both our spawns pass `--media-controls=no` when
+/// mpv ≥ 0.39 registers its **own** OS media session by default, even in
+/// headless/audio-only mode, which would show up next to the session `crate::media`
+/// publishes as a duplicate entry with raw stream metadata. Both our spawns pass `--media-controls=no` when
 /// supported (see [`flag_supported`]).
 pub fn media_controls_flag_supported() -> bool {
     flag_supported("--media-controls=no")
 }
 
-/// A per-process IPC endpoint: a Unix socket path on macOS/Linux, a named pipe on
-/// Windows. Unique per pid so concurrent instances never collide.
+/// A per-process IPC endpoint: a Unix socket path. Unique per pid so concurrent instances never
+/// collide.
 pub fn ipc_path() -> Result<String> {
     let pid = std::process::id();
     Ok(runtime::app_runtime_dir()

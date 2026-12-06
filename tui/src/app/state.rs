@@ -114,12 +114,12 @@ pub struct RenderBridges {
     /// each frame (which snapped the clicked row across the viewport).
     pub settings_scroll: crate::ui::scroll::ScrollState,
     /// Row count of the list `settings_scroll` last drew. The field list expands the focused
-    /// row with its detail lines and the Sync panes mix text with actions, so only the render
+    /// row with its detail lines, so only the render
     /// pass knows the real length; the wheel and scrollbar clamp against it.
     pub settings_list_len: Cell<Option<usize>>,
     /// The focus the last Settings frame drew, as display rows: `(first, focused, block_end)`
     /// where `first` is the first selectable row and `block_end` the last row of the focused
-    /// row's expanded detail. `None` for a pane with nothing to select (Sync Status) and for the
+    /// row's expanded detail. `None` for a pane with nothing to select and for the
     /// Keys tab. The wheel and the off-screen-cursor guard read it between frames.
     pub settings_focus: Cell<Option<(usize, usize, usize)>>,
     /// One offset per column of the two-column Keys tab; only the focused column re-anchors.

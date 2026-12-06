@@ -173,7 +173,7 @@ impl App {
         if st.tab == SettingsTab::Keys {
             return None;
         }
-        // Prefer the length the last frame drew: it counts detail rows and Sync pane text that
+        // Prefer the length the last frame drew: it counts detail rows that
         // the field and section counts below cannot see.
         if let Some(len) = self.bridges.settings_list_len.get() {
             return Some(len);

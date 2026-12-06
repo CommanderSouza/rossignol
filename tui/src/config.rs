@@ -258,8 +258,8 @@ pub struct Config {
     /// defaults are stored; everything else falls back to [`crate::mousemap`]'s defaults.
     pub mouse_bindings: std::collections::BTreeMap<String, String>,
 
-    /// Publish playback to the OS media session — macOS Now Playing, Windows SMTC,
-    /// Linux MPRIS — and accept media keys / widget control. `None` → on.
+    /// Publish playback to the OS media session (MPRIS) and accept media keys / widget
+    /// control. `None` → on.
     pub media_controls: Option<bool>,
 
     /// Managed yt-dlp + binary-path overrides. See [`ToolsConfig`] and [`crate::tools`].
@@ -540,8 +540,8 @@ impl Config {
         self.control_box_collapsed.unwrap_or(false)
     }
 
-    /// Whether to publish playback to the OS media session (macOS Now Playing,
-    /// Windows SMTC, Linux MPRIS) and accept media keys / widget control (default on).
+    /// Whether to publish playback to the OS media session (MPRIS) and accept media keys /
+    /// widget control (default on).
     pub fn effective_media_controls(&self) -> bool {
         self.media_controls.unwrap_or(true)
     }

@@ -1,6 +1,6 @@
 //! Translate raw crossterm terminal events into application [`Msg`]s.
 //!
-//! Key *release* events (which Windows and the enhanced keyboard protocol deliver in
+//! Key *release* events (which the enhanced keyboard protocol delivers in
 //! addition to presses) are filtered out here. Key *repeat* events — held keys on
 //! enhanced terminals — are dropped too, except for navigation keys and the currently
 //! configured Player lyric-delay chords.
@@ -20,9 +20,8 @@ use crate::{
 /// Two same-button presses within this window at the same cell count as a double-click.
 const DOUBLE_CLICK_WINDOW: Duration = Duration::from_millis(400);
 
-/// Modifiers that turn a left click into a multi-select toggle: Ctrl on Windows/Linux,
-/// Cmd on macOS. Terminals disagree on whether Cmd arrives as SUPER or META, and
-/// accepting Ctrl everywhere costs nothing, so all three count on every platform.
+/// Modifiers that turn a left click into a multi-select toggle. Terminals disagree on whether
+/// a Super key arrives as SUPER or META, so Ctrl, Super and Meta all count.
 const MULTI_SELECT_MODIFIERS: KeyModifiers = KeyModifiers::CONTROL
     .union(KeyModifiers::SUPER)
     .union(KeyModifiers::META);
@@ -113,7 +112,7 @@ impl Translator {
             // A left-button press may hit a UI button or the player's seekbar. A second
             // press at the same cell within the double-click window plays a song row /
             // queue entry instead of merely selecting it. With the multi-select modifier
-            // held (Ctrl, or Cmd on macOS — some terminals encode it in the mouse report,
+            // held (Ctrl or Super — some terminals encode it in the mouse report,
             // others only as modifier key events, so honour both like Ctrl+wheel) the press
             // is always a single toggle click: it must never chain into a double-click,
             // so the timing state is reset instead of recorded.
@@ -285,8 +284,8 @@ fn modifier_key(code: KeyCode) -> Option<KeyModifiers> {
         ModifierKeyCode::LeftShift | ModifierKeyCode::RightShift => KeyModifiers::SHIFT,
         ModifierKeyCode::LeftControl | ModifierKeyCode::RightControl => KeyModifiers::CONTROL,
         ModifierKeyCode::LeftAlt | ModifierKeyCode::RightAlt => KeyModifiers::ALT,
-        // Cmd on macOS (enhanced-keyboard terminals report it only as key events, never in
-        // the SGR mouse report) — tracked so Cmd+click can resolve as a multi-select toggle.
+        // Super (enhanced-keyboard terminals may report it only as key events, never in the
+        // SGR mouse report) — tracked so Super+click can resolve as a multi-select toggle.
         ModifierKeyCode::LeftSuper | ModifierKeyCode::RightSuper => KeyModifiers::SUPER,
         ModifierKeyCode::LeftMeta | ModifierKeyCode::RightMeta => KeyModifiers::META,
         _ => return None,
@@ -784,8 +783,8 @@ mod tests {
 
     #[test]
     fn held_cmd_key_flags_the_next_click_as_a_toggle() {
-        // Cmd known only from a held-Super key event (enhanced keyboard protocol) —
-        // macOS terminals never encode Cmd in the SGR mouse report.
+        // Super known only from a held-Super key event (enhanced keyboard protocol) —
+        // some terminals never encode it in the SGR mouse report.
         let mut t = Translator::default();
         assert!(
             t.translate(

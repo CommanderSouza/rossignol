@@ -732,8 +732,8 @@ fn settings_color_overrides_persist_when_quitting() {
     {
         let st = app.settings.as_mut().unwrap();
         st.tab = SettingsTab::Graphics;
-        // ThemeColor rows start at field index 3 (after RetroMode, ThemePreset, BackgroundNone).
-        st.row = 3 + crate::theme::ThemeRole::ALL
+        // ThemeColor rows start at field index 2 (after ThemePreset, BackgroundNone).
+        st.row = 2 + crate::theme::ThemeRole::ALL
             .iter()
             .position(|&r| r == role)
             .unwrap();

@@ -1,4 +1,4 @@
-//! Settings layout regressions: nothing a focused row or a Sync pane carries may become
+//! Settings layout regressions: nothing a focused row carries may become
 //! unreachable at narrow or short sizes. Content taller than the screen must be reachable by
 //! scrolling, so the helpers below walk every scroll offset and check each piece of text and
 //! each action appears in some frame.

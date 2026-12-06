@@ -238,7 +238,7 @@ impl ZoomHandle {
 /// Order matters: OSC 66 is strictly better (fine-grained levels), so it's checked
 /// first on the terminal families that ship or answer it quickly; Windows Terminal is
 /// trusted from `WT_SESSION` (its double-size-line support is documented, and the
-/// Unix-style geometry probe can't be read back through the Windows console API);
+/// geometry probe is not needed there);
 /// everything else gets the DECDWL autowrap probe. `YTM_TUI_TEXT_SIZING` overrides:
 /// `off` disables zoom entirely, `on` forces the OSC 66 probe, `dhl` forces double-size
 /// lines without probing.

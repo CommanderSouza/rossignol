@@ -1364,8 +1364,8 @@ mod tests {
 
     fn temp_dir() -> PathBuf {
         // A per-call sequence, not just a timestamp: these tests start simultaneously and
-        // macOS's clock granularity made same-nanos collisions real — two tests sharing a
-        // dir overwrite each other's fake `yt-dlp`.
+        // coarse clocks can collide — two tests sharing a dir overwrite each other's fake
+        // `yt-dlp`.
         static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let nanos = SystemTime::now()

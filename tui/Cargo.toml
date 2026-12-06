@@ -1,6 +1,6 @@
 [package]
 name = "rossignol"
-version = "0.7.1"
+version = "0.8.0"
 edition = "2024"
 # Releases are repository-built binaries. The application depends on a private workspace core,
 # so make the existing non-crates.io distribution contract explicit and fail closed on publish.

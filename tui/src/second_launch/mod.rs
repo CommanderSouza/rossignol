@@ -1,4 +1,4 @@
-//! What a second interactive `ytt` launch does instead of silently bowing out.
+//! What a second interactive `rossignol` launch does instead of silently bowing out.
 //!
 //! The single-instance guard is the remote socket (`remote::bind_or_detect`). Historically
 //! a second launch printed [`ALREADY_RUNNING_NOTICE`] and exited — which, from a desktop
@@ -25,9 +25,9 @@ pub mod restart;
 use crate::remote;
 use crate::remote::proto::InstanceFile;
 
-pub const ALREADY_RUNNING_NOTICE: &str = "ytt is already running.\n  \
-                                          Control it:  ytt -r <command>   (e.g. `ytt -r pp`, `ytt -r next`)\n  \
-                                          Stop it:     ytt -r quit";
+pub const ALREADY_RUNNING_NOTICE: &str = "rossignol is already running.\n  \
+                                          Control it:  rossignol -r <command>   (e.g. `rossignol -r pp`, `rossignol -r next`)\n  \
+                                          Stop it:     rossignol -r quit";
 
 /// How a second launch should present itself, decided purely from stdio shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,7 +168,7 @@ async fn run_chooser(
                 }
                 restart::RestartResult::OldOwnerStuck => {
                     let _ = chooser::write_status(
-                        "The running player did not exit. Close it manually and run ytt again."
+                        "The running player did not exit. Close it manually and run rossignol again."
                             .to_owned(),
                         shutdown,
                     )
@@ -212,9 +212,9 @@ mod tests {
     #[test]
     fn already_running_notice_keeps_controls_without_advertising_new_instance() {
         assert!(ALREADY_RUNNING_NOTICE.contains("Control it:"));
-        assert!(ALREADY_RUNNING_NOTICE.contains("ytt -r <command>"));
+        assert!(ALREADY_RUNNING_NOTICE.contains("rossignol -r <command>"));
         assert!(ALREADY_RUNNING_NOTICE.contains("Stop it:"));
-        assert!(ALREADY_RUNNING_NOTICE.contains("ytt -r quit"));
+        assert!(ALREADY_RUNNING_NOTICE.contains("rossignol -r quit"));
         assert!(!ALREADY_RUNNING_NOTICE.contains("--new-instance"));
     }
 

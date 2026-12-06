@@ -2,7 +2,7 @@
 //!
 //! Inbound: maps a [`MediaCommand`] (media keys, Now Playing / SMTC / MPRIS surfaces)
 //! onto the **same** reducer paths a keypress uses, so OS controls work regardless of
-//! the TUI's input mode — exactly like the `ytt -r` remote path. Commands the current
+//! the TUI's input mode — exactly like the `rossignol -r` remote path. Commands the current
 //! state can't honor (Next at the queue end, seek on a live stream) are ignored
 //! quietly, since the OS button state was already reported as disabled.
 //!

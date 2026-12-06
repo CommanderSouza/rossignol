@@ -1,4 +1,4 @@
-//! PO-token provider detection for `ytt doctor`.
+//! PO-token provider detection for `rossignol doctor`.
 //!
 //! PO-token providers are yt-dlp plugins, not executables, so a PATH lookup cannot see them.
 //! yt-dlp names the plugin directories it found in its `-v` debug header, and prints that

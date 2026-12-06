@@ -1,4 +1,4 @@
-//! `ytt server publish` — copy downloaded tracks into the server's music folder.
+//! `rossignol server publish` — copy downloaded tracks into the server's music folder.
 //!
 //! The music folder is a plain filesystem path because OpenSubsonic has no upload endpoint:
 //! `stream`, `download` and `getCoverArt` are read-only and Navidrome exposes no ingest API. So the
@@ -105,7 +105,7 @@ pub(super) fn run_setup() -> Result<(), String> {
     let folder = resolve_music_folder(&raw)?;
     set_music_folder(&paths, &folder).map_err(|error| error.to_string())?;
     println!("Music folder saved: {}", folder.display());
-    println!("Publish a track with `ytt server publish track <VIDEO_ID>`.");
+    println!("Publish a track with `rossignol server publish track <VIDEO_ID>`.");
     Ok(())
 }
 
@@ -138,7 +138,7 @@ pub(super) fn run_status(json: bool) -> Result<(), String> {
     }
     match ledger.music_folder() {
         Some(folder) => println!("Music folder: {}", folder.display()),
-        None => println!("Music folder: not set (run `ytt server publish setup`)"),
+        None => println!("Music folder: not set (run `rossignol server publish setup`)"),
     }
     println!("Published: {}", status.published);
     println!(
@@ -224,7 +224,7 @@ pub(super) fn run_track(video_id: &str) -> Result<(), String> {
              the server copy if you want this track published."
         )),
         Err(PublishError::NotConfigured) => {
-            Err("no music folder is set; run `ytt server publish setup` first".to_owned())
+            Err("no music folder is set; run `rossignol server publish setup` first".to_owned())
         }
         Err(error) => Err(error.to_string()),
     }
@@ -237,7 +237,7 @@ fn request_for(video_id: &str) -> Result<PublishRequest, String> {
         .iter()
         .find(|song| song.video_id == video_id)
         .ok_or_else(|| {
-            format!("`{video_id}` is not a downloaded track; see `ytt server publish list`")
+            format!("`{video_id}` is not a downloaded track; see `rossignol server publish list`")
         })?;
     let source = song.local_path.clone().ok_or_else(|| {
         format!("`{video_id}` has no downloaded file; download it before publishing")

@@ -97,13 +97,6 @@ fn initialize_interactive_persistence_with_retry(
 mod data_cli;
 mod server_cli;
 
-fn cli_identity() -> (&'static str, &'static str) {
-    match option_env!("CARGO_BIN_NAME") {
-        Some("ytt-dev") => ("ytt-dev", concat!(env!("CARGO_PKG_VERSION"), "-dev")),
-        _ => ("rossignol", env!("CARGO_PKG_VERSION")),
-    }
-}
-
 fn read_local_input(path: PathBuf, songs: &mut Vec<Song>) -> Result<()> {
     let path = path.canonicalize()?;
     let metadata = path.metadata()?;
@@ -138,8 +131,7 @@ fn read_local_input(path: PathBuf, songs: &mut Vec<Song>) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    let result = run();
-    result
+    run()
 }
 
 fn run() -> Result<()> {
@@ -150,19 +142,19 @@ fn run() -> Result<()> {
         std::process::exit(player::guardian::run_cli());
     }
 
-    // `ytt --new-instance` deliberately launches a second, independent player even when one
+    // `rossignol --new-instance` deliberately launches a second, independent player even when one
     // is already running (bypassing the single-instance guard); threaded into `async_main`.
     let mut new_instance = false;
     let mut files = Vec::new();
     if let Some(arg) = std::env::args_os().nth(1) {
         match arg.to_string_lossy().as_ref() {
             "--version" | "-V" => {
-                let (bin, version) = cli_identity();
+                let (bin, version) = ("rossignol", env!("CARGO_PKG_VERSION"));
                 println!("{bin} {version}");
                 return Ok(());
             }
             "--help" | "-h" => {
-                let (bin, version) = cli_identity();
+                let (bin, version) = ("rossignol", env!("CARGO_PKG_VERSION"));
                 println!("{bin} {version}");
                 println!();
                 println!("Usage: {bin} [OPTIONS] [--] [AUDIO_FILE|FOLDER ...]");

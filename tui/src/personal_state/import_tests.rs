@@ -29,7 +29,7 @@ fn bookmark_change() -> crate::listening::ListeningOperation {
 
 #[test]
 fn foreign_import_is_owned_by_a_registry_device_so_sync_can_publish_it() {
-    // A version-vector entry for a device the vault's membership does not know makes `ytt sync`
+    // A version-vector entry for a device the vault's membership does not know makes `rossignol sync`
     // reject the whole dataset, so an imported baseline must never invent its own author.
     let mut imported_library = crate::library::Library::default();
     imported_library.toggle_favorite(&crate::api::Song::remote(

@@ -1,4 +1,4 @@
-//! `ytt doctor` — a one-shot environment diagnostic.
+//! `rossignol doctor` — a one-shot environment diagnostic.
 //!
 //! Reports whether each external tool (`mpv`/`yt-dlp`/`ffmpeg`) is on `PATH`, whether the
 //! download and data directories are writable, and on Linux whether the optional
@@ -38,7 +38,7 @@ pub fn run_with_args(args: &[String]) -> i32 {
         return terminal::run_json();
     }
     if matches!(args, [cmd, flag] if cmd == "terminal" && (flag == "--help" || flag == "-h")) {
-        println!("Usage: ytt doctor terminal --json");
+        println!("Usage: rossignol doctor terminal --json");
         return 0;
     }
     if matches!(args, [cmd] if cmd == "privacy") {
@@ -48,7 +48,7 @@ pub fn run_with_args(args: &[String]) -> i32 {
         return run_privacy(true);
     }
     if matches!(args, [cmd, flag] if cmd == "privacy" && (flag == "--help" || flag == "-h")) {
-        println!("Usage: ytt doctor privacy [--cleanup]");
+        println!("Usage: rossignol doctor privacy [--cleanup]");
         println!("       Report secret-bearing files and recovery backups");
         return 0;
     }
@@ -59,7 +59,7 @@ pub fn run_with_args(args: &[String]) -> i32 {
         return run_audio(true);
     }
     if matches!(args, [cmd, flag] if cmd == "audio" && (flag == "--help" || flag == "-h")) {
-        println!("Usage: ytt doctor audio [--verbose]");
+        println!("Usage: rossignol doctor audio [--verbose]");
         println!("       Report the active audio backend, mpv settings, and capabilities");
         println!("       Note: mpv output/device/cache/extra_args apply on the next player launch");
         println!(
@@ -71,17 +71,17 @@ pub fn run_with_args(args: &[String]) -> i32 {
         [] => false,
         [arg] if arg == "--verbose" || arg == "-v" => true,
         [arg] if arg == "--help" || arg == "-h" => {
-            println!("Usage: ytt doctor [--verbose]");
-            println!("       ytt doctor audio [--verbose]");
-            println!("       ytt doctor privacy [--cleanup]");
-            println!("       ytt doctor terminal --json");
+            println!("Usage: rossignol doctor [--verbose]");
+            println!("       rossignol doctor audio [--verbose]");
+            println!("       rossignol doctor privacy [--cleanup]");
+            println!("       rossignol doctor terminal --json");
             return 0;
         }
         _ => {
-            eprintln!("usage: ytt doctor [--verbose]");
-            eprintln!("       ytt doctor audio [--verbose]");
-            eprintln!("       ytt doctor privacy [--cleanup]");
-            eprintln!("       ytt doctor terminal --json");
+            eprintln!("usage: rossignol doctor [--verbose]");
+            eprintln!("       rossignol doctor audio [--verbose]");
+            eprintln!("       rossignol doctor privacy [--cleanup]");
+            eprintln!("       rossignol doctor terminal --json");
             return 2;
         }
     };
@@ -166,7 +166,7 @@ fn run_privacy(cleanup: bool) -> i32 {
         println!(
             "{}",
             format!(
-                "Run `ytt doctor privacy --cleanup` to keep only the newest {} secret recovery backups.",
+                "Run `rossignol doctor privacy --cleanup` to keep only the newest {} secret recovery backups.",
                 crate::util::safe_fs::SECRET_BACKUP_RETENTION
             )
         );
@@ -278,7 +278,7 @@ fn run_inner(verbose: bool) -> i32 {
     // (a Core tool missing, or a required directory not writable).
     let mut ok = true;
 
-    println!("ytt doctor — Rossignol {}", env!("CARGO_PKG_VERSION"));
+    println!("rossignol doctor — Rossignol {}", env!("CARGO_PKG_VERSION"));
     println!();
 
     // 1) External tools.
@@ -615,7 +615,7 @@ fn print_managed_ytdlp(cfg: &config::Config) {
         ),
         None => println!(
             "  - {}",
-            "not installed — fetch with `ytt tools update` (the app also fetches it automatically)"
+            "not installed — fetch with `rossignol tools update` (the app also fetches it automatically)"
         ),
     }
     let checked = "last check";

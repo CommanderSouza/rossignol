@@ -8,7 +8,7 @@ impl App {
             MusicServerHistoryHealth::Off => {
                 self.status.kind = StatusKind::Info;
                 self.status.text =
-                    "Enable detailed history with: ytt server history enable --experimental"
+                    "Enable detailed history with: rossignol server history enable --experimental"
                         .to_owned();
                 self.dirty = true;
                 Vec::new()

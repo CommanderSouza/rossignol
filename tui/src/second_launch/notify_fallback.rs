@@ -51,7 +51,7 @@ fn pretty_terminal_name(term_program: Option<&str>) -> Option<&'static str> {
 }
 
 /// AppleScript string literal escaping (mirror of the desktop shell's helper — that one
-/// lives behind the `desktop` feature and is not compiled into `ytt`).
+/// lives behind the `desktop` feature and is not compiled into `rossignol`).
 #[cfg(test)]
 fn applescript_string(input: &str) -> String {
     let escaped = input.replace('\\', "\\\\").replace('"', "\\\"");

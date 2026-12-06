@@ -29,7 +29,7 @@ use crate::queue::Repeat;
 use crate::util::delivery::{CallbackCancellation, DeliveryResult};
 
 /// A control command originating from the OS media session, normalized across
-/// platforms. Applied through the same reducer/engine paths a keypress or `ytt -r`
+/// platforms. Applied through the same reducer/engine paths a keypress or `rossignol -r`
 /// command uses, so it works regardless of the TUI's input mode.
 // Each backend constructs its own subset (e.g. only MPRIS emits SetVolume/OpenUri,
 // only macOS emits Like/Dislike), so per-platform builds see "unused" variants.

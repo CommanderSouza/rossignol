@@ -3,9 +3,9 @@
 //! The socket lives in an app-private runtime dir: a secure `$XDG_RUNTIME_DIR` child when
 //! available, otherwise a private child of the platform temp dir. Unix creates/verifies that
 //! app directory as `0700`; instance descriptors are written as `0600`. The instance
-//! descriptor sits next to the socket, so a `ytt -r` client and the running instance always
+//! descriptor sits next to the socket, so a `rossignol -r` client and the running instance always
 //! agree on its location without the data dir. Reads still fall back to the pre-hardening
-//! descriptor path so a newly installed `ytt -r` can reach an older running instance.
+//! descriptor path so a newly installed `rossignol -r` can reach an older running instance.
 //!
 //! The path is a filesystem path used with `GenericFilePath` (not the namespaced/abstract
 //! form): on Linux the abstract namespace bypasses filesystem permissions, which would
@@ -41,20 +41,20 @@ impl fmt::Display for CurrentInstanceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
             CurrentInstanceError::NotFound => {
-                "no running ytt instance found — start one with `ytt`."
+                "no running rossignol instance found — start one with `rossignol`."
             }
             CurrentInstanceError::Unreadable => {
-                "could not safely read the current ytt instance descriptor."
+                "could not safely read the current rossignol instance descriptor."
             }
             CurrentInstanceError::UnsafePermissions => {
-                "refusing a current ytt instance descriptor that is not private."
+                "refusing a current rossignol instance descriptor that is not private."
             }
-            CurrentInstanceError::Malformed => "malformed current ytt instance descriptor.",
+            CurrentInstanceError::Malformed => "malformed current rossignol instance descriptor.",
             CurrentInstanceError::UnexpectedEndpoint => {
-                "current ytt instance descriptor names an unexpected endpoint."
+                "current rossignol instance descriptor names an unexpected endpoint."
             }
             CurrentInstanceError::InvalidToken => {
-                "current ytt instance descriptor contains an invalid token."
+                "current rossignol instance descriptor contains an invalid token."
             }
         };
         f.write_str(message)
@@ -121,9 +121,9 @@ fn legacy_instance_path() -> PathBuf {
     runtime::legacy_runtime_base().join(format!("rossignol-remote-{}.json", user_tag()))
 }
 
-/// Publish the instance descriptor so `ytt -r` clients can find + authenticate to us.
+/// Publish the instance descriptor so `rossignol -r` clients can find + authenticate to us.
 ///
-/// Written atomically (sibling temp file + rename) so a concurrent `ytt -r` reading the
+/// Written atomically (sibling temp file + rename) so a concurrent `rossignol -r` reading the
 /// descriptor never observes a half-written file — rename is atomic within one filesystem,
 /// and the temp file is always beside the target, so it is.
 pub fn write_instance(file: &InstanceFile) -> io::Result<()> {

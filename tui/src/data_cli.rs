@@ -1,4 +1,4 @@
-//! One-shot `ytt data` commands. Personal export deliberately stays out of normal TUI startup:
+//! One-shot `rossignol data` commands. Personal export deliberately stays out of normal TUI startup:
 //! a capable running owner supplies the freshest in-memory snapshot, while an offline invocation
 //! loads persisted state through `data_export`.
 
@@ -14,7 +14,7 @@ const EXIT_RUNTIME: i32 = 1;
 const EXIT_USAGE: i32 = 2;
 
 const DATA_USAGE: &str = "\
-Usage: ytt data <command>
+Usage: rossignol data <command>
 
 Export portable personal data without credentials, machine paths, or media files.
 
@@ -29,7 +29,7 @@ Options:
 ";
 
 const EXPORT_USAGE: &str = "\
-Usage: ytt data export [--to DIR] [--schema 1|2|3]
+Usage: rossignol data export [--to DIR] [--schema 1|2|3]
 
 Write one versioned JSON export. By default, DIR is the operating system's Downloads
 folder. An explicit DIR must already exist.
@@ -49,7 +49,7 @@ const PRIMARY_SNAPSHOT_NOTE: &str = "When `--new-instance` players are open, thi
 only the advertised primary; export each secondary from its Settings screen.";
 
 const IMPORT_USAGE: &str = "\
-Usage: ytt data import <FILE> [--dry-run] [--apply]
+Usage: rossignol data import <FILE> [--dry-run] [--apply]
 
 Preview a v1 or v2 personal-data import. No data is changed unless --apply is present.
 Foreign datasets use a deletion-free merge; same-dataset v2 bundles use causal merge.
@@ -94,7 +94,7 @@ fn run_import(args: &[String]) -> i32 {
     let path = match resolve_import_source(&request.file) {
         Ok(path) => path,
         Err(message) => {
-            eprintln!("ytt data import: {message}");
+            eprintln!("rossignol data import: {message}");
             return EXIT_RUNTIME;
         }
     };
@@ -105,14 +105,15 @@ fn run_import(args: &[String]) -> i32 {
     };
     if let Err(error) = access {
         let message = if error.kind() == std::io::ErrorKind::WouldBlock {
-            "another ytt process owns personal data. Close it before applying an import".to_owned()
+            "another rossignol process owns personal data. Close it before applying an import"
+                .to_owned()
         } else {
             format!(
                 "could not secure a coherent personal-state snapshot: {}",
                 rossignol::util::sanitize::sanitize_error_text(error.to_string())
             )
         };
-        eprintln!("ytt data import: {message}");
+        eprintln!("rossignol data import: {message}");
         return EXIT_RUNTIME;
     }
 
@@ -125,7 +126,7 @@ fn run_import(args: &[String]) -> i32 {
         Ok(plan) => plan,
         Err(error) => {
             eprintln!(
-                "ytt data import: {}",
+                "rossignol data import: {}",
                 rossignol::util::sanitize::sanitize_error_text(error.to_string())
             );
             return EXIT_RUNTIME;
@@ -147,7 +148,7 @@ fn run_import(args: &[String]) -> i32 {
         }
         Err(error) => {
             eprintln!(
-                "ytt data import: {}",
+                "rossignol data import: {}",
                 rossignol::util::sanitize::sanitize_error_text(error.to_string())
             );
             EXIT_RUNTIME
@@ -188,7 +189,7 @@ fn run_export(args: &[String]) -> i32 {
     let directory = match resolve_destination(requested.destination.as_deref()) {
         Ok(path) => path,
         Err(message) => {
-            eprintln!("ytt data export: {message}");
+            eprintln!("rossignol data export: {message}");
             return EXIT_RUNTIME;
         }
     };
@@ -199,7 +200,7 @@ fn run_export(args: &[String]) -> i32 {
     {
         Ok(runtime) => runtime,
         Err(error) => {
-            eprintln!("ytt data export: could not start runtime: {error}");
+            eprintln!("rossignol data export: could not start runtime: {error}");
             return EXIT_RUNTIME;
         }
     };
@@ -208,7 +209,7 @@ fn run_export(args: &[String]) -> i32 {
     )) {
         Ok(instance) => instance,
         Err(error) => {
-            eprintln!("ytt data export: {}", error.human_message());
+            eprintln!("rossignol data export: {}", error.human_message());
             return EXIT_RUNTIME;
         }
     };
@@ -227,7 +228,7 @@ fn run_export(args: &[String]) -> i32 {
             EXIT_OK
         }
         Err(message) => {
-            eprintln!("ytt data export: {message}");
+            eprintln!("rossignol data export: {message}");
             EXIT_RUNTIME
         }
     }
@@ -250,8 +251,8 @@ fn export_offline_with_guard(
                 Ok(Some(instance)) => export_through_owner(runtime, instance, directory, schema)
                     .map_err(|error| owner_export_error_message(error, directory)),
                 Ok(None) | Err(_) => Err(
-                    "another ytt process owns personal data but is not an export-capable primary. \
-                     Export from that instance's Settings screen, or close every ytt instance \
+                    "another rossignol process owns personal data but is not an export-capable primary. \
+                     Export from that instance's Settings screen, or close every rossignol instance \
                      (including `--new-instance`) and retry."
                         .to_string(),
                 ),
@@ -290,9 +291,9 @@ fn export_offline_after_stale_descriptor(
     if let Err(error) = rossignol::persist::initialize_persistence_writer(false) {
         if error.kind() == std::io::ErrorKind::WouldBlock {
             return Err(
-                "the advertised primary became unreachable, but another ytt process still owns \
+                "the advertised primary became unreachable, but another rossignol process still owns \
                  personal data; refusing an offline snapshot. Export from that instance's \
-                 Settings screen, or close every ytt instance (including `--new-instance`) and \
+                 Settings screen, or close every rossignol instance (including `--new-instance`) and \
                  retry."
                     .to_string(),
             );
@@ -694,17 +695,17 @@ fn home_dir() -> Result<PathBuf, String> {
 }
 
 fn data_usage_error(message: &str) -> i32 {
-    eprintln!("ytt data: {message}\n\n{DATA_USAGE}");
+    eprintln!("rossignol data: {message}\n\n{DATA_USAGE}");
     EXIT_USAGE
 }
 
 fn export_usage_error(message: &str) -> i32 {
-    eprintln!("ytt data export: {message}\n\n{EXPORT_USAGE}");
+    eprintln!("rossignol data export: {message}\n\n{EXPORT_USAGE}");
     EXIT_USAGE
 }
 
 fn import_usage_error(message: &str) -> i32 {
-    eprintln!("ytt data import: {message}\n\n{IMPORT_USAGE}");
+    eprintln!("rossignol data import: {message}\n\n{IMPORT_USAGE}");
     EXIT_USAGE
 }
 

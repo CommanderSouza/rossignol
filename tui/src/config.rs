@@ -2,8 +2,8 @@
 //! of the old `~/.youtube-music-cli/config.json`.
 //!
 //! Auth: either an inline `cookie` (raw `Cookie:` header) or a `cookies_file` pointing
-//! at a Netscape `cookies.txt`. If no file is configured, `~/Music/yututui/cookies.txt`
-//! (the platform music folder) is tried. The header form feeds ytmapi-rs; the file is
+//! at a Netscape `cookies.txt`. If no file is configured, `cookies.txt` in the Rossignol
+//! config folder is tried. The header form feeds ytmapi-rs; the file is
 //! also handed to mpv/yt-dlp so they own stream resolution (PO tokens, throttling).
 
 use std::fs;
@@ -442,8 +442,8 @@ impl Config {
         None
     }
 
-    /// The cookies file to try. An explicit setting wins; otherwise the cross-platform
-    /// default is `<user music dir>/yututui/cookies.txt`.
+    /// The cookies file to try. An explicit setting wins; otherwise `cookies.txt` in the
+    /// Rossignol config folder.
     pub fn effective_cookies_file(&self) -> Option<PathBuf> {
         self.cookies_file.clone().or_else(default_cookies_file)
     }
@@ -496,9 +496,7 @@ impl Config {
     }
 
     /// The concrete directory downloads are saved to. Precedence: `YTM_DOWNLOAD_DIR`
-    /// env override, then the configured `download_dir`, then `<user music dir>/yututui`.
-    /// The music folder resolves per-OS (`~/Music` on macOS, the Music known-folder on
-    /// Windows) via the `directories` crate.
+    /// env override, then the configured `download_dir`, then `~/Music/_downloads`.
     pub fn effective_download_dir(&self) -> PathBuf {
         if let Ok(env) = std::env::var("YTM_DOWNLOAD_DIR")
             && let Some(dir) = normalize_user_dir(&env)

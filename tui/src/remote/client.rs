@@ -1,4 +1,4 @@
-//! The `ytt -r <command>` client: a short-lived process that connects to the running
+//! The `rossignol -r <command>` client: a short-lived process that connects to the running
 //! instance, sends one command, prints the result, and exits.
 //!
 //! Critically, this path NEVER touches terminal raw mode or the alternate screen (no
@@ -57,23 +57,23 @@ impl ClientError {
     pub fn human_message(&self) -> String {
         match self {
             ClientError::NoRunningInstance => {
-                "no running ytt instance found — start one with `ytt`.".to_string()
+                "no running rossignol instance found — start one with `rossignol`.".to_string()
             }
             ClientError::CurrentDescriptor(error) => error.to_string(),
             ClientError::MalformedEndpoint => {
                 "malformed endpoint in the instance descriptor.".to_string()
             }
             ClientError::UnsupportedProtocol => {
-                "the running ytt instance does not support remote protocol v7 or v8.".to_string()
+                "the running rossignol instance does not support remote protocol v7 or v8.".to_string()
             }
             ClientError::ConnectFailed => {
-                "could not reach ytt (it may have exited) — start one with `ytt`.".to_string()
+                "could not reach rossignol (it may have exited) — start one with `rossignol`.".to_string()
             }
             ClientError::EncodeFailed(e) => format!("could not encode request: {e}"),
             ClientError::WriteFailed(e) => format!("write failed: {e}"),
             ClientError::FlushFailed(e) => format!("flush failed: {e}"),
-            ClientError::NoResponse => "no response from ytt.".to_string(),
-            ClientError::MalformedResponse => "malformed response from ytt.".to_string(),
+            ClientError::NoResponse => "no response from rossignol.".to_string(),
+            ClientError::MalformedResponse => "malformed response from rossignol.".to_string(),
             ClientError::ConfirmationLost => {
                 "confirmation lost — the action may have been applied; check current state before retrying."
                     .to_string()
@@ -104,15 +104,15 @@ impl CapabilityLookupError {
     pub fn human_message(&self) -> String {
         match self {
             Self::Missing(error) => error.human_message(),
-            Self::InvalidDescriptor => "the ytt instance descriptor is unreadable or corrupt \
-                 — restart ytt before exporting; refusing a possibly stale disk fallback."
+            Self::InvalidDescriptor => "the rossignol instance descriptor is unreadable or corrupt \
+                 — restart rossignol before exporting; refusing a possibly stale disk fallback."
                 .to_string(),
-            Self::UnpublishedOwner => "a primary ytt control socket is running without a usable \
-                 instance descriptor — quit or restart ytt before exporting; refusing a stale \
+            Self::UnpublishedOwner => "a primary rossignol control socket is running without a usable \
+                 instance descriptor — quit or restart rossignol before exporting; refusing a stale \
                  disk fallback."
                 .to_string(),
-            Self::OwnerProbeFailed => "could not safely rule out a running primary ytt instance \
-                 — quit or restart ytt before exporting, then retry."
+            Self::OwnerProbeFailed => "could not safely rule out a running primary rossignol instance \
+                 — quit or restart rossignol before exporting, then retry."
                 .to_string(),
         }
     }
@@ -121,14 +121,14 @@ impl CapabilityLookupError {
 impl MissingCapability {
     pub fn human_message(&self) -> String {
         format!(
-            "the running ytt instance does not support `{}` \
-             — restart it with this ytt version, then retry.",
+            "the running rossignol instance does not support `{}` \
+             — restart it with this rossignol version, then retry.",
             self.capability
         )
     }
 }
 
-/// Entry point from `main` for `ytt -r …`. Parses args, runs the exchange on a tiny
+/// Entry point from `main` for `rossignol -r …`. Parses args, runs the exchange on a tiny
 /// current-thread runtime, and returns the process exit code. Never returns to the normal
 /// TUI startup path.
 pub fn run(args_in: &[String]) -> i32 {
@@ -139,7 +139,7 @@ pub fn run(args_in: &[String]) -> i32 {
             return EXIT_OK;
         }
         Err(ParseError::Invalid(msg)) => {
-            eprintln!("ytt -r: {msg}");
+            eprintln!("rossignol -r: {msg}");
             return EXIT_USAGE;
         }
     };
@@ -150,7 +150,7 @@ pub fn run(args_in: &[String]) -> i32 {
     {
         Ok(rt) => rt,
         Err(e) => {
-            eprintln!("ytt -r: could not start runtime: {e}");
+            eprintln!("rossignol -r: could not start runtime: {e}");
             return EXIT_TRANSPORT;
         }
     };
@@ -159,7 +159,7 @@ pub fn run(args_in: &[String]) -> i32 {
 
 /// Send one semantic command to the running instance and return its raw response.
 ///
-/// This is the reusable control path for both `ytt -r` and desktop companions. It never touches
+/// This is the reusable control path for both `rossignol -r` and desktop companions. It never touches
 /// terminal state and never prints; callers decide how to render success, rejection, or transport
 /// failures.
 pub async fn send(command: RemoteCommand) -> Result<RemoteResponse, ClientError> {
@@ -464,7 +464,7 @@ fn exchange_default_response(
     let resp = match response {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("ytt -r: {}", e.human_message());
+            eprintln!("rossignol -r: {}", e.human_message());
             return EXIT_TRANSPORT;
         }
     };
@@ -480,7 +480,7 @@ fn exchange_default_response(
     } else {
         // Errors always print, even under `-q`. The machine reason is the actionable bit.
         let reason = resp.reason.as_deref().unwrap_or("rejected");
-        eprintln!("ytt -r: {reason}");
+        eprintln!("rossignol -r: {reason}");
         EXIT_USAGE
     }
 }
@@ -489,7 +489,7 @@ async fn exchange_info(json: bool, quiet: bool) -> i32 {
     let instance = match endpoint::read_current_instance() {
         Ok(instance) => instance,
         Err(error) => {
-            eprintln!("ytt -r: {error}");
+            eprintln!("rossignol -r: {error}");
             return EXIT_TRANSPORT;
         }
     };
@@ -498,16 +498,19 @@ async fn exchange_info(json: bool, quiet: bool) -> i32 {
     let response = match send_to(instance.clone(), RemoteCommand::Status).await {
         Ok(response) => response,
         Err(error) => {
-            eprintln!("ytt -r: {}", error.human_message());
+            eprintln!("rossignol -r: {}", error.human_message());
             return EXIT_TRANSPORT;
         }
     };
     if !response.ok {
-        eprintln!("ytt -r: {}", info_rejection_message(&response));
+        eprintln!("rossignol -r: {}", info_rejection_message(&response));
         return EXIT_USAGE;
     }
     if response.status.is_none() {
-        eprintln!("ytt -r: {}", ClientError::MalformedResponse.human_message());
+        eprintln!(
+            "rossignol -r: {}",
+            ClientError::MalformedResponse.human_message()
+        );
         return EXIT_TRANSPORT;
     }
 
@@ -530,7 +533,7 @@ async fn exchange_status_projection(
     let response = match send_current(RemoteCommand::Status).await {
         Ok(response) => response,
         Err(error) => {
-            eprintln!("ytt -r: {}", error.human_message());
+            eprintln!("rossignol -r: {}", error.human_message());
             return EXIT_TRANSPORT;
         }
     };
@@ -538,7 +541,10 @@ async fn exchange_status_projection(
         return print_rejection(&response);
     }
     let Some(status) = response.status.as_ref() else {
-        eprintln!("ytt -r: {}", ClientError::MalformedResponse.human_message());
+        eprintln!(
+            "rossignol -r: {}",
+            ClientError::MalformedResponse.human_message()
+        );
         return EXIT_TRANSPORT;
     };
     if json {
@@ -557,7 +563,7 @@ fn print_json<T: Serialize>(value: &T) -> i32 {
             EXIT_OK
         }
         Err(error) => {
-            eprintln!("ytt -r: could not encode response: {error}");
+            eprintln!("rossignol -r: could not encode response: {error}");
             EXIT_TRANSPORT
         }
     }
@@ -565,7 +571,7 @@ fn print_json<T: Serialize>(value: &T) -> i32 {
 
 fn print_rejection(response: &RemoteResponse) -> i32 {
     let reason = response.reason.as_deref().unwrap_or("rejected");
-    eprintln!("ytt -r: {reason}");
+    eprintln!("rossignol -r: {reason}");
     EXIT_USAGE
 }
 

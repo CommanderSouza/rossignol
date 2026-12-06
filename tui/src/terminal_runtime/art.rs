@@ -306,7 +306,7 @@ fn try_build_art_picker_with_access_deadline_controlled(
         return Ok(Picker::halfblocks());
     }
     // Now that this runs for every launch (not just album-art-on), skip the probe entirely when
-    // stdout isn't a terminal (`ytt > file`, a pipe, CI): the query bytes would otherwise be
+    // stdout isn't a terminal (`rossignol > file`, a pipe, CI): the query bytes would otherwise be
     // written into the redirect target and the poll would stall the full timeout waiting for a
     // reply that can't come. Stdin-not-a-tty is already handled inside the probe (its
     // `tcgetattr` errors out to halfblocks); this closes the stdout-redirected-but-stdin-tty gap.

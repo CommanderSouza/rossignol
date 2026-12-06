@@ -1,4 +1,4 @@
-//! One-shot `ytt server` commands.
+//! One-shot `rossignol server` commands.
 //!
 //! Credentials are read with terminal echo disabled. Human and JSON output deliberately omit
 //! origins, custom-CA paths, usernames, and secrets.
@@ -38,7 +38,7 @@ const OPAQUE_SCROBBLE_ID_PREFIX: &str = "sub-scrobble-";
 const OPAQUE_SCROBBLE_DIGEST_BYTES: usize = 64;
 
 const SERVER_USAGE: &str = "\
-Usage: ytt server <command>
+Usage: rossignol server <command>
 
 Connect one OpenSubsonic or Navidrome music server.
 
@@ -167,7 +167,7 @@ pub fn run(args: &[String]) -> i32 {
     match result {
         Ok(()) => EXIT_OK,
         Err(error) => {
-            eprintln!("ytt server: {error}");
+            eprintln!("rossignol server: {error}");
             EXIT_RUNTIME
         }
     }
@@ -607,7 +607,7 @@ fn human_playlist_create_attention_lines(attention: &[PlaylistCreateAttention]) 
         )
     }));
     lines.push(
-        "Use `ytt server playlists abandon <LOCAL_PLAYLIST_ID>` only after checking the server."
+        "Use `rossignol server playlists abandon <LOCAL_PLAYLIST_ID>` only after checking the server."
             .to_owned(),
     );
     lines
@@ -671,7 +671,7 @@ fn print_human_status(status: &OpenSubsonicStatus) {
                         pending.state.label()
                     );
                 }
-                println!("Action: review them with `ytt server playlists pending`.");
+                println!("Action: review them with `rossignol server playlists pending`.");
             }
             if status.playlist_links_needing_decision > 0 {
                 showed_recovery = true;
@@ -737,7 +737,7 @@ fn playback_report_attention_summary(count: usize) -> String {
 }
 
 fn playback_report_attention_action() -> &'static str {
-    "Action: review them with `ytt server scrobbles list`."
+    "Action: review them with `rossignol server scrobbles list`."
 }
 
 fn status_label(kind: OpenSubsonicStatusKind) -> &'static str {
@@ -792,7 +792,7 @@ fn initialize_writer() -> Result<(), String> {
 
 fn writer_initialization_error(error: &io::Error) -> &'static str {
     if error.kind() == io::ErrorKind::WouldBlock {
-        "another ytt process owns settings; use its controls or close it and retry"
+        "another rossignol process owns settings; use its controls or close it and retry"
     } else {
         "could not secure the settings writer"
     }
@@ -939,8 +939,8 @@ fn is_affirmative_confirmation(value: &str) -> bool {
 }
 
 fn usage_error(message: &str) -> i32 {
-    eprintln!("ytt server: {message}");
-    eprintln!("Try `ytt server --help`.");
+    eprintln!("rossignol server: {message}");
+    eprintln!("Try `rossignol server --help`.");
     EXIT_USAGE
 }
 
@@ -1195,7 +1195,7 @@ mod tests {
         let blocked = io::Error::new(io::ErrorKind::WouldBlock, "owner-secret-sentinel");
         assert_eq!(
             writer_initialization_error(&blocked),
-            "another ytt process owns settings; use its controls or close it and retry"
+            "another rossignol process owns settings; use its controls or close it and retry"
         );
         assert!(!writer_initialization_error(&blocked).contains("sentinel"));
 
@@ -1294,7 +1294,7 @@ mod tests {
         );
         assert_eq!(
             playback_report_attention_action(),
-            "Action: review them with `ytt server scrobbles list`."
+            "Action: review them with `rossignol server scrobbles list`."
         );
         playback_attention.playlist_creates_needing_attention = 1;
         playback_attention.playlist_create_attention = vec![PlaylistCreateAttention {

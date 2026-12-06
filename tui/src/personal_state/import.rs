@@ -173,7 +173,7 @@ fn rewrite_foreign_projection(
 /// Which device owns an imported foreign baseline.
 ///
 /// Every dot in a synced ledger must belong to a device the vault's membership knows: a version
-/// vector entry for anything else makes `ytt sync` reject the whole dataset. So the caller's
+/// vector entry for anything else makes `rossignol sync` reject the whole dataset. So the caller's
 /// binding wins, a single-device registry needs no binding, and anything else is an error the
 /// caller can act on.
 fn import_author(

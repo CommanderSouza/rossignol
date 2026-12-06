@@ -279,7 +279,7 @@ async fn server_round_trips_request_through_the_reducer() {
     assert!(resp.ok);
     assert_eq!(resp.message.as_deref(), Some("pong"));
 
-    // A legacy v7 client (shipped `ytt -r` / tray) is accepted forever: the version
+    // A legacy v7 client (shipped `rossignol -r` / tray) is accepted forever: the version
     // check is a range, not equality.
     let legacy = RemoteRequest {
         version: PROTOCOL_VERSION_V7,

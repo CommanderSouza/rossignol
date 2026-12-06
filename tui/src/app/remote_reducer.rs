@@ -2,7 +2,7 @@
 //!
 //! Maps a [`RemoteCommand`] onto the **same** reducer paths a keypress uses
 //! ([`App::on_player_action`], [`App::maybe_autoplay_extend`], [`App::quit_app`]), so
-//! `ytt -r <cmd>` is mode-independent: `ytt -r next` skips a track even while the TUI is in
+//! `rossignol -r <cmd>` is mode-independent: `rossignol -r next` skips a track even while the TUI is in
 //! Search text entry or Settings. Each command also produces a [`RemoteResponse`] computed
 //! from the resulting state, which the control socket writes back to the client.
 
@@ -219,7 +219,7 @@ impl App {
             RemoteCommand::Status => (RemoteResponse::status(self.status_snapshot()), Vec::new()),
             RemoteCommand::Quit => {
                 let cmds = self.quit_app();
-                (RemoteResponse::ok("quitting ytt".to_string()), cmds)
+                (RemoteResponse::ok("quitting rossignol".to_string()), cmds)
             }
             RemoteCommand::Listening { action } => self.remote_listening(action),
         }
@@ -541,7 +541,7 @@ impl App {
             queue_rev: Some(self.queue.rev()),
             track_id: cur.map(|song| crate::api::sanitize_provider_id(&song.video_id)),
             position_epoch: self.playback.position_epoch,
-            // The armed sleep timer's remaining whole seconds, so `ytt -r status --json`
+            // The armed sleep timer's remaining whole seconds, so `rossignol -r status --json`
             // and the daemon's watch feed can show the same countdown as the docked box.
             sleep_remaining_secs: self
                 .sleep

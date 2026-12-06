@@ -16,7 +16,7 @@ const BUFFERED_LINES_LIMIT: usize = 8_192;
 static DROPPED_LINES: OnceLock<ErrorCounter> = OnceLock::new();
 
 pub fn init(dir: &Path) -> Option<WorkerGuard> {
-    init_named(dir, "yututui.log")
+    init_named(dir, "rossignol.log")
 }
 
 /// Initialise the global tracing subscriber, writing `file_name` into `dir`.

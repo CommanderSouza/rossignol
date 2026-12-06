@@ -123,7 +123,7 @@ impl App {
     ) -> Vec<Cmd> {
         let detail = error.detail();
         let remote_message = format!(
-            "personal-data export is too large or complex to copy safely while ytt is running: {detail}. Close the running ytt instance, then run `ytt data export`, or reduce the saved metadata."
+            "personal-data export is too large or complex to copy safely while rossignol is running: {detail}. Close the running rossignol instance, then run `rossignol data export`, or reduce the saved metadata."
         );
         let status = remote_message.clone();
 

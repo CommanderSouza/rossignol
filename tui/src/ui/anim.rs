@@ -952,7 +952,7 @@ pub fn about_sparkles(frame: &mut Frame, app: &App, zone: Rect, keep_clear: Rect
     }
 }
 
-/// The About card's `yututui  vX.Y.Z` name line with a gradient band sweeping across the
+/// The About card's `Rossignol  vX.Y.Z` name line with a gradient band sweeping across the
 /// brand. `None` when the flag is off (the caller renders its plain two-span line).
 pub fn about_brand_line(app: &App, name: &str, version: &str) -> Option<Line<'static>> {
     let a = app.animations();

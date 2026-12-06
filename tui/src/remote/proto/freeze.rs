@@ -9,7 +9,7 @@
 //!    to what v1.5.9 produced — additive fields must be `skip_serializing_if` so they
 //!    never appear here.
 //!
-//! If one of these tests fails, the change breaks shipped `ytt -r` / tray binaries.
+//! If one of these tests fails, the change breaks shipped `rossignol -r` / tray binaries.
 //! Fix the change, never the literal.
 
 use super::*;

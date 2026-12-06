@@ -1,4 +1,4 @@
-//! Hand-rolled parser for `ytt -r <command> [args] [flags]`.
+//! Hand-rolled parser for `rossignol -r <command> [args] [flags]`.
 //!
 //! The project ships no `clap`; this mirrors the existing `--version`/`--help` style in
 //! `main`. The verb (with short aliases) maps to an [`Invocation`]; `-q`/`--json` are
@@ -11,7 +11,7 @@ use super::proto::{
     BanTarget, ListeningRemoteAction, RemoteCommand, RemoteSettingChange, ToggleState, Topic,
 };
 
-/// Work requested by a parsed `ytt -r` command line.
+/// Work requested by a parsed `rossignol -r` command line.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Invocation {
     /// A frozen one-shot protocol command.
@@ -26,7 +26,7 @@ pub enum Invocation {
     Watch { topics: Vec<Topic> },
 }
 
-/// A successfully parsed `ytt -r` invocation.
+/// A successfully parsed `rossignol -r` invocation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Parsed {
     pub invocation: Invocation,
@@ -92,7 +92,7 @@ Examples:
   bindsym XF86AudioNext exec rossignol -r next   # i3 / sway media key
 ";
 
-/// Parse the arguments that follow `ytt -r` (i.e. `std::env::args().skip(2)`).
+/// Parse the arguments that follow `rossignol -r` (i.e. `std::env::args().skip(2)`).
 pub fn parse(args: &[String]) -> Result<Parsed, ParseError> {
     let mut verb: Option<&str> = None;
     let mut rest: Vec<&str> = Vec::new();
@@ -327,7 +327,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, ParseError> {
         "quit" | "exit" => Invocation::Command(RemoteCommand::Quit),
         other => {
             return Err(ParseError::Invalid(format!(
-                "unknown command `{other}` (try `ytt -r --help`)"
+                "unknown command `{other}` (try `rossignol -r --help`)"
             )));
         }
     };

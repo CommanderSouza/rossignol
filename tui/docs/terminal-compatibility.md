@@ -1,30 +1,30 @@
 # Terminal Compatibility
 
 Status: initial public-beta matrix, updated 2026-08-25. Entries marked
-`Expected` still need a dated ytm-tui smoke run before they are marketed as
+`Expected` still need a dated Rossignol smoke run before they are marketed as
 fully verified.
 
-ytm-tui probes terminal capabilities and falls back where possible. Terminal
+Rossignol probes terminal capabilities and falls back where possible. Terminal
 graphics, text zoom, mouse reporting, and CJK/IME behavior depend on the terminal
-emulator, OS session, font, shell, and ytm-tui configuration.
+emulator, OS session, font, shell, and Rossignol configuration.
 
 ## Status Symbols
 
-- `Yes`: supported and verified in ytm-tui.
-- `Expected`: the terminal documents the required capability, but ytm-tui still
+- `Yes`: supported and verified in Rossignol.
+- `Expected`: the terminal documents the required capability, but Rossignol still
   needs a recorded smoke run.
-- `Fallback`: ytm-tui has a degraded path such as halfblocks.
+- `Fallback`: Rossignol has a degraded path such as halfblocks.
 - `No`: unsupported by the terminal or not meaningful in that environment.
 - `Unknown`: not verified; README and release copy must not claim support.
 - `Versioned`: support depends on the documented terminal version.
 
 ## Matrix
 
-| Terminal | Album Art | Mouse | CJK / IME | Text Zoom | ytm-tui Notes |
+| Terminal | Album Art | Mouse | CJK / IME | Text Zoom | Rossignol Notes |
 |---|---|---|---|---|---|
-| Kitty | Expected via Kitty graphics | Expected | Expected; ytm-tui avoids all-keys enhancement to preserve IME | Versioned: OSC 66 on kitty >= 0.40 | Best target for full protocol path. |
-| iTerm2 | Expected via iTerm2 graphics | Expected | Expected | Unknown until a ytm-tui probe run records OSC 66 or DECDHL behavior | Strong environment hint: `TERM_PROGRAM=iTerm.app`. |
-| WezTerm | Expected via iTerm2, Kitty, or Sixel | Expected | Expected | Unknown until a ytm-tui probe run records OSC 66 or DECDHL behavior | WezTerm documents iTerm2, Kitty, and Sixel image protocols. |
+| Kitty | Expected via Kitty graphics | Expected | Expected; Rossignol avoids all-keys enhancement to preserve IME | Versioned: OSC 66 on kitty >= 0.40 | Best target for full protocol path. |
+| iTerm2 | Expected via iTerm2 graphics | Expected | Expected | Unknown until a Rossignol probe run records OSC 66 or DECDHL behavior | Strong environment hint: `TERM_PROGRAM=iTerm.app`. |
+| WezTerm | Expected via iTerm2, Kitty, or Sixel | Expected | Expected | Unknown until a Rossignol probe run records OSC 66 or DECDHL behavior | WezTerm documents iTerm2, Kitty, and Sixel image protocols. |
 | Ghostty | Expected via Kitty graphics | Expected | Expected; grapheme clustering is documented | Unknown unless OSC 66 lands or DECDHL probe passes | Ghostty 1.3.1 (GTK) crashed on tmux attach during the 2026-08-25 capture session (unimplemented `.cell_size` action); direct TTY runs unaffected. |
 | foot | Expected via Sixel | Expected | Expected; package descriptions document IME through text-input-v3 | Unknown | Wayland-only in normal use; verify on the target compositor. |
 | Konsole / Yakuake | Versioned: < 26.04 defaults to halfblocks; >= 26.04 is best-effort via capability-gated Sixel | Expected | Expected | Unknown | Yakuake inherits KonsolePart's terminal behavior. Sixel is selected only when DA1 advertises it and a real cell size is obtained; Kitty is not recommended. |
@@ -35,7 +35,7 @@ emulator, OS session, font, shell, and ytm-tui configuration.
 | Bare Linux TTY | Fallback: halfblocks | No for crossterm mouse capture | Limited by console font/input method | No | Expect halfblocks only. |
 | Alacritty | Fallback: halfblocks; no native Sixel baseline | Expected | Expected | Unknown / likely No | Alacritty is a daily-driver beta model, but graphics support is deliberately conservative here. |
 
-## ytm-tui Detection Path
+## Rossignol Detection Path
 
 - Interactive startup first verifies that stdin (or its controlling `/dev/tty`)
   and stdout identify the same TTY. A split or non-TTY pair fails before raw mode
@@ -43,7 +43,7 @@ emulator, OS session, font, shell, and ytm-tui configuration.
   uses `ratatui-image` to query Kitty, Sixel, iTerm2, and halfblock fallbacks.
 - Detected KonsolePart versions older than 26.04, or detected sessions without a
   valid `KONSOLE_VERSION`, stay on halfblocks by default. Starting with 26.04,
-  ytm-tui permits a Sixel probe and selects Sixel only when DA1 advertises the
+  Rossignol permits a Sixel probe and selects Sixel only when DA1 advertises the
   capability and the terminal returns a real cell size. Yakuake exports the
   embedded KonsolePart version through the same variable, so this also works
   when its `TERM` is a generic `xterm-256color`. A missing response or either
@@ -59,12 +59,12 @@ emulator, OS session, font, shell, and ytm-tui configuration.
   Win32 input mode, or a conservative legacy fallback.
   Kitty enhancement intentionally omits `REPORT_ALL_KEYS_AS_ESCAPE_CODES` so
   Hangul/CJK text input can compose normally in search and DJAI fields.
-- Mouse support is a ytm-tui setting plus terminal support for mouse reporting.
+- Mouse support is a Rossignol setting plus terminal support for mouse reporting.
 
 ## Keyboard Input Modes
 
 `Ctrl+Backspace` and `Ctrl+H` are different keys, but the oldest terminal wire
-format encodes both as the same `^H` byte. ytm-tui uses an exact input protocol
+format encodes both as the same `^H` byte. Rossignol uses an exact input protocol
 where the direct terminal supports one and otherwise fails safe:
 
 | Environment | Input path | Ctrl+Backspace / Ctrl+H |
@@ -75,7 +75,7 @@ where the direct terminal supports one and otherwise fails safe:
 | tmux, GNU screen, Zellij, SSH, or an unknown terminal | Legacy safe fallback | Ambiguous `^H` never navigates by default |
 
 In Legacy mode, while **Delete previous word** remains bound to its factory
-`Ctrl+Backspace` chord, ytm-tui reserves ambiguous `^H`: it deletes a word in
+`Ctrl+Backspace` chord, Rossignol reserves ambiguous `^H`: it deletes a word in
 the active text editor and is ignored elsewhere, so it cannot unexpectedly
 open the Player. Remapping or unbinding **Delete previous word** releases that
 reservation and lets `Ctrl+H` follow the effective keymap again. This policy is
@@ -94,7 +94,7 @@ sequence, so reset or reopen the terminal if its key reporting remains altered.
 Playback lifetime protection and terminal-attachment detection are separate
 layers:
 
-- `ytt` routes mpv launches through a private heartbeat guardian. POSIX builds also
+- `rossignol` routes mpv launches through a private heartbeat guardian. POSIX builds also
   give mpv an inherited `fd://` IPC lease (mpv 0.33 or newer), Linux adds a
   `PR_SET_PDEATHSIG`.
 - On recognized Unix direct PTYs, one exclusive input worker checks periodic
@@ -114,10 +114,10 @@ layers:
   retained tmux control-mode broker also cannot be distinguished from a visible
   iTerm2/tmux integration, so any well-formed tmux client row counts as attached.
 
-Use `ytt daemon` when playback is meant to survive terminal detach. If playback
+Use `rossignol daemon` when playback is meant to survive terminal detach. If playback
 must instead stop with an opaque ConPTY, retained tmux control broker, or repeated
 same-type tmux/Screen/Zellij host session,
-run `ytt` under a host-side lifetime supervisor or lease that owns that
+run `rossignol` under a host-side lifetime supervisor or lease that owns that
 boundary.
 
 Transient terminal silence is not itself terminal loss. Ambiguous cursor replies and
@@ -157,7 +157,7 @@ forces exit even if later persistence or actor teardown is wedged.
 Run:
 
 ```sh
-ytt doctor terminal --json
+rossignol doctor terminal --json
 ```
 
 This command is a no-playback diagnostic. It reports environment-derived
@@ -167,8 +167,8 @@ start mpv, initialize playback, read cookies, enter raw mode, send a cursor
 query, run a multiplexer command, or write user config. Pane/session identifiers
 and TTY paths are never included.
 
-`ytt doctor terminal --json` also reports native image hints, the probe timeout
-ytm-tui will use for that environment, any `YTM_TUI_IMAGE_PROTOCOL` override,
+`rossignol doctor terminal --json` also reports native image hints, the probe timeout
+Rossignol will use for that environment, any `YTM_TUI_IMAGE_PROTOCOL` override,
 and override suggestions. Supported override values are `halfblocks`, `sixel`,
 `kitty`, and `iterm2`.
 
@@ -195,7 +195,7 @@ Use the project verify workflow, not ad hoc `cargo run`, when recording runtime
 evidence.
 
 1. Record terminal name, version, OS, shell, font, `$TERM`, `$TERM_PROGRAM`, and
-   the output of `ytt doctor terminal --json`.
+   the output of `rossignol doctor terminal --json`.
 2. Enable album art and verify native image rendering or fallback.
 3. Test click, double-click, right-click, wheel scroll, and Ctrl+wheel when
    supported.

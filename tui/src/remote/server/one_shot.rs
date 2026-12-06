@@ -132,7 +132,7 @@ pub(super) async fn build_tracked_response(
         TrackedRemoteResponse::untracked(response_for_one_shot_version(request_version, response))
     };
     // Range, not equality: the v7 one-shot shapes are frozen, so a v8 server keeps serving
-    // shipped v7 clients (`ytt -r`, the tray) forever.
+    // shipped v7 clients (`rossignol -r`, the tray) forever.
     if !(PROTOCOL_VERSION_V7..=PROTOCOL_VERSION).contains(&req.version) {
         return untracked(RemoteResponse::err("bad_version"));
     }

@@ -181,16 +181,16 @@ const DISABLE_WIN32_INPUT: &[u8] = b"\x1b[?9001l";
 /// throwaway screen) and before the exclusive terminal event worker starts reading stdin
 /// (the probes read their own cursor-position replies).
 pub fn init(mouse: bool, zoom: ZoomHandle) -> io::Result<(AppTerminal, KeyboardInputMode)> {
-    return init_until(mouse, zoom, Instant::now() + STARTUP_OUTPUT_BUDGET);
+    init_until(mouse, zoom, Instant::now() + STARTUP_OUTPUT_BUDGET)
 }
 
-/// Share one Unix startup deadline; Windows retains its existing console initialization.
+/// Share one startup deadline across terminal initialization.
 pub fn init_until(
     mouse: bool,
     zoom: ZoomHandle,
     deadline: Instant,
 ) -> io::Result<(AppTerminal, KeyboardInputMode)> {
-    return init_unix(mouse, zoom, deadline);
+    init_unix(mouse, zoom, deadline)
 }
 
 /// Validate the interactive input/output TTY pair before any probe changes termios or emits bytes.

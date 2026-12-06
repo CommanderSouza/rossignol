@@ -17,7 +17,7 @@ const STDERR_TAIL_MAX: usize = 8 * 1024;
 pub enum ProcessProfile {
     /// mpv/yt-dlp media playback and stream resolution.
     Media,
-    /// The background `ytt daemon serve` process.
+    /// The background `rossignol daemon serve` process.
     Daemon,
     /// Networked yt-dlp commands.
     YtDlp,

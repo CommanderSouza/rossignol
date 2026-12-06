@@ -1,7 +1,7 @@
 //! The managed yt-dlp binary: on-disk layout, persisted state, and the
 //! downloader/updater that keeps it fresh.
 //!
-//! Layout under the app data dir (`~/.local/share/yututui` on Linux):
+//! Layout under the app data dir (`~/.local/share/rossignol`):
 //! ```text
 //! tools/
 //!   yt-dlp[.exe]     the managed standalone binary (official release asset)
@@ -668,7 +668,7 @@ impl Drop for UpdateLock {
 
 fn download_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent(concat!("yututui/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("rossignol/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(15))
         // Whole-transfer ceiling, generous enough for a ~40 MiB asset on a slow link.
         .timeout(Duration::from_secs(10 * 60))

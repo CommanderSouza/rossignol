@@ -29,17 +29,6 @@ undocumented_unsafe_blocks = "deny"
 name = "rossignol"
 path = "src/main.rs"
 
-[[bin]]
-name = "ytt-dev"
-path = "src/bin/ytt-dev.rs"
-
-[features]
-default = []
-# Build-only escape used by the controlled performance harness. It allows the candidate binary
-# to trust the harness's authenticated loopback source-rate ceiling; ordinary/default builds
-# compile that environment-variable path out and remain fail-closed.
-perf-harness = []
-
 [dependencies]
 age = { version = "0.12.1", default-features = false }
 anyhow = "1.0.103"

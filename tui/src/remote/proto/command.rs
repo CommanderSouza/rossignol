@@ -1,4 +1,4 @@
-//! The one-shot command surface (v7-frozen) shared by `ytt -r`, the tray, and sessions.
+//! The one-shot command surface (v7-frozen) shared by `rossignol -r`, the tray, and sessions.
 //!
 //! Byte shapes here are frozen: additive variants/fields only, guarded by the golden
 //! corpus in [`super::freeze`].

@@ -149,7 +149,7 @@ impl TerminalFailure {
             elapsed_ms,
             last_alive_ms: 0,
             message: format!(
-                "terminal client liveness was lost [class={class}, stage={stage}{domain_field}, elapsed_ms={elapsed_ms}]: {detail}; inspect `ytt doctor terminal --json`"
+                "terminal client liveness was lost [class={class}, stage={stage}{domain_field}, elapsed_ms={elapsed_ms}]: {detail}; inspect `rossignol doctor terminal --json`"
             ),
         }
     }

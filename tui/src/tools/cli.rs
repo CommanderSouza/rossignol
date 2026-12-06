@@ -1,10 +1,10 @@
-//! `ytt tools` — manage the app-managed yt-dlp from the command line.
+//! `rossignol tools` — manage the app-managed yt-dlp from the command line.
 //!
 //! `status` prints which yt-dlp/mpv the app would use (same resolution as startup);
 //! `update` forces a check-and-install against the configured channel; `use`/`unpin`
 //! make the yt-dlp choice explicit when a user needs to recover from a bad upstream
 //! release. All run in the synchronous main path before any terminal setup, like
-//! `ytt doctor`.
+//! `rossignol doctor`.
 
 use std::path::{Path, PathBuf};
 
@@ -21,7 +21,7 @@ pub fn run(args: &[String]) -> i32 {
                 0
             }
             Some(other) => {
-                eprintln!("ytt tools status: unknown option `{other}`");
+                eprintln!("rossignol tools status: unknown option `{other}`");
                 help();
                 2
             }
@@ -36,7 +36,7 @@ pub fn run(args: &[String]) -> i32 {
             0
         }
         Some(other) => {
-            eprintln!("ytt tools: unknown command `{other}`");
+            eprintln!("rossignol tools: unknown command `{other}`");
             help();
             2
         }
@@ -44,15 +44,15 @@ pub fn run(args: &[String]) -> i32 {
 }
 
 fn help() {
-    println!("Usage: ytt tools <command>");
+    println!("Usage: rossignol tools <command>");
     println!();
     println!("Commands:");
     println!("  status   Show which yt-dlp/mpv the app uses (managed, system, or override)");
-    println!("           Use `ytt tools status --why` to show candidate selection reasons");
+    println!("           Use `rossignol tools status --why` to show candidate selection reasons");
     println!("  use      Pin yt-dlp to `system`, `managed`, or an explicit executable path");
     println!("  unpin    Return yt-dlp selection to the normal managed/system policy");
     println!("  update   Check the release channel now and install a newer yt-dlp if available");
-    println!("  reset    Clear transient playback/tool state (`ytt tools reset --playback`)");
+    println!("  reset    Clear transient playback/tool state (`rossignol tools reset --playback`)");
     println!("  diagnose Write a yt-dlp/mpv diagnostic bundle for bug reports");
 }
 
@@ -69,7 +69,7 @@ fn status(why: bool) -> i32 {
     let cfg = config::Config::load();
 
     let Some(()) = block_on(tools::init(&cfg.tools)) else {
-        eprintln!("ytt tools: failed to build async runtime");
+        eprintln!("rossignol tools: failed to build async runtime");
         return 1;
     };
 
@@ -86,7 +86,7 @@ fn status(why: bool) -> i32 {
         ),
         None => println!(
             "yt-dlp: {}",
-            "none found — fetch one with `ytt tools update`"
+            "none found — fetch one with `rossignol tools update`"
         ),
     }
 
@@ -246,8 +246,8 @@ struct ResolvedPin {
 
 fn use_ytdlp(args: &[String]) -> i32 {
     if args.len() != 1 {
-        eprintln!("ytt tools use: expected exactly one target");
-        eprintln!("usage: ytt tools use <system|managed|path>");
+        eprintln!("rossignol tools use: expected exactly one target");
+        eprintln!("usage: rossignol tools use <system|managed|path>");
         return 2;
     }
 
@@ -256,8 +256,8 @@ fn use_ytdlp(args: &[String]) -> i32 {
     let target = match parse_use_target(&args[0]) {
         Ok(target) => target,
         Err(msg) => {
-            eprintln!("ytt tools use: {msg}");
-            eprintln!("usage: ytt tools use <system|managed|path>");
+            eprintln!("rossignol tools use: {msg}");
+            eprintln!("usage: rossignol tools use <system|managed|path>");
             return 2;
         }
     };
@@ -265,14 +265,14 @@ fn use_ytdlp(args: &[String]) -> i32 {
     let pin = match resolve_pin_target(&target) {
         Ok(pin) => pin,
         Err(msg) => {
-            eprintln!("ytt tools use: {msg}");
+            eprintln!("rossignol tools use: {msg}");
             return 1;
         }
     };
 
     apply_pin(&mut cfg, &pin);
     if let Err(e) = cfg.save() {
-        eprintln!("ytt tools use: failed to save config: {e}");
+        eprintln!("rossignol tools use: failed to save config: {e}");
         return 1;
     }
 
@@ -296,7 +296,7 @@ fn unpin_ytdlp() -> i32 {
     cfg.tools.ytdlp_path = None;
     cfg.tools.ytdlp_managed = None;
     if let Err(e) = cfg.save() {
-        eprintln!("ytt tools unpin: failed to save config: {e}");
+        eprintln!("rossignol tools unpin: failed to save config: {e}");
         return 1;
     }
 
@@ -310,7 +310,7 @@ fn unpin_ytdlp() -> i32 {
 
 fn reset(args: &[String]) -> i32 {
     if args.len() != 1 || args[0] != "--playback" {
-        eprintln!("usage: ytt tools reset --playback");
+        eprintln!("usage: rossignol tools reset --playback");
         return 2;
     }
     let cfg = config::Config::load();
@@ -339,7 +339,7 @@ fn reset(args: &[String]) -> i32 {
 
     if block_on(tools::init(&cfg.tools)).is_none() {
         ok = false;
-        eprintln!("ytt tools reset: failed to refresh tool selection");
+        eprintln!("rossignol tools reset: failed to refresh tool selection");
     }
     if let Some(err) = tools::ytdlp_selection_error() {
         ok = false;
@@ -352,7 +352,7 @@ fn reset(args: &[String]) -> i32 {
 fn diagnose() -> i32 {
     let cfg = config::Config::load();
     if block_on(tools::init(&cfg.tools)).is_none() {
-        eprintln!("ytt tools diagnose: failed to refresh tool selection");
+        eprintln!("rossignol tools diagnose: failed to refresh tool selection");
         return 1;
     }
 
@@ -493,21 +493,21 @@ fn diagnose() -> i32 {
     }
 
     let Some(path) = diagnostic_path() else {
-        eprintln!("ytt tools diagnose: no cache directory on this platform");
+        eprintln!("rossignol tools diagnose: no cache directory on this platform");
         return 1;
     };
     if let Some(dir) = path.parent()
         && let Err(e) = crate::util::safe_fs::ensure_private_dir(dir)
     {
         eprintln!(
-            "ytt tools diagnose: failed to create {}: {e}",
+            "rossignol tools diagnose: failed to create {}: {e}",
             dir.display()
         );
         return 1;
     }
     if let Err(e) = crate::util::safe_fs::write_private_atomic(&path, report.as_bytes()) {
         eprintln!(
-            "ytt tools diagnose: failed to write {}: {e}",
+            "rossignol tools diagnose: failed to write {}: {e}",
             path.display()
         );
         return 1;
@@ -569,7 +569,7 @@ fn resolve_pin_target(target: &UseTarget) -> Result<ResolvedPin, String> {
         }
         UseTarget::Managed => {
             let path = tools::ytdlp::installed_managed_path().ok_or_else(|| {
-                "managed yt-dlp is not installed. Run `ytt tools update` first.".to_owned()
+                "managed yt-dlp is not installed. Run `rossignol tools update` first.".to_owned()
             })?;
             let version = probe_ytdlp_path(&path).ok_or_else(|| {
                 format!("could not read managed yt-dlp version: {}", path.display())
@@ -686,7 +686,7 @@ fn update() -> i32 {
         .await
     });
     let Some(outcome) = outcome else {
-        eprintln!("ytt tools: failed to build async runtime");
+        eprintln!("rossignol tools: failed to build async runtime");
         return 1;
     };
 
@@ -707,7 +707,7 @@ fn update() -> i32 {
             0
         }
         tools::ytdlp::UpdateOutcome::Unavailable(e) => {
-            eprintln!("ytt tools update: {e}");
+            eprintln!("rossignol tools update: {e}");
             1
         }
     }

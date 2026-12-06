@@ -84,10 +84,10 @@ impl Drop for RawModeGuard {
 }
 
 fn restore_raw_mode() -> io::Result<()> {
-    return crate::tui::bounded_raw_mode_restore(
+    crate::tui::bounded_raw_mode_restore(
         "second-launch chooser raw-mode restore",
         NORMAL_RESTORE_TIMEOUT,
-    );
+    )
 }
 
 /// Render the menu and block for a decision. Timeout, process shutdown, and read errors quit.
@@ -108,11 +108,11 @@ pub fn prompt(
     let output = PreTuiOutput::open_until(deadline, STARTUP_OUTPUT_TIMEOUT)?;
 
     let cancellation = output.cancellation();
-    return with_shutdown_cancellation(
+    with_shutdown_cancellation(
         shutdown,
         move || cancellation.cancel(),
         move || prompt_with_output(output, deadline, owner, shutdown),
-    );
+    )
 }
 
 fn prompt_with_output(
@@ -194,11 +194,11 @@ fn write_status_blocking(mut message: String, shutdown: &ShutdownLatch) -> io::R
     let mut output = PreTuiOutput::open_until(deadline, STARTUP_OUTPUT_TIMEOUT)?;
 
     let cancellation = output.cancellation();
-    return with_shutdown_cancellation(
+    with_shutdown_cancellation(
         shutdown,
         move || cancellation.cancel(),
         move || output.write_bytes(OUTPUT_LABEL, message.as_bytes()),
-    );
+    )
 }
 
 fn with_shutdown_cancellation<T, C>(
@@ -250,10 +250,7 @@ fn print_countdown_line(output: &mut PreTuiOutput, remaining: Duration) -> io::R
     let seconds = remaining.as_secs();
     // Raw mode: carriage return only, no cursor addressing. Trailing spaces clear the
     // previous (possibly longer) rendering of the counter.
-    let line = format!(
-        "\r{}  ",
-        format!("  [q]     Quit (auto-quits in {seconds}s)")
-    );
+    let line = format!("\r  [q]     Quit (auto-quits in {seconds}s)  ");
     output.write_bytes(OUTPUT_LABEL, line.as_bytes())
 }
 

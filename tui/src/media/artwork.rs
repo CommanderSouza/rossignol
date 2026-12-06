@@ -344,7 +344,7 @@ async fn store_processed(bytes: Vec<u8>, path: &Path) -> bool {
         let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85);
         rgb.write_with_encoder(encoder).ok()?;
         // Atomic + private write (pid+random temp, symlink-rejecting rename): two concurrent
-        // `ytt` processes sharing this cache dir can no longer collide on a fixed temp name or
+        // `rossignol` processes sharing this cache dir can no longer collide on a fixed temp name or
         // leave an orphaned `.tmp`. Byte-identical `<key>.jpg` output. Keep the `?` so a failed
         // write still reports false (do NOT swap for `.is_ok()`, which would drop the result).
         crate::util::safe_fs::write_private_atomic(&path, &out).ok()?;

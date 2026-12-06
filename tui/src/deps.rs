@@ -4,7 +4,7 @@
 //! when one is missing the startup [`missing`] check surfaces a clear, OS-specific install
 //! hint in the status line instead of failing opaquely deep in an actor. `ffmpeg` is needed
 //! only for download post-processing (yt-dlp merges/converts with it), so it is *not* part of
-//! the startup nag — it's reported by `ytt doctor` (see `crate::doctor`) and surfaces if a
+//! the startup nag — it's reported by `rossignol doctor` (see `crate::doctor`) and surfaces if a
 //! download needs it.
 
 use std::{
@@ -15,7 +15,7 @@ use std::{
 use std::os::unix::fs::PermissionsExt;
 
 /// What an external tool is needed for. Drives whether [`missing`] nags at startup and how
-/// `ytt doctor` labels it.
+/// `rossignol doctor` labels it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Need {
     /// Playback / search — the app is unusable without it.
@@ -24,8 +24,8 @@ pub enum Need {
     Downloads,
 }
 
-/// Every external tool `ytt` may invoke, paired with what it's needed for. Single source of
-/// truth for both the startup preflight ([`missing`]) and `ytt doctor`.
+/// Every external tool `rossignol` may invoke, paired with what it's needed for. Single source of
+/// truth for both the startup preflight ([`missing`]) and `rossignol doctor`.
 pub const TOOLS: &[(&str, Need)] = &[
     ("mpv", Need::Core),
     ("yt-dlp", Need::Core),
@@ -155,7 +155,7 @@ pub fn install_hint(missing: &[&str]) -> String {
     let ytdlp_alt = missing.contains(&"yt-dlp");
     let mut hint = format!("Missing {tools} — install via your package manager");
     if ytdlp_alt {
-        hint.push_str("  (yt-dlp: `ytt tools update` also works)");
+        hint.push_str("  (yt-dlp: `rossignol tools update` also works)");
     }
     hint
 }

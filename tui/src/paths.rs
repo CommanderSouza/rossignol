@@ -12,7 +12,7 @@
 //! 2. Under `#[cfg(test)]`, a process-unique temp directory. In-crate tests drive real
 //!    `save()` calls (the daemon parity/engine tests persist the library and config while
 //!    exercising playback and settings commands); without this redirect those writes land
-//!    in the developer's real `~/Library/Application Support/yututui`, injecting fixture
+//!    in the developer's real config and data folders, injecting fixture
 //!    tracks into their library and resetting their settings on every `cargo test`. The
 //!    redirect is keyed on the process id and initialized once, so parallel test threads
 //!    share one sandbox and none of them can escape to the real directories — and it needs

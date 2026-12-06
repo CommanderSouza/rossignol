@@ -13,7 +13,7 @@ use std::time::Duration;
 /// redirect's `Location` header (`…/releases/tag/<tag>` → `<tag>`).
 pub async fn latest_release_tag(repo: &str) -> Result<String, String> {
     let client = reqwest::Client::builder()
-        .user_agent(concat!("yututui/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("rossignol/", env!("CARGO_PKG_VERSION")))
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(30))

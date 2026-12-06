@@ -603,7 +603,7 @@ pub async fn run(
 
     // The remote-control accept loop is started - and the instance descriptor published - just
     // before the reducer loop below (see `remote.map(..server.start..)`), NOT here. Publishing
-    // only once the app can actually service commands avoids a cold-start race where `ytt -r`
+    // only once the app can actually service commands avoids a cold-start race where `rossignol -r`
     // found a live descriptor but nothing was accepting/answering yet. The socket itself is
     // already bound (in `bind_or_detect`), so the single-instance guard is in force from launch.
 
@@ -744,7 +744,7 @@ pub async fn run(
     let mut anim_tick = anim_interval(anim_fps);
     // Every actor is up and the reducer loop is one statement away from draining `worker_rx`:
     // now start the control server and publish the instance descriptor. Doing it here (rather
-    // than during setup) means a `ytt -r` that discovers the descriptor is guaranteed something
+    // than during setup) means a `rossignol -r` that discovers the descriptor is guaranteed something
     // is accepting and the reducer will answer promptly. `_remote_guard` lives to end of `run`;
     // its owned shutdown removes the descriptor/socket and joins the accept tree. `None` =>
     // remote control unavailable this run; the app still works as a normal player.

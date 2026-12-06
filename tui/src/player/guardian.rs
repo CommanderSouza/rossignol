@@ -1,6 +1,6 @@
 //! A same-binary guardian which makes every mpv lifetime fail closed.
 //!
-//! The owner first starts `ytt __mpv-guardian` blocked on a private request pipe. Only after
+//! The owner first starts `rossignol __mpv-guardian` blocked on a private request pipe. Only after
 //! Unix process-group ownership or both Windows Job Objects are armed does it send the request.
 //! The guardian then owns mpv, a heartbeat lease, and (on POSIX) an mpv-native `fd://` IPC lease.
 //! Losing any owner/guardian boundary terminates mpv and every helper it launched.
@@ -577,10 +577,10 @@ impl Drop for PendingGuardian {
 }
 
 fn start_guardian(request: GuardianRequest, long_lived: bool) -> Result<PendingGuardian> {
-    let exe = std::env::current_exe().context("locate ytt executable for mpv guardian")?;
+    let exe = std::env::current_exe().context("locate rossignol executable for mpv guardian")?;
     let exe = exe
         .to_str()
-        .context("ytt executable path is not valid UTF-8")?;
+        .context("rossignol executable path is not valid UTF-8")?;
     let mut command = process::std_command(exe, ProcessProfile::Media);
     command
         .arg("__mpv-guardian")
@@ -1096,7 +1096,7 @@ pub(crate) fn wait_for_guardian_exit_without_reap(
 
 /// Unix owner teardown never kills or abandons the guardian: close heartbeat, request cooperative
 /// SIGTERM if needed, then wait until the guardian has terminated and reaped mpv. An
-/// uninterruptible kernel wait intentionally keeps ytt alive as the guardian's parent rather than
+/// uninterruptible kernel wait intentionally keeps rossignol alive as the guardian's parent rather than
 /// delegating either process to an unreliable container PID 1.
 pub(crate) fn shutdown_and_reap_guardian(
     mut child: Child,

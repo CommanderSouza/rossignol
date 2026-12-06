@@ -142,12 +142,7 @@ impl CacheRuntime {
         support: CacheSpawnSupport,
         requested: LongFormSeekOptimization,
     ) -> Self {
-        Self::with_session(
-            support,
-            requested,
-            process_session_accounting(),
-            benchmark_fixture_rate_bound(),
-        )
+        Self::with_session(support, requested, process_session_accounting(), None)
     }
 
     pub(crate) fn for_standby_process(
@@ -158,7 +153,7 @@ impl CacheRuntime {
             support,
             requested,
             Arc::new(OwnerSessionAccounting::new()),
-            benchmark_fixture_rate_bound(),
+            None,
         )
     }
 
@@ -853,35 +848,6 @@ fn push_rate(samples: &mut VecDeque<RateSample>, at_ms: u64, bytes_per_sec: u64)
     });
 }
 
-/// The performance harness owns a loopback server with an enforced delivery ceiling. Ordinary
-/// playback has no such hard source-rate bound and therefore stays fail-closed for disk-cache
-/// admission until a measured production bound or an actual limiter is implemented.
-#[cfg(feature = "perf-harness")]
-fn benchmark_fixture_rate_bound() -> Option<u64> {
-    let scenario = std::env::var("TUI_PERF_SCENARIO_SHA256").ok();
-    let rate = std::env::var("YTM_PERF_SOURCE_RATE_BOUND_BPS").ok();
-    benchmark_fixture_rate_bound_from(scenario.as_deref(), rate.as_deref())
-}
-
-#[cfg(not(feature = "perf-harness"))]
-fn benchmark_fixture_rate_bound() -> Option<u64> {
-    None
-}
-
-#[cfg(feature = "perf-harness")]
-fn benchmark_fixture_rate_bound_from(scenario: Option<&str>, rate: Option<&str>) -> Option<u64> {
-    let scenario = scenario?;
-    if scenario.len() != 64 || !scenario.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    rate?.parse::<u64>().ok().filter(|value| *value > 0)
-}
-
-#[cfg(all(test, not(feature = "perf-harness")))]
-fn benchmark_fixture_rate_bound_from(_scenario: Option<&str>, _rate: Option<&str>) -> Option<u64> {
-    None
-}
-
 /// A property becomes admission evidence only after three positive samples spanning at least one
 /// second. Zero means "no rate observed yet", not a proven zero-cost upper bound.
 fn proven_rate(samples: &VecDeque<RateSample>) -> Option<u64> {
@@ -1079,35 +1045,6 @@ mod tests {
             runtime.handle_reply(77, true, Some(&serde_json::json!({"seekable-ranges": []})),),
             Some(CacheAction::SetCacheOnDisk { enabled: true, .. })
         ));
-    }
-
-    #[cfg(feature = "perf-harness")]
-    #[test]
-    fn perf_harness_build_accepts_only_a_bound_tied_to_a_scenario_digest() {
-        let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        assert_eq!(
-            benchmark_fixture_rate_bound_from(Some(digest), Some("24000")),
-            Some(24_000)
-        );
-        assert_eq!(
-            benchmark_fixture_rate_bound_from(Some("not-a-digest"), Some("24000")),
-            None
-        );
-        assert_eq!(
-            benchmark_fixture_rate_bound_from(Some(digest), Some("0")),
-            None
-        );
-    }
-
-    #[cfg(not(feature = "perf-harness"))]
-    #[test]
-    fn default_build_ignores_even_well_formed_harness_escape_inputs() {
-        let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        assert_eq!(
-            benchmark_fixture_rate_bound_from(Some(digest), Some("24000")),
-            None
-        );
-        assert_eq!(benchmark_fixture_rate_bound(), None);
     }
 
     #[test]

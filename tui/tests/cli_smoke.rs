@@ -14,7 +14,7 @@ fn run(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_rossignol"))
         .args(args)
         .output()
-        .expect("ytt command should run")
+        .expect("rossignol command should run")
 }
 
 fn isolated_root(name: &str) -> PathBuf {
@@ -129,19 +129,19 @@ fn run_isolated_with_timeout(root: &Path, args: &[&str]) -> std::process::Output
 
 fn output_with_timeout(mut command: Command, timeout: Duration) -> std::process::Output {
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = command.spawn().expect("ytt command should spawn");
+    let mut child = command.spawn().expect("rossignol command should spawn");
     let deadline = Instant::now() + timeout;
     let status = loop {
         match child
             .try_wait()
-            .expect("ytt child status should be readable")
+            .expect("rossignol child status should be readable")
         {
             Some(status) => break status,
             None if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
             None => {
                 let _ = child.kill();
                 let _ = child.wait();
-                panic!("ytt command exceeded {timeout:?}");
+                panic!("rossignol command exceeded {timeout:?}");
             }
         }
     };
@@ -150,13 +150,13 @@ fn output_with_timeout(mut command: Command, timeout: Duration) -> std::process:
     child
         .stdout
         .take()
-        .expect("ytt stdout should be captured")
+        .expect("rossignol stdout should be captured")
         .read_to_end(&mut stdout)
         .unwrap();
     child
         .stderr
         .take()
-        .expect("ytt stderr should be captured")
+        .expect("rossignol stderr should be captured")
         .read_to_end(&mut stderr)
         .unwrap();
     std::process::Output {
@@ -242,7 +242,7 @@ fn observational_cli_does_not_create_persistence_roots_or_writer_locks() {
     let output = isolated_command(&root, &["tools", "status"])
         .env("YTM_DATA_DIR", &data)
         .output()
-        .expect("ytt tools status should run read-only");
+        .expect("rossignol tools status should run read-only");
     assert!(
         matches!(output.status.code(), Some(0) | Some(1)),
         "stdout={}, stderr={}",
@@ -385,7 +385,7 @@ fn personal_data_export_writes_a_private_sanitized_json_file_offline() {
         &["data", "export", "--to", export_dir.to_str().unwrap()],
     )
     .output()
-    .expect("ytt data export should run");
+    .expect("rossignol data export should run");
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     let out = stdout(&output);
     assert!(out.contains("Exported personal data to"), "{out}");
@@ -552,7 +552,7 @@ fn personal_data_export_recovers_from_a_stale_descriptor_without_deleting_it() {
     )
     .env("USER", USER_TAG)
     .output()
-    .expect("ytt data export should recover from the stale descriptor");
+    .expect("rossignol data export should recover from the stale descriptor");
 
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     let out = stdout(&output);
@@ -577,7 +577,7 @@ fn doctor_privacy_reports_secret_files_without_tui_startup() {
 
     let output = isolated_command(&root, &["doctor", "privacy"])
         .output()
-        .expect("ytt doctor privacy should run");
+        .expect("rossignol doctor privacy should run");
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     let out = stdout(&output);
     assert!(out.contains("Privacy-sensitive files"), "{out}");
@@ -586,7 +586,7 @@ fn doctor_privacy_reports_secret_files_without_tui_startup() {
 
     let cleanup = isolated_command(&root, &["doctor", "privacy", "--cleanup"])
         .output()
-        .expect("ytt doctor privacy --cleanup should run");
+        .expect("rossignol doctor privacy --cleanup should run");
     assert!(cleanup.status.success(), "stderr: {}", stderr(&cleanup));
     assert!(
         stdout(&cleanup).contains("cleanup: removed"),
@@ -669,7 +669,7 @@ fn doctor_verbose_reports_full_environment_without_tui_startup() {
 
     let output = isolated_command(&root, &["doctor", "--verbose"])
         .output()
-        .expect("ytt doctor should run");
+        .expect("rossignol doctor should run");
     assert!(
         matches!(output.status.code(), Some(0) | Some(1)),
         "stdout={}, stderr={}",
@@ -677,7 +677,7 @@ fn doctor_verbose_reports_full_environment_without_tui_startup() {
         stderr(&output)
     );
     let out = stdout(&output);
-    assert!(out.contains("ytt doctor"), "{out}");
+    assert!(out.contains("rossignol doctor"), "{out}");
     assert!(out.contains("installed via:"), "{out}");
     assert!(out.contains("External tools"), "{out}");
     assert!(out.contains("Managed yt-dlp"), "{out}");
@@ -700,17 +700,17 @@ fn daemon_status_and_stop_fail_cleanly_without_starting_daemon() {
 
     let status = isolated_command(&root, &["daemon", "status"])
         .output()
-        .expect("ytt daemon status should run");
+        .expect("rossignol daemon status should run");
     assert_eq!(status.status.code(), Some(1));
     assert!(
-        stderr(&status).contains("ytt daemon:"),
+        stderr(&status).contains("rossignol daemon:"),
         "stderr={}",
         stderr(&status)
     );
 
     let json = isolated_command(&root, &["daemon", "status", "--json"])
         .output()
-        .expect("ytt daemon status --json should run");
+        .expect("rossignol daemon status --json should run");
     assert_eq!(json.status.code(), Some(1));
     assert!(
         stdout(&json).trim().is_empty(),
@@ -718,17 +718,17 @@ fn daemon_status_and_stop_fail_cleanly_without_starting_daemon() {
         stdout(&json)
     );
     assert!(
-        stderr(&json).contains("ytt daemon:"),
+        stderr(&json).contains("rossignol daemon:"),
         "stderr={}",
         stderr(&json)
     );
 
     let stop = isolated_command(&root, &["daemon", "stop"])
         .output()
-        .expect("ytt daemon stop should run");
+        .expect("rossignol daemon stop should run");
     assert_eq!(stop.status.code(), Some(1));
     assert!(
-        stderr(&stop).contains("ytt daemon:"),
+        stderr(&stop).contains("rossignol daemon:"),
         "stderr={}",
         stderr(&stop)
     );
@@ -742,7 +742,7 @@ fn tools_status_diagnose_unpin_and_reset_use_only_isolated_state() {
 
     let status = isolated_command(&root, &["tools", "status", "--why"])
         .output()
-        .expect("ytt tools status should run");
+        .expect("rossignol tools status should run");
     assert!(
         matches!(status.status.code(), Some(0) | Some(1)),
         "stdout={}, stderr={}",
@@ -759,7 +759,7 @@ fn tools_status_diagnose_unpin_and_reset_use_only_isolated_state() {
 
     let diagnose = isolated_command(&root, &["tools", "diagnose"])
         .output()
-        .expect("ytt tools diagnose should run");
+        .expect("rossignol tools diagnose should run");
     assert!(
         diagnose.status.success(),
         "stdout={}, stderr={}",
@@ -778,14 +778,14 @@ fn tools_status_diagnose_unpin_and_reset_use_only_isolated_state() {
         report_path.display()
     );
     let report = std::fs::read_to_string(&report_path).expect("diagnostic report should exist");
-    assert!(report.contains("YuTuTui! "), "{report}");
+    assert!(report.contains("Rossignol "), "{report}");
     assert!(report.contains("target_os:"), "{report}");
     assert!(report.contains("YTM_YTDLP: <unset>"), "{report}");
     assert!(report.contains("JS runtimes:"), "{report}");
 
     let unpin = isolated_command(&root, &["tools", "unpin"])
         .output()
-        .expect("ytt tools unpin should run");
+        .expect("rossignol tools unpin should run");
     assert!(unpin.status.success(), "stderr={}", stderr(&unpin));
     assert!(
         stdout(&unpin).contains("yt-dlp unpinned"),
@@ -795,7 +795,7 @@ fn tools_status_diagnose_unpin_and_reset_use_only_isolated_state() {
 
     let reset = isolated_command(&root, &["tools", "reset", "--playback"])
         .output()
-        .expect("ytt tools reset should run");
+        .expect("rossignol tools reset should run");
     assert!(
         matches!(reset.status.code(), Some(0) | Some(1)),
         "stdout={}, stderr={}",
@@ -833,7 +833,7 @@ fn new_remote_commands_fail_cleanly_without_an_owner() {
         );
         assert!(stdout(&output).is_empty(), "{args:?}: unexpected stdout");
         assert!(
-            stderr(&output).contains("ytt -r:"),
+            stderr(&output).contains("rossignol -r:"),
             "{args:?}: stderr={}",
             stderr(&output)
         );
@@ -868,7 +868,7 @@ fn new_remote_parser_rejects_bad_arity_before_connecting() {
         );
         assert!(stdout(&output).is_empty(), "{args:?}: unexpected stdout");
         assert!(
-            stderr(&output).contains("ytt -r:"),
+            stderr(&output).contains("rossignol -r:"),
             "{args:?}: stderr={}",
             stderr(&output)
         );
@@ -960,18 +960,18 @@ mod remote_owner {
                 for exchange in exchanges {
                     let conn = tokio::time::timeout(OWNER_IO_TIMEOUT, listener.accept())
                         .await
-                        .expect("timed out waiting for ytt remote connection")
-                        .expect("fake owner should accept ytt connection");
+                        .expect("timed out waiting for rossignol remote connection")
+                        .expect("fake owner should accept rossignol connection");
                     let mut request_line = String::new();
                     {
                         let mut reader = BufReader::new(&conn);
                         tokio::time::timeout(OWNER_IO_TIMEOUT, reader.read_line(&mut request_line))
                             .await
-                            .expect("timed out reading ytt request")
-                            .expect("fake owner should read ytt request");
+                            .expect("timed out reading rossignol request")
+                            .expect("fake owner should read rossignol request");
                     }
                     let request: RemoteRequest = serde_json::from_str(request_line.trim())
-                        .expect("ytt should send a valid one-shot request");
+                        .expect("rossignol should send a valid one-shot request");
                     assert_eq!(request.version, PROTOCOL_VERSION);
                     assert_eq!(request.token, DESCRIPTOR_TOKEN);
                     assert_eq!(request.command, exchange.command);
@@ -1027,8 +1027,8 @@ mod remote_owner {
 
                 let conn = tokio::time::timeout(OWNER_IO_TIMEOUT, listener.accept())
                     .await
-                    .expect("timed out waiting for ytt watch connection")
-                    .expect("fake watch owner should accept ytt connection");
+                    .expect("timed out waiting for rossignol watch connection")
+                    .expect("fake watch owner should accept rossignol connection");
                 let mut reader = BufReader::new(&conn);
                 let mut writer = &conn;
 
@@ -1037,8 +1037,8 @@ mod remote_owner {
                     .await
                     .expect("timed out reading watch Hello")
                     .expect("fake watch owner should read Hello");
-                let hello: HelloRequest =
-                    serde_json::from_str(line.trim()).expect("ytt watch should send a valid Hello");
+                let hello: HelloRequest = serde_json::from_str(line.trim())
+                    .expect("rossignol watch should send a valid Hello");
                 assert_eq!(hello.version, PROTOCOL_VERSION);
                 assert_eq!(hello.token, DESCRIPTOR_TOKEN);
                 assert_eq!(hello.hello.client, "ytt-cli-watch");
@@ -1063,7 +1063,7 @@ mod remote_owner {
                     .expect("timed out reading watch subscription")
                     .expect("fake watch owner should read subscription");
                 let subscribe: ClientFrame = serde_json::from_str(line.trim())
-                    .expect("ytt watch should send a valid subscription");
+                    .expect("rossignol watch should send a valid subscription");
                 assert_eq!(subscribe.id, 1);
                 assert_eq!(
                     subscribe.op,
@@ -1170,7 +1170,7 @@ mod remote_owner {
     }
 
     #[test]
-    fn actual_ytt_remote_cli_projects_owner_status_and_converts_queue_index() {
+    fn actual_rossignol_remote_cli_projects_owner_status_and_converts_queue_index() {
         let root = short_root("ok");
         clean_isolated_remote(&root);
         let instance = isolated_instance(
@@ -1365,7 +1365,7 @@ mod remote_owner {
     }
 
     #[test]
-    fn actual_ytt_watch_json_accepts_initial_event_before_reply_and_exits_on_goodbye() {
+    fn actual_rossignol_watch_json_accepts_initial_event_before_reply_and_exits_on_goodbye() {
         let root = short_root("watch");
         clean_isolated_remote(&root);
         let instance = isolated_instance(

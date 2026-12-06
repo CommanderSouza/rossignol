@@ -2,7 +2,7 @@
 //!
 //! Deliberately without a confirmation step. Publication never overwrites and never deletes — an
 //! occupied name is reported, not replaced — so there is nothing here for a user to undo, and
-//! `ytt server publish` omits the prompt for the same reason. Adding one on this surface only
+//! `rossignol server publish` omits the prompt for the same reason. Adding one on this surface only
 //! would make the two disagree about how dangerous the same operation is.
 
 use super::*;

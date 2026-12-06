@@ -277,7 +277,7 @@ pub enum DataCmd {
 /// Effects in the portable personal-data export domain.
 pub enum PersonalDataExportCmd {
     /// Project owned source state and write its sanitized snapshot off the UI loop. A remote
-    /// reply channel is carried only for `ytt data export`; the in-TUI button uses `None`.
+    /// reply channel is carried only for `rossignol data export`; the in-TUI button uses `None`.
     Export {
         directory: PathBuf,
         schema: u32,

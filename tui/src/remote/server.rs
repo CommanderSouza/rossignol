@@ -141,7 +141,7 @@ pub struct RemoteServer {
     /// [`start`] time rather than at bind time.
     endpoint: String,
     /// Whether this server publishes the *shared* instance descriptor. A `--new-instance`
-    /// secondary binds a private socket and never advertises itself to `ytt -r`.
+    /// secondary binds a private socket and never advertises itself to `rossignol -r`.
     owns_instance_file: bool,
     mode: InstanceMode,
     capabilities: Vec<String>,
@@ -165,7 +165,7 @@ impl RemoteServer {
     /// Spawn the accept loop, **then** publish the instance descriptor, and return the cleanup
     /// guard. Publishing only after the accept loop exists — and only when the caller is about
     /// to enter the reducer loop — closes the startup race where the descriptor advertised an
-    /// endpoint that nothing was yet accepting on, so a `ytt -r` fired during cold start saw a
+    /// endpoint that nothing was yet accepting on, so a `rossignol -r` fired during cold start saw a
     /// live descriptor but got no reply. Keep the returned guard alive for the whole session;
     /// dropping it removes the descriptor (and best-effort the socket).
     /// Returns the cleanup guard plus the session hub the host hands to its
@@ -401,8 +401,8 @@ fn bind(endpoint_name: &str) -> io::Result<Listener> {
 
 /// Decide whether to run as the controllable instance, and bind the socket if so.
 ///
-/// `new_instance` (from `ytt --new-instance`) skips detection entirely: it binds a
-/// pid-qualified endpoint and does **not** publish the shared descriptor, so `ytt -r`
+/// `new_instance` (from `rossignol --new-instance`) skips detection entirely: it binds a
+/// pid-qualified endpoint and does **not** publish the shared descriptor, so `rossignol -r`
 /// keeps targeting the primary.
 pub async fn bind_or_detect(new_instance: bool) -> BindOutcome {
     if new_instance {
@@ -473,7 +473,7 @@ pub async fn bind_or_detect(new_instance: bool) -> BindOutcome {
     };
 
     // Note: the instance descriptor is published in `RemoteServer::start`, after the accept
-    // loop is spawned — not here — so `ytt -r` never finds a descriptor before anything is
+    // loop is spawned — not here — so `rossignol -r` never finds a descriptor before anything is
     // accepting on it. We only bind the socket now (which is what the single-instance probe
     // checks); the socket alone, with no descriptor, is invisible to clients.
     let token = match endpoint::gen_token() {

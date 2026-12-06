@@ -36,7 +36,7 @@ impl DaemonEngine {
         )
         .map_err(|error| {
             format!(
-                "personal-data export is too large or complex to copy safely while ytt is running: {}. Stop the daemon, then run `ytt data export`, or reduce the saved metadata.",
+                "personal-data export is too large or complex to copy safely while rossignol is running: {}. Stop the daemon, then run `rossignol data export`, or reduce the saved metadata.",
                 error.detail()
             )
         })?;

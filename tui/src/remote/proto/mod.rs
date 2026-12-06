@@ -1,6 +1,6 @@
 //! Remote-control wire protocol: newline-delimited JSON over a per-user local socket.
 //!
-//! A `ytt -r <command>` client sends one [`RemoteRequest`] line and reads one
+//! A `rossignol -r <command>` client sends one [`RemoteRequest`] line and reads one
 //! [`RemoteResponse`] line (the frozen **one-shot** mode). The running instance
 //! authenticates the client with a per-run token it published in the [`InstanceFile`];
 //! the token guards against accidental / cross-user cross-talk (the real boundary is the
@@ -55,7 +55,7 @@ pub const PROTOCOL_VERSION: u8 = 8;
 /// what the owner can speak.
 pub const PROTOCOL_VERSION_V7: u8 = 7;
 
-/// Upper bound the one-shot `ytt -r` client reads for a single reply line. A `status` reply
+/// Upper bound the one-shot `rossignol -r` client reads for a single reply line. A `status` reply
 /// embeds the full queue (hard-capped at 999 items ⇒ ~150 KB worst case), so the historic
 /// 4 KB client bound rejected legitimate large-queue replies as malformed. Sized to the
 /// session-frame ceiling so the client read bound and the server's notion of a valid reply
@@ -189,7 +189,7 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
-/// A point-in-time view of playback for `ytt -r status` (and, later, `--json` bars).
+/// A point-in-time view of playback for `rossignol -r status` (and, later, `--json` bars).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusSnapshot {
     pub title: Option<String>,
@@ -372,7 +372,7 @@ fn speed_tenths(speed: f64) -> u16 {
 }
 
 impl StatusSnapshot {
-    /// One-line human rendering for `ytt -r status` (without `--json`).
+    /// One-line human rendering for `rossignol -r status` (without `--json`).
     pub fn human_line(&self) -> String {
         let state = if self.paused { "paused" } else { "playing" };
         let track = match (&self.title, &self.artist) {
@@ -394,7 +394,7 @@ impl StatusSnapshot {
     }
 }
 
-/// The on-disk descriptor a `ytt -r` client reads to find and authenticate to the running
+/// The on-disk descriptor a `rossignol -r` client reads to find and authenticate to the running
 /// instance. Written next to the socket in the per-user runtime dir, so client and server
 /// always agree on its location without consulting the data dir.
 #[derive(Debug, Clone, Serialize, Deserialize)]

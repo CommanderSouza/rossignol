@@ -591,7 +591,7 @@ impl super::RuntimeHandles {
                     app.set_status_error(format!("{}: {e}", "Player restart failed"));
                 } else if app.status.text.is_empty() {
                     if e.contains("mpv lifetime protection unavailable:") {
-                        app.set_status_error("mpv cannot be lifetime-protected — install mpv 0.33+ and run `ytt doctor`");
+                        app.set_status_error("mpv cannot be lifetime-protected — install mpv 0.33+ and run `rossignol doctor`");
                     } else {
                         app.set_status_error("Playback tool setup is required");
                     }

@@ -165,7 +165,7 @@ impl std::fmt::Display for PublishError {
         match self {
             Self::NotConfigured => write!(
                 formatter,
-                "no music folder is set; run `ytt server publish setup` first"
+                "no music folder is set; run `rossignol server publish setup` first"
             ),
             Self::TooManyPublishedTracks => write!(
                 formatter,

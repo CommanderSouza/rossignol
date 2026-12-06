@@ -71,7 +71,7 @@ pub(super) fn parse(args: &[String]) -> Result<DaemonCommand, ParseOutcome> {
             Ok(DaemonCommand::Stop)
         }
         other => Err(ParseOutcome::Invalid(format!(
-            "unknown command `{other}` (try `ytt daemon --help`)"
+            "unknown command `{other}` (try `rossignol daemon --help`)"
         ))),
     }
 }

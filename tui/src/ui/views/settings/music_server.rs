@@ -237,9 +237,9 @@ pub(crate) fn render_music_server(
 
 fn playback_report_attention_detail(count: usize) -> String {
     if count == 1 {
-        "1 report needs a decision.\nytt server scrobbles list".to_owned()
+        "1 report needs a decision.\nrossignol server scrobbles list".to_owned()
     } else {
-        format!("{count} reports need a decision.\nytt server scrobbles list")
+        format!("{count} reports need a decision.\nrossignol server scrobbles list")
     }
 }
 
@@ -250,7 +250,7 @@ fn playlist_create_attention_detail(count: usize, attention: &[PlaylistCreateAtt
         format!("Review {count} playlist creations")
     };
     attention.first().map_or_else(
-        || format!("{summary}\nytt server playlists pending"),
+        || format!("{summary}\nrossignol server playlists pending"),
         |pending| {
             format!(
                 "{summary}\n{}: {}",
@@ -299,10 +299,10 @@ fn history_health_label(
         MusicServerHistoryHealth::UpdatePassword
             if credential == Some(MusicServerCredentialMode::Password) =>
         {
-            "Update via: ytt server setup"
+            "Update via: rossignol server setup"
         }
         MusicServerHistoryHealth::UpdatePassword => {
-            "Update via: ytt server history enable --experimental"
+            "Update via: rossignol server history enable --experimental"
         }
     }
 }

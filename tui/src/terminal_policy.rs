@@ -2,7 +2,7 @@
 //!
 //! Vendored terminal crates cannot depend back on the application crate. Their matching parser
 //! limits are recorded in each fork's `PATCHES.md` and protected by fork tests; application code
-//! and `ytt doctor terminal --json` must use these values directly.
+//! and `rossignol doctor terminal --json` must use these values directly.
 
 use std::time::Duration;
 

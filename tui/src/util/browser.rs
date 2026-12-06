@@ -1,5 +1,5 @@
 //! Opening URLs in the system browser, shared by the TUI (About card, account
-//! connect flows) and one-shot CLI commands (`ytt auth …`).
+//! connect flows) and one-shot CLI commands (`rossignol auth …`).
 
 use std::io::Read;
 use std::process::{Command, Stdio};

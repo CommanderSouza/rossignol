@@ -1,4 +1,4 @@
-//! Audio-backend and mpv-lifetime diagnostics for `ytt doctor audio`.
+//! Audio-backend and mpv-lifetime diagnostics for `rossignol doctor audio`.
 
 use crate::config;
 
@@ -60,10 +60,10 @@ pub(super) fn run(verbose: bool) -> i32 {
     );
     println!(
         "  media controls: {}",
-        if status.media_controls_disabled_by_yututui {
-            "mpv disabled; yututui owns OS session"
+        if status.media_controls_disabled_by_rossignol {
+            "mpv disabled; Rossignol owns OS session"
         } else {
-            "mpv flag unsupported; yututui OS session still configured separately"
+            "mpv flag unsupported; Rossignol OS session still configured separately"
         }
     );
     println!(

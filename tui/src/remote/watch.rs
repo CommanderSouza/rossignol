@@ -1,4 +1,4 @@
-//! Read-only `ytt -r watch` client for protocol-v8 push sessions.
+//! Read-only `rossignol -r watch` client for protocol-v8 push sessions.
 //!
 //! This deliberately does not reuse the desktop gateway: the CLI opens one authenticated
 //! local-socket session, subscribes to the small read-only topic surface, and exits when that
@@ -52,7 +52,7 @@ where
         cancel_result = &mut cancel => match cancel_result {
             Ok(()) => EXIT_OK,
             Err(error) => {
-                eprintln!("ytt -r: could not listen for Ctrl-C: {error}");
+                eprintln!("rossignol -r: could not listen for Ctrl-C: {error}");
                 EXIT_TRANSPORT
             }
         },
@@ -64,7 +64,7 @@ async fn run_operation(topics: Vec<Topic>, json: bool, quiet: bool) -> i32 {
     let topics = match normalize_topics(topics) {
         Ok(topics) => topics,
         Err(error) => {
-            eprintln!("ytt -r: {}", error.message);
+            eprintln!("rossignol -r: {}", error.message);
             return error.exit_code();
         }
     };
@@ -72,30 +72,30 @@ async fn run_operation(topics: Vec<Topic>, json: bool, quiet: bool) -> i32 {
     let instance = match endpoint::read_current_instance() {
         Ok(instance) => instance,
         Err(error) => {
-            eprintln!("ytt -r: {error}");
+            eprintln!("rossignol -r: {error}");
             return EXIT_TRANSPORT;
         }
     };
     if instance.protocol_version < PROTOCOL_VERSION {
         eprintln!(
-            "ytt -r: watch requires protocol {PROTOCOL_VERSION} or newer (owner advertises {}).",
+            "rossignol -r: watch requires protocol {PROTOCOL_VERSION} or newer (owner advertises {}).",
             instance.protocol_version
         );
         return EXIT_USAGE;
     }
     if !has_events_capability(&instance.capabilities) {
-        eprintln!("ytt -r: the running ytt instance does not support watch events.");
+        eprintln!("rossignol -r: the running rossignol instance does not support watch events.");
         return EXIT_USAGE;
     }
 
     let Ok(name) = instance.endpoint.as_str().to_fs_name::<GenericFilePath>() else {
-        eprintln!("ytt -r: malformed endpoint in the instance descriptor.");
+        eprintln!("rossignol -r: malformed endpoint in the instance descriptor.");
         return EXIT_TRANSPORT;
     };
     let stream = match timeout(CONNECT_TIMEOUT, Stream::connect(name)).await {
         Ok(Ok(stream)) => stream,
         _ => {
-            eprintln!("ytt -r: could not reach ytt (it may have exited).");
+            eprintln!("rossignol -r: could not reach rossignol (it may have exited).");
             return EXIT_TRANSPORT;
         }
     };
@@ -120,7 +120,7 @@ async fn run_operation(topics: Vec<Topic>, json: bool, quiet: bool) -> i32 {
     {
         Ok(()) => EXIT_OK,
         Err(error) => {
-            eprintln!("ytt -r: {}", error.message);
+            eprintln!("rossignol -r: {}", error.message);
             error.exit_code()
         }
     }

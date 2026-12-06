@@ -15,7 +15,6 @@ impl App {
                 | ListeningControl::Edit
                 | ListeningControl::Overwrite
                 | ListeningControl::Delete
-                | ListeningControl::ClearPassport
                 | ListeningControl::ToggleResume
                 | ListeningControl::Restart
         ) && !self.listening_records_enabled()
@@ -34,7 +33,6 @@ impl App {
                 | ListeningControl::Edit
                 | ListeningControl::Overwrite
                 | ListeningControl::Delete
-                | ListeningControl::ClearPassport
         ) {
             dialog.edit_revision = dialog.revision;
         }
@@ -61,7 +59,7 @@ impl App {
                     dialog.detail_scroll = 0;
                 }
             }
-            ListeningControl::New if dialog.tab != ListeningTab::Passport => {
+            ListeningControl::New => {
                 dialog.editing = Some(ListeningEdit::New);
                 dialog.input.clear();
                 dialog.cursor = TextCursor::default();
@@ -71,10 +69,6 @@ impl App {
                     let input = match &row {
                         ListeningRow::Bookmark(bookmark) => bookmark.label.clone(),
                         ListeningRow::Preset(preset) => preset.name.clone(),
-                        ListeningRow::Visit { note, .. } => note
-                            .as_ref()
-                            .map(|note| note.note.clone())
-                            .unwrap_or_default(),
                         ListeningRow::Resume(_) => return Vec::new(),
                     };
                     dialog.editing = Some(ListeningEdit::Rename(row));
@@ -91,9 +85,6 @@ impl App {
                 if let Some(row) = selected {
                     dialog.editing = Some(ListeningEdit::Delete(row));
                 }
-            }
-            ListeningControl::ClearPassport if dialog.tab == ListeningTab::Passport => {
-                dialog.editing = Some(ListeningEdit::ClearPassport)
             }
             ListeningControl::Confirm => return self.commit_listening_editor(),
             ListeningControl::Activate => return self.activate_listening_row(selected),
@@ -124,10 +115,7 @@ impl App {
             return Vec::new();
         }
         let input = dialog.input.trim().to_owned();
-        if dialog.text_entry()
-            && input.is_empty()
-            && !matches!(edit, ListeningEdit::Rename(ListeningRow::Visit { .. }))
-        {
+        if dialog.text_entry() && input.is_empty() {
             self.listening_error("Enter a name".to_owned());
             return Vec::new();
         }
@@ -175,20 +163,6 @@ impl App {
                 preset.snapshot = self.streaming.taste.snapshot();
                 ListeningOperation::UpsertDjPreset { preset }
             }
-            ListeningEdit::Rename(ListeningRow::Visit { visit, .. }) => {
-                if input.is_empty() {
-                    ListeningOperation::DeletePassportNote {
-                        station_uuid: visit.station_uuid,
-                    }
-                } else {
-                    ListeningOperation::SetPassportNote {
-                        note: PassportNote {
-                            station_uuid: visit.station_uuid,
-                            note: input,
-                        },
-                    }
-                }
-            }
             ListeningEdit::Delete(ListeningRow::Bookmark(bookmark)) => {
                 ListeningOperation::DeleteBookmark {
                     bookmark_id: bookmark.bookmark_id,
@@ -199,12 +173,6 @@ impl App {
                     preset_id: preset.preset_id,
                 }
             }
-            ListeningEdit::Delete(ListeningRow::Visit { visit, .. }) => {
-                ListeningOperation::DeletePassportVisit {
-                    station_uuid: visit.station_uuid,
-                }
-            }
-            ListeningEdit::ClearPassport => ListeningOperation::ClearPassport,
             ListeningEdit::Delete(ListeningRow::Resume(candidate)) => {
                 let track = match candidate {
                     ResumeCandidate::Position(point) => point.track,
@@ -246,26 +214,6 @@ impl App {
                 self.jump_listening(clear.track, 0)
             }
             Some(ListeningRow::Preset(preset)) => self.apply_dj_preset(preset),
-            Some(ListeningRow::Visit { visit, .. }) => {
-                let id = format!("rad:{}", visit.station_uuid);
-                let song = self
-                    .library
-                    .radio_favorites
-                    .iter()
-                    .chain(self.library.radios.iter())
-                    .find(|song| song.video_id == id)
-                    .cloned();
-                if let Some(song) = song {
-                    self.overlays.listening = None;
-                    self.play_now(song)
-                } else {
-                    self.listening_error(
-                        "This station is not available locally. Find it again in Radio search."
-                            .to_owned(),
-                    );
-                    Vec::new()
-                }
-            }
             None => Vec::new(),
         }
     }

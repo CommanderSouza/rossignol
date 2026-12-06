@@ -1,7 +1,6 @@
 use super::*;
 use crate::listening::{
-    BookmarkRecord, DjPreset, ListeningOperation, ListeningProjection, PassportNote, PassportVisit,
-    ResumeCandidate,
+    BookmarkRecord, DjPreset, ListeningOperation, ListeningProjection, ResumeCandidate,
 };
 
 mod actions;
@@ -14,17 +13,15 @@ pub enum ListeningTab {
     #[default]
     Bookmarks,
     Presets,
-    Passport,
 }
 
 impl ListeningTab {
-    pub const ALL: [Self; 3] = [Self::Bookmarks, Self::Presets, Self::Passport];
+    pub const ALL: [Self; 2] = [Self::Bookmarks, Self::Presets];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Bookmarks => "Bookmarks",
             Self::Presets => "DJ presets",
-            Self::Passport => "Passport",
         }
     }
 }
@@ -41,7 +38,6 @@ pub enum ListeningControl {
     Delete,
     Restart,
     ToggleResume,
-    ClearPassport,
     Confirm,
     Cancel,
     Close,
@@ -59,10 +55,6 @@ pub enum ListeningRow {
     Bookmark(BookmarkRecord),
     Resume(ResumeCandidate),
     Preset(DjPreset),
-    Visit {
-        visit: PassportVisit,
-        note: Option<PassportNote>,
-    },
 }
 
 #[derive(Clone)]
@@ -72,7 +64,6 @@ pub enum ListeningEdit {
     Rename(ListeningRow),
     Overwrite(DjPreset),
     Delete(ListeningRow),
-    ClearPassport,
     Inspect(ListeningRow),
 }
 
@@ -274,7 +265,6 @@ impl App {
             Some(Action::ListeningDelete) => ListeningControl::Delete,
             Some(Action::ListeningRestart) => ListeningControl::Restart,
             Some(Action::ListeningToggleResume) => ListeningControl::ToggleResume,
-            Some(Action::ListeningClearPassport) => ListeningControl::ClearPassport,
             _ => ListeningControl::Noop,
         };
         self.listening_control(control)

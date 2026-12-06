@@ -5,7 +5,7 @@ use super::*;
 use crate::listening::{
     BookmarkId, BookmarkRecord, DjPreset, ListeningLoadReason, ListeningOperation,
     ListeningProjection, PendingSeekOutcome, PlaybackMemoryAction, ResumeClear, ResumePoint,
-    ResumeProvenance, portable_track, radio_station_target, resolve_portable_track,
+    ResumeProvenance, portable_track, resolve_portable_track,
 };
 
 fn monotonic_millis() -> u64 {
@@ -183,11 +183,9 @@ impl App {
         reason: ListeningLoadReason,
     ) {
         let track = portable_track(song, self.config.listening_local_scope.as_deref());
-        self.personal_state.listening.begin_track(
-            track.clone(),
-            song.is_radio_station(),
-            radio_station_target(song),
-        );
+        self.personal_state
+            .listening
+            .begin_track(track.clone(), song.is_radio_station());
         let projection = (self.listening_records_enabled()
             && self.config.effective_listening_resume()
             && reason.permits_automatic_resume()
@@ -213,9 +211,7 @@ impl App {
 
     pub(in crate::app) fn observe_listening_position(&mut self, seconds: f64) -> Vec<Cmd> {
         if !self.listening_records_enabled() {
-            self.personal_state
-                .listening
-                .observe_position_only(seconds, monotonic_millis());
+            self.personal_state.listening.observe_position_only(seconds);
             return Vec::new();
         }
         let actions = self.personal_state.listening.observe_position_secs(
@@ -421,27 +417,6 @@ impl App {
                     };
                     ListeningOperation::ClearResume {
                         clear: ResumeClear { track, provenance },
-                    }
-                }
-                PlaybackMemoryAction::RecordPassportVisit(station) => {
-                    let now = crate::signals::unix_now();
-                    let first = ListeningProjection::from_ledger(&self.personal_state.ledger)
-                        .ok()
-                        .and_then(|projection| {
-                            projection
-                                .passport_visits
-                                .get(&station.station_uuid)
-                                .cloned()
-                        })
-                        .map_or(now, |visit| visit.first_listened_at_unix.min(now));
-                    ListeningOperation::RecordPassportVisit {
-                        visit: crate::listening::PassportVisit {
-                            station_uuid: station.station_uuid,
-                            station_name: station.station_name,
-                            country_code: station.country_code,
-                            first_listened_at_unix: first,
-                            last_listened_at_unix: now,
-                        },
                     }
                 }
             };

@@ -19,7 +19,6 @@ enum ConflictKey<'a> {
     Bookmark(&'a str),
     Resume(&'a PortableTrackKey),
     Preset(&'a str),
-    Visit(&'a str),
 }
 
 fn conflict_key(row: &ListeningRow) -> ConflictKey<'_> {
@@ -27,7 +26,6 @@ fn conflict_key(row: &ListeningRow) -> ConflictKey<'_> {
         ListeningRow::Bookmark(bookmark) => ConflictKey::Bookmark(bookmark.bookmark_id.as_str()),
         ListeningRow::Resume(resume) => ConflictKey::Resume(&resume.track().key),
         ListeningRow::Preset(preset) => ConflictKey::Preset(preset.preset_id.as_str()),
-        ListeningRow::Visit { visit, .. } => ConflictKey::Visit(visit.station_uuid.as_str()),
     }
 }
 
@@ -82,7 +80,6 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let hint = match dialog.tab {
         ListeningTab::Bookmarks => "Saved points and unfinished tracks",
         ListeningTab::Presets => "Named recommendation preferences",
-        ListeningTab::Passport => "Stations heard for at least 30 seconds",
     };
     let conflict = dialog.rows.get(dialog.selected).is_some_and(|row| {
         dialog
@@ -187,9 +184,6 @@ fn render_rows(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: Rec
             ListeningTab::Presets => {
                 "No presets yet. Set your station preferences, then choose Save."
             }
-            ListeningTab::Passport => {
-                "Your listening journey starts here. Listen to a station for 30 seconds to add it."
-            }
         };
         frame.render_widget(
             Paragraph::new(wrapped(empty, area.width))
@@ -286,9 +280,6 @@ fn render_editor(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: R
         Some(ListeningEdit::Rename(_)) => "Edit the selected record",
         Some(ListeningEdit::Overwrite(_)) => "Replace this preset with your current preferences?",
         Some(ListeningEdit::Delete(_)) => "Delete this record on all synced devices?",
-        Some(ListeningEdit::ClearPassport) => {
-            "Clear all passport visits and notes on all synced devices?"
-        }
         Some(ListeningEdit::Inspect(_)) | None => return,
     };
     let rows = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).split(area);
@@ -359,9 +350,6 @@ fn render_controls(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area:
                 controls.push(("n Save", ListeningControl::New));
                 controls.push(("s Overwrite", ListeningControl::Overwrite));
             }
-            ListeningTab::Passport => {
-                controls.push(("C Clear all", ListeningControl::ClearPassport))
-            }
         }
         controls.push(("e Edit", ListeningControl::Edit));
         controls.push(("i Details", ListeningControl::Details));
@@ -405,7 +393,6 @@ fn control_key(app: &App, control: ListeningControl) -> String {
         ListeningControl::Delete => Action::ListeningDelete,
         ListeningControl::Restart => Action::ListeningRestart,
         ListeningControl::ToggleResume => Action::ListeningToggleResume,
-        ListeningControl::ClearPassport => Action::ListeningClearPassport,
         ListeningControl::Confirm => return "Enter".to_owned(),
         _ => return "Esc".to_owned(),
     };

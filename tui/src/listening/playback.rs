@@ -9,7 +9,6 @@ pub const AUTO_RESUME_MIN_DURATION_MS: u64 = 20 * 60 * 1_000;
 pub const USEFUL_POSITION_MS: u64 = 30 * 1_000;
 pub const COMPLETION_MARGIN_MS: u64 = 60 * 1_000;
 pub const RESUME_SAVE_INTERVAL_MS: u64 = 60 * 1_000;
-pub const PASSPORT_QUALIFY_MS: u64 = 30 * 1_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListeningLoadReason {
@@ -29,13 +28,6 @@ impl ListeningLoadReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StationVisitTarget {
-    pub station_uuid: String,
-    pub station_name: String,
-    pub country_code: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlaybackMemoryAction {
     SaveResume {
         track: PortableTrack,
@@ -44,7 +36,6 @@ pub enum PlaybackMemoryAction {
     ClearResume {
         track: PortableTrack,
     },
-    RecordPassportVisit(StationVisitTarget),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,17 +55,13 @@ pub enum PendingSeekOutcome {
 struct CurrentPlayback {
     track: PortableTrack,
     live: bool,
-    station: Option<StationVisitTarget>,
     seekable: Option<bool>,
     duration_ms: Option<u64>,
     position_ms: u64,
     position_confirmed: bool,
     paused: bool,
     buffering: bool,
-    last_observed_mono_ms: Option<u64>,
     last_resume_publish_mono_ms: Option<u64>,
-    passport_active_ms: u64,
-    passport_recorded: bool,
     resume_cleared: bool,
 }
 
@@ -121,12 +108,7 @@ impl ListeningPlaybackState {
         &self.playback_session_id
     }
 
-    pub fn begin_track(
-        &mut self,
-        track: PortableTrack,
-        live: bool,
-        station: Option<StationVisitTarget>,
-    ) {
+    pub fn begin_track(&mut self, track: PortableTrack, live: bool) {
         if self
             .pending_seek
             .as_ref()
@@ -138,17 +120,13 @@ impl ListeningPlaybackState {
         self.current = Some(CurrentPlayback {
             track,
             live,
-            station,
             seekable: None,
             duration_ms: None,
             position_ms: 0,
             position_confirmed: false,
             paused: false,
             buffering: false,
-            last_observed_mono_ms: None,
             last_resume_publish_mono_ms: None,
-            passport_active_ms: 0,
-            passport_recorded: false,
             resume_cleared: false,
         });
     }
@@ -174,7 +152,7 @@ impl ListeningPlaybackState {
         }
     }
 
-    pub fn observe_position_only(&mut self, position: f64, monotonic_ms: u64) {
+    pub fn observe_position_only(&mut self, position: f64) {
         let Some(current) = self.current.as_mut() else {
             return;
         };
@@ -183,7 +161,6 @@ impl ListeningPlaybackState {
         };
         current.position_ms = position_ms;
         current.position_confirmed = true;
-        current.last_observed_mono_ms = Some(monotonic_ms);
     }
 
     pub fn current_can_seek(&self) -> bool {
@@ -217,9 +194,6 @@ impl ListeningPlaybackState {
 
     pub fn observe_buffering(&mut self, buffering: bool) {
         if let Some(current) = self.current.as_mut() {
-            if current.buffering != buffering {
-                current.last_observed_mono_ms = None;
-            }
             current.buffering = buffering;
         }
     }
@@ -231,9 +205,6 @@ impl ListeningPlaybackState {
     ) -> Option<PlaybackMemoryAction> {
         let current = self.current.as_mut()?;
         let became_paused = paused && !current.paused;
-        if current.paused != paused {
-            current.last_observed_mono_ms = None;
-        }
         current.paused = paused;
         let action = became_paused
             .then(|| resume_snapshot(current, automatic_resume_enabled))
@@ -256,33 +227,10 @@ impl ListeningPlaybackState {
         let Some(position_ms) = seconds_to_ms(position) else {
             return Vec::new();
         };
-        let previous_position = current.position_ms;
-        let previous_confirmed = current.position_confirmed;
         current.position_ms = position_ms;
         current.position_confirmed = true;
 
-        let elapsed = current
-            .last_observed_mono_ms
-            .replace(monotonic_ms)
-            .map(|previous| monotonic_ms.saturating_sub(previous))
-            .unwrap_or(0)
-            .min(5_000);
-        let progressing = previous_confirmed
-            && position_ms > previous_position
-            && position_ms.saturating_sub(previous_position) <= elapsed.saturating_add(2_000);
-        if progressing && !current.paused && !current.buffering {
-            current.passport_active_ms = current.passport_active_ms.saturating_add(elapsed);
-        }
-
-        let mut actions = Vec::with_capacity(2);
-        if !current.passport_recorded
-            && current.passport_active_ms >= PASSPORT_QUALIFY_MS
-            && let Some(station) = current.station.clone()
-        {
-            current.passport_recorded = true;
-            actions.push(PlaybackMemoryAction::RecordPassportVisit(station));
-        }
-
+        let mut actions = Vec::with_capacity(1);
         let publish_due = current
             .last_resume_publish_mono_ms
             .is_none_or(|last| monotonic_ms.saturating_sub(last) >= RESUME_SAVE_INTERVAL_MS);
@@ -383,7 +331,6 @@ impl ListeningPlaybackState {
         if let Some(current) = self.current.as_mut() {
             current.position_ms = position_ms;
             current.position_confirmed = false;
-            current.last_observed_mono_ms = None;
         }
     }
 
@@ -494,18 +441,6 @@ fn local_safe_label(value: &str, fallback: &str) -> String {
     trimmed.to_owned()
 }
 
-pub fn radio_station_target(song: &Song) -> Option<StationVisitTarget> {
-    if !song.is_radio_station() {
-        return None;
-    }
-    let station_uuid = song.video_id.strip_prefix("rad:")?.to_owned();
-    (!station_uuid.is_empty()).then(|| StationVisitTarget {
-        station_uuid,
-        station_name: song.title.clone(),
-        country_code: song.radio_country_code.clone(),
-    })
-}
-
 pub fn format_listening_projection(projection: &ListeningProjection) -> String {
     const ROW_LIMIT: usize = 256;
     let mut rows = Vec::new();
@@ -528,14 +463,6 @@ pub fn format_listening_projection(projection: &ListeningProjection) -> String {
                 wire_label(&preset.name)
             ));
         }
-    }
-    for (uuid, visit) in &projection.passport_visits {
-        rows.push(format!(
-            "passport\t{}\t{}\t{}",
-            wire_label(uuid),
-            visit.country_code.as_deref().unwrap_or("--"),
-            wire_label(&visit.station_name),
-        ));
     }
     for state in projection.resumes.values() {
         for candidate in &state.candidates {
@@ -638,7 +565,7 @@ mod tests {
     #[test]
     fn resume_requires_confirmed_seekability_and_bounded_position() {
         let mut state = ListeningPlaybackState::default();
-        state.begin_track(track(), false, None);
+        state.begin_track(track(), false);
         state.observe_duration_secs(Some(1_800.0));
         assert!(state.observe_position_secs(120.0, 60_000, true).is_empty());
         state.observe_seekable(Some(true));
@@ -658,37 +585,6 @@ mod tests {
     }
 
     #[test]
-    fn passport_counts_only_active_confirmed_progress() {
-        let mut state = ListeningPlaybackState::default();
-        state.begin_track(
-            track(),
-            true,
-            Some(StationVisitTarget {
-                station_uuid: "station".to_owned(),
-                station_name: "Station".to_owned(),
-                country_code: Some("KR".to_owned()),
-            }),
-        );
-        state.observe_position_secs(1.0, 1_000, true);
-        state.observe_buffering(true);
-        assert!(state.observe_position_secs(21.0, 21_000, true).is_empty());
-        state.observe_buffering(false);
-        state.observe_paused(true, true);
-        assert!(state.observe_position_secs(31.0, 31_000, true).is_empty());
-        state.observe_paused(false, true);
-        assert!(state.observe_position_secs(41.0, 41_000, true).is_empty());
-        assert!(state.observe_position_secs(46.0, 46_000, true).is_empty());
-        assert!(state.observe_position_secs(51.0, 51_000, true).is_empty());
-        assert!(state.observe_position_secs(56.0, 56_000, true).is_empty());
-        assert!(state.observe_position_secs(61.0, 61_000, true).is_empty());
-        assert!(state.observe_position_secs(66.0, 66_000, true).is_empty());
-        assert!(matches!(
-            state.observe_position_secs(71.0, 71_000, true).as_slice(),
-            [PlaybackMemoryAction::RecordPassportVisit(_)]
-        ));
-    }
-
-    #[test]
     fn pending_seek_cancels_on_a_different_track() {
         let mut state = ListeningPlaybackState::default();
         let first = track();
@@ -698,7 +594,7 @@ mod tests {
             provider: "youtube".to_owned(),
             exact_catalog_id: "other".to_owned(),
         };
-        state.begin_track(other, false, None);
+        state.begin_track(other, false);
         state.observe_duration_secs(Some(1_800.0));
         state.observe_seekable(Some(true));
         assert!(state.take_ready_seek().is_none());
@@ -707,10 +603,10 @@ mod tests {
     #[test]
     fn admitted_restart_replaces_the_confirmed_position() {
         let mut state = ListeningPlaybackState::default();
-        state.begin_track(track(), false, None);
+        state.begin_track(track(), false);
         state.observe_duration_secs(Some(1_800.0));
         state.observe_seekable(Some(true));
-        state.observe_position_only(600.0, 1_000);
+        state.observe_position_only(600.0);
 
         state.note_restored_position(0);
 
@@ -723,7 +619,7 @@ mod tests {
         let mut state = ListeningPlaybackState::default();
         let track = track();
         state.request_seek(track.key.clone(), 600_000, ListeningLoadReason::Deliberate);
-        state.begin_track(track, false, None);
+        state.begin_track(track, false);
         state.observe_duration_secs(Some(300.0));
         state.observe_seekable(Some(true));
 

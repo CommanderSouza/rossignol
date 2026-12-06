@@ -424,7 +424,6 @@ impl App {
             match action {
                 Action::OpenBookmarks => return Some(self.open_listening(ListeningTab::Bookmarks)),
                 Action::OpenDjPresets => return Some(self.open_listening(ListeningTab::Presets)),
-                Action::OpenPassport => return Some(self.open_listening(ListeningTab::Passport)),
                 Action::ToggleHelp => {
                     self.overlays.help_visible = true;
                     self.bridges.help_scroll.reset();

@@ -44,7 +44,7 @@ fn first_open_requires_activation_without_upgrading_the_ledger() {
     let mut app = app();
     app.config.listening_records_enabled = Some(false);
     let schema = app.personal_state.ledger.schema_version;
-    assert!(app.open_listening(ListeningTab::Passport).is_empty());
+    assert!(app.open_listening(ListeningTab::Bookmarks).is_empty());
     assert!(!app.listening_records_enabled());
     assert!(matches!(
         app.overlays.listening.as_ref().unwrap().editing,

@@ -31,28 +31,6 @@ pub(super) fn project_rows(
             .flatten()
             .map(ListeningRow::Preset)
             .collect(),
-        ListeningTab::Passport => projection
-            .passport_visits
-            .into_values()
-            .flat_map(|visit| {
-                let notes = projection
-                    .passport_notes
-                    .get(&visit.station_uuid)
-                    .cloned()
-                    .unwrap_or_default();
-                if notes.is_empty() {
-                    vec![ListeningRow::Visit { visit, note: None }]
-                } else {
-                    notes
-                        .into_iter()
-                        .map(|note| ListeningRow::Visit {
-                            visit: visit.clone(),
-                            note: Some(note),
-                        })
-                        .collect()
-                }
-            })
-            .collect(),
     };
     rows.sort_by_key(ListeningRow::label);
     rows
@@ -64,9 +42,6 @@ impl ListeningRow {
             (Self::Bookmark(left), Self::Bookmark(right)) => left.bookmark_id == right.bookmark_id,
             (Self::Resume(left), Self::Resume(right)) => left.track().key == right.track().key,
             (Self::Preset(left), Self::Preset(right)) => left.preset_id == right.preset_id,
-            (Self::Visit { visit: left, .. }, Self::Visit { visit: right, .. }) => {
-                left.station_uuid == right.station_uuid
-            }
             _ => false,
         }
     }
@@ -89,11 +64,6 @@ impl ListeningRow {
                 format!("{} · {}", "Start from beginning", clear.track.title)
             }
             Self::Preset(preset) => preset.name.clone(),
-            Self::Visit { visit, .. } => format!(
-                "{}  {}",
-                visit.country_code.as_deref().unwrap_or("--"),
-                visit.station_name
-            ),
         }
     }
 
@@ -122,16 +92,6 @@ impl ListeningRow {
                 preset.snapshot.banned_tracks.len(),
                 "Excluded artists",
                 preset.snapshot.banned_artists.len()
-            ),
-            Self::Visit { visit, note } => format!(
-                "{}\n{} {} · {} {} UTC",
-                note.as_ref()
-                    .map(|note| note.note.as_str())
-                    .unwrap_or("Edit to add a station note"),
-                "First",
-                utc_date(visit.first_listened_at_unix),
-                "Last",
-                utc_date(visit.last_listened_at_unix),
             ),
         }
     }
@@ -165,20 +125,6 @@ impl ListeningRow {
     }
 }
 
-fn utc_date(seconds: i64) -> String {
-    let days = seconds.div_euclid(86_400) + 719_468;
-    let era = days.div_euclid(146_097);
-    let day_of_era = days - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month + 2) / 5 + 1;
-    let month = month + if month < 10 { 3 } else { -9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
-}
-
 pub fn timestamp(ms: u64) -> String {
     let seconds = ms / 1000;
     if seconds >= 3600 {
@@ -190,15 +136,5 @@ pub fn timestamp(ms: u64) -> String {
         )
     } else {
         format!("{}:{:02}", seconds / 60, seconds % 60)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn visit_dates_use_utc_calendar_boundaries() {
-        assert_eq!(super::utc_date(0), "1970-01-01");
-        assert_eq!(super::utc_date(1_709_164_800), "2024-02-29");
-        assert_eq!(super::utc_date(1_709_251_200), "2024-03-01");
     }
 }

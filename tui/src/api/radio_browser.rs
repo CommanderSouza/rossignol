@@ -21,7 +21,7 @@ pub fn is_valid_uuid(uuid: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// Normalize a station's two-letter country code for the listening passport.
+/// Normalize a station's two-letter country code.
 pub fn normalize_country_code(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.len() == 2 && trimmed.chars().all(|c| c.is_ascii_alphabetic()) {

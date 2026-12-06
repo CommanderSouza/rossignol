@@ -123,7 +123,6 @@ pub enum Action {
     StationForget,
     OpenBookmarks,
     OpenDjPresets,
-    OpenPassport,
     ListeningAdd,
     ListeningEdit,
     ListeningDetails,
@@ -131,7 +130,6 @@ pub enum Action {
     ListeningDelete,
     ListeningRestart,
     ListeningToggleResume,
-    ListeningClearPassport,
 }
 
 /// Stable id (for config keys) + English human label (for the editor
@@ -362,7 +360,6 @@ const ACTION_META: &[(Action, &str, &str)] = &[
         "Bookmarks and resume",
     ),
     (Action::OpenDjPresets, "open_dj_presets", "Saved DJ presets"),
-    (Action::OpenPassport, "open_passport", "Listening passport"),
     (Action::ListeningAdd, "listening_add", "Save a new record"),
     (
         Action::ListeningEdit,
@@ -393,11 +390,6 @@ const ACTION_META: &[(Action, &str, &str)] = &[
         Action::ListeningToggleResume,
         "listening_toggle_resume",
         "Toggle automatic resume",
-    ),
-    (
-        Action::ListeningClearPassport,
-        "listening_clear_passport",
-        "Clear listening passport",
     ),
 ];
 

@@ -125,7 +125,6 @@ pub fn default_bindings() -> Vec<(KeyContext, Action, Chord)> {
         (C::Listening, A::ListeningDelete, key(KeyCode::Delete)),
         (C::Listening, A::ListeningRestart, ch('r')),
         (C::Listening, A::ListeningToggleResume, ch('a')),
-        (C::Listening, A::ListeningClearPassport, ch('C')),
         // Library list commands.
         (C::Library, A::Confirm, key(KeyCode::Enter)),
         (C::Library, A::ToggleLocalMode, alt_shift('l')),

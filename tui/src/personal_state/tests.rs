@@ -677,7 +677,9 @@ fn crash_recovery_returns_only_the_old_or_complete_new_snapshot() {
         let candidate = append_listening(
             &candidate,
             None,
-            crate::listening::ListeningOperation::ClearPassport,
+            crate::listening::ListeningOperation::DeleteBookmark {
+                bookmark_id: crate::listening::BookmarkId::new("one").unwrap(),
+            },
             1,
         )
         .unwrap();

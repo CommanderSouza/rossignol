@@ -6,16 +6,14 @@ use crate::personal_state::{
 };
 
 use super::{
-    BookmarkId, BookmarkRecord, DjPreset, DjPresetId, ListeningOperation, PassportNote,
-    PassportVisit, ResumeCandidate, ResumePoint,
+    BookmarkId, BookmarkRecord, DjPreset, DjPresetId, ListeningOperation, ResumeCandidate,
+    ResumePoint,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ListeningProjection {
     pub bookmarks: BTreeMap<BookmarkId, Vec<BookmarkRecord>>,
     pub resumes: BTreeMap<PortableTrackKey, ResumeState>,
-    pub passport_visits: BTreeMap<String, PassportVisit>,
-    pub passport_notes: BTreeMap<String, Vec<PassportNote>>,
     pub dj_presets: BTreeMap<DjPresetId, Vec<DjPreset>>,
 }
 
@@ -43,9 +41,6 @@ impl ListeningProjection {
         state.validate()?;
         let mut bookmarks = BTreeMap::<BookmarkId, Vec<CrudRevision<BookmarkRecord>>>::new();
         let mut resumes = BTreeMap::<PortableTrackKey, Vec<Revision<ResumeCandidate>>>::new();
-        let mut visits = BTreeMap::<String, Vec<CrudRevision<PassportVisit>>>::new();
-        let mut notes = BTreeMap::<String, Vec<CrudRevision<PassportNote>>>::new();
-        let mut passport_clears = Vec::<Revision<()>>::new();
         let mut presets = BTreeMap::<DjPresetId, Vec<CrudRevision<DjPreset>>>::new();
 
         for envelope in &state.operations {
@@ -76,25 +71,6 @@ impl ListeningProjection {
                         Revision::from_envelope(envelope, ResumeCandidate::Clear(clear.clone())),
                     );
                 }
-                ListeningOperation::RecordPassportVisit { visit } => push_revision(
-                    visits.entry(visit.station_uuid.clone()).or_default(),
-                    Revision::from_envelope(envelope, CrudValue::Present(visit.clone())),
-                ),
-                ListeningOperation::DeletePassportVisit { station_uuid } => push_revision(
-                    visits.entry(station_uuid.clone()).or_default(),
-                    Revision::from_envelope(envelope, CrudValue::Deleted),
-                ),
-                ListeningOperation::SetPassportNote { note } => insert_crud(
-                    notes.entry(note.station_uuid.clone()).or_default(),
-                    Revision::from_envelope(envelope, CrudValue::Present(note.clone())),
-                ),
-                ListeningOperation::DeletePassportNote { station_uuid } => insert_crud(
-                    notes.entry(station_uuid.clone()).or_default(),
-                    Revision::from_envelope(envelope, CrudValue::Deleted),
-                ),
-                ListeningOperation::ClearPassport => {
-                    insert_revision(&mut passport_clears, Revision::from_envelope(envelope, ()))
-                }
                 ListeningOperation::UpsertDjPreset { preset } => insert_crud(
                     presets.entry(preset.preset_id.clone()).or_default(),
                     Revision::from_envelope(envelope, CrudValue::Present(preset.clone())),
@@ -103,11 +79,9 @@ impl ListeningProjection {
                     presets.entry(preset_id.clone()).or_default(),
                     Revision::from_envelope(envelope, CrudValue::Deleted),
                 ),
+                ListeningOperation::Ignored => {}
             }
         }
-
-        apply_global_visit_deletes(&mut visits, &passport_clears);
-        apply_global_deletes(&mut notes, &passport_clears);
 
         Ok(Self {
             bookmarks: visible_maps(bookmarks),
@@ -125,11 +99,6 @@ impl ListeningProjection {
                     ))
                 })
                 .collect(),
-            passport_visits: visits
-                .into_iter()
-                .filter_map(|(key, revisions)| merge_visits(revisions).map(|visit| (key, visit)))
-                .collect(),
-            passport_notes: visible_maps(notes),
             dj_presets: visible_maps(presets),
         })
     }
@@ -221,73 +190,6 @@ fn visible_maps<K: Ord, T>(maps: BTreeMap<K, Vec<CrudRevision<T>>>) -> BTreeMap<
             (!values.is_empty()).then_some((key, values))
         })
         .collect()
-}
-
-fn apply_global_deletes<K: Ord, T>(
-    maps: &mut BTreeMap<K, Vec<CrudRevision<T>>>,
-    clears: &[Revision<()>],
-) {
-    for revisions in maps.values_mut() {
-        for clear in clears {
-            insert_crud(
-                revisions,
-                Revision {
-                    stamp: clear.stamp.clone(),
-                    operation_id: clear.operation_id.clone(),
-                    value: CrudValue::Deleted,
-                },
-            );
-        }
-    }
-}
-
-fn apply_global_visit_deletes<K: Ord, T>(
-    maps: &mut BTreeMap<K, Vec<CrudRevision<T>>>,
-    clears: &[Revision<()>],
-) {
-    for revisions in maps.values_mut() {
-        for clear in clears {
-            push_revision(
-                revisions,
-                Revision {
-                    stamp: clear.stamp.clone(),
-                    operation_id: clear.operation_id.clone(),
-                    value: CrudValue::Deleted,
-                },
-            );
-        }
-    }
-}
-
-fn merge_visits(mut revisions: Vec<CrudRevision<PassportVisit>>) -> Option<PassportVisit> {
-    sort_revisions(&mut revisions);
-    let deletes = revisions
-        .iter()
-        .filter(|row| matches!(&row.value, CrudValue::Deleted))
-        .map(|row| row.stamp.clone())
-        .collect::<Vec<_>>();
-    let mut visits = revisions.into_iter().filter_map(|row| match row.value {
-        CrudValue::Present(visit)
-            if deletes.iter().all(|delete| row.stamp.happens_after(delete)) =>
-        {
-            Some(visit)
-        }
-        CrudValue::Present(_) | CrudValue::Deleted => None,
-    });
-    let mut merged = visits.next()?;
-    for visit in visits {
-        merged.first_listened_at_unix = merged
-            .first_listened_at_unix
-            .min(visit.first_listened_at_unix);
-        merged.last_listened_at_unix = merged
-            .last_listened_at_unix
-            .max(visit.last_listened_at_unix);
-        merged.station_name = visit.station_name;
-        if visit.country_code.is_some() {
-            merged.country_code = visit.country_code;
-        }
-    }
-    Some(merged)
 }
 
 fn sort_revisions<T>(revisions: &mut [Revision<T>]) {

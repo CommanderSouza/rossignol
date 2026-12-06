@@ -370,9 +370,6 @@ impl App {
             MouseTarget::Global(Action::OpenDjPresets) => {
                 self.open_listening(ListeningTab::Presets)
             }
-            MouseTarget::Global(Action::OpenPassport) => {
-                self.open_listening(ListeningTab::Passport)
-            }
             MouseTarget::Global(Action::ToggleHelp) => {
                 self.overlays.help_visible = true;
                 self.overlays.mouse_help_visible = false;

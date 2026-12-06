@@ -5,7 +5,6 @@ use crate::streaming::TasteSnapshot;
 
 const ID_CHARS_MAX: usize = 256;
 const LABEL_CHARS_MAX: usize = 256;
-const NOTE_CHARS_MAX: usize = 1_024;
 
 macro_rules! string_id {
     ($name:ident, $field:literal) => {
@@ -92,24 +91,6 @@ impl ResumeCandidate {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PassportVisit {
-    pub station_uuid: String,
-    pub station_name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub country_code: Option<String>,
-    pub first_listened_at_unix: i64,
-    pub last_listened_at_unix: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PassportNote {
-    pub station_uuid: String,
-    pub note: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct DjPreset {
     pub preset_id: DjPresetId,
     pub name: String,
@@ -119,17 +100,28 @@ pub struct DjPreset {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "type", deny_unknown_fields)]
 pub enum ListeningOperation {
-    UpsertBookmark { bookmark: BookmarkRecord },
-    DeleteBookmark { bookmark_id: BookmarkId },
-    SetResume { point: ResumePoint },
-    ClearResume { clear: ResumeClear },
-    RecordPassportVisit { visit: PassportVisit },
-    DeletePassportVisit { station_uuid: String },
-    SetPassportNote { note: PassportNote },
-    DeletePassportNote { station_uuid: String },
-    ClearPassport,
-    UpsertDjPreset { preset: DjPreset },
-    DeleteDjPreset { preset_id: DjPresetId },
+    UpsertBookmark {
+        bookmark: BookmarkRecord,
+    },
+    DeleteBookmark {
+        bookmark_id: BookmarkId,
+    },
+    SetResume {
+        point: ResumePoint,
+    },
+    ClearResume {
+        clear: ResumeClear,
+    },
+    UpsertDjPreset {
+        preset: DjPreset,
+    },
+    DeleteDjPreset {
+        preset_id: DjPresetId,
+    },
+    /// Any operation type this build does not know (for example records written by older
+    /// versions). It is kept in the ledger and has no effect on the projection.
+    #[serde(other)]
+    Ignored,
 }
 
 impl ListeningOperation {
@@ -141,15 +133,9 @@ impl ListeningOperation {
             }
             Self::SetResume { point } => point.validate(),
             Self::ClearResume { clear } => clear.validate(),
-            Self::RecordPassportVisit { visit } => visit.validate(),
-            Self::DeletePassportVisit { station_uuid }
-            | Self::DeletePassportNote { station_uuid } => {
-                validate_id("station UUID", station_uuid)
-            }
-            Self::SetPassportNote { note } => note.validate(),
-            Self::ClearPassport => Ok(()),
             Self::UpsertDjPreset { preset } => preset.validate(),
             Self::DeleteDjPreset { preset_id } => validate_id("DJ preset id", preset_id.as_str()),
+            Self::Ignored => Ok(()),
         }
     }
 }
@@ -182,30 +168,6 @@ impl ResumeClear {
     pub fn validate(&self) -> Result<(), PersonalStateError> {
         validate_track(&self.track)?;
         self.provenance.validate()
-    }
-}
-
-impl PassportVisit {
-    pub fn validate(&self) -> Result<(), PersonalStateError> {
-        validate_id("station UUID", &self.station_uuid)?;
-        validate_text("station name", &self.station_name, LABEL_CHARS_MAX, false)?;
-        if let Some(country_code) = &self.country_code
-            && (country_code.len() != 2
-                || !country_code.bytes().all(|byte| byte.is_ascii_uppercase()))
-        {
-            return Err(invalid("country code must be two uppercase ASCII letters"));
-        }
-        if self.first_listened_at_unix > self.last_listened_at_unix {
-            return Err(invalid("passport visit timestamps are reversed"));
-        }
-        Ok(())
-    }
-}
-
-impl PassportNote {
-    pub fn validate(&self) -> Result<(), PersonalStateError> {
-        validate_id("station UUID", &self.station_uuid)?;
-        validate_text("passport note", &self.note, NOTE_CHARS_MAX, false)
     }
 }
 

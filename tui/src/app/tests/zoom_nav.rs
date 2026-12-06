@@ -316,9 +316,9 @@ fn nav_arrows_hollow_at_first_and_last_tab() {
     );
     assert!(top.contains('▶'), "right arrow stays filled: {top:?}");
 
-    // Last tab (DJAI): can't go right — the right arrow renders hollow.
-    app.mode = Mode::Ai;
-    let (_, top) = render_at(&app, 40, crate::ui::layout::MINI_MIN_H);
+    // Last tab (Settings): can't go right — the right arrow renders hollow.
+    app.open_settings();
+    let (_, top) = render_at(&app, 40, 30);
     assert!(
         top.contains('▷') && !top.contains('▶'),
         "last tab: right arrow should be hollow: {top:?}"

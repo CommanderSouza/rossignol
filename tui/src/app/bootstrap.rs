@@ -121,6 +121,7 @@ impl App {
     pub fn apply_config(&mut self, cfg: &Config) {
         let animations_were_on = self.animations().master;
         self.audio.preset = cfg.eq_preset;
+        self.zoom.set(cfg.effective_text_zoom());
         self.audio.bands = cfg.effective_eq_bands();
         self.audio.normalize = cfg.effective_normalize();
         self.playback.speed = cfg.effective_speed();

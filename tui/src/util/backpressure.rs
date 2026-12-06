@@ -34,11 +34,6 @@ pub const OWNER_EVENT_QUEUE: QueuePolicy = QueuePolicy::Bounded {
     capacity: 4096,
 };
 
-pub const DAEMON_EVENT_QUEUE: QueuePolicy = QueuePolicy::Bounded {
-    name: "daemon-events",
-    capacity: 4096,
-};
-
 pub const PLAYER_CMD_QUEUE: QueuePolicy = QueuePolicy::Bounded {
     name: "player-cmd",
     capacity: 256,
@@ -100,7 +95,6 @@ mod tests {
         assert_eq!(DOWNLOAD_QUEUE.capacity(), Some(128));
         assert_eq!(RESOLVER_QUEUE.capacity(), Some(64));
         assert_eq!(OWNER_EVENT_QUEUE.capacity(), Some(4096));
-        assert_eq!(DAEMON_EVENT_QUEUE.capacity(), Some(4096));
         assert_eq!(PLAYER_CMD_QUEUE.capacity(), Some(256));
         assert_eq!(ART_RESIZE_QUEUE.capacity(), Some(8));
         assert_eq!(MEDIA_ARTWORK_QUEUE.capacity(), Some(128));

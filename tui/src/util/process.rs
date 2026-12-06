@@ -17,8 +17,6 @@ const STDERR_TAIL_MAX: usize = 8 * 1024;
 pub enum ProcessProfile {
     /// mpv/yt-dlp media playback and stream resolution.
     Media,
-    /// The background `rossignol daemon serve` process.
-    Daemon,
     /// Networked yt-dlp commands.
     YtDlp,
     /// OS browser opener (`open`, `xdg-open`, `cmd /C start`).
@@ -589,7 +587,7 @@ fn should_inherit(key: &str, profile: ProcessProfile) -> bool {
 
     if matches!(
         profile,
-        ProcessProfile::Media | ProcessProfile::Daemon | ProcessProfile::YtDlp
+        ProcessProfile::Media | ProcessProfile::YtDlp
     ) && matches!(
         upper.as_str(),
         "HTTP_PROXY" | "HTTPS_PROXY" | "ALL_PROXY" | "NO_PROXY"
@@ -597,24 +595,9 @@ fn should_inherit(key: &str, profile: ProcessProfile) -> bool {
         return true;
     }
 
-    if matches!(profile, ProcessProfile::Daemon)
-        && matches!(
-            upper.as_str(),
-            "RUST_LOG"
-                | "YTM_MPV_EXTRA"
-                | "YTM_NO_MEDIA_SESSION"
-                | "YTM_YTDLP"
-                | "YTM_MPV"
-                | "YTM_YTDLP_USER_CONFIG"
-        )
-    {
-        return true;
-    }
-
     if matches!(
         profile,
         ProcessProfile::Media
-            | ProcessProfile::Daemon
             | ProcessProfile::DesktopOpen
             | ProcessProfile::Clipboard
     ) && matches!(
@@ -760,28 +743,8 @@ mod tests {
         assert!(should_inherit("HOME", ProcessProfile::Media));
         assert!(should_inherit("USER", ProcessProfile::DesktopOpen));
         assert!(should_inherit("USERNAME", ProcessProfile::DesktopOpen));
-        assert!(should_inherit("XDG_RUNTIME_DIR", ProcessProfile::Daemon));
+        assert!(should_inherit("XDG_RUNTIME_DIR", ProcessProfile::Media));
         assert!(should_inherit("HTTPS_PROXY", ProcessProfile::YtDlp));
-        assert!(should_inherit("YTM_MPV_EXTRA", ProcessProfile::Daemon));
-        assert!(should_inherit("RUST_LOG", ProcessProfile::Daemon));
-        // Reaches the spawned daemon child (env is otherwise cleared) so a headless
-        // launch can disable the OS media session; daemon-scoped like YTM_MPV_EXTRA.
-        assert!(should_inherit(
-            "YTM_NO_MEDIA_SESSION",
-            ProcessProfile::Daemon
-        ));
-        assert!(!should_inherit(
-            "YTM_NO_MEDIA_SESSION",
-            ProcessProfile::YtDlp
-        ));
-        // Tool-path overrides must survive into the daemon child (env is cleared),
-        // or `YTM_YTDLP`/`YTM_MPV` would silently stop applying in daemon mode.
-        assert!(should_inherit("YTM_YTDLP", ProcessProfile::Daemon));
-        assert!(should_inherit("YTM_MPV", ProcessProfile::Daemon));
-        assert!(should_inherit(
-            "YTM_YTDLP_USER_CONFIG",
-            ProcessProfile::Daemon
-        ));
         assert!(!should_inherit("YTM_YTDLP", ProcessProfile::YtDlp));
         assert!(!should_inherit(
             "YTM_YTDLP_USER_CONFIG",

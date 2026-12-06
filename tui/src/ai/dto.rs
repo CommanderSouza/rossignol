@@ -10,8 +10,8 @@ pub struct PlaylistInfo {
 
 /// A read-only owner-state snapshot handed to the DJAI actor with each prompt.
 ///
-/// Keeping this DTO in the AI domain lets both the interactive app and the daemon
-/// construct snapshots without making the leaf actor depend on either owner.
+/// Keeping this DTO in the AI domain lets the app construct snapshots without making the
+/// leaf actor depend on it.
 #[derive(Debug, Clone)]
 pub struct AiContext {
     /// "Title — Artist" of the current track, if any.

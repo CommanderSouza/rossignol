@@ -1,4 +1,4 @@
-//! Delivery policies shared by the standalone TUI and daemon owner loops.
+//! Delivery policies used by the TUI owner loop.
 //!
 //! Only event domains with identical semantics belong here. AI streaming picks and lyrics
 //! intentionally have owner-specific stale handling, so their policies remain beside each

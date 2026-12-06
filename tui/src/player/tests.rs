@@ -210,18 +210,6 @@ fn admitted_media_projection_is_fail_closed_without_mutating_physical_runtime() 
     assert_eq!(stopped.file_generation, None);
     assert_eq!(stopped.file_cache_bytes, 0);
     assert_eq!(stopped.policy_revision, 9);
-    let raw = handle.long_form_seek_runtime_status();
-    assert_eq!(
-        raw.status.effective,
-        long_form_seek::CacheEffectiveState::DiskActive
-    );
-    assert_eq!(raw.status.file_generation, Some(1));
-    assert_eq!(raw.status.file_cache_bytes, 4096);
-    assert_eq!(
-        raw.last_failure,
-        Some(long_form_seek::CacheReason::ProbeFailed)
-    );
-    assert_eq!(raw.last_cleanup_ms, Some(25));
 }
 
 #[test]

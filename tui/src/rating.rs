@@ -1,4 +1,4 @@
-//! Shared tri-state rating reducer used by both interactive and daemon owners.
+//! Shared tri-state rating reducer for the interactive owner.
 
 use crate::api::Song;
 use crate::library::Library;

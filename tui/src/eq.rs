@@ -22,8 +22,7 @@ pub fn band_label(i: usize) -> String {
     format!("eq{i}")
 }
 
-/// Per-band gain limits (dB) — the single source the TUI EQ sliders and the headless
-/// daemon's band clamp both apply.
+/// Per-band gain limits (dB) — the single source the TUI EQ sliders apply.
 pub const BAND_GAIN_MIN: f64 = -12.0;
 pub const BAND_GAIN_MAX: f64 = 12.0;
 

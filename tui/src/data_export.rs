@@ -32,7 +32,6 @@ pub(crate) mod offline;
 mod personal_state;
 mod publish;
 mod unix_private;
-pub(crate) use offline::load_playlists_read_only;
 pub(crate) use personal_state::reconcile_v2_sources;
 pub use personal_state::{
     export_personal_state_from_sources, export_personal_state_snapshot, export_v2_from_sources,

@@ -1,7 +1,7 @@
 use rossignol::{
     api::Song,
     cli_capability::{OneShotCommand, collect_lossy_cli_args, interactive_persistence_capability},
-    daemon, doctor, local, persist, player, remote, second_launch,
+    doctor, local, persist, player, remote, second_launch,
     terminal_runtime::{self, StartupTrace},
     tools, tui, zoom,
 };
@@ -159,7 +159,6 @@ fn run() -> Result<()> {
                 println!();
                 println!("Usage: {bin} [OPTIONS] [--] [AUDIO_FILE|FOLDER ...]");
                 println!("       {bin} -r <command>     Control a running instance");
-                println!("       {bin} daemon <command> Manage the headless music daemon");
                 println!("       {bin} data <cmd>       Export portable personal data");
                 println!("       {bin} server <cmd>     Connect an OpenSubsonic music server");
                 println!("       {bin} doctor [-v]      Check your environment and exit");
@@ -190,11 +189,6 @@ fn run() -> Result<()> {
             "-r" | "--remote" => {
                 let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
                 std::process::exit(remote::client::run(&rest));
-            }
-            // Headless daemon entrypoints must run before any TUI/terminal setup.
-            "daemon" => {
-                let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
-                std::process::exit(daemon::run_cli(&rest));
             }
             // Portable settings/library export. This one-shot path never initializes the TUI;
             // it delegates to a capable live owner or snapshots persisted state when offline.

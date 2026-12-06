@@ -859,14 +859,6 @@ impl PlayerHandle {
         status
     }
 
-    /// Raw physical-player cache diagnostics, including cleanup work for an older generation.
-    pub(crate) fn long_form_seek_runtime_status(&self) -> LongFormSeekRuntimeStatus {
-        self.long_form_seek_status
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .runtime
-    }
-
     pub fn event_is_current(&self, event: &PlayerEvent) -> bool {
         event
             .file_generation()

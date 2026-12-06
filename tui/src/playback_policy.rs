@@ -1,7 +1,7 @@
 //! Compatibility facade for pure playback policy now owned by the internal core crate.
 //!
-//! The App and daemon intentionally keep this path stable while their shared, side-effect-free
-//! rules live below both owners in `yututui-core`.
+//! The App keeps this path stable while the side-effect-free rules live below it in
+//! `yututui-core`.
 
 pub use yututui_core::playback::*;
 

@@ -58,7 +58,7 @@ pub struct Queue {
 
 /// A point-in-time copy of the queue's playable state.
 ///
-/// `SessionCache` persists this so a later TUI or daemon can resume the actual queue, not just
+/// `SessionCache` persists this so a later TUI launch can resume the actual queue, not just
 /// the most recent history item. Fields are crate-visible for that persistence boundary; restore
 /// still goes through [`Queue::restore_snapshot`], which validates the order/cursor.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -134,8 +134,8 @@ impl Queue {
     }
 
     /// Test-only: pin the shuffle RNG so two queues driven by the same command script
-    /// produce identical permutations (the App↔Daemon parity harness needs shuffle to
-    /// be deterministic across owners; the policy itself is what's under test).
+    /// produce identical permutations (tests need shuffle to be deterministic; the policy
+    /// itself is what's under test).
     #[cfg(test)]
     pub(crate) fn seed_rng(&mut self, seed: u64) {
         self.rng = fastrand::Rng::with_seed(seed);
@@ -601,8 +601,7 @@ impl Queue {
     /// drag-reorder), keeping the same track current. Pure order change: membership,
     /// the current track, and playback position are untouched — `position_epoch` never
     /// bumps here. Returns `None` when either position is out of range; a no-op move
-    /// (`from == to`) succeeds without a revision bump. Shared by both owners
-    /// (App + daemon) so the parity harness compares one implementation.
+    /// (`from == to`) succeeds without a revision bump. Used by the App.
     pub fn move_item(&mut self, from: usize, to: usize) -> Option<()> {
         if from >= self.order.len() || to >= self.order.len() {
             return None;

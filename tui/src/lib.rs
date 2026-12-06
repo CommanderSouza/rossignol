@@ -11,7 +11,6 @@ pub mod artwork;
 pub mod cli_capability;
 pub mod config;
 pub mod crossfade;
-pub mod daemon;
 pub mod data_export;
 pub mod data_import;
 pub mod deps;

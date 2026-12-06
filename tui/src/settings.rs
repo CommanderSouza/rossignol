@@ -567,7 +567,7 @@ pub(crate) fn set_first_local_root(cfg: &mut Config, path: &str, recursive: bool
 }
 
 // Band gain limits + clamp live in `eq`; speed/seek clamps live in `config`. Each is the
-// single source both the TUI controls and the headless daemon apply. Re-exported so
+// single source the TUI controls apply. Re-exported so
 // existing `settings::clamp_band` / `settings::clamp_speed` / `settings::clamp_seek_seconds`
 // call sites keep resolving.
 pub use crate::config::{clamp_seek_seconds, clamp_speed};

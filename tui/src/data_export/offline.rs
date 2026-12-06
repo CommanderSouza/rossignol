@@ -518,32 +518,9 @@ pub(crate) fn load_sources() -> Result<OfflineSources, ExportError> {
     load_sources_at(SourcePaths::resolved())
 }
 
-/// Load only the daemon-owned playlist store without invoking its recovery/defaulting loader.
-pub(crate) fn load_playlists_read_only(
-    live_estimated_bytes: usize,
-) -> Result<Playlists, ExportError> {
-    let path = crate::playlists::playlists_path();
-    let path = required_path("playlists", path.as_deref())?;
-    load_playlists_at_with_prior_budget(path, live_estimated_bytes)
-}
-
 #[cfg(test)]
 fn load_playlists_at(path: &Path) -> Result<Playlists, ExportError> {
     load_store("playlists", path, PLAYLISTS_MAX_BYTES, StoreKind::Playlists)
-}
-
-fn load_playlists_at_with_prior_budget(
-    path: &Path,
-    prior_estimate: usize,
-) -> Result<Playlists, ExportError> {
-    load_store_parsed(
-        "playlists",
-        path,
-        PLAYLISTS_MAX_BYTES,
-        StoreKind::Playlists,
-        prior_estimate,
-    )
-    .map(|loaded| loaded.value)
 }
 
 fn load_sources_at(paths: SourcePaths) -> Result<OfflineSources, ExportError> {
@@ -981,22 +958,6 @@ mod tests {
             playlists.list()[0].songs.len(),
             super::super::live::PLAYLIST_TRACK_LIMIT + 1
         );
-        assert_eq!(fs::read(&path).expect("store remains unchanged"), bytes);
-        fs::remove_dir_all(root).expect("cleanup");
-    }
-
-    #[test]
-    fn daemon_playlist_loader_combines_live_and_disk_allocation_budgets() {
-        let root = test_directory("daemon-combined-budget");
-        let path = root.join("playlists.json");
-        let bytes = serde_json::to_vec(&Playlists::default()).expect("playlist JSON");
-        fs::write(&path, &bytes).expect("write playlists");
-
-        let error =
-            load_playlists_at_with_prior_budget(&path, super::super::live::CLONE_BUDGET_BYTES)
-                .expect_err("daemon playlist load must share the live clone budget");
-
-        assert!(error.to_string().contains("combined decoded stores"));
         assert_eq!(fs::read(&path).expect("store remains unchanged"), bytes);
         fs::remove_dir_all(root).expect("cleanup");
     }

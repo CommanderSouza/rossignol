@@ -112,10 +112,6 @@ impl From<Option<String>> for ResolveOutcome {
     }
 }
 
-/// Owner-facing notice for [`ResolverEvent::CookiesRejected`] where no localized UI exists.
-pub(crate) const REJECTED_COOKIES_NOTICE: &str =
-    "YouTube cookies have expired; export fresh cookies from your browser";
-
 /// yt-dlp's warning when the YouTube session cookies it was given no longer authenticate.
 const REJECTED_COOKIES_WARNING: &str = "account cookies are no longer valid";
 

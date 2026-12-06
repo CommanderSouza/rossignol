@@ -382,7 +382,7 @@ pub(super) fn start(
             Err(failure.error_snapshot().unwrap_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "terminal liveness startup check exceeded 8250 ms; use `rossignol daemon` for background playback",
+                    "terminal liveness startup check exceeded 8250 ms",
                 )
             }))
         }

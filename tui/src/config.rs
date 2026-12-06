@@ -66,8 +66,7 @@ pub const SEEK_SECONDS_MAX: f64 = 60.0;
 pub const SEEK_SECONDS_DEFAULT: f64 = 10.0;
 
 /// Clamp/round a playback-speed multiplier to one decimal within the supported range. The
-/// single source of this rule — both the TUI (`settings`, re-exported) and the headless
-/// daemon (`daemon::engine`) apply it, so a bound change here can't drift between them.
+/// single source of this rule, applied by the TUI (`settings`, re-exported).
 pub fn clamp_speed(s: f64) -> f64 {
     // A non-finite rate (a stray NaN/inf from an MPRIS `Rate` write) must not poison playback
     // speed — `NaN.clamp(..)` stays NaN — so normalize it to 1.0 before rounding/clamping.

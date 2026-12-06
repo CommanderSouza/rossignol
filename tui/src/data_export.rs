@@ -387,35 +387,6 @@ pub fn default_export_directory() -> Result<PathBuf, ExportError> {
         .ok_or(ExportError::NoDownloadsDirectory)
 }
 
-/// Return whether `name` has the exact shape generated for a completed v1 export.
-///
-/// Remote clients use this as part of validating an owner's completion response before showing a
-/// filesystem path as a successful backup.
-pub fn is_personal_export_file_name(name: &str) -> bool {
-    [FILE_PREFIX, FILE_PREFIX_V2, FILE_PREFIX_V3]
-        .into_iter()
-        .any(|prefix| is_export_file_name_with_prefix(name, prefix))
-}
-
-fn is_export_file_name_with_prefix(name: &str, prefix: &str) -> bool {
-    let Some(stem) = name
-        .strip_prefix(prefix)
-        .and_then(|rest| rest.strip_prefix('-'))
-        .and_then(|rest| rest.strip_suffix(".json"))
-    else {
-        return false;
-    };
-    let Some((created_at, suffix)) = stem.rsplit_once('-') else {
-        return false;
-    };
-    !created_at.is_empty()
-        && created_at.bytes().all(|byte| byte.is_ascii_digit())
-        && suffix.len() == 16
-        && suffix
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 /// Load all typed stores (including persistence journals), sanitize them, and export to `directory`.
 pub fn export_from_disk(directory: &Path) -> Result<PathBuf, ExportError> {
     export_from_disk_with_schema(directory, ExportSchema::Current)

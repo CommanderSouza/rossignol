@@ -25,7 +25,7 @@ const MAX_QUEUE_LEN: usize = 999;
 /// Owner-global queue revision source. One counter per process —
 /// deliberately NOT per-`Queue`: radio mode and `--resume` swap whole queues through
 /// snapshots, and two independently-counted queues could land on the same rev across a
-/// stash/swap, making a change invisible to rev-comparing observers (the v8 publisher).
+/// stash/swap, making a change invisible to rev-comparing observers.
 /// Drawing every assignment from one monotonic source makes every swap observable.
 /// The value is runtime-only: it is never serialized ([`QueueSnapshot`] has no rev).
 static QUEUE_REV: AtomicU64 = AtomicU64::new(1);
@@ -277,8 +277,8 @@ impl Queue {
     }
 
     /// Plan a queue-window jump without mutating the live cursor. Unlike [`goto`](Self::goto),
-    /// an out-of-range request is rejected instead of clamped: remote callers validate their
-    /// index up front, and a stale UI selection must not silently target a different track.
+    /// an out-of-range request is rejected instead of clamped, so a stale UI selection must not
+    /// silently target a different track.
     pub(crate) fn plan_goto_cursor(&self, target: usize) -> Option<usize> {
         (target < self.order.len()).then_some(target)
     }

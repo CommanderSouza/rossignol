@@ -105,7 +105,7 @@ impl EqPreset {
 /// so every `@eqN` label exists and the settings screen can later `af-command` it.
 pub fn build_af_string(bands: &[f64; BANDS], normalize: bool) -> Option<String> {
     // Clamp every gain to a finite in-range whole dB before it reaches mpv, so no band
-    // source (persisted config, a live settings draft, a remote write) can emit `g=NaN` /
+    // source (persisted config, a live settings draft) can emit `g=NaN` /
     // `g=inf` and make mpv reject the chain. A valid whole-dB gain is unchanged.
     let bands: [f64; BANDS] = std::array::from_fn(|i| clamp_band(bands[i]));
     let mut filters: Vec<String> = Vec::new();

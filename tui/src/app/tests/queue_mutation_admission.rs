@@ -16,15 +16,6 @@ fn history_count(app: &App, video_id: &str) -> usize {
         .count()
 }
 
-fn take_player_intent(cmds: Vec<Cmd>) -> PlayerIntent {
-    cmds.into_iter()
-        .find_map(|cmd| match cmd {
-            Cmd::PlayerControl(PlayerControl::Intent(intent)) => Some(*intent),
-            _ => None,
-        })
-        .expect("queue mutation player intent")
-}
-
 #[test]
 fn play_now_busy_and_closed_leave_state_retryable_and_commit_once() {
     use crate::util::delivery::DeliveryError;
@@ -305,81 +296,4 @@ fn full_queue_delete_waits_for_stop_admission_and_commits_once() {
     assert!(app.playback.paused);
     assert!(app.prefetch.loaded_video_id.is_none());
     assert_eq!(app.playback.position_epoch, before_epoch + 1);
-}
-
-#[test]
-fn remote_current_remove_refills_and_replies_only_after_successful_commit() {
-    use crate::util::delivery::DeliveryReceipt;
-
-    let mut app = app_playing(2, 0);
-    app.autoplay_streaming = true;
-    let before_bumps = app.queue.revision_bumps();
-    let (reply, mut reply_rx) = tokio::sync::oneshot::channel();
-    let cmds = app.update(Msg::Remote(
-        crate::remote::proto::RemoteCommand::QueueRemove { position: 0 },
-        reply.into(),
-    ));
-
-    assert_eq!(app.queue.len(), 2);
-    assert!(!app.streaming.pending);
-    assert!(
-        cmds.iter()
-            .all(|cmd| !matches!(cmd, Cmd::StreamingFallback { .. }))
-    );
-    assert!(matches!(
-        reply_rx.try_recv(),
-        Err(tokio::sync::oneshot::error::TryRecvError::Empty)
-    ));
-
-    let effects = crate::runtime::player_delivery::settle_player_intent(
-        &mut app,
-        take_player_intent(cmds),
-        Ok(DeliveryReceipt::Deferred),
-    );
-
-    assert_eq!(ordered_ids(&app.queue), vec!["id1"]);
-    assert_eq!(app.queue.revision_bumps(), before_bumps + 1);
-    assert!(app.streaming.pending);
-    assert!(
-        effects
-            .iter()
-            .any(|cmd| matches!(cmd, Cmd::StreamingFallback { .. }))
-    );
-    let response = reply_rx.try_recv().expect("correlated success response");
-    assert!(response.ok);
-    assert_eq!(response.status.expect("status snapshot").queue.len(), 1);
-}
-
-#[test]
-fn remote_current_remove_busy_and_closed_reply_with_error_and_preserve_state() {
-    use crate::util::delivery::DeliveryError;
-
-    for (error, reason) in [
-        (DeliveryError::Busy, "player_busy"),
-        (DeliveryError::Closed, "player_unavailable"),
-    ] {
-        let mut app = app_playing(2, 0);
-        app.open_queue_popup();
-        let before_ids = ordered_ids(&app.queue);
-        let before_rev = app.queue.rev();
-        let before_bumps = app.queue.revision_bumps();
-        let before_epoch = app.playback.position_epoch;
-        let before_loaded = app.prefetch.loaded_video_id.clone();
-        let (reply, mut reply_rx) = tokio::sync::oneshot::channel();
-        let cmds = app.update(Msg::Remote(
-            crate::remote::proto::RemoteCommand::QueueRemove { position: 0 },
-            reply.into(),
-        ));
-
-        assert!(reject_player_transition(&mut app, cmds, error).is_empty());
-        assert_eq!(ordered_ids(&app.queue), before_ids);
-        assert_eq!(app.queue.rev(), before_rev);
-        assert_eq!(app.queue.revision_bumps(), before_bumps);
-        assert_eq!(app.playback.position_epoch, before_epoch);
-        assert_eq!(app.prefetch.loaded_video_id, before_loaded);
-        assert!(app.queue_popup.open);
-        let response = reply_rx.try_recv().expect("correlated rejection response");
-        assert!(!response.ok);
-        assert_eq!(response.reason.as_deref(), Some(reason));
-    }
 }

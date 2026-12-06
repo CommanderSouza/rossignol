@@ -701,7 +701,7 @@ pub(super) async fn run_actor(input: ActorInput) {
                 &mut pending_load_boundary,
                 &mut cache_reset_pending,
             ),
-            // Bounded read (shared with the remote protocol): a well-behaved mpv sends tiny
+            // Bounded read: a well-behaved mpv sends tiny
             // JSON lines, so a line past the cap means a broken/hostile endpoint — tear down
             // rather than let one line grow memory without limit.
             read = crate::util::io::read_bounded_line(&mut reader, &mut line, MPV_IPC_MAX_LINE) => {

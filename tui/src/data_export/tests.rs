@@ -113,28 +113,6 @@ fn keybinding_export_preserves_slash_and_backslash_chords() {
 }
 
 #[test]
-fn completed_export_file_name_shape_is_strict() {
-    assert!(is_personal_export_file_name(
-        "yututui-personal-data-v1-1783704534-0123456789abcdef.json"
-    ));
-    assert!(is_personal_export_file_name(
-        "yututui-personal-data-v2-1783704534-0123456789abcdef.json"
-    ));
-    assert!(is_personal_export_file_name(
-        "yututui-personal-data-v3-1783704534-0123456789abcdef.json"
-    ));
-    for invalid in [
-        "yututui-personal-data-v1-1783704534-0123456789ABCDEf.json",
-        "yututui-personal-data-v1-now-0123456789abcdef.json",
-        "yututui-personal-data-v1-1783704534-short.json",
-        "../yututui-personal-data-v1-1783704534-0123456789abcdef.json",
-        "yututui-personal-data-v1-1783704534-0123456789abcdef.json.tmp",
-    ] {
-        assert!(!is_personal_export_file_name(invalid), "accepted {invalid}");
-    }
-}
-
-#[test]
 fn v1_export_decodes_once_as_a_v2_legacy_baseline() {
     let snapshot = fixture_snapshot();
     let bytes = serde_json::to_vec(&snapshot).unwrap();

@@ -10,7 +10,7 @@
 //!    which installed a scoped override through `test_util::env` can observe it; unrelated
 //!    parallel tests cannot escape their sandbox while that process-global variable is set.
 //! 2. Under `#[cfg(test)]`, a process-unique temp directory. In-crate tests drive real
-//!    `save()` calls (the daemon parity/engine tests persist the library and config while
+//!    `save()` calls (the reducer tests persist the library and config while
 //!    exercising playback and settings commands); without this redirect those writes land
 //!    in the developer's real config and data folders, injecting fixture
 //!    tracks into their library and resetting their settings on every `cargo test`. The

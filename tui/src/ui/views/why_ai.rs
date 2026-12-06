@@ -233,7 +233,7 @@ mod tests {
 
     use super::*;
     use crate::api::Song;
-    use crate::remote::proto::WhyDjAiModel;
+    use crate::why_djai::WhyDjAiModel;
 
     fn card_app(model: WhyDjAiModel) -> App {
         let mut app = App::new(50);

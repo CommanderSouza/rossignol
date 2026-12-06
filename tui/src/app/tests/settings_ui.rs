@@ -498,9 +498,6 @@ fn personal_data_export_button_sets_busy_and_carries_live_sources_once() {
         panic!("export must carry owned source state to the worker");
     };
     assert!(app.personal_export.in_progress);
-    assert_eq!(sources.config.autoplay_on_start, Some(true));
-    assert_eq!(sources.config.speed, Some(1.7));
-    assert_eq!(sources.config.volume, 37);
     assert_eq!(sources.library.favorites.len(), app.library.favorites.len());
     assert_eq!(
         sources.playlists.playlists.len(),

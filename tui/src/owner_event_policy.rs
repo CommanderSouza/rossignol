@@ -6,18 +6,6 @@
 
 use crate::util::event_policy::{EventKey as Key, EventLane as Lane, EventPolicy};
 
-pub(crate) fn remote_event_policy(event: &crate::remote::server::RemoteEvent) -> EventPolicy {
-    match event {
-        crate::remote::server::RemoteEvent::Command(_, _)
-        | crate::remote::server::RemoteEvent::SessionCommand { .. }
-        | crate::remote::server::RemoteEvent::SessionSubscribe { .. } => {
-            EventPolicy::MustReplyOrBusy {
-                lane: Lane::RemoteCommand,
-            }
-        }
-    }
-}
-
 pub(crate) fn player_event_policy(event: &crate::player::PlayerEvent) -> EventPolicy {
     match event {
         crate::player::PlayerEvent::TimePos(_) => EventPolicy::CoalesceLatest {
@@ -156,21 +144,6 @@ mod tests {
             }),
             EventPolicy::MustDeliver {
                 lane: Lane::WorkResult,
-            }
-        );
-    }
-
-    #[test]
-    fn remote_requests_keep_the_reserved_reply_lane() {
-        let (reply, _rx) = tokio::sync::oneshot::channel();
-        let event = crate::remote::server::RemoteEvent::Command(
-            crate::remote::proto::RemoteCommand::TogglePause,
-            reply.into(),
-        );
-        assert_eq!(
-            remote_event_policy(&event),
-            EventPolicy::MustReplyOrBusy {
-                lane: Lane::RemoteCommand,
             }
         );
     }

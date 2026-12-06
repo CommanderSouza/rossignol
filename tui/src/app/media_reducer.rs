@@ -2,7 +2,7 @@
 //!
 //! Inbound: maps a [`MediaCommand`] (media keys, Now Playing / SMTC / MPRIS surfaces)
 //! onto the **same** reducer paths a keypress uses, so OS controls work regardless of
-//! the TUI's input mode — exactly like the `rossignol -r` remote path. Commands the current
+//! the TUI's input mode. Commands the current
 //! state can't honor (Next at the queue end, seek on a live stream) are ignored
 //! quietly, since the OS button state was already reported as disabled.
 //!
@@ -151,7 +151,7 @@ impl App {
             }
             MediaCommand::SeekTo(pos) => {
                 // Reject non-finite (a NaN/inf `SetPosition` would poison `time_pos`) and
-                // negatives — matching the daemon's `pos.is_finite() && pos >= 0.0` guard.
+                // negatives.
                 if !self.media_can_seek() || !pos.is_finite() || pos < 0.0 {
                     return Vec::new();
                 }
@@ -202,7 +202,7 @@ impl App {
             }
             MediaCommand::SetVolume(v) => {
                 // A non-finite MPRIS Volume write is ignored rather than silently muting
-                // (`NaN.clamp(0,1)*100` rounds to 0). Shared 0..1→percent map with the daemon.
+                // (`NaN.clamp(0,1)*100` rounds to 0).
                 let Some(volume) = crate::playback_policy::volume_percent_from_unit(v) else {
                     return Vec::new();
                 };
@@ -223,7 +223,7 @@ impl App {
                 if rate == 0.0 {
                     return self.apply_media(MediaCommand::Pause);
                 }
-                // Shared with the daemon (`clamp_speed`): rounds/clamps and normalizes a
+                // `clamp_speed` rounds/clamps and normalizes a
                 // non-finite rate to 1.0 so a stray NaN/inf can't poison `playback.speed`.
                 let speed = crate::config::clamp_speed(rate);
                 if (speed - self.playback.speed).abs() < f64::EPSILON {

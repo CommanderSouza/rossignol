@@ -78,7 +78,7 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     use super::*;
-    use crate::remote::proto::WhyDjAiModel;
+    use crate::why_djai::WhyDjAiModel;
 
     #[test]
     fn provenance_adds_a_separate_action_without_stealing_delete_cells() {

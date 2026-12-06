@@ -23,7 +23,7 @@ fn status_line_shows_why_only_for_provenance_and_yields_it_when_narrow() {
 
     app.why_djai.upsert(
         "a".to_owned(),
-        crate::remote::proto::WhyDjAiModel {
+        crate::why_djai::WhyDjAiModel {
             slot: "Balanced".to_owned(),
             reasons: Vec::new(),
             confidence: None,

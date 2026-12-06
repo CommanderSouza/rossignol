@@ -1,7 +1,6 @@
 use rossignol::{
-    api::Song,
     cli_capability::{OneShotCommand, collect_lossy_cli_args, interactive_persistence_capability},
-    doctor, local, persist, player, remote, second_launch,
+    doctor, instance, local, persist, player,
     terminal_runtime::{self, StartupTrace},
     tools, tui, zoom,
 };
@@ -72,62 +71,7 @@ fn initialize_interactive_persistence(
     }
 }
 
-/// Bounded retry over [`initialize_interactive_persistence`] for the restart takeover.
-/// `initialize_writer_state` leaves the process lease `Uninitialized` on a failed acquire,
-/// so retrying is safe.
-fn initialize_interactive_persistence_with_retry(
-    read_only: bool,
-    attempts: u32,
-) -> std::io::Result<persist::PersistenceAccess> {
-    let mut last = None;
-    for attempt in 0..attempts.max(1) {
-        match initialize_interactive_persistence(read_only) {
-            Ok(access) => return Ok(access),
-            Err(error) => {
-                last = Some(error);
-                if attempt + 1 < attempts {
-                    std::thread::sleep(Duration::from_millis(300));
-                }
-            }
-        }
-    }
-    Err(last.expect("at least one attempt always runs"))
-}
-
 mod data_cli;
-
-fn read_local_input(path: PathBuf, songs: &mut Vec<Song>) -> Result<()> {
-    let path = path.canonicalize()?;
-    let metadata = path.metadata()?;
-    if metadata.is_dir() {
-        let scan = local::scan_roots(
-            &[local::LocalScanRoot::recursive(path.clone())],
-            &local::LocalIndex::default(),
-        );
-        anyhow::ensure!(
-            !scan.index.tracks().is_empty(),
-            "No audio files in {}",
-            path.display()
-        );
-        songs.extend(scan.index.tracks().iter().map(local::LocalTrack::to_song));
-        return Ok(());
-    }
-    anyhow::ensure!(
-        metadata.is_file(),
-        "Not a regular audio file: {}",
-        path.display()
-    );
-    let modified = metadata
-        .modified()?
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_secs() as i64);
-    songs.push(
-        local::metadata::read_track(path, metadata.len(), modified)
-            .track
-            .to_song(),
-    );
-    Ok(())
-}
 
 fn main() -> Result<()> {
     run()
@@ -144,7 +88,7 @@ fn run() -> Result<()> {
     // `rossignol --new-instance` deliberately launches a second, independent player even when one
     // is already running (bypassing the single-instance guard); threaded into `async_main`.
     let mut new_instance = false;
-    let mut files = Vec::new();
+    let mut files: Vec<PathBuf> = Vec::new();
     if let Some(arg) = std::env::args_os().nth(1) {
         match arg.to_string_lossy().as_ref() {
             "--version" | "-V" => {
@@ -157,7 +101,6 @@ fn run() -> Result<()> {
                 println!("{bin} {version}");
                 println!();
                 println!("Usage: {bin} [OPTIONS] [--] [AUDIO_FILE|FOLDER ...]");
-                println!("       {bin} -r <command>     Control a running instance");
                 println!("       {bin} data <cmd>       Export portable personal data");
                 println!("       {bin} doctor [-v]      Check your environment and exit");
                 println!("       {bin} doctor audio [-v]");
@@ -172,24 +115,14 @@ fn run() -> Result<()> {
                 println!();
                 println!("Options:");
                 println!(
-                    "  -r, --remote <command>   Send a command to a running instance (see `{bin} -r --help`)"
-                );
-                println!(
                     "      --new-instance       Start a second player even if one is already running"
                 );
                 println!("  -V, --version            Print version and exit");
                 println!("  -h, --help               Print this help and exit");
                 return Ok(());
             }
-            // Remote-control client: connect to a running instance, print the result, exit
-            // with its status code. This path never builds the multi-thread runtime and
-            // never touches terminal raw mode / the alternate screen.
-            "-r" | "--remote" => {
-                let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
-                std::process::exit(remote::client::run(&rest));
-            }
-            // Portable settings/library export. This one-shot path never initializes the TUI;
-            // it delegates to a capable live owner or snapshots persisted state when offline.
+            // Portable settings/library export and import. This one-shot path never initializes
+            // the TUI.
             "data" => {
                 let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
                 std::process::exit(data_cli::run(&rest));
@@ -225,12 +158,6 @@ fn run() -> Result<()> {
             _ => files.extend(std::env::args_os().skip(1).map(PathBuf::from)),
         }
     }
-    let mut songs = Vec::new();
-    for path in files {
-        let name = path.display().to_string();
-        read_local_input(path, &mut songs).with_context(|| format!("Could not open {name}"))?;
-    }
-
     let mut startup = StartupTrace::from_env();
     startup.mark("args_parsed");
 
@@ -251,66 +178,62 @@ fn run() -> Result<()> {
         .enable_all()
         .build()?;
     startup.mark("runtime_built");
-    let result = rt.block_on(async_main(
-        new_instance || !songs.is_empty(),
-        startup,
-        songs,
-    ));
+    let result = rt.block_on(async_main(new_instance, startup, files));
     rt.shutdown_timeout(RUNTIME_SHUTDOWN_GRACE);
     result
 }
 
-async fn async_main(new_instance: bool, mut startup: StartupTrace, files: Vec<Song>) -> Result<()> {
+/// A second launch: queue its files in the running player, or say that one is running.
+async fn hand_off_to_running_player(files: Vec<PathBuf>) -> Result<()> {
+    if files.is_empty() {
+        eprintln!(
+            "rossignol is already running.\n  Start a second, read-only player with `rossignol --new-instance`."
+        );
+        return Ok(());
+    }
+    let files = local::inputs::canonicalize_inputs(files)?;
+    instance::hand_off(&files)
+        .await
+        .context("Could not hand the files to the running player")
+}
+
+async fn async_main(
+    new_instance: bool,
+    mut startup: StartupTrace,
+    files: Vec<PathBuf>,
+) -> Result<()> {
     // Register termination streams before any pre-TUI chooser or capability probe can enter raw
     // mode. Main retains this same owner through final terminal restoration so a first signal
     // cannot be forgotten by re-registering or by stopping escalation early in teardown.
     let terminal_signals = terminal_runtime::InteractiveSignals::install()?;
-    let early_shutdown = terminal_signals.shutdown_latch();
 
-    // Single-instance guard + control socket. Done BEFORE the terminal is touched so the
-    // second-launch UX renders on a clean screen and, critically, before any config loader
-    // can migrate or repair state. `--new-instance` skips the guard and binds a private
-    // socket; a bind failure degrades to running without remote control rather than refusing.
-    let (remote, read_only, via_restart) = match remote::bind_or_detect(new_instance).await {
-        remote::BindOutcome::AlreadyRunning => {
-            match second_launch::handle_already_running(&early_shutdown).await {
-                second_launch::Outcome::Exit => {
-                    terminal_signals.shutdown().await;
-                    return Ok(());
-                }
-                second_launch::Outcome::Continue { remote, read_only } => {
-                    (remote.map(|server| *server), read_only, !read_only)
-                }
-            }
+    // Single-instance guard. Done BEFORE the terminal is touched so a second launch prints on
+    // a clean screen and, critically, before any config loader can migrate or repair state.
+    // `--new-instance` skips the guard and runs as a read-only observer beside the player.
+    let socket = match instance::claim(new_instance).await {
+        instance::Claim::AlreadyRunning => {
+            let outcome = hand_off_to_running_player(files).await;
+            terminal_signals.shutdown().await;
+            return outcome;
         }
-        remote::BindOutcome::Bound(server) => (Some(*server), new_instance, false),
-        remote::BindOutcome::Unavailable => (None, new_instance, false),
+        instance::Claim::Primary(socket) => Some(socket),
+        instance::Claim::Unavailable => None,
     };
     if terminal_signals.shutdown_requested() {
         terminal_signals.shutdown().await;
         return Ok(());
     }
-    // Advertise where this TUI lives so a later second launch can focus this terminal.
-    // Only the interactive player: the daemon path never attaches a hint, and a private
-    // `--new-instance` socket never publishes the descriptor anyway.
-    let remote = remote.map(|server| {
-        let hint = remote::proto::HostTerminalHint::capture_from_env();
-        server.with_host_terminal(hint)
-    });
-    startup.mark("remote_bound");
+    let songs = if files.is_empty() {
+        Vec::new()
+    } else {
+        tokio::task::spawn_blocking(move || local::inputs::read_inputs(files)).await??
+    };
+    startup.mark("instance_claimed");
 
     // The primary owner must hold one process-wide writer lease before Config::load can migrate
     // anything. A deliberate secondary player remains available, but only as strict read-only;
     // normal owners and mutating CLI paths fail rather than accepting state a newer epoch discards.
-    // A restart takeover retries for a few seconds: the restart sequence waits for the
-    // owner's pid to exit when the descriptor names one, but a stale/foreign descriptor
-    // degrades that wait to a fixed grace — the flock lease is then the only arbiter, and
-    // the old owner may still be flushing behind its already-released socket.
-    let persistence_access = if via_restart {
-        initialize_interactive_persistence_with_retry(read_only, 10)?
-    } else {
-        initialize_interactive_persistence(read_only)?
-    };
+    let persistence_access = initialize_interactive_persistence(new_instance)?;
     let (cfg, persistent_state) = persist::load_verified_startup_state()?;
     startup.mark("config_loaded");
     let mouse = cfg.effective_mouse();
@@ -388,9 +311,9 @@ async fn async_main(new_instance: bool, mut startup: StartupTrace, files: Vec<So
             keyboard_input_mode,
             runtime_shutdown,
         )
-        .with_files(files),
+        .with_files(songs),
         art_picker,
-        remote,
+        socket,
         startup,
         zoom,
     )

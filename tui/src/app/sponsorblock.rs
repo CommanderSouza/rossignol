@@ -1,5 +1,4 @@
-//! App owner for non-music segment skipping. The daemon mirrors this in
-//! `daemon/engine/sponsorblock.rs`; both feed `yututui_core::sponsorblock::SkipPolicy`.
+//! App owner for non-music segment skipping; it feeds `yututui_core::sponsorblock::SkipPolicy`.
 
 use yututui_core::sponsorblock::Observation;
 

@@ -9,8 +9,8 @@ use tokio::time::MissedTickBehavior;
 use crate::app::{self, App, Msg};
 use crate::runtime::RuntimeEvent;
 use crate::{
-    ai, api, artwork, deps, download, event, library, logging, lyrics, media, persist, player,
-    remote, resolver, runtime, tools, tui, zoom,
+    ai, api, artwork, deps, download, event, instance, library, logging, lyrics, media, persist,
+    player, resolver, runtime, tools, tui, zoom,
 };
 
 use super::art::log_art_picker;
@@ -185,45 +185,20 @@ fn take_adjacent_player_progress_pair(
     }
 }
 
-/// Post-reducer observer work for one owner-loop turn. Progress is deliberately separate: mpv's
-/// high-rate clocks do not change OS/remote state: elapsed time is not an OS/remote change and
-/// must not trigger media fingerprints, `CoreView`, topic hashes, models, or serialization.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct ObserverPlan {
-    project_state: bool,
-    observe_elapsed: bool,
-}
-
-impl ObserverPlan {
-    const INERT: Self = Self {
-        project_state: false,
-        observe_elapsed: false,
+/// Whether a turn can change what the OS media session shows. Mpv's high-rate clocks only move
+/// interpolation state, and ticks change nothing projected, so neither pays for a media
+/// fingerprint.
+fn turn_projects_state(first: &Msg, paired: Option<&Msg>) -> bool {
+    let progress = |msg: &Msg| {
+        matches!(
+            msg,
+            Msg::Player(app::PlayerMsg::TimePos(_)) | Msg::Player(app::PlayerMsg::CacheTime(_))
+        )
     };
-    const PROGRESS: Self = Self {
-        project_state: false,
-        observe_elapsed: true,
-    };
-    const PROJECTED: Self = Self {
-        project_state: true,
-        observe_elapsed: true,
-    };
-
-    fn for_messages(first: &Msg, paired: Option<&Msg>) -> Self {
-        let progress = |msg: &Msg| {
-            matches!(
-                msg,
-                Msg::Player(app::PlayerMsg::TimePos(_)) | Msg::Player(app::PlayerMsg::CacheTime(_))
-            )
-        };
-        if progress(first) && paired.is_none_or(progress) {
-            Self::PROGRESS
-        } else if paired.is_none()
-            && matches!(first, Msg::AnimTick | Msg::StatusTick | Msg::LyricsTick)
-        {
-            Self::INERT
-        } else {
-            Self::PROJECTED
-        }
+    if progress(first) && paired.is_none_or(progress) {
+        false
+    } else {
+        !(paired.is_none() && matches!(first, Msg::AnimTick | Msg::StatusTick | Msg::LyricsTick))
     }
 }
 
@@ -318,7 +293,7 @@ pub async fn run(
     terminal: &mut tui::AppTerminal,
     startup_state: TerminalStartupState,
     art_picker: Option<ratatui_image::picker::Picker>,
-    remote: Option<remote::RemoteServer>,
+    socket: Option<instance::InstanceSocket>,
     mut startup: StartupTrace,
     zoom: zoom::ZoomHandle,
 ) -> Result<()> {
@@ -601,11 +576,8 @@ pub async fn run(
         return finish_interrupted_startup(&app, &persist, terminal_error).await;
     }
 
-    // The remote-control accept loop is started - and the instance descriptor published - just
-    // before the reducer loop below (see `remote.map(..server.start..)`), NOT here. Publishing
-    // only once the app can actually service commands avoids a cold-start race where `rossignol -r`
-    // found a live descriptor but nothing was accepting/answering yet. The socket itself is
-    // already bound (in `bind_or_detect`), so the single-instance guard is in force from launch.
+    // The hand-off socket is bound before this point (in `instance::claim`), so the single-instance
+    // guard is in force from launch; it starts accepting just before the reducer loop below.
 
     let mut player_startup = spawn_audio_player(
         worker_tx.clone(),
@@ -725,20 +697,10 @@ pub async fn run(
     let mut anim_fps = app.animation_tick_fps();
     let mut anim_tick = anim_interval(anim_fps);
     // Every actor is up and the reducer loop is one statement away from draining `worker_rx`:
-    // now start the control server and publish the instance descriptor. Doing it here (rather
-    // than during setup) means a `rossignol -r` that discovers the descriptor is guaranteed something
-    // is accepting and the reducer will answer promptly. `_remote_guard` lives to end of `run`;
-    // its owned shutdown removes the descriptor/socket and joins the accept tree. `None` =>
-    // remote control unavailable this run; the app still works as a normal player.
-    let (mut publisher, mut remote_guard) = match remote {
-        Some(server) => {
-            let (guard, hub) = server.start(runtime::remote_sink(worker_tx.clone()));
-            // The v8 publisher shares the server's session hub; it runs on this loop
-            // (the owner lane) right next to the media post-turn observers.
-            (Some(remote::publish::Publisher::new(hub)), Some(guard))
-        }
-        None => (None, None),
-    };
+    // now start accepting files handed over by a second launch. The guard removes the socket
+    // when the player shuts down.
+    let mut instance_guard =
+        socket.map(|socket| socket.start(runtime::open_files_sink(worker_tx.clone())));
 
     let mut pending_worker_events = BufferedWorkerEvents::default();
     let mut pending_shutdown_events: VecDeque<RuntimeEvent> = VecDeque::new();
@@ -948,30 +910,6 @@ pub async fn run(
 
         let msg = match input {
             OwnerTurnInput::Local(msg) => msg,
-            // Owner lane: session subscribe ops run here, between reducer
-            // turns, and never become a Msg. Keeping it as RuntimeEvent through the shutdown
-            // latch check preserves the correlated request if shutdown wins this turn.
-            OwnerTurnInput::Worker(RuntimeEvent::Remote(
-                remote::server::RemoteEvent::SessionSubscribe {
-                    session,
-                    frame_id,
-                    page_id,
-                    topics,
-                    settlement,
-                },
-            )) => {
-                if let Some(publisher) = publisher.as_mut() {
-                    publisher.handle_tracked_subscribe(
-                        &app.core_view(),
-                        &session,
-                        page_id.as_deref(),
-                        frame_id,
-                        &topics,
-                        settlement,
-                    );
-                }
-                continue;
-            }
             OwnerTurnInput::BufferedWorker(mut event) | OwnerTurnInput::Worker(mut event) => {
                 if let RuntimeEvent::Player(player_event) = &mut event {
                     handles.reconcile_cache_safety_event(player_event);
@@ -992,14 +930,14 @@ pub async fn run(
             &mut app,
             &mut deferred_local_msg,
         );
-        let observer_plan = ObserverPlan::for_messages(&msg, paired_progress.as_ref());
+        let projects_state = turn_projects_state(&msg, paired_progress.as_ref());
 
         let resized_artwork = matches!(&msg, Msg::ArtworkResized(_))
             || matches!(&paired_progress, Some(Msg::ArtworkResized(_)));
         // Progress updates only interpolation/live-sync clocks. Neither clock is a projected
-        // facet: OS media and remote clients interpolate elapsed independently, while seeks bump
+        // facet: OS media clients interpolate elapsed independently, while seeks bump
         // `position_epoch` through a different message. Skip both hashes on this high-rate path.
-        let media_before = observer_plan.project_state.then(|| app.media_fingerprint());
+        let media_before = projects_state.then(|| app.media_fingerprint());
         arm_unrendered_reducer_turn(&mut reducer_turn_unrendered, &msg);
         for msg in std::iter::once(msg)
             .chain(paired_progress)
@@ -1076,16 +1014,6 @@ pub async fn run(
         if publish_due {
             media.publish(app.media_snapshot());
         }
-        // Remote elapsed remains outside the player fingerprint. Observation is gated on
-        // `should_observe` rather than on the fingerprint so late subscriptions and follow-up
-        // snapshot ordering stay byte-for-byte stable; unchanged turns perform only borrowed
-        // comparisons and never build owned models.
-        if observer_plan != ObserverPlan::INERT
-            && let Some(publisher) = publisher.as_mut()
-            && publisher.should_observe(media_changed || media_enabled_changed)
-        {
-            publisher.observe(&app.core_view());
-        }
         perf.maybe_log(&app);
     }
 
@@ -1099,16 +1027,15 @@ pub async fn run(
     owner_error = teardown::prefer_terminal_failure(owner_error, events.take_failure());
 
     // Every loop exit, including a fatal draw error, reaches the same ownership barrier before
-    // any result is returned. The remote publisher is notified before slower actor/persistence
-    // work so clients can begin reconnect/daemon handling promptly.
+    // any result is returned. The hand-off socket is released first so a successor can claim it
+    // while slower actor/persistence work finishes.
+    drop(instance_guard.take());
     let mut teardown = LiveOwnerTeardown {
         app: &mut app,
         handles: &mut handles,
         player_startup: &mut player_startup,
         terminal_background: &mut terminal_background,
         media: &mut media,
-        publisher: publisher.as_ref(),
-        remote_guard: remote_guard.as_mut(),
         persist: &persist,
         pending_worker_events: &mut pending_worker_events,
         pending_shutdown_events: &mut pending_shutdown_events,

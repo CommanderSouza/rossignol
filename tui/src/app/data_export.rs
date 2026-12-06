@@ -2,7 +2,7 @@
 //!
 //! The reducer captures owned source state and marks the export busy; the runtime projects and
 //! writes it on a blocking worker. This keeps draft settings current without letting projection or
-//! file IO stall input/rendering, and keeps one shared busy guard for TUI and remote requests.
+//! file IO stall input/rendering, and keeps one busy guard so only one export runs at a time.
 
 use super::*;
 #[cfg(test)]
@@ -64,11 +64,10 @@ impl App {
         config
     }
 
-    fn personal_export_sources(&self, config: Config) -> PersonalDataExportSources {
+    fn personal_export_sources(&self) -> PersonalDataExportSources {
         PersonalDataExportSources {
             personal_state: self.personal_state.ledger.clone(),
             personal_state_device_id: self.personal_state.device_id.clone(),
-            config,
             library: self.library.as_ref().clone(),
             playlists: self.playlists.as_ref().clone(),
             signals: self.signals.as_ref().clone(),
@@ -87,28 +86,17 @@ impl App {
         .map(|_| ())
     }
 
-    fn reject_oversized_personal_export(
-        &mut self,
-        error: SizeError,
-        reply: Option<crate::remote::RemoteReply>,
-    ) -> Vec<Cmd> {
+    fn reject_oversized_personal_export(&mut self, error: SizeError) -> Vec<Cmd> {
         let detail = error.detail();
-        let remote_message = format!(
+        let status = format!(
             "personal-data export is too large or complex to copy safely while rossignol is running: {detail}. Close the running rossignol instance, then run `rossignol data export`, or reduce the saved metadata."
         );
-        let status = remote_message.clone();
 
         if let Some(settings) = self.settings.as_mut() {
             settings.personal_data_export = PersonalDataExportStatus::Failed;
         }
         self.personal_export.in_progress = false;
         self.set_status_error(status);
-        if let Some(reply) = reply {
-            let _ = reply.send(crate::remote::proto::RemoteResponse::err_with_message(
-                "personal_export_too_large",
-                remote_message,
-            ));
-        }
         Vec::new()
     }
 
@@ -116,11 +104,7 @@ impl App {
     /// fallback. Resolution failure is surfaced in place and no worker is started.
     pub(in crate::app) fn start_personal_export_to_downloads(&mut self) -> Vec<Cmd> {
         match personal_export_download_directory() {
-            Ok(directory) => self.start_personal_export(
-                directory,
-                crate::remote::proto::DEFAULT_EXPORT_SCHEMA,
-                None,
-            ),
+            Ok(directory) => self.start_personal_export(directory),
             Err(error) => {
                 let error = crate::util::sanitize::sanitize_error_text(error.to_string());
                 if let Some(settings) = self.settings.as_mut() {
@@ -135,26 +119,14 @@ impl App {
         }
     }
 
-    /// Start one export from either surface. Remote replies remain open until the runtime worker
-    /// publishes the final file; duplicate remote requests receive a stable busy rejection.
-    pub(in crate::app) fn start_personal_export(
-        &mut self,
-        directory: PathBuf,
-        schema: u32,
-        reply: Option<crate::remote::RemoteReply>,
-    ) -> Vec<Cmd> {
+    /// Start one export; a second request while one runs is ignored.
+    pub(in crate::app) fn start_personal_export(&mut self, directory: PathBuf) -> Vec<Cmd> {
         if self.personal_export.in_progress {
-            if let Some(reply) = reply {
-                let _ = reply.send(crate::remote::proto::RemoteResponse::err_with_message(
-                    "personal_export_busy",
-                    "another personal-data export is already running".to_owned(),
-                ));
-            }
             return Vec::new();
         }
         let config = self.personal_export_config();
         if let Err(error) = self.personal_export_size_preflight(&config) {
-            return self.reject_oversized_personal_export(error, reply);
+            return self.reject_oversized_personal_export(error);
         }
 
         // Publish busy before capturing potentially large stores. The capture is clone-only;
@@ -166,14 +138,12 @@ impl App {
         self.status.text = "Exporting personal data…".to_owned();
         self.status.kind = StatusKind::Info;
         self.dirty = true;
-        let sources = self.personal_export_sources(config);
+        let sources = self.personal_export_sources();
 
         vec![Cmd::Data(DataCmd::PersonalDataExport(
             PersonalDataExportCmd::Export {
                 directory,
-                schema,
                 sources: Box::new(sources),
-                reply,
             },
         ))]
     }
@@ -184,18 +154,7 @@ impl App {
     pub(in crate::app) fn finish_personal_export(
         &mut self,
         result: Result<PathBuf, String>,
-        reply: Option<crate::remote::RemoteReply>,
     ) -> Vec<Cmd> {
-        let remote_response = reply.map(|reply| {
-            let response = match &result {
-                Ok(path) => crate::remote::proto::RemoteResponse::ok(path.display().to_string()),
-                Err(message) => crate::remote::proto::RemoteResponse::err_with_message(
-                    "personal_export_failed",
-                    message.clone(),
-                ),
-            };
-            (reply, response)
-        });
         self.personal_export.in_progress = false;
         match result {
             Ok(path) => {
@@ -221,9 +180,6 @@ impl App {
             }
         }
         self.dirty = true;
-        if let Some((reply, response)) = remote_response {
-            let _ = reply.send(response);
-        }
         Vec::new()
     }
 }
@@ -254,7 +210,7 @@ mod tests {
         let device_id = crate::personal_state::DeviceId::new("device-a").unwrap();
         app.personal_state.device_id = Some(device_id.clone());
 
-        let sources = app.personal_export_sources(app.personal_export_config());
+        let sources = app.personal_export_sources();
 
         assert_eq!(sources.personal_state_device_id, Some(device_id));
     }
@@ -293,19 +249,5 @@ mod tests {
                 NESTED_TEXT_ITEMS_LIMIT + 1
             ))
         );
-    }
-
-    #[test]
-    fn remote_completion_clears_busy_before_reply_is_observable() {
-        let mut app = App::new(100);
-        app.personal_export.in_progress = true;
-        let (reply, mut response) = tokio::sync::oneshot::channel();
-
-        app.finish_personal_export(Ok(PathBuf::from("/tmp/export.json")), Some(reply.into()));
-
-        assert!(!app.personal_export.in_progress);
-        let response = response.try_recv().expect("owner-lane completion reply");
-        assert!(response.ok);
-        assert_eq!(response.message.as_deref(), Some("/tmp/export.json"));
     }
 }

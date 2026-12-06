@@ -48,23 +48,10 @@ fn runtime_event_policy_covers_representative_events() {
         }
     );
 
-    let (reply, _rx) = tokio::sync::oneshot::channel();
-    assert_eq!(
-        RuntimeEvent::Remote(crate::remote::server::RemoteEvent::Command(
-            RemoteCommand::TogglePause,
-            reply.into(),
-        ))
-        .policy(),
-        EventPolicy::MustReplyOrBusy {
-            lane: EventLane::RemoteCommand
-        }
-    );
-
     assert_eq!(
         RuntimeEvent::App(Msg::Data(crate::app::DataMsg::PersonalDataExport(
             crate::app::PersonalDataExportMsg::Finished {
                 result: Err("test export failure".to_owned()),
-                reply: None,
             },
         )))
         .policy(),

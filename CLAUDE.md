@@ -19,18 +19,17 @@ the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher
 
 - `main.rs`, `lib.rs` CLI entry and module list. `terminal_runtime/` startup + main loop
   (`runner.rs` wires the actors and the `App`); `tui.rs` + `tui/` terminal setup, keyboard protocol;
-  `zoom.rs` text zoom (OSC 66 / DECDHL); `second_launch/` single-instance and file hand-off.
+  `zoom.rs` text zoom (OSC 66 / DECDHL); `instance.rs` single-instance guard and file hand-off to the running player (a Unix socket carrying only paths).
 - `app/` the `App` state and reducers (Elm-style: `Msg` in, `Vec<Cmd>` out). `app/state.rs` and
   `app/types.rs` hold state and the `Msg`/`Cmd`/`Mode` types; `app/reducer.rs` is `App::update`;
   `keys.rs`, `mouse*.rs` input; per-area reducers (`player*.rs`, `library*.rs`, `search.rs`,
-  `local*.rs`, `server*.rs`, `ai_reducer.rs`, `settings_reducer/`, `lyrics_control.rs`,
+  `local*.rs`, `ai_reducer.rs`, `settings_reducer/`, `lyrics_control.rs`,
   `streaming_reducer.rs`, `media_reducer.rs`, `navigation.rs` for tab/music-source switching).
   Tests live in `app/tests/` (helpers in `support.rs`).
 - `runtime/` + `runtime.rs` owner loop: runs `Cmd`s, talks to the actors, feeds results back
-  as `Msg` (`runtime/dispatch.rs`). `daemon/` headless mode with its own engine (kept in lockstep
-  with `App`, see `daemon/parity_tests.rs`); `remote/` control socket (`--remote`, `rossignol server ...` in `server_cli.rs`, `rossignol data ...` in `data_cli.rs`).
+  as `Msg` (`runtime/dispatch.rs`). `rossignol data export|import` lives in `data_cli.rs`.
 - `ui/` rendering: `ui/mod.rs` picks the screen, `ui/views/*` one file per screen (player, search,
-  library, local, server_library, lyrics in `player_lyrics.rs`, ai, settings/, help, about),
+  library, local, lyrics in `player_lyrics.rs`, ai, settings/, help, about),
   `ui/control_box/` transport bar and status line, `ui/layout.rs` size tiers, `ui/mascot/` Clawd,
   `theme.rs` Noctalia palette, `ui/anim/` animations.
 - `player/` mpv control (spawn, IPC, guardian, cache, long-form seek); `queue/`, `queue.rs`.

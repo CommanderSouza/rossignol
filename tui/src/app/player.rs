@@ -107,7 +107,7 @@ impl App {
         self.try_jump_chapter(direction).unwrap_or_default()
     }
 
-    /// [`Self::jump_chapter`] that reports the refusal, for the remote reply.
+    /// [`Self::jump_chapter`] that reports the refusal.
     pub(in crate::app) fn try_jump_chapter(
         &mut self,
         direction: ChapterDirection,
@@ -468,7 +468,7 @@ impl App {
             }
             // mpv-style mute: remember the level and drop to 0; toggling restores it. The
             // volume readout naturally shows 0 while muted, and the change rides the existing
-            // SetVolume path so the daemon / OS media session stay in sync.
+            // SetVolume path so the OS media session stays in sync.
             Action::ToggleMute => {
                 let (volume, pre_mute_volume) = match self.playback.pre_mute_volume {
                     Some(previous) => (previous, None),

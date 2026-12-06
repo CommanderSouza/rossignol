@@ -7,8 +7,8 @@
 //! Preview policy:
 //! - Theme presets and animation toggles preview strictly in memory while the palette is
 //!   open (zero disk writes, zero sync writes); `Esc` restores the exact pre-open snapshot.
-//! - EQ presets are Enter-apply only (never previewed on arrow movement, avoiding daemon
-//!   IPC chatter, remote broadcast noise, and mid-listening sound jumps).
+//! - EQ presets are Enter-apply only (never previewed on arrow movement, avoiding IPC
+//!   chatter and mid-listening sound jumps).
 
 use super::*;
 use crate::config::AnimationsConfig;
@@ -238,7 +238,7 @@ impl App {
     }
 
     /// Strictly in-memory preview for Theme presets and Animation toggles.
-    /// Returns `()` so it can never emit `PersistCmd` or daemon/player commands.
+    /// Returns `()` so it can never emit `PersistCmd` or player commands.
     fn sync_command_palette_preview(&mut self) {
         let (orig_theme, orig_anim, target) = {
             let Some(state) = self.overlays.command_palette.as_ref() else {

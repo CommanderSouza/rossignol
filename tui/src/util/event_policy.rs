@@ -6,7 +6,6 @@ use std::hash::Hash;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EventPolicy {
     MustDeliver { lane: EventLane },
-    MustReplyOrBusy { lane: EventLane },
     CoalesceLatest { lane: EventLane, key: EventKey },
     DropIfStale { stale_key: EventKey },
     BestEffort { reason: &'static str },
@@ -15,7 +14,6 @@ pub enum EventPolicy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EventLane {
     Control,
-    RemoteCommand,
     WorkResult,
     Telemetry,
 }
@@ -71,7 +69,6 @@ impl EventPolicy {
     pub const fn name(self) -> &'static str {
         match self {
             EventPolicy::MustDeliver { .. } => "must_deliver",
-            EventPolicy::MustReplyOrBusy { .. } => "must_reply_or_busy",
             EventPolicy::CoalesceLatest { .. } => "coalesce_latest",
             EventPolicy::DropIfStale { .. } => "drop_if_stale",
             EventPolicy::BestEffort { .. } => "best_effort",
@@ -80,9 +77,9 @@ impl EventPolicy {
 
     pub const fn lane(self) -> Option<EventLane> {
         match self {
-            EventPolicy::MustDeliver { lane }
-            | EventPolicy::MustReplyOrBusy { lane }
-            | EventPolicy::CoalesceLatest { lane, .. } => Some(lane),
+            EventPolicy::MustDeliver { lane } | EventPolicy::CoalesceLatest { lane, .. } => {
+                Some(lane)
+            }
             EventPolicy::DropIfStale { .. } | EventPolicy::BestEffort { .. } => None,
         }
     }
@@ -100,7 +97,6 @@ impl EventLane {
     pub const fn name(self) -> &'static str {
         match self {
             EventLane::Control => "control",
-            EventLane::RemoteCommand => "remote_command",
             EventLane::WorkResult => "work_result",
             EventLane::Telemetry => "telemetry",
         }

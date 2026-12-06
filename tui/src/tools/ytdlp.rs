@@ -11,7 +11,7 @@
 //!   .yt-dlp.tmp-<pid> in-flight download (atomically renamed into place)
 //! ```
 //!
-//! Two processes (TUI + daemon) may race here. Correctness never depends on the
+//! Two processes may race here. Correctness never depends on the
 //! lock: temp names are pid-unique and the final rename is atomic, so concurrent
 //! updaters both produce a valid binary and the last writer wins; a reader exec'ing
 //! mid-rename sees the old or the new file, never a torn one.
@@ -584,14 +584,13 @@ async fn acquire_update_lock_observing(dir: &Path) -> Option<UpdateLock> {
 
 /// Don't retry after a failed check within this window (dead network, GitHub down).
 const ATTEMPT_BACKOFF: Duration = Duration::from_secs(15 * 60);
-/// How often a long-running process re-evaluates (daemon / week-long TUI session);
+/// How often a long-running process re-evaluates (a week-long TUI session);
 /// each pass is a no-op while the last successful check is within the channel TTL.
 const MAINTAIN_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// Background maintainer: keeps the managed binary fresh without blocking startup.
-/// Returns an abort-on-drop owner that the TUI/daemon retains through teardown; `emit`
-/// carries progress/outcomes (the TUI routes them to the status line, while the daemon
-/// passes a no-op because `check_and_update` already logs).
+/// Returns an abort-on-drop owner that the TUI retains through teardown; `emit`
+/// carries progress/outcomes (the TUI routes them to the status line).
 pub fn spawn_maintainer<F>(cfg: ToolsConfig, emit: F) -> BackgroundTask
 where
     F: Fn(ToolsEvent) + Send + Sync + 'static,

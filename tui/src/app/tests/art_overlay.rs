@@ -300,7 +300,7 @@ fn popup_surfaces_render_opaque_backgrounds_with_transparent_theme() {
     let mut why = app_playing(2, 0);
     why.why_djai.upsert(
         "id0".to_owned(),
-        crate::remote::proto::WhyDjAiModel {
+        crate::why_djai::WhyDjAiModel {
             slot: "bridge".to_owned(),
             reasons: vec!["tr".to_owned()],
             confidence: serde_json::Number::from_f64(0.82),

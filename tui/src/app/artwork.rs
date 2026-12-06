@@ -414,7 +414,7 @@ impl App {
             }
         }
 
-        // Volume nudge (keys, mouse wheel, remote) → transient gauge.
+        // Volume nudge (keys, mouse wheel) → transient gauge.
         if self.playback.volume != self.fx.last_volume {
             self.fx.last_volume = self.playback.volume;
             if on(a.volume_flash) {

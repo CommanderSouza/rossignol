@@ -125,7 +125,7 @@ fn why_this_pick_meters_confidence() {
     let mut app = app_playing(1, 0);
     app.why_djai.upsert(
         "id0".to_owned(),
-        crate::remote::proto::WhyDjAiModel {
+        crate::why_djai::WhyDjAiModel {
             slot: "Balanced".to_owned(),
             reasons: Vec::new(),
             confidence: serde_json::Number::from_f64(0.6),

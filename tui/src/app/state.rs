@@ -155,7 +155,7 @@ impl RenderBridges {
 
 /// One-shot animation feedback ("fx") state: the frame each event-driven effect started, plus
 /// the last-observed values [`App::update`] diffs against to fire them. Centralizing detection
-/// in the reducer wrapper means every input path — key, mouse, remote, DJAI — triggers the
+/// in the reducer wrapper means every input path — key, mouse, DJAI — triggers the
 /// same feedback without ~40 call sites having to remember to. Start frames are read by
 /// `crate::ui::anim`; the `last_*` anchors are reducer-only. While `anim_frame < until` the
 /// animation clock stays awake even where it would otherwise sleep (paused, non-player views),

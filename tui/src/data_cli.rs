@@ -1,13 +1,8 @@
-//! One-shot `rossignol data` commands. Personal export deliberately stays out of normal TUI startup:
-//! a capable running owner supplies the freshest in-memory snapshot, while an offline invocation
-//! loads persisted state through `data_export`.
+//! One-shot `rossignol data` commands. Personal export and import stay out of normal TUI startup:
+//! they run offline against persisted state, holding the same writer lease as the player.
 
 use std::fs;
 use std::path::{Path, PathBuf};
-
-use std::os::unix::fs::PermissionsExt as _;
-
-use rossignol::remote::{self, PERSONAL_EXPORT_CAPABILITY, PERSONAL_STATE_V2_CAPABILITY};
 
 const EXIT_OK: i32 = 0;
 const EXIT_RUNTIME: i32 = 1;
@@ -45,8 +40,6 @@ Options:
 
 const PRIVACY_NOTE: &str =
     "Private listening history is included; credentials, filesystem paths, and media are excluded.";
-const PRIMARY_SNAPSHOT_NOTE: &str = "When `--new-instance` players are open, this command exports \
-only the advertised primary; export each secondary from its Settings screen.";
 
 const IMPORT_USAGE: &str = "\
 Usage: rossignol data import <FILE> [--dry-run] [--apply]
@@ -59,12 +52,6 @@ Options:
       --apply             Atomically apply the previewed merge
   -h, --help              Show this help
 ";
-
-#[derive(Debug)]
-enum OwnerExportError {
-    Transport(remote::client::ClientError),
-    Message(String),
-}
 
 pub fn run(args: &[String]) -> i32 {
     let Some(command) = args.first().map(String::as_str) else {
@@ -194,37 +181,12 @@ fn run_export(args: &[String]) -> i32 {
         }
     };
 
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            eprintln!("rossignol data export: could not start runtime: {error}");
-            return EXIT_RUNTIME;
-        }
-    };
-    let instance = match runtime.block_on(remote::client::instance_with_capability(
-        export_capability(requested.schema),
-    )) {
-        Ok(instance) => instance,
-        Err(error) => {
-            eprintln!("rossignol data export: {}", error.human_message());
-            return EXIT_RUNTIME;
-        }
-    };
-
-    let result = if let Some(instance) = instance {
-        export_through_owner_or_recover_stale(&runtime, instance, &directory, requested.schema)
-    } else {
-        export_offline_with_guard(&runtime, &directory, requested.schema)
-    };
+    let result = export_offline(&directory, requested.schema);
 
     match result {
         Ok(path) => {
             println!("Exported personal data to {}", path.display());
             println!("{PRIVACY_NOTE}");
-            println!("{PRIMARY_SNAPSHOT_NOTE}");
             EXIT_OK
         }
         Err(message) => {
@@ -234,67 +196,15 @@ fn run_export(args: &[String]) -> i32 {
     }
 }
 
-/// Close the discovery-to-read race with the same process-wide writer lease used by every other
-/// mutating owner. A primary that starts between the first lookup and lease acquisition is retried
-/// through its live owner; an unpublished owner fails closed instead of permitting a mixed disk
-/// snapshot.
-fn export_offline_with_guard(
-    runtime: &tokio::runtime::Runtime,
-    directory: &Path,
-    schema: u32,
-) -> Result<PathBuf, String> {
-    if let Err(error) = rossignol::persist::initialize_persistence_writer(false) {
-        if error.kind() == std::io::ErrorKind::WouldBlock {
-            return match runtime.block_on(remote::client::instance_with_capability(
-                export_capability(schema),
-            )) {
-                Ok(Some(instance)) => export_through_owner(runtime, instance, directory, schema)
-                    .map_err(|error| owner_export_error_message(error, directory)),
-                Ok(None) | Err(_) => Err(
-                    "another rossignol process owns personal data but is not an export-capable primary. \
-                     Export from that instance's Settings screen, or close every rossignol instance \
-                     (including `--new-instance`) and retry."
-                        .to_string(),
-                ),
-            };
-        }
-        return Err(format!(
-            "could not secure a coherent offline snapshot: {}",
-            rossignol::util::sanitize::sanitize_error_text(error.to_string())
-        ));
-    }
-
-    // Recheck after establishing the process-wide lease. Current-version owners cannot cross this
-    // point; this catches a compatible older primary that published during acquisition.
-    match runtime.block_on(remote::client::instance_with_capability(export_capability(
-        schema,
-    ))) {
-        Ok(Some(instance)) => {
-            export_through_owner_or_recover_stale(runtime, instance, directory, schema)
-        }
-        Ok(None) => {
-            rossignol::data_export::export_from_disk_with_schema(directory, export_schema(schema))
-                .map_err(offline_export_error_message)
-        }
-        Err(error) => Err(error.human_message()),
-    }
-}
-
-/// Recover only from a stale advertised transport endpoint. The descriptor remains in place;
-/// the process-wide writer lease prevents current-version owners from starting while the
-/// canonical current and legacy primary endpoints are independently checked for absence.
-fn export_offline_after_stale_descriptor(
-    runtime: &tokio::runtime::Runtime,
-    directory: &Path,
-    schema: u32,
-) -> Result<PathBuf, String> {
+/// Export persisted state while holding the process-wide writer lease, so a running player
+/// cannot change the files mid-read. With a player open the lease is busy and the export is
+/// refused; the player's Settings screen exports its live state instead.
+fn export_offline(directory: &Path, schema: u32) -> Result<PathBuf, String> {
     if let Err(error) = rossignol::persist::initialize_persistence_writer(false) {
         if error.kind() == std::io::ErrorKind::WouldBlock {
             return Err(
-                "the advertised primary became unreachable, but another rossignol process still owns \
-                 personal data; refusing an offline snapshot. Export from that instance's \
-                 Settings screen, or close every rossignol instance (including `--new-instance`) and \
-                 retry."
+                "another rossignol process owns personal data. Export from its Settings screen, \
+                 or close every rossignol instance (including `--new-instance`) and retry."
                     .to_string(),
             );
         }
@@ -303,11 +213,6 @@ fn export_offline_after_stale_descriptor(
             rossignol::util::sanitize::sanitize_error_text(error.to_string())
         ));
     }
-
-    if let Err(error) = runtime.block_on(remote::client::prove_primary_endpoints_absent()) {
-        return Err(error.human_message());
-    }
-
     rossignol::data_export::export_from_disk_with_schema(directory, export_schema(schema))
         .map_err(offline_export_error_message)
 }
@@ -316,130 +221,6 @@ fn offline_export_error_message(error: rossignol::data_export::ExportError) -> S
     rossignol::util::sanitize::sanitize_error_text(format!(
         "could not export personal data: {error}"
     ))
-}
-
-fn export_through_owner(
-    runtime: &tokio::runtime::Runtime,
-    instance: remote::proto::InstanceFile,
-    directory: &Path,
-    schema: u32,
-) -> Result<PathBuf, OwnerExportError> {
-    let requested_directory = directory;
-    let Some(directory) = requested_directory.to_str() else {
-        return Err(OwnerExportError::Message(
-            "destination path is not valid UTF-8 and cannot be sent to the running instance"
-                .to_string(),
-        ));
-    };
-    let command = remote::proto::RemoteCommand::ExportPersonalData {
-        directory: directory.to_string(),
-        schema: Some(schema),
-    };
-    let response = runtime
-        .block_on(remote::client::send_to(instance, command))
-        .map_err(OwnerExportError::Transport)?;
-
-    if !response.ok {
-        return Err(OwnerExportError::Message(
-            response
-                .message
-                .or(response.reason)
-                .unwrap_or_else(|| "export_rejected".to_string()),
-        ));
-    }
-    let path = response
-        .message
-        .filter(|message| !message.trim().is_empty())
-        .ok_or_else(|| {
-            OwnerExportError::Message("the running instance returned no export path".to_string())
-        })?;
-    validate_owner_export_path(requested_directory, &path)
-}
-
-fn validate_owner_export_path(
-    directory: &Path,
-    response_path: &str,
-) -> Result<PathBuf, OwnerExportError> {
-    let invalid = || {
-        OwnerExportError::Message(
-            "the running instance returned an invalid or unverifiable export path".to_string(),
-        )
-    };
-    if response_path.is_empty() || response_path.chars().any(is_terminal_unsafe_character) {
-        return Err(invalid());
-    }
-    let path = PathBuf::from(response_path);
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(invalid)?;
-    if !path.is_absolute()
-        || path.parent() != Some(directory)
-        || !rossignol::data_export::is_personal_export_file_name(name)
-    {
-        return Err(invalid());
-    }
-    let metadata = fs::symlink_metadata(&path).map_err(|_| invalid())?;
-    if metadata.file_type().is_symlink()
-        || !metadata.is_file()
-        || metadata.len() == 0
-        || metadata.len() > rossignol::data_export::EXPORT_MAX_BYTES
-    {
-        return Err(invalid());
-    }
-    if !rossignol::util::safe_fs::is_owned_by_current_user(&metadata)
-        || metadata.permissions().mode() & 0o777 != 0o600
-    {
-        return Err(invalid());
-    }
-    Ok(path)
-}
-
-fn permits_stale_descriptor_recovery(error: &OwnerExportError) -> bool {
-    matches!(
-        error,
-        OwnerExportError::Transport(remote::client::ClientError::ConnectFailed)
-    )
-}
-
-fn export_through_owner_or_recover_stale(
-    runtime: &tokio::runtime::Runtime,
-    instance: remote::proto::InstanceFile,
-    directory: &Path,
-    schema: u32,
-) -> Result<PathBuf, String> {
-    match export_through_owner(runtime, instance, directory, schema) {
-        Ok(path) => Ok(path),
-        Err(error) if permits_stale_descriptor_recovery(&error) => {
-            export_offline_after_stale_descriptor(runtime, directory, schema)
-        }
-        Err(error) => Err(owner_export_error_message(error, directory)),
-    }
-}
-
-fn owner_export_error_message(error: OwnerExportError, directory: &Path) -> String {
-    match error {
-        OwnerExportError::Transport(remote::client::ClientError::NoResponse) => format!(
-            "the running instance did not confirm completion; the export may still finish in \
-             `{}`. Check that directory before retrying",
-            directory.display()
-        ),
-        OwnerExportError::Transport(error) => error.human_message(),
-        OwnerExportError::Message(message) => terminal_safe_owner_message(message),
-    }
-}
-
-fn terminal_safe_owner_message(message: impl AsRef<str>) -> String {
-    rossignol::util::sanitize::sanitize_error_text(message)
-        .chars()
-        .map(|character| {
-            if is_terminal_unsafe_character(character) {
-                '�'
-            } else {
-                character
-            }
-        })
-        .collect()
 }
 
 pub(crate) fn is_terminal_unsafe_character(character: char) -> bool {
@@ -573,7 +354,7 @@ fn parse_export_args(args: &[String]) -> Result<ParseExport, String> {
 
     Ok(ParseExport::Request(ExportRequest {
         destination,
-        schema: schema.unwrap_or(crate::remote::proto::DEFAULT_EXPORT_SCHEMA),
+        schema: schema.unwrap_or(0),
     }))
 }
 
@@ -584,14 +365,6 @@ fn export_schema(schema: u32) -> rossignol::data_export::ExportSchema {
         2 => rossignol::data_export::ExportSchema::V2,
         3 => rossignol::data_export::ExportSchema::V3,
         _ => unreachable!("export schema was validated by the CLI parser"),
-    }
-}
-
-fn export_capability(schema: u32) -> &'static str {
-    if schema == 1 {
-        PERSONAL_EXPORT_CAPABILITY
-    } else {
-        PERSONAL_STATE_V2_CAPABILITY
     }
 }
 
@@ -732,11 +505,11 @@ mod tests {
             panic!("expected export request");
         };
         assert_eq!(request.destination, None);
-        assert_eq!(request.schema, crate::remote::proto::DEFAULT_EXPORT_SCHEMA);
+        assert_eq!(request.schema, 0);
         match parse_export_args(&strings(&["--to", "/tmp"])).unwrap() {
             ParseExport::Request(request) => {
                 assert_eq!(request.destination.as_deref(), Some("/tmp"));
-                assert_eq!(request.schema, crate::remote::proto::DEFAULT_EXPORT_SCHEMA);
+                assert_eq!(request.schema, 0);
             }
             _ => panic!("expected destination"),
         }
@@ -837,35 +610,6 @@ mod tests {
     }
 
     #[test]
-    fn intermediate_symlink_is_canonicalized_before_owner_path_validation() {
-        use std::os::unix::fs::{PermissionsExt, symlink};
-
-        let root = std::env::temp_dir().join(format!(
-            "yututui-data-cli-intermediate-link-{}",
-            std::process::id()
-        ));
-        let alias = root.with_extension("alias");
-        let _ = fs::remove_file(&alias);
-        let _ = fs::remove_dir_all(&root);
-        let destination = root.join("exports");
-        fs::create_dir_all(&destination).unwrap();
-        symlink(&root, &alias).unwrap();
-
-        let resolved = resolve_destination(alias.join("exports").to_str()).unwrap();
-        assert_eq!(resolved, fs::canonicalize(&destination).unwrap());
-        let export = resolved.join("yututui-personal-data-v1-1783704534-0123456789abcdef.json");
-        fs::write(&export, b"{}\n").unwrap();
-        fs::set_permissions(&export, fs::Permissions::from_mode(0o600)).unwrap();
-        assert_eq!(
-            validate_owner_export_path(&resolved, export.to_str().unwrap()).unwrap(),
-            export
-        );
-
-        fs::remove_file(alias).unwrap();
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
     fn canonical_destination_rejects_hidden_terminal_controls() {
         use std::os::unix::fs::symlink;
 
@@ -907,87 +651,5 @@ mod tests {
 
         assert!(!message.contains(&home));
         assert!(message.contains("~/private/config.json"));
-    }
-
-    #[test]
-    fn stale_descriptor_recovery_is_limited_to_connect_failures() {
-        assert!(permits_stale_descriptor_recovery(
-            &OwnerExportError::Transport(remote::client::ClientError::ConnectFailed)
-        ));
-        assert!(!permits_stale_descriptor_recovery(
-            &OwnerExportError::Transport(remote::client::ClientError::MalformedEndpoint)
-        ));
-        assert!(!permits_stale_descriptor_recovery(
-            &OwnerExportError::Transport(remote::client::ClientError::NoResponse)
-        ));
-        assert!(!permits_stale_descriptor_recovery(
-            &OwnerExportError::Message("rejected".to_string())
-        ));
-    }
-
-    #[test]
-    fn owner_completion_path_must_be_a_private_export_in_the_requested_directory() {
-        let root = std::env::temp_dir().join(format!(
-            "yututui-data-cli-owner-path-{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir(&root).expect("create destination");
-        let path = root.join("yututui-personal-data-v1-1783704534-0123456789abcdef.json");
-        fs::write(&path, b"{}\n").expect("write export fixture");
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("make export private");
-
-        assert_eq!(
-            validate_owner_export_path(&root, path.to_str().expect("UTF-8 fixture"))
-                .expect("valid completion path"),
-            path
-        );
-        assert!(
-            validate_owner_export_path(
-                root.parent().expect("temp parent"),
-                path.to_str().expect("UTF-8 fixture")
-            )
-            .is_err(),
-            "a different requested parent must be rejected"
-        );
-        assert!(
-            validate_owner_export_path(&root, root.join("other.json").to_string_lossy().as_ref())
-                .is_err(),
-            "an unexpected file name must be rejected"
-        );
-        assert!(
-            validate_owner_export_path(&root, &format!("{}\u{1b}[2J", path.display())).is_err(),
-            "terminal controls must be rejected before printing"
-        );
-
-        fs::remove_dir_all(root).expect("cleanup");
-    }
-
-    #[test]
-    fn owner_completion_path_rejects_a_symlink() {
-        use std::os::unix::fs::symlink;
-
-        let root = std::env::temp_dir().join(format!(
-            "yututui-data-cli-owner-link-{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir(&root).expect("create destination");
-        let target = root.join("target");
-        fs::write(&target, b"{}\n").expect("write target");
-        let link = root.join("yututui-personal-data-v1-1783704534-fedcba9876543210.json");
-        symlink(&target, &link).expect("create export-shaped symlink");
-
-        assert!(validate_owner_export_path(&root, link.to_str().expect("UTF-8 fixture")).is_err());
-        fs::remove_dir_all(root).expect("cleanup");
-    }
-
-    #[test]
-    fn owner_messages_are_single_line_and_terminal_safe() {
-        let message = terminal_safe_owner_message("failed\n\u{1b}[2J\u{202e}done");
-        assert!(message.chars().all(|character| !character.is_control()));
-        assert!(!message.contains('\u{202e}'));
-        assert!(message.contains("failed"));
-        assert!(message.contains("done"));
     }
 }

@@ -680,7 +680,7 @@ fn metadata_preflight_commits_only_returned_details_and_marks_topups_by_origin()
         detailed: vec![
             why_djai::WhyDjAiPick::new(
                 "kept",
-                crate::remote::proto::WhyDjAiModel {
+                crate::why_djai::WhyDjAiModel {
                     slot: "bridge".to_owned(),
                     reasons: vec!["tr".to_owned()],
                     confidence: serde_json::Number::from_f64(0.8),
@@ -688,7 +688,7 @@ fn metadata_preflight_commits_only_returned_details_and_marks_topups_by_origin()
             ),
             why_djai::WhyDjAiPick::new(
                 "dropped",
-                crate::remote::proto::WhyDjAiModel {
+                crate::why_djai::WhyDjAiModel {
                     slot: "discovery".to_owned(),
                     reasons: vec!["nov".to_owned()],
                     confidence: serde_json::Number::from_f64(0.8),
@@ -729,7 +729,7 @@ fn metadata_preflight_requires_the_exact_same_seed_generation() {
         mode: crate::streaming::StreamingMode::Balanced,
         detailed: vec![why_djai::WhyDjAiPick::new(
             "new",
-            crate::remote::proto::WhyDjAiModel {
+            crate::why_djai::WhyDjAiModel {
                 slot: "bridge".to_owned(),
                 reasons: vec!["tr".to_owned()],
                 confidence: serde_json::Number::from_f64(0.8),

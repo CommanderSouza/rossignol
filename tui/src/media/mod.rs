@@ -1,7 +1,6 @@
 //! OS media-session integration (Linux MPRIS).
 //!
-//! This is the platform-independent layer. The core (TUI reducer or headless daemon
-//! engine) stays the single source of truth: it builds a [`MediaSnapshot`] after projected
+//! This is the platform-independent layer. The core (the TUI reducer) stays the single source of truth: it builds a [`MediaSnapshot`] after projected
 //! state changes and hands it to [`MediaSession::publish`], which diffs against the last
 //! published snapshot and forwards only the changed facets to the platform backend. Ordinary
 //! playback progress uses [`MediaSession::rebase_position`] so platform clocks retain the exact
@@ -29,8 +28,8 @@ use crate::queue::Repeat;
 use crate::util::delivery::{CallbackCancellation, DeliveryResult};
 
 /// A control command originating from the OS media session, normalized across
-/// platforms. Applied through the same reducer/engine paths a keypress or `rossignol -r`
-/// command uses, so it works regardless of the TUI's input mode.
+/// platforms. Applied through the same reducer/engine paths a keypress
+/// uses, so it works regardless of the TUI's input mode.
 // Each backend constructs its own subset (e.g. only MPRIS emits SetVolume/OpenUri,
 // only macOS emits Like/Dislike), so per-platform builds see "unused" variants.
 #[allow(dead_code)]
@@ -169,7 +168,7 @@ impl MediaSnapshot {
     }
 
     /// Copy the core-authored discontinuity token into a backend's retained
-    /// position clock. This never advances the epoch; App/daemon bump helpers
+    /// position clock. This never advances the epoch; App bump helpers
     /// remain the only writers that create a new discontinuity.
     pub(super) fn copy_delivery_clock_from_core(&mut self, core_position_epoch: u64) {
         self.position_epoch = core_position_epoch;
@@ -352,7 +351,7 @@ pub fn parse_youtube_playlist_id(uri: &str) -> Option<String> {
     leading_id(id, 8, 64)
 }
 
-/// The facade owned by the run loop (TUI or daemon). Construction never fails: a
+/// The facade owned by the run loop. Construction never fails: a
 /// backend that can't initialize just leaves the session inert (A-2 in the spec).
 const BACKEND_RETRY_DELAY: Duration = Duration::from_millis(250);
 const MEDIA_DURATION_UPDATE_INTERVAL: Duration = Duration::from_secs(15);
@@ -465,10 +464,9 @@ impl MediaSession {
     /// forwards only the changed facets; a no-change publish costs one comparison.
     pub fn publish(&mut self, mut snapshot: MediaSnapshot) {
         // The artwork cache is owner state, not platform-session state: its resolved
-        // file also rides the remote player snapshot (`CoreView::artwork` →
-        // `TrackModel.artwork`), so art must resolve ahead of every platform gate
-        // below — a disabled/failed/backing-off/not-yet-activated session (headless
-        // daemon, paused-at-rest restore) still wants the current track's art. The
+        // file is also read by the player view, so art must resolve ahead of every platform gate
+        // below — a disabled/failed/backing-off/not-yet-activated session
+        // (paused-at-rest restore) still wants the current track's art. The
         // request is per-track deduplicated, so running it first costs nothing extra
         // on the platform path.
         self.request_artwork(&snapshot);
@@ -767,8 +765,7 @@ mod tests {
 
     #[tokio::test]
     async fn disabled_session_still_requests_artwork() {
-        // A headless daemon runs with media controls
-        // off, yet the GUI's player snapshot still needs the art cache populated.
+        // With media controls off the art cache is still populated.
         let mut media = MediaSession::new_cancellable(
             false,
             |_command, _cancellation| Ok(crate::util::delivery::DeliveryReceipt::Enqueued),

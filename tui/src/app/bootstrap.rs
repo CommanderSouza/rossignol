@@ -128,7 +128,7 @@ impl App {
         self.audio.overlap_support = crate::crossfade::overlap_support();
         self.queue.set_shuffle(cfg.effective_shuffle());
         self.queue.repeat = cfg.effective_repeat();
-        // Music-mode invariant (single-sourced with the daemon): streaming and repeat can't
+        // Music-mode invariant (single-sourced in `playback_policy`): streaming and repeat can't
         // both be on; a legacy/hand-edited config carrying both drops streaming, keeping the
         // more deliberate repeat. `self.queue.repeat` was just set from the same config above.
         self.autoplay_streaming = crate::playback_policy::streaming_enabled_with_repeat(

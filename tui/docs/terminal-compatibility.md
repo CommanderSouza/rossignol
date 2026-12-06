@@ -114,8 +114,8 @@ layers:
   retained tmux control-mode broker also cannot be distinguished from a visible
   iTerm2/tmux integration, so any well-formed tmux client row counts as attached.
 
-Use `rossignol daemon` when playback is meant to survive terminal detach. If playback
-must instead stop with an opaque ConPTY, retained tmux control broker, or repeated
+If playback
+must stop with an opaque ConPTY, retained tmux control broker, or repeated
 same-type tmux/Screen/Zellij host session,
 run `rossignol` under a host-side lifetime supervisor or lease that owns that
 boundary.
@@ -217,9 +217,7 @@ No `Yes` entries are recorded yet. Keep entries in `Expected`, `Versioned`,
 
 | Surface | Promise During Public Beta |
 |---|---|
-| Local playback, search, library, downloads, scrobbling | Intended for daily use; bugs are treated as product bugs. |
-| v7 remote one-shot protocol | Frozen and backward-compatible. |
-| v8 sessions (watch / tray mini player) | Additive where possible; breaking changes need explicit release notes until declared stable. |
+| Local playback, search, library, downloads | Intended for daily use; bugs are treated as product bugs. |
 | Config files | Additive migrations; avoid destructive changes. |
 | Terminal graphics / zoom | Best-effort by terminal capability; this matrix owns support expectations. |
 | AI / DJAI | Optional; may change faster due model and provider behavior. |

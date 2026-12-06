@@ -82,7 +82,7 @@ impl App {
             self.dirty = true;
         }
         // One-shot animation feedback, detected centrally for the same reason as the status
-        // TTL above: every input path (key, mouse, remote, DJAI) changes the same state, so
+        // TTL above: every input path (key, mouse, DJAI) changes the same state, so
         // diffing it here means no call site can forget to trigger the matching effect.
         self.detect_fx(status_changed, admitted_seek);
         if animations_were_on && !self.animations().master {
@@ -90,7 +90,7 @@ impl App {
         }
         self.cancel_stale_seekbar_scrub();
         // Queue membership is the lifetime boundary for session-only WhyDjAi provenance. Run this
-        // after every non-animation owner turn so every mutation path (key, mouse, remote, AI,
+        // after every non-animation owner turn so every mutation path (key, mouse, AI,
         // mode switch, admitted player transition) shares the same stale-entry cleanup.
         self.reconcile_why_djai();
         self.refresh_listening_dialog();
@@ -112,34 +112,6 @@ impl App {
             self.dirty = true;
         }
         self.detect_lyrics_fx();
-    }
-
-    fn handle_remote(
-        &mut self,
-        cmd: crate::remote::proto::RemoteCommand,
-        reply: crate::remote::server::RemoteReply,
-    ) -> Vec<Cmd> {
-        if let crate::remote::proto::RemoteCommand::ExportPersonalData { directory, schema } = cmd {
-            return self.start_personal_export(
-                PathBuf::from(directory),
-                schema.unwrap_or(crate::remote::proto::DEFAULT_EXPORT_SCHEMA),
-                Some(reply),
-            );
-        }
-        let deferred = Self::remote_reply_plan(&cmd);
-        let (resp, mut cmds) = self.apply_remote(cmd);
-        // Admission-sensitive success snapshots wait for their player intent, while a
-        // command rejected during validation (for example an empty resume session) must
-        // preserve its explicit error instead of being replaced by a fake status reply.
-        let response = if resp.ok {
-            deferred.unwrap_or(RemoteReplyPlan::Fixed(Box::new(resp)))
-        } else {
-            RemoteReplyPlan::Fixed(Box::new(resp))
-        };
-        if let Err((reply, response)) = Self::attach_remote_reply(&mut cmds, reply, response) {
-            let _ = reply.send(self.resolve_remote_reply(response));
-        }
-        cmds
     }
 
     fn handle_api_mode_resolved(&mut self, mode: ApiMode, had_cookie: bool) -> Vec<Cmd> {
@@ -973,12 +945,9 @@ impl App {
                 self.dirty = true;
             }
             Msg::Quit => self.should_quit = true,
-            Msg::Remote(cmd, reply) => return self.handle_remote(cmd, reply),
-            Msg::Data(DataMsg::PersonalDataExport(PersonalDataExportMsg::Finished {
-                result,
-                reply,
-            })) => {
-                return self.finish_personal_export(result, reply);
+            Msg::OpenFiles(songs) => return self.open_local_files(songs),
+            Msg::Data(DataMsg::PersonalDataExport(PersonalDataExportMsg::Finished { result })) => {
+                return self.finish_personal_export(result);
             }
             Msg::Media(cmd) => return self.apply_media(cmd),
             Msg::MediaArtworkReady(ready) => {

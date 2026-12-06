@@ -53,10 +53,6 @@ interprocess = { version = "2.4.2", features = ["tokio"] }
 # Read embedded cover art out of locally downloaded tracks (m4a/mp3/flac). Pure Rust —
 # no C (same reason native-tls was chosen).
 lofty = "0.24"
-# Native desktop notifications (radio-recording saved) — the *fallback* tier used only when the
-# terminal doesn't support OSC 9/777 escape-sequence notifications (see `crate::notify`). One
-# crate; on Linux it is pure-Rust zbus/D-Bus.
-notify-rust = "4"
 ratatui = "0.30.2"
 # Album art in the player view. `default-features = false` drops `chafa-dyn` (its only C
 # dependency) and `image-defaults` (we pull

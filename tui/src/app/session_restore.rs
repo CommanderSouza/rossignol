@@ -21,7 +21,7 @@ impl App {
         self.seed_restored_playback_state();
     }
 
-    /// Build the persisted session cache from the active queue. This is the handoff used by both the next TUI launch and the headless daemon.
+    /// Build the persisted session cache from the active queue. The next launch restores from it.
     pub fn session_cache_snapshot(&self) -> crate::session::SessionCache {
         let mut cache =
             crate::session::SessionCache::from_last_mode(crate::session::LastMode::Normal);

@@ -37,8 +37,8 @@ pub enum DownloadCmd {
 
 /// Everything that can change the application state.
 pub enum Msg {
-    /// Inert. Runtime events with no standalone-TUI meaning (e.g. daemon-only
-    /// GUI-session answers) still need a total `RuntimeEvent → Msg` mapping.
+    /// Inert. Runtime events with no reducer meaning still need a total
+    /// `RuntimeEvent → Msg` mapping.
     Noop,
     Key(KeyEvent),
     /// A left-click at a terminal cell (1-based crossterm coords); may hit the seekbar.
@@ -176,14 +176,8 @@ pub enum Msg {
     /// suggestions, autoplay, station-profile shaping, playlist mutations, the feedback-summary
     /// station patch. See [`AiMsg`].
     Ai(AiMsg),
-    /// A command from a one-shot or persistent remote client. Applied through the same reducer
-    /// path as a keypress (see [`App::apply_remote`]) so it is independent of the current input
-    /// mode. For v8 sessions, sending this reply directly enqueues it before the run loop's
-    /// same-turn publisher observation.
-    Remote(
-        crate::remote::proto::RemoteCommand,
-        crate::remote::server::RemoteReply,
-    ),
+    /// Files or folders a second launch handed to this player: replace the queue and play.
+    OpenFiles(Vec<Song>),
     /// A command from the OS media session (media keys, Now Playing / SMTC / MPRIS
     /// surfaces, Bluetooth AVRCP). Applied through the same reducer paths as a keypress
     /// (see [`App::apply_media`]), so it is independent of the current input mode.
@@ -226,15 +220,10 @@ pub enum DataMsg {
 /// Events produced by the portable personal-data export worker.
 pub enum PersonalDataExportMsg {
     /// The off-loop writer completed.
-    Finished {
-        result: Result<PathBuf, String>,
-        /// Kept on the owner-lane completion event so busy state is cleared before a remote
-        /// success/failure becomes observable and an immediate retry can arrive.
-        reply: Option<crate::remote::RemoteReply>,
-    },
+    Finished { result: Result<PathBuf, String> },
 }
 
-/// Small owner-lane guard shared by Settings and authenticated remote exports.
+/// Small owner-lane guard so only one export runs at a time.
 #[derive(Debug, Default)]
 pub(crate) struct PersonalDataExportState {
     pub(crate) in_progress: bool,
@@ -246,7 +235,6 @@ pub(crate) struct PersonalDataExportState {
 pub struct PersonalDataExportSources {
     pub(crate) personal_state: crate::personal_state::PersonalStateV2,
     pub(crate) personal_state_device_id: Option<crate::personal_state::DeviceId>,
-    pub(crate) config: Config,
     pub(crate) library: Library,
     pub(crate) playlists: Playlists,
     pub(crate) signals: Signals,
@@ -271,13 +259,10 @@ pub enum DataCmd {
 
 /// Effects in the portable personal-data export domain.
 pub enum PersonalDataExportCmd {
-    /// Project owned source state and write its sanitized snapshot off the UI loop. A remote
-    /// reply channel is carried only for `rossignol data export`; the in-TUI button uses `None`.
+    /// Project owned source state and write its sanitized snapshot off the UI loop.
     Export {
         directory: PathBuf,
-        schema: u32,
         sources: Box<PersonalDataExportSources>,
-        reply: Option<crate::remote::RemoteReply>,
     },
 }
 

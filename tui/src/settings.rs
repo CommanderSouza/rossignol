@@ -241,7 +241,7 @@ pub enum Field {
     AudioMpvDevice,
     /// Managed long-form seek policy. Auto remains explicitly experimental.
     LongFormSeekOptimization,
-    /// Hidden legacy advanced fields retained for config and old remote compatibility.
+    /// Hidden legacy advanced fields retained for config compatibility.
     AudioMpvCacheForward,
     AudioMpvCacheBack,
     // EQ

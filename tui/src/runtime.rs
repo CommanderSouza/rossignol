@@ -9,9 +9,7 @@ use crate::app::{
     AiMsg, App, Cmd, DataCmd, DownloadCmd, Msg, PersonalDataExportCmd, PlayerControl, PlayerMsg,
     SearchCmd, SearchMsg, StreamingMsg,
 };
-use crate::owner_event_policy::{
-    api_event_policy, download_event_policy, player_event_policy, remote_event_policy,
-};
+use crate::owner_event_policy::{api_event_policy, download_event_policy, player_event_policy};
 #[cfg(test)]
 use crate::player::PlayerCmd;
 use crate::player::PlayerHandle;
@@ -57,7 +55,8 @@ pub enum RuntimeEvent {
     Lyrics(crate::lyrics::LyricsEvent),
     Player(crate::player::PlayerEvent),
     Persist(crate::persist::PersistEvent),
-    Remote(crate::remote::server::RemoteEvent),
+    /// Files or folders a second launch handed to this player, already read.
+    OpenFiles(Vec<crate::api::Song>),
     Resolver(crate::resolver::ResolverEvent),
     Signal(crate::player::lifetime::SignalEvent),
     /// Managed yt-dlp maintenance progress (download %, installed, failed).
@@ -110,7 +109,9 @@ impl RuntimeEvent {
             RuntimeEvent::Persist(_) => EventPolicy::MustDeliver {
                 lane: Lane::WorkResult,
             },
-            RuntimeEvent::Remote(event) => remote_event_policy(event),
+            RuntimeEvent::OpenFiles(_) => EventPolicy::MustDeliver {
+                lane: Lane::WorkResult,
+            },
             RuntimeEvent::Resolver(
                 crate::resolver::ResolverEvent::Resolved { purpose, .. }
                 | crate::resolver::ResolverEvent::Failed { purpose, .. },
@@ -158,7 +159,7 @@ impl RuntimeEvent {
             RuntimeEvent::Lyrics(_) => "lyrics",
             RuntimeEvent::Player(_) => "player",
             RuntimeEvent::Persist(_) => "persist",
-            RuntimeEvent::Remote(_) => "remote",
+            RuntimeEvent::OpenFiles(_) => "open_files",
             RuntimeEvent::Resolver(_) => "resolver",
             RuntimeEvent::Signal(_) => "signal",
             RuntimeEvent::Tools(_) => "tools",
@@ -393,22 +394,7 @@ impl From<RuntimeEvent> for Msg {
                 revision,
                 state_identity,
             },
-            RuntimeEvent::Remote(crate::remote::server::RemoteEvent::Command(cmd, reply)) => {
-                Msg::Remote(cmd, reply)
-            }
-            RuntimeEvent::Remote(crate::remote::server::RemoteEvent::SessionCommand {
-                command,
-                reply,
-                ..
-            }) => Msg::Remote(command, reply),
-            RuntimeEvent::Remote(crate::remote::server::RemoteEvent::SessionSubscribe {
-                ..
-            }) => {
-                // Session ops are intercepted in the run loop (the Publisher's owner
-                // lane) before Msg conversion — the reducer never sees sessions.
-                // Reaching here means a host forgot the intercept.
-                unreachable!("SessionSubscribe must be handled in the owner loop, not the reducer")
-            }
+            RuntimeEvent::OpenFiles(songs) => Msg::OpenFiles(songs),
             RuntimeEvent::Resolver(crate::resolver::ResolverEvent::Resolved {
                 video_id,
                 stream_url,
@@ -501,10 +487,24 @@ where
     }
 }
 
-pub fn remote_sink(
+/// Delivers files a second launch handed over: reads them off the owner loop, then queues
+/// the songs. Unreadable input is logged and dropped.
+pub fn open_files_sink(
     tx: RuntimeSender,
-) -> impl Fn(crate::remote::server::RemoteEvent) -> bool + Send + Sync + 'static {
-    move |event| emit(&tx, RuntimeEvent::Remote(event)).is_ok()
+) -> impl Fn(Vec<std::path::PathBuf>) -> bool + Send + Sync + 'static {
+    move |paths| {
+        let tx = tx.clone();
+        tokio::task::spawn_blocking(move || match crate::local::inputs::read_inputs(paths) {
+            Ok(songs) if !songs.is_empty() => {
+                let _ = emit(&tx, RuntimeEvent::OpenFiles(songs));
+            }
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(%error, "could not open files handed over by a second launch")
+            }
+        });
+        true
+    }
 }
 
 pub struct RuntimeHandles {
@@ -649,8 +649,7 @@ impl RuntimeHandles {
     }
 
     /// Apply one event accepted before producer shutdown (or retained in the shutdown outbox).
-    /// Remote request lifetimes are settled explicitly; state completions use the ordinary
-    /// reducer/dispatcher so persistence follow-ups cross the same durable actor boundary. Player
+    /// State completions use the ordinary reducer/dispatcher so persistence follow-ups cross the same durable actor boundary. Player
     /// events are retired because teardown has already ended that generation and suppresses every
     /// follow-up player command; applying a queued EOF here would corrupt the final queue/session.
     pub fn reduce_shutdown_event(&mut self, app: &mut App, event: RuntimeEvent) {
@@ -669,18 +668,6 @@ impl RuntimeHandles {
                         state_identity,
                     },
                 );
-            }
-            RuntimeEvent::Remote(crate::remote::server::RemoteEvent::Command(_, reply))
-            | RuntimeEvent::Remote(crate::remote::server::RemoteEvent::SessionCommand {
-                reply,
-                ..
-            }) => {
-                let _ = reply.send(crate::remote::proto::RemoteResponse::err("shutting_down"));
-            }
-            RuntimeEvent::Remote(crate::remote::server::RemoteEvent::SessionSubscribe {
-                ..
-            }) => {
-                tracing::debug!("retired queued session subscribe during owner shutdown");
             }
             event => self.reduce_owner_msg(app, event.into()),
         }

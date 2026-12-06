@@ -5,7 +5,7 @@
 //! instead of reaching into the ledger directly.
 
 use super::*;
-use crate::remote::proto::WhyDjAiModel;
+use crate::why_djai::WhyDjAiModel;
 
 pub(crate) const DJAI_SLOT: &str = "dj_ai";
 

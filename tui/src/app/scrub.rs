@@ -94,7 +94,7 @@ impl App {
     }
 
     /// Runtime calls this for every admitted seek; only a released mouse scrub is awaiting a
-    /// correlated admission, so keyboard/remote seeks cannot clear an active drag preview.
+    /// correlated admission, so keyboard seeks cannot clear an active drag preview.
     pub(crate) fn settle_mouse_seek_admission(&mut self, _accepted: bool) {
         if self
             .interaction

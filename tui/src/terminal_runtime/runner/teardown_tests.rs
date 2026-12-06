@@ -1,8 +1,7 @@
 use std::collections::VecDeque;
 
 use super::teardown::{
-    OwnerIngressDrain, OwnerTeardown, complete_owner_teardown, merge_terminal_shutdown_error,
-    prefer_terminal_failure,
+    OwnerTeardown, complete_owner_teardown, merge_terminal_shutdown_error, prefer_terminal_failure,
 };
 use super::*;
 
@@ -10,15 +9,10 @@ use super::*;
 struct RecordingTeardown {
     steps: Vec<&'static str>,
     background_outcomes: VecDeque<runtime::BackgroundShutdown>,
-    ingress_drain: OwnerIngressDrain,
     terminal_background_error: Option<std::io::Error>,
 }
 
 impl OwnerTeardown for RecordingTeardown {
-    fn quiesce_remote(&mut self) {
-        self.steps.push("remote_quiesce");
-    }
-
     fn retire_player(&mut self) {
         self.steps.push("player");
     }
@@ -31,17 +25,8 @@ impl OwnerTeardown for RecordingTeardown {
         self.steps.push("ingress");
     }
 
-    async fn drain_owner_ingress(&mut self) -> OwnerIngressDrain {
+    async fn drain_owner_ingress(&mut self) {
         self.steps.push("ingress_drain");
-        self.ingress_drain
-    }
-
-    async fn await_remote_reply_flush(&mut self) {
-        self.steps.push("remote_reply_flush");
-    }
-
-    async fn shutdown_remote(&mut self) {
-        self.steps.push("remote");
     }
 
     async fn reap_player_startup(&mut self) {
@@ -79,55 +64,6 @@ impl OwnerTeardown for RecordingTeardown {
 }
 
 #[tokio::test]
-async fn accepted_remote_requests_flush_before_the_hub_is_shut_down() {
-    let mut teardown = RecordingTeardown {
-        ingress_drain: OwnerIngressDrain {
-            remote_requests: 1,
-            subscribe_requests: 1,
-        },
-        ..Default::default()
-    };
-
-    complete_owner_teardown(&mut teardown, None)
-        .await
-        .expect("remote settlement flush is part of normal teardown");
-
-    let quiesce = teardown
-        .steps
-        .iter()
-        .position(|step| *step == "remote_quiesce")
-        .unwrap();
-    let player = teardown
-        .steps
-        .iter()
-        .position(|step| *step == "player")
-        .unwrap();
-    let ingress = teardown
-        .steps
-        .iter()
-        .position(|step| *step == "ingress")
-        .unwrap();
-    let drain = teardown
-        .steps
-        .iter()
-        .position(|step| *step == "ingress_drain")
-        .unwrap();
-    let flush = teardown
-        .steps
-        .iter()
-        .position(|step| *step == "remote_reply_flush")
-        .unwrap();
-    let remote = teardown
-        .steps
-        .iter()
-        .position(|step| *step == "remote")
-        .unwrap();
-    assert!(
-        quiesce < player && player < ingress && ingress < drain && drain < flush && flush < remote
-    );
-}
-
-#[tokio::test]
 async fn owner_draw_error_runs_the_full_barrier_before_returning_the_original_error() {
     let mut owner_error = None;
     let injected = std::io::Error::new(
@@ -144,13 +80,10 @@ async fn owner_draw_error_runs_the_full_barrier_before_returning_the_original_er
     assert_eq!(
         teardown.steps,
         [
-            "remote_quiesce",
             "player",
             "media",
             "ingress",
             "ingress_drain",
-            "remote_reply_flush",
-            "remote",
             "startup",
             "terminal_background",
             "resolver",
@@ -185,13 +118,10 @@ async fn background_timeout_is_reaped_again_before_persistence_flush() {
     assert_eq!(
         teardown.steps,
         [
-            "remote_quiesce",
             "player",
             "media",
             "ingress",
             "ingress_drain",
-            "remote_reply_flush",
-            "remote",
             "startup",
             "terminal_background",
             "resolver",
@@ -225,13 +155,10 @@ async fn repeated_background_timeout_still_joins_without_a_final_deadline_before
     assert_eq!(
         teardown.steps,
         [
-            "remote_quiesce",
             "player",
             "media",
             "ingress",
             "ingress_drain",
-            "remote_reply_flush",
-            "remote",
             "startup",
             "terminal_background",
             "resolver",

@@ -40,23 +40,6 @@ pub(super) struct TerminalWriter {
     shared: Arc<Shared>,
 }
 
-/// Independently owned output for interactive prompts that run before [`crate::tui::init`].
-///
-/// Unlike [`TerminalWriter::open_stdout`], this does not publish itself as the active AppTerminal
-/// writer. Every write gets a fresh operation whose deadline is clamped to both the prompt's
-/// overall deadline and the caller-supplied output budget.
-pub(crate) struct PreTuiOutput {
-    writer: TerminalWriter,
-    overall_deadline: Instant,
-    operation_budget: Duration,
-}
-
-/// Out-of-band cancellation for a pre-TUI writer blocked on a full Unix terminal queue.
-#[derive(Clone)]
-pub(crate) struct PreTuiOutputCancellation {
-    shared: Arc<Shared>,
-}
-
 struct Shared {
     fd: rustix::fd::OwnedFd,
     operation: Mutex<Option<Operation>>,
@@ -202,49 +185,6 @@ pub(super) fn preflight_interactive_terminal() -> io::Result<()> {
     let stdout = io::stdout();
     drop(reopen_tty_output(&stdout)?);
     Ok(())
-}
-
-impl PreTuiOutput {
-    pub(crate) fn open_until(
-        overall_deadline: Instant,
-        operation_budget: Duration,
-    ) -> io::Result<Self> {
-        if Instant::now() >= overall_deadline || operation_budget.is_zero() {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "pre-TUI terminal output has no remaining budget",
-            ));
-        }
-        Ok(Self {
-            writer: TerminalWriter::open_standalone_stdout()?,
-            overall_deadline,
-            operation_budget,
-        })
-    }
-    pub(crate) fn cancellation(&self) -> PreTuiOutputCancellation {
-        PreTuiOutputCancellation {
-            shared: Arc::clone(&self.writer.shared),
-        }
-    }
-
-    pub(crate) fn write_bytes(&mut self, label: &'static str, bytes: &[u8]) -> io::Result<()> {
-        let deadline =
-            clamp_operation_deadline(Instant::now(), self.overall_deadline, self.operation_budget);
-        let _operation = self.writer.begin_operation_until(label, deadline)?;
-        self.writer.write_all(bytes)?;
-        self.writer.flush()
-    }
-}
-
-impl PreTuiOutputCancellation {
-    pub(crate) fn cancel(&self) {
-        self.shared.cancelled.store(true, Ordering::Release);
-    }
-}
-
-fn clamp_operation_deadline(now: Instant, overall: Instant, budget: Duration) -> Instant {
-    now.checked_add(budget)
-        .map_or(overall, |operation| operation.min(overall))
 }
 
 impl EmergencyWriter {
@@ -817,9 +757,9 @@ mod tests {
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 
     use super::{
-        OutputOperationPhase, PhaseGuard, PreTuiOutputCancellation, TerminalWriter,
-        clamp_operation_deadline, new_shared, operation_snapshot, reopen_tty_output_at,
-        reopen_tty_output_for, validate_interactive_tty_pair, validate_operation,
+        OutputOperationPhase, PhaseGuard, TerminalWriter, new_shared, operation_snapshot,
+        reopen_tty_output_at, reopen_tty_output_for, validate_interactive_tty_pair,
+        validate_operation,
     };
 
     fn pty_pair() -> (OwnedFd, OwnedFd) {
@@ -932,22 +872,6 @@ mod tests {
 
         assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
         assert!(operation_snapshot(&writer.shared).is_none());
-    }
-
-    #[test]
-    fn pre_tui_operation_deadline_is_clamped_by_both_bounds() {
-        let now = Instant::now();
-        let overall = now + Duration::from_secs(30);
-        assert_eq!(
-            clamp_operation_deadline(now, overall, Duration::from_secs(3)),
-            now + Duration::from_secs(3)
-        );
-
-        let near_overall = now + Duration::from_millis(200);
-        assert_eq!(
-            clamp_operation_deadline(now, near_overall, Duration::from_secs(3)),
-            near_overall
-        );
     }
 
     #[test]
@@ -1240,32 +1164,6 @@ mod tests {
         assert_eq!(read_pty_bytes(&master, b"pushpop".len()), b"pushpop");
         drop(takeover);
         drop(original);
-    }
-
-    #[test]
-    fn cancellation_wakes_a_blocked_writer_before_its_deadline() {
-        let (_master, slave) = pty_pair();
-        let mut writer = writer_for(slave);
-        let cancellation = PreTuiOutputCancellation {
-            shared: writer.shared.clone(),
-        };
-        let (started_tx, started_rx) = std::sync::mpsc::sync_channel(0);
-        let started = Instant::now();
-        let writer_thread = std::thread::spawn(move || {
-            let _operation = writer
-                .begin_operation("cancel test", Duration::from_secs(5))
-                .unwrap();
-            started_tx.send(()).unwrap();
-            writer.write_all(&vec![b'x'; 2 * 1024 * 1024])
-        });
-
-        started_rx.recv_timeout(Duration::from_secs(1)).unwrap();
-        std::thread::sleep(Duration::from_millis(100));
-        cancellation.cancel();
-        let error = writer_thread.join().unwrap().unwrap_err();
-
-        assert_eq!(error.kind(), std::io::ErrorKind::ConnectionAborted);
-        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

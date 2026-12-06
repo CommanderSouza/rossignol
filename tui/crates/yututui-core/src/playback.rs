@@ -17,9 +17,7 @@ pub const VOLUME_STEP: i64 = 5;
 pub const VOLUME_MAX: i64 = 100;
 
 // --- Autoplay / streaming top-up policy -------------------------------------
-// Shared by the interactive App reducer and the headless daemon engine, which each keep
-// their own playback-state struct but must apply the SAME thresholds. Duplicated literals
-// here previously drifted silently when one owner was edited and the other forgotten.
+// Kept in one place so every caller applies the SAME thresholds.
 
 /// Queue length at or below which the autoplay/streaming hook tops up the queue.
 pub const AUTOPLAY_THRESHOLD: usize = 3;
@@ -45,7 +43,7 @@ pub const HEAL_ATTEMPTED_MAX: usize = 512;
 
 // --- Autoplay refill admission ------------------------------------------------
 
-/// The owner-neutral part of an admitted autoplay refill. The App and daemon attach their
+/// The owner-neutral part of an admitted autoplay refill. The App attaches its
 /// own exclusion policy, effect type, status text, and in-flight state after this plan is made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoplayRefill {
@@ -99,8 +97,8 @@ pub fn plan_autoplay_refill(
 
 /// The owner-neutral portion of playback mode state.
 ///
-/// The App and daemon deliberately keep separate playback owners. Passing only these two
-/// values through a pure transition keeps their shared repeat/streaming rule in one place while
+/// Passing only these two
+/// values through a pure transition keeps the repeat/streaming rule in one place while
 /// leaving persistence, localized notices, responses, and refill effects with the owner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlaybackModeState {

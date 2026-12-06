@@ -1,4 +1,4 @@
-//! One-shot, position-preserving source-recovery contracts shared by App and daemon owners.
+//! One-shot, position-preserving source-recovery contracts used by the App.
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct RecoveryEpisodeId(u64);

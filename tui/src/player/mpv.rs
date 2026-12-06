@@ -27,8 +27,7 @@ use crate::util::runtime;
 ///
 /// The flag must come BEFORE `--version`: mpv validates only the options parsed
 /// before `--version` short-circuits, so the reversed order reports success for
-/// any flag. Probed once per (process, flag) — the daemon respawns mpv on every
-/// stop→play cycle, and the answer can't change mid-run.
+/// any flag. Probed once per (process, flag); the answer can't change mid-run.
 pub fn flag_supported(flag: &str) -> bool {
     static CACHE: Mutex<Option<HashMap<(String, String), bool>>> = Mutex::new(None);
     // Recover the guard on poison instead of panicking: a probe is a pure, cached bool, so a
@@ -207,7 +206,7 @@ pub fn second_deck_supported() -> bool {
 /// option once at spawn, so the TUI's
 /// long-lived mpv keeps its spawn-time binary until restart — the playback self-heal
 /// therefore feeds mpv *resolved* CDN URLs (via the resolver) instead of watch URLs
-/// when a fresher yt-dlp lands mid-session; the daemon simply respawns its player.
+/// when a fresher yt-dlp lands mid-session.
 pub(crate) fn spawn(
     ipc_path: &str,
     cookies_file: Option<&Path>,

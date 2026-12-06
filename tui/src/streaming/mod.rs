@@ -75,8 +75,7 @@ pub fn plan_autoplay_refill(
 
 /// Build the "recently heard" context the station scorer filters against: recent track ids
 /// (the current queue, then a slice of history) and recent artist keys (the history cooldown
-/// window, then the current + upcoming queue artists). Single-sourced here so the interactive
-/// App reducer and the headless daemon engine can't drift — the same discipline as
+/// window, then the current + upcoming queue artists). Single-sourced here, like
 /// [`exclude_ids`] and [`crate::playback_policy`]. Returns `(recent_track_ids, recent_artist_keys)`.
 pub fn station_recent_context(
     queue: &Queue,
@@ -132,9 +131,7 @@ fn push_artist_key(keys: &mut Vec<String>, artist: &str) {
 
 /// The set of `video_id`s to exclude from an autoplay streaming top-up: everything already
 /// queued, the seed itself, and recently-played history within the mode's block horizon
-/// (old favourites may be allowed back per `allow_old_liked_repeats`). Extracted so the
-/// interactive App reducer and the headless daemon engine share ONE implementation and
-/// cannot drift on which repeats they admit. Radio-station pseudo-entries are never excluded.
+/// (old favourites may be allowed back per `allow_old_liked_repeats`).  Radio-station pseudo-entries are never excluded.
 pub fn exclude_ids(
     streaming: &StreamingConfig,
     queue: &Queue,

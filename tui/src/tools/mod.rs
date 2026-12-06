@@ -77,7 +77,7 @@ impl YtdlpChannel {
 }
 
 /// Progress notices from the managed-yt-dlp downloader, surfaced on the TUI status
-/// line (throttled to 10% steps) or the CLI/daemon log. The consumer decides display
+/// line (throttled to 10% steps) or the CLI log. The consumer decides display
 /// policy — e.g. the TUI warns on `Failed` only when *no* usable binary exists.
 #[derive(Debug, Clone)]
 pub enum ToolsEvent {
@@ -154,8 +154,7 @@ static MPV_PROGRAM: RwLock<Option<String>> = RwLock::new(None);
 /// `no such option: --js-runtimes`. `None` until a selection is published.
 static JS_RUNTIMES_SUPPORTED: RwLock<Option<bool>> = RwLock::new(None);
 
-/// Resolve and publish the tool selection. Called once at startup (TUI `async_main`
-/// and `daemon serve`) *before* the player spawns; cheap on steady state because
+/// Resolve and publish the tool selection. Called once at startup (TUI `async_main`) *before* the player spawns; cheap on steady state because
 /// version probes are cached in the managed-state file keyed by (path, mtime, len).
 pub async fn init(cfg: &ToolsConfig) {
     *MPV_PROGRAM.write().expect("tools mpv lock poisoned") =
@@ -847,8 +846,7 @@ pub fn compare_versions(a: &str, b: &str) -> Ordering {
     Ordering::Equal
 }
 
-/// Minimum spacing between playback-failure-triggered update checks (the TUI and
-/// daemon self-heal). One broken video must not turn every skip into a network
+/// Minimum spacing between playback-failure-triggered update checks (the TUI self-heal). One broken video must not turn every skip into a network
 /// round-trip; the startup maintainer already covers routine freshness.
 pub const HEAL_COOLDOWN: Duration = Duration::from_secs(30 * 60);
 

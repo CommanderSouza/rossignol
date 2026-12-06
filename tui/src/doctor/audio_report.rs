@@ -51,7 +51,7 @@ pub(super) fn run(verbose: bool) -> i32 {
         "  cache: {} forward, {} back",
         status.cache_forward, status.cache_back
     );
-    super::long_form_seek::print(&cfg.audio.mpv, verbose);
+    super::long_form_seek::print(&cfg.audio.mpv);
     println!("  gapless: {}", enabled_label(status.gapless));
     println!(
         "  local crossfade: {}",

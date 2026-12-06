@@ -2,8 +2,8 @@ use super::{StartupRecoveryError, ensure_startup_recovery_coherent};
 
 /// Every non-config store that participates in the process-wide recovery frontier.
 ///
-/// TUI and daemon owners share this loader so neither can start actors, child cleanup, logging,
-/// or player effects after checking only the subset of stores it happens to use immediately.
+/// The TUI uses this loader so it cannot start actors, child cleanup, logging, or player
+/// effects after checking only the subset of stores it happens to use immediately.
 pub struct StartupStoreSet {
     pub(crate) personal_state: crate::personal_state::PersonalStateV2,
     pub(crate) library: crate::library::Library,
@@ -103,7 +103,7 @@ pub fn load_startup_store_set() -> Result<StartupStoreSet, StartupRecoveryError>
     Ok(stores)
 }
 
-/// Two-phase startup shared by the TUI and daemon: validate every frontier first, then and only
+/// Two-phase startup: validate every frontier first, then and only
 /// then run loaders which may perform recoverable backup/migration work.
 pub fn load_verified_startup_state()
 -> Result<(crate::config::Config, StartupStoreSet), StartupRecoveryError> {

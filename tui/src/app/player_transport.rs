@@ -49,7 +49,7 @@ impl App {
         self.supersede_source_recovery();
         // The actor snapshot can be older than an already-admitted owner intent: cache safety
         // actions have priority over the actor command backlog, and their terminal event can
-        // also wait behind a UI/remote message. This reducer is reached only after the runtime
+        // also wait behind a UI message. This reducer is reached only after the runtime
         // proved that the emergency still belongs to the current file generation, so the
         // owner's admitted transport projection wins. The actor position remains a fallback for
         // the narrow startup window in which the owner has not observed any position yet.

@@ -120,29 +120,20 @@ pub(super) fn report_player_delivery(app: &mut App, command: &'static str, resul
 
 /// Complete the reducer half of a player intent from the one authoritative admission result.
 /// Accepted means admitted to the bounded in-process lane (not acknowledged by mpv); rejected
-/// leaves reducer state untouched and gives a correlated remote caller a truthful error.
+/// leaves reducer state untouched.
 pub(crate) fn settle_player_intent(
     app: &mut App,
     intent: PlayerIntent,
     result: DeliveryResult,
 ) -> Vec<Cmd> {
-    let PlayerIntent {
-        commit,
-        label,
-        remote_reply,
-        ..
-    } = intent;
+    let PlayerIntent { commit, label, .. } = intent;
     if matches!(&commit, crate::app::PlayerCommit::Seek { .. }) {
         app.settle_mouse_seek_admission(result.is_ok());
     }
     match result {
         Ok(receipt) => {
             tracing::trace!(command = label, ?receipt, "player intent accepted");
-            let follow_ups = app.update(PlayerMsg::IntentAdmitted(commit));
-            if let Some(reply) = remote_reply {
-                let _ = reply.sender.send(app.resolve_remote_reply(reply.response));
-            }
-            follow_ups
+            app.update(PlayerMsg::IntentAdmitted(commit))
         }
         Err(error) => {
             if let crate::app::PlayerCommit::SourceRecovery(plan) = &commit {
@@ -155,15 +146,6 @@ pub(crate) fn settle_player_intent(
                 app.reject_sponsorblock_skip();
             }
             report_player_delivery(app, label, Err(error));
-            if let Some(reply) = remote_reply {
-                let code = match error {
-                    DeliveryError::Busy | DeliveryError::Saturated => "player_busy",
-                    _ => "player_unavailable",
-                };
-                let _ = reply
-                    .sender
-                    .send(crate::remote::proto::RemoteResponse::err(code));
-            }
             Vec::new()
         }
     }

@@ -1,7 +1,7 @@
 //! Shared bounded delivery for owner-loop events.
 //!
-//! Both the terminal runtime and the headless daemon feed a bounded owner queue.  This
-//! adapter keeps their saturation semantics in one place: telemetry is coalesced by a
+//! The terminal runtime feeds a bounded owner queue. This
+//! adapter keeps its saturation semantics in one place: telemetry is coalesced by a
 //! semantic key, must-deliver events use one bounded spill queue and one drainer, and all
 //! other full-queue outcomes are returned to the producer instead of being hidden.
 
@@ -213,9 +213,8 @@ impl<E: OwnerEvent> OwnerEventIngress<E> {
         }
 
         // Callback producers can be Tokio actors. Tell a multi-thread runtime that this worker
-        // may block so it can keep scheduling the owner which releases channel capacity. The
-        // daemon and terminal owners both use multi-thread runtimes; native callback threads
-        // simply execute the bounded wait directly.
+        // may block so it can keep scheduling the owner which releases channel capacity. Native
+        // callback threads simply execute the bounded wait directly.
         if let Ok(handle) = tokio::runtime::Handle::try_current()
             && handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread
         {
@@ -786,7 +785,6 @@ impl<E> DeferredState<E> {
 
 const fn direct_rejection(policy: EventPolicy) -> DeliveryError {
     match policy {
-        EventPolicy::MustReplyOrBusy { .. } => DeliveryError::Busy,
         EventPolicy::DropIfStale { .. } => DeliveryError::StaleOrFull,
         EventPolicy::BestEffort { .. } => DeliveryError::BestEffortDropped,
         EventPolicy::CoalesceLatest { .. } | EventPolicy::MustDeliver { .. } => {

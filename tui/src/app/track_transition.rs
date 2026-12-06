@@ -2,8 +2,7 @@
 //!
 //! A transition is prepared from immutable queue/player state, admitted as one ordered mpv
 //! batch, and only then committed to the reducer. This keeps queue position, listening signals,
-//! history, playback epochs, art/lyrics, persistence, and correlated remote
-//! replies aligned with the command lane's authoritative acceptance result.
+//! history, playback epochs, art/lyrics, and persistence aligned with the command lane's authoritative acceptance result.
 
 use super::*;
 use crate::queue::{QueueMutationPlan, QueueReplacementDraft};
@@ -190,19 +189,6 @@ impl App {
     /// batch is admitted. This is the cold play/resume primitive.
     pub(in crate::app) fn stay_on_current_track(&mut self) -> Vec<Cmd> {
         self.prepare_track_transition(TrackMove::Stay, None, TrackPostCommit::default())
-    }
-
-    /// Resume the current queue entry and preserve the historical forced streaming refill, but
-    /// defer that refill until the load itself has been accepted.
-    pub(in crate::app) fn resume_current_track(&mut self) -> Vec<Cmd> {
-        self.prepare_track_transition(
-            TrackMove::Stay,
-            None,
-            TrackPostCommit {
-                force_autoplay_extend: self.autoplay_streaming,
-                ..TrackPostCommit::default()
-            },
-        )
     }
 
     /// Reload a self-healed track from its freshly resolved direct URL, retaining the pending

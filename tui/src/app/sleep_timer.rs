@@ -1,7 +1,7 @@
 //! Sleep-timer reducer: the popup, arming, the 1 Hz fade tick, and the fire path.
 //!
-//! The timer state machine itself lives in `yututui_core::sleep_timer` so the App and the
-//! headless daemon apply identical fade/fire semantics; this module only translates its
+//! The timer state machine itself lives in `yututui_core::sleep_timer` so its fade/fire semantics
+//! are tested without the App; this module only translates its
 //! [`SleepStep`]s into the App's canonical `player_intent` paths (SetVolume / pause) and
 //! feeds the popup.
 
@@ -220,19 +220,5 @@ impl App {
                 cmds
             }
         }
-    }
-
-    /// The remote reply line for a successful arm: the remaining time in `mm:ss`.
-    pub(in crate::app) fn sleep_timer_resp(&self) -> crate::remote::proto::RemoteResponse {
-        let remaining = self
-            .sleep
-            .timer
-            .and_then(|timer| timer.remaining_secs(Instant::now()))
-            .unwrap_or(0);
-        crate::remote::proto::RemoteResponse::ok(format!(
-            "sleep timer: {}:{:02}",
-            remaining / 60,
-            remaining % 60
-        ))
     }
 }

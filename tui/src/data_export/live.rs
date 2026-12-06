@@ -62,8 +62,7 @@ pub(crate) fn checked_playlist_track_count(
     }
 }
 
-/// Validate every store cloned by a live owner. Daemon callers pass no playlists because their
-/// worker loads that immutable store directly; TUI callers include the in-memory playlist view.
+/// Validate every store cloned by a live owner. `playlists` is the in-memory playlist view, when there is one.
 pub(crate) fn validate_source_clone(
     config: &Config,
     library: &Library,
@@ -230,7 +229,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn daemon_shape_rejects_nested_library_amplification() {
+    fn nested_library_text_amplification_is_rejected() {
         let mut library = Library::default();
         let mut song = Song::remote("track", "Track", "Artist", "1:00");
         song.album_artists = vec![String::new(); NESTED_TEXT_ITEMS_LIMIT + 1];

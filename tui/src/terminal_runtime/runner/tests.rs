@@ -459,39 +459,28 @@ fn only_adjacent_time_and_cache_messages_share_an_owner_turn() {
 }
 
 #[test]
-fn progress_turns_skip_media_and_remote_projection_but_keep_elapsed_observation() {
+fn progress_and_tick_turns_skip_media_projection() {
     for first in [
         Msg::Player(PlayerMsg::TimePos(7.0)),
         Msg::Player(PlayerMsg::CacheTime(Some(9.0))),
     ] {
-        let plan = ObserverPlan::for_messages(&first, None);
-        assert!(!plan.project_state, "progress must skip projection");
         assert!(
-            plan.observe_elapsed,
-            "progress must still observe elapsed time"
+            !turn_projects_state(&first, None),
+            "progress must skip projection"
         );
     }
 
     let first = Msg::Player(PlayerMsg::TimePos(7.0));
     let paired = Msg::Player(PlayerMsg::CacheTime(Some(9.0)));
-    assert_eq!(
-        ObserverPlan::for_messages(&first, Some(&paired)),
-        ObserverPlan::PROGRESS,
+    assert!(
+        !turn_projects_state(&first, Some(&paired)),
         "coalescing the two clocks must not re-enable projection"
     );
-
-    assert_eq!(
-        ObserverPlan::for_messages(&Msg::StatusTick, None),
-        ObserverPlan::INERT
-    );
-    assert_eq!(
-        ObserverPlan::for_messages(&Msg::LyricsTick, None),
-        ObserverPlan::INERT
-    );
-    assert_eq!(
-        ObserverPlan::for_messages(&Msg::Player(PlayerMsg::Duration(Some(180.0))), None,),
-        ObserverPlan::PROJECTED,
-        "a real media facet still runs media/remote observers"
+    assert!(!turn_projects_state(&Msg::StatusTick, None));
+    assert!(!turn_projects_state(&Msg::LyricsTick, None));
+    assert!(
+        turn_projects_state(&Msg::Player(PlayerMsg::Duration(Some(180.0))), None),
+        "a real media facet still runs the media observer"
     );
 }
 

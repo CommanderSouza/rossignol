@@ -3,7 +3,7 @@
 //! Remote thumbnails are cached on disk once per track and re-used across sessions; MPRIS
 //! prefers the cached `file://` URI and falls back to the remote URL while the fetch is in
 //! flight. Independent of the TUI's opt-in album-art feature — the
-//! OS widget gets art even when in-terminal art is off (and in the headless daemon).
+//! OS widget gets art even when in-terminal art is off.
 //!
 //! YouTube thumbnails are 4:3/16:9 frames with the square release art letterboxed in
 //! the middle, so the center square crop recovers the actual cover for catalog

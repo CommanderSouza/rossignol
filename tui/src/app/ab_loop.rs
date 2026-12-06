@@ -1,5 +1,5 @@
-//! App owner for track-scoped A–B loop control. The daemon mirrors this in
-//! `daemon/engine/ab_loop.rs`; both evaluate transitions via `yututui_core::ab_loop`.
+//! App owner for track-scoped A–B loop control; transitions are evaluated by
+//! `yututui_core::ab_loop`.
 
 use yututui_core::ab_loop::{AbLoopAction, AbLoopRefusal, AbLoopState};
 

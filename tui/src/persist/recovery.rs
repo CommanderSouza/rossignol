@@ -245,7 +245,7 @@ pub fn ensure_startup_recovery_coherent() -> Result<(), StartupRecoveryError> {
 
 /// Refuse every persistence mutation after coherent recovery ownership was lost.
 ///
-/// Some callers (daemon and maintenance CLI paths) do not have the TUI startup preflight, and a
+/// Some callers (maintenance CLI paths) do not have the TUI startup preflight, and a
 /// runtime store reload can fail after actors are already running. Keeping this guard process-wide
 /// ensures those paths can continue read-only without ever overwriting the writer whose lock timed
 /// out. The typed startup error remains available through [`ensure_startup_recovery_coherent`];

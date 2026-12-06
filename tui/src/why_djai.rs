@@ -1,10 +1,20 @@
 //! Session-only provenance for recommendation-owned queue rows.
 //!
 //! Both playback owners use this ledger so a `video_id` has one current WhyDjAi answer,
-//! bounded independently from the queue implementation. The wire model remains owned by
-//! `remote::proto`; this module only owns lifecycle and revision semantics.
+//! bounded independently from the queue implementation.
 
 use std::collections::HashSet;
+
+/// What a "why was this picked?" card shows for one recommendation-owned queue row. `reasons`
+/// may be empty and `confidence` is `None` when no model score exists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WhyDjAiModel {
+    /// The autoplay slot / origin label, e.g. "DJAI" or the streaming mode.
+    pub slot: String,
+    pub reasons: Vec<String>,
+    /// Model confidence `0..1`. A JSON `Number` (not `f64`) so the ledger keeps `Eq`.
+    pub confidence: Option<serde_json::Number>,
+}
 
 /// Keep the provenance store bounded to the same maximum cardinality as the play queue.
 pub const WHY_GEM_MAX: usize = 999;

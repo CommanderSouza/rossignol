@@ -10,10 +10,8 @@ pub mod env;
 /// rather than a shared-state bug.
 ///
 /// The cache half matters for a second reason. On Windows a concurrent atomic replace of the same
-/// file can fail outright, and a daemon command whose save fails does not merely lose a write: the
-/// engine replaces its success-shaped response with `durability_unconfirmed`, while the App owner
-/// has no such gate and still reports success. In the App/daemon parity tests that reads as the
-/// two owners disagreeing about a queue edit — a projection divergence that never happened.
+/// file can fail outright, and a failed save then reads as a divergence in a reducer
+/// test that never happened.
 ///
 /// The overrides are thread-scoped by `paths::env_dir`, so they isolate the calling test without
 /// changing what parallel readers on other threads see.

@@ -141,9 +141,7 @@ mod now_playing_reducer;
 mod playback_error;
 mod player;
 mod player_intent;
-pub use player_intent::{
-    PendingRemoteReply, PlayerCommit, PlayerControl, PlayerIntent, RemoteReplyPlan,
-};
+pub use player_intent::{PlayerCommit, PlayerControl, PlayerIntent};
 mod player_recovery;
 mod player_transport;
 mod tool_setup;
@@ -158,7 +156,6 @@ mod why_djai;
 pub use player::PlayerMsg;
 mod playlists_reducer;
 mod queue;
-mod remote_reducer;
 mod search;
 mod settings_audio;
 mod settings_color_picker;
@@ -208,8 +205,8 @@ const MOUSE_SCROLL_LINES: usize = 3;
 /// viewport height (e.g. in tests that never draw a frame).
 const DEFAULT_PAGE_ROWS: usize = 10;
 
-/// Volume step / ceiling, single-sourced with the headless daemon in
-/// [`crate::playback_policy`] so the bound can't drift between the two owners.
+/// Volume step / ceiling, single-sourced in
+/// [`crate::playback_policy`].
 pub(crate) use crate::playback_policy::{VOLUME_MAX, VOLUME_STEP};
 /// Cap on local download-folder rows held in memory.
 const DOWNLOADED_TRACKS_MAX: usize = 999;
@@ -280,7 +277,7 @@ pub struct App {
     /// key-conflict + settings confirmations, and the identify overlay with its cache/epoch.
     /// See [`Overlays`].
     pub overlays: Overlays,
-    /// Portable personal-data export state shared by Settings and authenticated remote requests.
+    /// Portable personal-data export state used by the Settings screen.
     pub(crate) personal_export: PersonalDataExportState,
     /// Canonical mergeable state plus its enrolled device and manual-sync coordination.
     /// The legacy stores below remain runtime projections of this domain state.
@@ -290,8 +287,8 @@ pub struct App {
     /// (mirrors mpv's current state, distinct from the persisted defaults in `config`).
     pub playback: Playback,
     /// Sleep-timer state: the armed timer (session-scoped; never persisted) plus its popup.
-    /// The state machine lives in `yututui_core::sleep_timer` so App and daemon fade/fire
-    /// identically.
+    /// The state machine lives in `yututui_core::sleep_timer` so it is
+    /// testable without the App.
     pub sleep: SleepState,
     /// The media-session artwork cache's resolved local file for the current (or a
     /// recent) track, keyed by `video_id`. Set by [`Msg::MediaArtworkReady`]; read by
@@ -338,9 +335,9 @@ pub struct App {
     /// Streaming autoplay runtime: cooldown clock, in-flight pool flag, a handed-off DJAI rerank,
     /// and the empty-extend circuit-breaker counter.
     pub streaming: StreamingRuntime,
-    /// Session-only per-video provenance for recommendation-added queue tracks. The shared
-    /// ledger implementation keeps App and daemon lifecycle semantics in lockstep.
-    pub(crate) why_djai: crate::why_djai::WhyDjAiLedger<crate::remote::proto::WhyDjAiModel>,
+    /// Session-only per-video provenance for recommendation-added queue tracks. Lifecycle and
+    /// revision rules live in [`crate::why_djai::WhyDjAiLedger`].
+    pub(crate) why_djai: crate::why_djai::WhyDjAiLedger<crate::why_djai::WhyDjAiModel>,
     /// Consecutive mpv playback errors with no track playing in between, for the
     /// auto-skip circuit breaker (see [`MAX_CONSECUTIVE_PLAY_ERRORS`]).
     consecutive_play_errors: u8,

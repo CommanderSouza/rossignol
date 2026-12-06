@@ -1113,8 +1113,8 @@ mod tests {
     }
 
     #[test]
-    fn daemon_playlist_loader_rejects_corrupt_data_without_recovery_mutation() {
-        let root = test_directory("daemon-playlists-corrupt");
+    fn playlist_loader_rejects_corrupt_data_without_recovery_mutation() {
+        let root = test_directory("playlists-corrupt");
         let path = root.join("playlists.json");
         let corrupt = b"{ corrupt-playlists";
         fs::write(&path, corrupt).expect("write corrupt fixture");

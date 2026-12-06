@@ -2,14 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Sleep-timer defaults read when the popup opens or a remote arm omits a value. Both values
+/// Sleep-timer defaults read when the popup opens. Both values
 /// clamp through the shared core policy ([`yututui_core::sleep_timer`]) at arm time, so a
 /// hand-edited config cannot schedule a session-long timer or a fade that never lands.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct SleepTimerConfig {
-    /// Minutes pre-filled in the sleep popup (also the preset used by remote arms that pass
-    /// no explicit minutes). Defaults to 30.
+    /// Minutes pre-filled in the sleep popup Defaults to 30.
     pub default_minutes: u32,
     /// Fade-out length in seconds; `0` pauses immediately at the deadline. Defaults to 30.
     pub fade_secs: u32,

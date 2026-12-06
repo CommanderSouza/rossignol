@@ -32,7 +32,7 @@ use crate::terminal_policy::{
 use crate::zoom::{ZoomBackend, ZoomHandle};
 
 mod terminal_io;
-pub(crate) use terminal_io::{OutputOperationPhase, OutputOperationSnapshot, PreTuiOutput};
+pub(crate) use terminal_io::{OutputOperationPhase, OutputOperationSnapshot};
 
 /// Reusable terminal output buffer that never leaks a partial frame after terminal restoration.
 ///

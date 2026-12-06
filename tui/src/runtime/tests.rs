@@ -1,7 +1,6 @@
 use super::ingress::RuntimeTelemetrySlot;
 use super::player_delivery::PendingPlayerCmds;
 use super::*;
-use crate::remote::proto::RemoteCommand;
 use crate::util::event_policy::{EventKey, EventLane, EventPolicy};
 
 mod coalescing;
@@ -246,34 +245,6 @@ fn transport_restore_batch_is_ordered_and_rejected_without_a_visible_prefix() {
 }
 
 #[test]
-fn rejected_player_intent_keeps_state_and_replies_with_correlated_busy() {
-    let mut app = App::new(50);
-    let epoch = app.playback.position_epoch;
-    let (reply, mut reply_rx) = tokio::sync::oneshot::channel();
-    let intent = crate::app::PlayerIntent {
-        commands: vec![PlayerCmd::interactive_seek(42.0)],
-        commit: crate::app::PlayerCommit::Seek {
-            optimistic_position: Some(42.0),
-        },
-        label: "seek_absolute",
-        remote_reply: Some(crate::app::PendingRemoteReply {
-            sender: reply.into(),
-            response: crate::app::RemoteReplyPlan::Status,
-        }),
-    };
-
-    assert!(settle_player_intent(&mut app, intent, Err(DeliveryError::Busy)).is_empty());
-    assert_eq!(app.playback.time_pos, None);
-    assert_eq!(app.playback.position_epoch, epoch);
-    assert!(app.status_visible(), "rejection status must arm its expiry");
-    assert_eq!(app.status.kind, crate::app::StatusKind::Error);
-    assert!(!app.status.text.is_empty());
-    let response = reply_rx.try_recv().expect("correlated busy response");
-    assert!(!response.ok);
-    assert_eq!(response.reason.as_deref(), Some("player_busy"));
-}
-
-#[test]
 fn rejected_eq_and_normalize_controls_keep_session_audio_state() {
     fn key(code: crossterm::event::KeyCode, modifiers: crossterm::event::KeyModifiers) -> Msg {
         Msg::Key(crossterm::event::KeyEvent {
@@ -339,82 +310,6 @@ fn rejected_eq_and_normalize_controls_keep_session_audio_state() {
 }
 
 #[test]
-fn rejected_remote_audio_settings_do_not_commit_or_persist_and_reply_with_error() {
-    let mut app = App::new(50);
-    app.status.text = "before".to_owned();
-    let (reply, mut reply_rx) = tokio::sync::oneshot::channel();
-    let mut cmds = app.update(Msg::Remote(
-        RemoteCommand::SetSetting {
-            change: crate::remote::proto::RemoteSettingChange::Speed { tenths: 13 },
-        },
-        reply.into(),
-    ));
-    assert_eq!(app.playback.speed, 1.0);
-    assert_eq!(app.config.speed, None);
-    assert_eq!(app.status.text, "before");
-    assert!(matches!(
-        cmds.as_slice(),
-        [cmd] if matches!(
-            cmd.player_command(),
-            Some(PlayerCmd::SetProperty { name, value })
-                if name == "speed" && value == &serde_json::json!(1.3)
-        )
-    ));
-    let crate::app::Cmd::PlayerControl(crate::app::PlayerControl::Intent(intent)) =
-        cmds.pop().expect("remote speed intent")
-    else {
-        panic!("expected remote speed intent");
-    };
-    let follow_ups = settle_player_intent(&mut app, *intent, Err(DeliveryError::Busy));
-    assert!(follow_ups.is_empty(), "rejected speed must not persist");
-    assert_eq!(app.playback.speed, 1.0);
-    assert_eq!(app.config.speed, None);
-    assert_eq!(
-        reply_rx
-            .try_recv()
-            .expect("correlated speed rejection")
-            .reason
-            .as_deref(),
-        Some("player_busy")
-    );
-
-    let mut app = App::new(50);
-    let (reply, mut reply_rx) = tokio::sync::oneshot::channel();
-    let mut cmds = app.update(Msg::Remote(
-        RemoteCommand::SetSetting {
-            change: crate::remote::proto::RemoteSettingChange::Normalize { value: true },
-        },
-        reply.into(),
-    ));
-    assert!(!app.audio.normalize);
-    assert_eq!(app.config.normalize, None);
-    assert!(matches!(
-        cmds.as_slice(),
-        [cmd] if matches!(
-            cmd.player_command(),
-            Some(PlayerCmd::SetAudioFilter(filter)) if filter.contains("dynaudnorm")
-        )
-    ));
-    let crate::app::Cmd::PlayerControl(crate::app::PlayerControl::Intent(intent)) =
-        cmds.pop().expect("remote normalize intent")
-    else {
-        panic!("expected remote normalize intent");
-    };
-    let follow_ups = settle_player_intent(&mut app, *intent, Err(DeliveryError::Closed));
-    assert!(follow_ups.is_empty(), "rejected normalize must not persist");
-    assert!(!app.audio.normalize);
-    assert_eq!(app.config.normalize, None);
-    assert_eq!(
-        reply_rx
-            .try_recv()
-            .expect("correlated normalize rejection")
-            .reason
-            .as_deref(),
-        Some("player_unavailable")
-    );
-}
-
-#[test]
 fn rejected_mouse_seek_intent_clears_preview_without_committing_position() {
     let mut app = App::new(50);
     app.mode = crate::app::Mode::Player;
@@ -445,24 +340,6 @@ fn rejected_mouse_seek_intent_clears_preview_without_committing_position() {
         app.update(crate::app::Msg::MouseDrag { col: 25, row: 9 })
             .is_empty()
     );
-}
-
-#[test]
-fn accepted_player_intent_commits_position_through_central_epoch_path() {
-    let mut app = App::new(50);
-    let epoch = app.playback.position_epoch;
-    let intent = crate::app::PlayerIntent {
-        commands: vec![PlayerCmd::interactive_seek(42.0)],
-        commit: crate::app::PlayerCommit::Seek {
-            optimistic_position: Some(42.0),
-        },
-        label: "seek_absolute",
-        remote_reply: None,
-    };
-
-    assert!(settle_player_intent(&mut app, intent, Ok(DeliveryReceipt::Deferred)).is_empty());
-    assert_eq!(app.playback.time_pos, Some(42.0));
-    assert_eq!(app.playback.position_epoch, epoch + 1);
 }
 
 #[test]
@@ -617,105 +494,6 @@ fn runtime_event_kind_and_telemetry_slots_are_stable() {
 }
 
 #[test]
-fn app_message_policy_covers_backpressure_lanes() {
-    let (reply, _reply_rx) = tokio::sync::oneshot::channel();
-    assert_eq!(
-        app_msg_policy(&Msg::Remote(RemoteCommand::TogglePause, reply.into())),
-        EventPolicy::MustReplyOrBusy {
-            lane: EventLane::RemoteCommand,
-        }
-    );
-    assert_eq!(
-        app_msg_policy(&Msg::Download(crate::app::DownloadMsg::Progress {
-            video_id: "v".to_owned(),
-            percent: 12.0,
-        })),
-        EventPolicy::CoalesceLatest {
-            lane: EventLane::Telemetry,
-            key: EventKey::DownloadProgress,
-        }
-    );
-    assert_eq!(
-        app_msg_policy(&Msg::MediaArtworkReady(
-            crate::media::artwork::MediaArtworkReady {
-                key: "v".to_owned(),
-                path: "cover.jpg".into(),
-            },
-        )),
-        EventPolicy::CoalesceLatest {
-            lane: EventLane::Telemetry,
-            key: EventKey::MediaArtVideo,
-        }
-    );
-    assert_eq!(
-        app_msg_policy(&Msg::Local(crate::app::LocalMsg::ScanProgress(
-            crate::local::LocalScanProgress::default(),
-        ))),
-        EventPolicy::CoalesceLatest {
-            lane: EventLane::Telemetry,
-            key: EventKey::LocalScanProgress,
-        }
-    );
-    assert_eq!(
-        app_msg_policy(&Msg::Search(SearchMsg::Error {
-            request_id: 1,
-            source: crate::search_source::SearchSource::Youtube,
-            error: "offline".to_owned(),
-        })),
-        EventPolicy::DropIfStale {
-            stale_key: EventKey::SearchRequest,
-        }
-    );
-    assert_eq!(
-        app_msg_policy(&Msg::TrackResolved {
-            seq: 1,
-            result: Ok(Vec::new()),
-        }),
-        EventPolicy::DropIfStale {
-            stale_key: EventKey::ResolverVideo,
-        }
-    );
-    assert_eq!(
-        app_msg_policy(&Msg::Streaming(StreamingMsg::Error {
-            request_id: 29,
-            seed_video_id: "seed".to_owned(),
-            error: "empty".to_owned(),
-        })),
-        EventPolicy::DropIfStale {
-            stale_key: EventKey::StreamingSeed,
-        }
-    );
-    assert_eq!(
-        app_msg_policy(&Msg::Streaming(StreamingMsg::Resolved {
-            video_id: "seed".to_owned(),
-            stream_url: "https://example.invalid/audio".to_owned(),
-            self_heal: true,
-        })),
-        EventPolicy::MustDeliver {
-            lane: EventLane::WorkResult,
-        }
-    );
-    assert_eq!(
-        app_msg_policy(&Msg::ResolveFailed {
-            video_id: "seed".to_owned(),
-        }),
-        EventPolicy::MustDeliver {
-            lane: EventLane::WorkResult,
-        }
-    );
-    assert!(matches!(
-        app_msg_policy(&Msg::Noop),
-        EventPolicy::BestEffort { .. }
-    ));
-    assert_eq!(
-        app_msg_policy(&Msg::Media(crate::media::MediaCommand::Play)),
-        EventPolicy::MustDeliver {
-            lane: EventLane::Control,
-        }
-    );
-}
-
-#[test]
 fn player_message_policy_covers_each_property_lane() {
     assert_eq!(
         app_player_msg_policy(&PlayerMsg::TimePos(1.0)),
@@ -737,91 +515,6 @@ fn player_message_policy_covers_each_property_lane() {
             lane: EventLane::Control,
         }
     );
-}
-
-#[test]
-fn runtime_event_to_msg_preserves_ai_api_and_transport_payloads() {
-    let msg = Msg::from(RuntimeEvent::Ai(crate::ai::AiEvent::SetStationProfile {
-        query: "city pop".to_owned(),
-        explore: Some("wide".to_owned()),
-        avoid_artists: vec!["skip".to_owned()],
-    }));
-    assert!(matches!(
-        msg,
-        Msg::Ai(AiMsg::SetStationProfile {
-            query,
-            explore: Some(explore),
-            avoid_artists,
-        }) if query == "city pop" && explore == "wide" && avoid_artists == ["skip"]
-    ));
-
-    let msg = Msg::from(RuntimeEvent::Ai(crate::ai::AiEvent::StreamingPicks {
-        request_id: 31,
-        seed_video_id: "seed".to_owned(),
-        picks: vec![crate::ai::AiPick {
-            cid: "c1".to_owned(),
-            role: Some("bridge".to_owned()),
-            reasons: vec!["tr".to_owned()],
-        }],
-        conf: Some(0.75),
-    }));
-    assert!(matches!(
-        msg,
-        Msg::Streaming(StreamingMsg::AiPicks {
-            request_id: 31,
-            seed_video_id,
-            picks,
-            conf: Some(conf),
-        }) if seed_video_id == "seed" && picks[0].cid == "c1" && (conf - 0.75).abs() < f32::EPSILON
-    ));
-
-    let msg = Msg::from(RuntimeEvent::Api(crate::api::ApiEvent::SearchResults {
-        request_id: 3,
-        query: "query".to_owned(),
-        source: crate::search_source::SearchSource::RadioBrowser,
-        songs: vec![song("v1")],
-        timed_out: true,
-    }));
-    assert!(matches!(
-        msg,
-        Msg::Search(SearchMsg::Results {
-            request_id: 3,
-            query,
-            source: crate::search_source::SearchSource::RadioBrowser,
-            songs,
-            timed_out: true,
-        }) if query == "query" && songs[0].video_id == "v1"
-    ));
-
-    let msg = Msg::from(RuntimeEvent::Api(
-        crate::api::ApiEvent::PlaylistTracksError {
-            title: "mix".to_owned(),
-            error: "denied".to_owned(),
-        },
-    ));
-    assert!(matches!(
-        msg,
-        Msg::Search(SearchMsg::PlaylistTracksError { title, error })
-            if title == "mix" && error == "denied"
-    ));
-
-    let msg = Msg::from(RuntimeEvent::Download(
-        crate::download::DownloadEvent::Error {
-            video_id: "v2".to_owned(),
-            error: "disk".to_owned(),
-        },
-    ));
-    assert!(matches!(
-        msg,
-        Msg::Download(crate::app::DownloadMsg::Error { video_id, error })
-            if video_id == "v2" && error == "disk"
-    ));
-
-    let (reply, _reply_rx) = tokio::sync::oneshot::channel();
-    let msg = Msg::from(RuntimeEvent::Remote(
-        crate::remote::server::RemoteEvent::Command(RemoteCommand::Next, reply.into()),
-    ));
-    assert!(matches!(msg, Msg::Remote(RemoteCommand::Next, _)));
 }
 
 #[test]
@@ -1216,33 +909,6 @@ fn retiring_media_generation_releases_callback_without_closing_runtime_owner() {
 }
 
 #[test]
-fn remote_runtime_event_reports_full_to_callers() {
-    use crate::util::delivery::DeliveryError;
-
-    let (raw_tx, _rx) = tokio::sync::mpsc::channel(1);
-    let tx = RuntimeSender::new(raw_tx.clone());
-    assert!(
-        raw_tx
-            .try_send(RuntimeEvent::Player(crate::player::PlayerEvent::TimePos(
-                1.0
-            )))
-            .is_ok()
-    );
-    let (reply, _reply_rx) = tokio::sync::oneshot::channel();
-
-    assert_eq!(
-        emit(
-            &tx,
-            RuntimeEvent::Remote(crate::remote::server::RemoteEvent::Command(
-                RemoteCommand::TogglePause,
-                reply.into(),
-            ))
-        ),
-        Err(DeliveryError::Busy)
-    );
-}
-
-#[test]
 fn rejected_resolver_admission_reduces_failure_without_owner_requeue() {
     for error in [DeliveryError::Busy, DeliveryError::Closed] {
         let mut app = App::new(100);
@@ -1310,4 +976,21 @@ fn closed_persistence_admission_is_visible_to_the_owner() {
     ));
     assert_eq!(app.status.kind, crate::app::StatusKind::Error);
     assert!(app.status.text.contains("closed"));
+}
+
+#[test]
+fn accepted_player_intent_commits_position_through_central_epoch_path() {
+    let mut app = App::new(50);
+    let epoch = app.playback.position_epoch;
+    let intent = crate::app::PlayerIntent {
+        commands: vec![PlayerCmd::interactive_seek(42.0)],
+        commit: crate::app::PlayerCommit::Seek {
+            optimistic_position: Some(42.0),
+        },
+        label: "seek_absolute",
+    };
+
+    assert!(settle_player_intent(&mut app, intent, Ok(DeliveryReceipt::Deferred)).is_empty());
+    assert_eq!(app.playback.time_pos, Some(42.0));
+    assert_eq!(app.playback.position_epoch, epoch + 1);
 }

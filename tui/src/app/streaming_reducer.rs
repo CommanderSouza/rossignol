@@ -383,8 +383,7 @@ impl App {
 
     /// Set autoplay-streaming, resetting the failure circuit-breaker whenever it is (re)enabled
     /// so a stale count left over from a previous auto-disable can't immediately trip it off
-    /// again. This is shared by the key toggle, remote control, and DJAI,
-    /// mirroring the daemon's `set_streaming`.
+    /// again. This is shared by the key toggle and DJAI.
     pub(in crate::app) fn set_autoplay_streaming(&mut self, on: bool) {
         self.autoplay_streaming = on;
         if on {
@@ -417,8 +416,7 @@ impl App {
     }
 
     pub(crate) fn streaming_exclude_ids(&self, seed_video_id: &str) -> Vec<String> {
-        // Shared with the headless daemon engine — one implementation, so the two owners
-        // can never drift on which already-heard/queued tracks a top-up excludes.
+        // Which already-heard/queued tracks a top-up excludes is decided in one place.
         let mut ids: HashSet<String> = crate::streaming::exclude_ids(
             &self.config.streaming,
             &self.queue,
@@ -664,7 +662,6 @@ impl App {
     /// and favorite artists (a seed-affinity boost). Dislikes are read straight from `signals`.
     pub(in crate::app) fn build_station_state(&self, seed_video_id: &str) -> StationState {
         let profile = self.config.streaming.mode.profile(&self.config.streaming);
-        // Single-sourced with the daemon engine so the two owners can't drift.
         let (recent_track_ids, recent_artist_keys) =
             crate::streaming::station_recent_context(&self.queue, &self.library, &profile);
 

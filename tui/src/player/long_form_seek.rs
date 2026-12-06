@@ -28,7 +28,7 @@ pub const DISABLE_STABLE_SAMPLES: u8 = 3;
 /// keeps this opt-in while the cross-platform measurement gate remains open.
 const CACHE_SPEED_SAFETY_FACTOR: u64 = 2;
 
-/// Public effective-state vocabulary. These IDs are shared by logs and the remote v8 read model.
+/// Public effective-state vocabulary. These IDs are shared by logs and diagnostics.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CacheEffectiveState {

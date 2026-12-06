@@ -3,7 +3,7 @@
 //! Reducers describe the mpv command and the state it would project, but do not mutate that
 //! state. The runtime admits the complete command batch first, then feeds [`PlayerCommit`] back
 //! through `App::update`. A busy or closed lane therefore leaves pause, volume, position, speed,
-//! and `position_epoch` unchanged and can return a truthful remote-control error.
+//! and `position_epoch` unchanged and can report a truthful error.
 
 use super::*;
 
@@ -23,7 +23,6 @@ pub struct PlayerIntent {
     pub(crate) commands: Vec<PlayerCmd>,
     pub(crate) commit: PlayerCommit,
     pub(crate) label: &'static str,
-    pub(crate) remote_reply: Option<PendingRemoteReply>,
 }
 
 impl PlayerIntent {
@@ -36,7 +35,6 @@ impl PlayerIntent {
             commands: vec![command],
             commit,
             label,
-            remote_reply: None,
         }
     }
 
@@ -53,20 +51,7 @@ impl PlayerIntent {
             commands,
             commit,
             label,
-            remote_reply: None,
         }
-    }
-
-    pub(in crate::app) fn with_remote_reply(
-        &mut self,
-        sender: crate::remote::RemoteReply,
-        response: RemoteReplyPlan,
-    ) {
-        assert!(
-            self.remote_reply.is_none(),
-            "a player intent may carry only one correlated remote reply"
-        );
-        self.remote_reply = Some(PendingRemoteReply { sender, response });
     }
 }
 
@@ -169,22 +154,6 @@ impl PlayerCommit {
     }
 }
 
-/// A remote response evaluated after the corresponding commit, so its snapshot cannot claim
-/// state which failed admission. `Fixed` is useful when the payload is playback-independent.
-pub enum RemoteReplyPlan {
-    Fixed(Box<crate::remote::proto::RemoteResponse>),
-    Pause,
-    Volume,
-    Status,
-    Transport,
-    NowPlaying,
-}
-
-pub struct PendingRemoteReply {
-    pub(crate) sender: crate::remote::RemoteReply,
-    pub(crate) response: RemoteReplyPlan,
-}
-
 impl App {
     /// Change playback speed by `delta`, but project the new value only after admission.
     pub(in crate::app) fn adjust_speed(&mut self, delta: f64) -> Vec<Cmd> {
@@ -224,8 +193,6 @@ impl App {
     }
 
     /// Apply normalization only after the prospective filter chain enters the player lane.
-    /// Remote setting writes additionally persist the accepted value; ordinary controls remain
-    /// session-scoped.
     pub(in crate::app) fn normalize_intent(&self, normalize: bool, persist: bool) -> Vec<Cmd> {
         self.player_intent(
             "set_audio_filter",
@@ -375,24 +342,6 @@ impl App {
         }
         self.dirty = true;
         Vec::new()
-    }
-
-    /// Attach a remote reply to the admission-sensitive intent returned by a shared reducer
-    /// path. Returns the sender when the command produced no intent, allowing an immediate
-    /// reply for read-only/non-player operations.
-    pub(in crate::app) fn attach_remote_reply(
-        cmds: &mut [Cmd],
-        sender: crate::remote::RemoteReply,
-        response: RemoteReplyPlan,
-    ) -> Result<(), (crate::remote::RemoteReply, RemoteReplyPlan)> {
-        let Some(intent) = cmds.iter_mut().find_map(|cmd| match cmd {
-            Cmd::PlayerControl(PlayerControl::Intent(intent)) => Some(intent),
-            _ => None,
-        }) else {
-            return Err((sender, response));
-        };
-        intent.with_remote_reply(sender, response);
-        Ok(())
     }
 
     /// Reducer tests do not construct `RuntimeHandles`; explicitly simulate successful

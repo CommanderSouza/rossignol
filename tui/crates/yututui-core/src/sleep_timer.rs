@@ -3,8 +3,8 @@
 //! Like the rest of this crate the state machine is side-effect-free: owners feed it the
 //! current wall-clock time and their own live volume, and translate the returned steps into
 //! their existing `SetVolume`/pause paths. Keeping the countdown, fade window, and restore
-//! bookkeeping here means the App and daemon cannot drift apart on when the timer fires or
-//! which volume the fade should land on.
+//! bookkeeping here means the timer fires and fades to the same volume
+//! whichever owner drives it: which volume the fade should land on.
 
 use std::time::{Duration, Instant};
 

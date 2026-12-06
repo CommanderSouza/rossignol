@@ -6,7 +6,6 @@ enum TestEvent {
     Control(u16),
     Protected(u16),
     Work(u16),
-    Remote,
     Stale(u16),
     Telemetry(u16),
     Wake,
@@ -27,9 +26,6 @@ impl OwnerEvent for TestEvent {
             Self::Work(_) => EventPolicy::MustDeliver {
                 lane: EventLane::WorkResult,
             },
-            Self::Remote => EventPolicy::MustReplyOrBusy {
-                lane: EventLane::RemoteCommand,
-            },
             Self::Stale(_) => EventPolicy::DropIfStale {
                 stale_key: EventKey::SearchRequest,
             },
@@ -45,7 +41,6 @@ impl OwnerEvent for TestEvent {
             Self::Control(_) => "control",
             Self::Protected(_) => "protected",
             Self::Work(_) => "work",
-            Self::Remote => "remote",
             Self::Stale(_) => "stale",
             Self::Telemetry(_) => "telemetry",
             Self::Wake => "wake",
@@ -88,14 +83,6 @@ fn wait_for_blocked_drainer(ingress: &OwnerEventIngress<TestEvent>) {
 }
 
 #[test]
-fn reply_or_busy_reports_saturation() {
-    let (tx, _rx) = mpsc::channel(1);
-    tx.try_send(TestEvent::Control(1)).unwrap();
-    let ingress = OwnerEventIngress::new("test", tx, 4);
-    assert_eq!(ingress.emit(TestEvent::Remote), Err(DeliveryError::Busy));
-}
-
-#[test]
 fn owned_must_deliver_rejection_returns_the_exact_payload_for_retry() {
     let (tx, _rx) = mpsc::channel(1);
     tx.try_send(TestEvent::Control(1)).unwrap();
@@ -115,11 +102,11 @@ fn owned_terminal_api_rejects_non_must_deliver_without_consuming_it() {
     let ingress = OwnerEventIngress::new("test", tx, 4);
 
     let rejected = ingress
-        .emit_must_deliver_owned(TestEvent::Remote)
-        .expect_err("reply-or-busy work is not a retryable terminal completion");
+        .emit_must_deliver_owned(TestEvent::Stale(1))
+        .expect_err("stale-able work is not a retryable terminal completion");
 
-    assert_eq!(rejected.0, DeliveryError::Busy);
-    assert_eq!(*rejected.1, TestEvent::Remote);
+    assert_eq!(rejected.0, DeliveryError::StaleOrFull);
+    assert_eq!(*rejected.1, TestEvent::Stale(1));
 }
 
 #[test]
@@ -257,19 +244,6 @@ fn cancelling_one_callback_generation_does_not_poison_its_successor() {
         Ok(DeliveryReceipt::Enqueued)
     );
     assert_eq!(rx.blocking_recv(), Some(TestEvent::Work(2)));
-}
-
-#[test]
-fn cancellable_callback_keeps_nonterminal_policy_nonblocking() {
-    let (tx, _rx) = mpsc::channel(1);
-    tx.try_send(TestEvent::Control(1)).unwrap();
-    let ingress = OwnerEventIngress::new("test", tx, 4);
-    let cancellation = CallbackCancellation::new();
-
-    assert_eq!(
-        ingress.emit_callback_blocking_until(TestEvent::Remote, &cancellation),
-        Err(DeliveryError::Busy)
-    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
@@ -469,21 +443,6 @@ async fn later_control_cannot_overtake_a_deferred_control() {
     );
     assert_eq!(rx.recv().await, Some(TestEvent::Control(1)));
     assert_eq!(rx.recv().await, Some(TestEvent::Control(2)));
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn reply_or_busy_cannot_overtake_an_earlier_deferred_control() {
-    let (tx, mut rx) = mpsc::channel(1);
-    tx.try_send(TestEvent::Control(0)).unwrap();
-    let ingress = OwnerEventIngress::with_deferred_capacity("test", tx, 4, 2);
-    assert_eq!(
-        ingress.emit(TestEvent::Control(1)),
-        Ok(DeliveryReceipt::Deferred)
-    );
-    assert_eq!(rx.try_recv(), Ok(TestEvent::Control(0)));
-
-    assert_eq!(ingress.emit(TestEvent::Remote), Err(DeliveryError::Busy));
-    assert_eq!(rx.recv().await, Some(TestEvent::Control(1)));
 }
 
 #[tokio::test(flavor = "current_thread")]

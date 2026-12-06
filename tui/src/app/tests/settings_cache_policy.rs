@@ -74,8 +74,7 @@ fn long_form_seek_selector_cycles_forward_reverse_and_enter() {
 
 #[test]
 fn reset_all_preserves_tui_mpv_output_device_and_cache_like_origin_main() {
-    // This is intentionally different from the daemon GUI's full-Config reset. The terminal
-    // Settings reset has never included the mpv output/device/cache draft fields; keep that exact
+    // The terminal Settings reset has never included the mpv output/device/cache draft fields; keep that exact
     // behavior unless the user explicitly approves the visible settings-semantics change.
     let mut app = app_playing(1, 0);
     app.config.audio.mpv.output = Some("pipewire".to_owned());

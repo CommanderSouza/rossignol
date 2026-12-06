@@ -548,9 +548,6 @@ fn enable_keyboard_input_with(
     deadline: Instant,
 ) -> KeyboardInputMode {
     let plan = KeyboardInputPlan::detect();
-    if plan.native() {
-        return KeyboardInputMode::Native;
-    }
     let remaining = deadline
         .saturating_duration_since(Instant::now())
         .min(KEYBOARD_QUERY_MAX);
@@ -582,9 +579,6 @@ fn select_keyboard_input_mode(
     mut enable_kitty: impl FnMut() -> bool,
     mut enable_win32: impl FnMut() -> bool,
 ) -> KeyboardInputMode {
-    if plan.native() {
-        return KeyboardInputMode::Native;
-    }
     if plan.probe_kitty() && kitty_supported() && enable_kitty() {
         return KeyboardInputMode::Kitty;
     }

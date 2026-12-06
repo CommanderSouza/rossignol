@@ -8,11 +8,8 @@ use std::ffi::OsString;
 const KONSOLE_WIN32_INPUT_MIN_VERSION: u32 = 260_400;
 
 /// How faithfully the active terminal path reports otherwise-ambiguous control keys.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyboardInputMode {
-    /// The platform input API already reports physical keys distinctly (the Windows console).
-    #[default]
-    Native,
     /// Kitty's progressive keyboard protocol is active.
     Kitty,
     /// DEC private mode 9001 (Win32-input escape sequences) is active.
@@ -132,7 +129,6 @@ impl KeyboardEnvironment {
 /// Environment-derived work to perform while terminal setup still owns stdin exclusively.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct KeyboardInputPlan {
-    native: bool,
     probe_kitty: bool,
     win32_fallback: bool,
     exact_hint: Option<bool>,
@@ -140,19 +136,10 @@ pub(crate) struct KeyboardInputPlan {
 
 impl KeyboardInputPlan {
     pub(crate) fn detect() -> Self {
-        Self::from_environment(false, &KeyboardEnvironment::capture())
+        Self::from_environment(&KeyboardEnvironment::capture())
     }
 
-    fn from_environment(native_windows: bool, env: &KeyboardEnvironment) -> Self {
-        if native_windows {
-            return Self {
-                native: true,
-                probe_kitty: false,
-                win32_fallback: false,
-                exact_hint: Some(true),
-            };
-        }
-
+    fn from_environment(env: &KeyboardEnvironment) -> Self {
         let probe_kitty = match env.kitty_override {
             ProtocolOverride::On => true,
             ProtocolOverride::Off => false,
@@ -181,15 +168,10 @@ impl KeyboardInputPlan {
         };
 
         Self {
-            native: false,
             probe_kitty,
             win32_fallback,
             exact_hint,
         }
-    }
-
-    pub(crate) const fn native(self) -> bool {
-        self.native
     }
 
     pub(crate) const fn probe_kitty(self) -> bool {
@@ -205,9 +187,8 @@ impl KeyboardInputPlan {
     }
 
     #[cfg(test)]
-    pub(crate) const fn for_test(native: bool, probe_kitty: bool, win32_fallback: bool) -> Self {
+    pub(crate) const fn for_test(probe_kitty: bool, win32_fallback: bool) -> Self {
         Self {
-            native,
             probe_kitty,
             win32_fallback,
             exact_hint: None,
@@ -232,19 +213,7 @@ mod tests {
     }
 
     fn plan(values: &[(&str, &str)]) -> KeyboardInputPlan {
-        KeyboardInputPlan::from_environment(false, &environment(values))
-    }
-
-    #[test]
-    fn native_windows_never_negotiates_an_escape_protocol() {
-        let plan = KeyboardInputPlan::from_environment(
-            true,
-            &environment(&[("TERM", "xterm-kitty"), ("YTM_TUI_WIN32_INPUT", "1")]),
-        );
-        assert!(plan.native());
-        assert!(!plan.probe_kitty());
-        assert!(!plan.win32_fallback());
-        assert_eq!(plan.exact_hint(), Some(true));
+        KeyboardInputPlan::from_environment(&environment(values))
     }
 
     #[test]

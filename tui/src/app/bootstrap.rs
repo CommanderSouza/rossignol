@@ -20,7 +20,8 @@ impl App {
             mode: Mode::Player,
             authenticated: false,
             keymap: KeyMap::default(),
-            terminal_keyboard_mode: crate::terminal_keyboard::KeyboardInputMode::default(),
+            // Replaced by the negotiated mode once the terminal is set up.
+            terminal_keyboard_mode: crate::terminal_keyboard::KeyboardInputMode::Kitty,
             mousemap: MouseMap::default(),
             theme: ThemeConfig::default(),
             radio_dedicated_mode: false,

@@ -29,7 +29,7 @@ use crate::zoom::{ZoomBackend, ZoomHandle, ZoomMode};
 fn keyboard_negotiation_prefers_kitty_and_uses_win32_only_as_fallback() {
     let calls = RefCell::new(Vec::new());
     let mode = select_keyboard_input_mode(
-        KeyboardInputPlan::for_test(false, true, true),
+        KeyboardInputPlan::for_test(true, true),
         || {
             calls.borrow_mut().push("probe");
             true
@@ -48,7 +48,7 @@ fn keyboard_negotiation_prefers_kitty_and_uses_win32_only_as_fallback() {
 
     calls.borrow_mut().clear();
     let mode = select_keyboard_input_mode(
-        KeyboardInputPlan::for_test(false, true, true),
+        KeyboardInputPlan::for_test(true, true),
         || {
             calls.borrow_mut().push("probe");
             false
@@ -67,7 +67,7 @@ fn keyboard_negotiation_prefers_kitty_and_uses_win32_only_as_fallback() {
 
     calls.borrow_mut().clear();
     let mode = select_keyboard_input_mode(
-        KeyboardInputPlan::for_test(false, true, true),
+        KeyboardInputPlan::for_test(true, true),
         || {
             calls.borrow_mut().push("probe");
             true
@@ -340,28 +340,10 @@ fn raw_mode_restore_cannot_hold_the_caller_past_its_wall_clock_budget() {
 }
 
 #[test]
-fn native_and_legacy_plans_do_not_run_unnecessary_protocol_operations() {
+fn legacy_plan_does_not_run_unnecessary_protocol_operations() {
     let calls = RefCell::new(0);
-    let native = select_keyboard_input_mode(
-        KeyboardInputPlan::for_test(true, true, true),
-        || {
-            *calls.borrow_mut() += 1;
-            true
-        },
-        || {
-            *calls.borrow_mut() += 1;
-            true
-        },
-        || {
-            *calls.borrow_mut() += 1;
-            true
-        },
-    );
-    assert_eq!(native, KeyboardInputMode::Native);
-    assert_eq!(*calls.borrow(), 0);
-
     let legacy = select_keyboard_input_mode(
-        KeyboardInputPlan::for_test(false, false, false),
+        KeyboardInputPlan::for_test(false, false),
         || {
             *calls.borrow_mut() += 1;
             true

@@ -2,6 +2,8 @@
 
 Rossignol is an audio-only terminal player in the Noctalia app family. It brings YouTube Music, internet radio, a music server, and your local files into one interface and one playback queue. It is based on [Yututui](https://github.com/Ochichan/Yututui). *Rossignol* is French for nightingale.
 
+![Rossignol](docs/screenshot.png)
+
 ## Build and run
 
 Install Rust, OpenSSL development headers, mpv, yt-dlp, FFmpeg, and Cava through your distro. The desktop launcher uses Kitty with the `local.rossignol.Player` app ID for its own app entry and dock icon.

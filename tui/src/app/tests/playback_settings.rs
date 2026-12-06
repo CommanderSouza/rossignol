@@ -144,10 +144,7 @@ fn local_deck_suppresses_all_top_ups_without_changing_the_saved_preference() {
         "the normal-mode preference is preserved"
     );
     assert_eq!(app.config.autoplay_streaming, Some(true));
-    assert!(matches!(
-        app.status.text.as_str(),
-        "Autoplay stays off in Local Deck" | "로컬 덱에서는 자동재생이 꺼져 있어요"
-    ));
+    assert_eq!(app.status.text, "Autoplay stays off in Local Deck");
 
     let ai_cmds = app.update(Msg::Ai(AiMsg::SetAutoplay(false)));
     assert!(
@@ -178,7 +175,7 @@ fn local_deck_settings_toggle_preserves_the_draft_preference() {
     app.open_settings();
     {
         let settings = app.settings.as_mut().unwrap();
-        settings.tab = crate::settings::SettingsTab::Ai;
+        settings.tab = crate::settings::SettingsTab::Playback;
         settings.row = settings
             .fields()
             .iter()
@@ -192,10 +189,7 @@ fn local_deck_settings_toggle_preserves_the_draft_preference() {
         app.settings.as_ref().unwrap().draft.autoplay_streaming,
         "Local Settings must not rewrite the saved normal-mode preference"
     );
-    assert!(matches!(
-        app.status.text.as_str(),
-        "Autoplay stays off in Local Deck" | "로컬 덱에서는 자동재생이 꺼져 있어요"
-    ));
+    assert_eq!(app.status.text, "Autoplay stays off in Local Deck");
 }
 
 #[test]
@@ -205,7 +199,7 @@ fn settings_cannot_enable_autoplay_while_repeat_on() {
     app.open_settings();
     {
         let s = app.settings.as_mut().unwrap();
-        s.tab = crate::settings::SettingsTab::Ai;
+        s.tab = crate::settings::SettingsTab::Playback;
         s.row = s
             .fields()
             .iter()

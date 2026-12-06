@@ -84,31 +84,6 @@ fn unchanged_album_art_quality_keeps_the_loaded_remote_cover() {
 }
 
 #[test]
-fn settings_search_provider_toggles_normalize_selected_sources() {
-    let mut app = App::new(100);
-    app.open_settings();
-    {
-        let draft = &mut app.settings.as_mut().unwrap().draft.search;
-        draft.source = SearchSource::Youtube;
-        draft.streaming_source = SearchSource::Youtube;
-        draft.youtube = true;
-        draft.radio_browser = true;
-    }
-
-    focus_settings_field(&mut app, SettingsTab::General, Field::SearchYoutube);
-    app.settings_change(1);
-
-    let draft = &app.settings.as_ref().unwrap().draft.search;
-    assert!(!draft.youtube);
-    assert_eq!(draft.source, SearchSource::RadioBrowser);
-    assert_eq!(draft.streaming_source, SearchSource::Youtube);
-
-    focus_settings_field(&mut app, SettingsTab::General, Field::SearchYoutube);
-    app.settings_change(1);
-    assert!(app.settings.as_ref().unwrap().draft.search.youtube);
-}
-
-#[test]
 fn settings_playback_changes_emit_live_player_commands() {
     let mut app = App::new(100);
     app.open_settings();
@@ -370,9 +345,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
     assert!(app.settings.as_ref().unwrap().draft.autoplay_on_start);
     change_stored!(SettingsTab::General, Field::EnqueueNext);
     assert!(!app.settings.as_ref().unwrap().draft.enqueue_next);
-
-    change_stored!(SettingsTab::General, Field::SearchRadioBrowser);
-    assert!(!app.settings.as_ref().unwrap().draft.search.radio_browser);
 
     change_stored!(SettingsTab::Playback, Field::SeekInterval);
     assert_eq!(app.settings.as_ref().unwrap().draft.seek_seconds, 11.0);

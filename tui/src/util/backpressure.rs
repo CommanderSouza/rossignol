@@ -99,11 +99,6 @@ pub const SCROBBLE_CONTROL_QUEUE: QueuePolicy = QueuePolicy::Bounded {
     capacity: 1,
 };
 
-pub const DESKTOP_GATEWAY_QUEUE: QueuePolicy = QueuePolicy::Bounded {
-    name: "desktop-gateway",
-    capacity: 512,
-};
-
 pub fn bounded_channel<T>(policy: QueuePolicy) -> (mpsc::Sender<T>, mpsc::Receiver<T>) {
     let capacity = policy
         .capacity()
@@ -132,7 +127,6 @@ mod tests {
         assert_eq!(TRANSFER_CONTROL_QUEUE.capacity(), Some(1));
         assert_eq!(SCROBBLE_QUEUE.capacity(), Some(512));
         assert_eq!(SCROBBLE_CONTROL_QUEUE.capacity(), Some(1));
-        assert_eq!(DESKTOP_GATEWAY_QUEUE.capacity(), Some(512));
         assert_eq!(
             QueuePolicy::Bounded {
                 name: "tiny",

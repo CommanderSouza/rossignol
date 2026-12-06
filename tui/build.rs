@@ -69,28 +69,4 @@ END
     embed_resource::compile(&rc, embed_resource::NONE)
         .manifest_required()
         .expect("failed to embed Windows icon resource");
-
-    // PerMonitorV2 DPI manifest, scoped to the `yututray` bin only: the mini player's
-    // WebView2 renders crisply on mixed-DPI setups. Passed as a per-bin LINKER input —
-    // MSVC merges every /MANIFESTINPUT with rustc's default manifest — because a
-    // crate-wide `1 24` resource would leak into `ytt.exe` and risk duplicate-manifest
-    // link errors.
-    let manifest = out_dir.join("yututray.manifest");
-    std::fs::write(&manifest, DPI_MANIFEST).expect("failed to write yututray manifest");
-    println!("cargo:rustc-link-arg-bin=yututray=/MANIFEST:EMBED");
-    println!(
-        "cargo:rustc-link-arg-bin=yututray=/MANIFESTINPUT:{}",
-        manifest.display()
-    );
 }
-
-const DPI_MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <application xmlns="urn:schemas-microsoft-com:asm.v3">
-    <windowsSettings>
-      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
-      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
-    </windowsSettings>
-  </application>
-</assembly>
-"#;

@@ -33,16 +33,8 @@ path = "src/main.rs"
 name = "ytt-dev"
 path = "src/bin/ytt-dev.rs"
 
-[[bin]]
-name = "yututray"
-path = "src/bin/yututray.rs"
-required-features = ["desktop"]
-
 [features]
 default = []
-# The desktop tray companion: tray icon + native menu + mini player, one process,
-# socket-only to the core.
-desktop = ["dep:tao", "dep:tray-icon", "dep:wry"]
 # Build-only escape used by the controlled performance harness. It allows the candidate binary
 # to trust the harness's authenticated loopback source-rate ceiling; ordinary/default builds
 # compile that environment-variable path out and remain fail-closed.
@@ -127,7 +119,6 @@ sha2 = "0.10"
 # for the parked automatic-sync reconnect watcher. Keep the unrelated disk/component/user groups
 # disabled (including objc2-open-directory on macOS).
 sysinfo = { version = "0.39.5", default-features = false, features = ["network", "system"] }
-tao = { version = "0.34", optional = true }
 # Optional player eye-candy (the Animations settings tab). A ratatui-native spinner used
 # for the "now playing" throbber; nothing renders unless the user enables it. Permissive
 # (Zlib) and pinned to ratatui 0.30, so it shares our ratatui copy — no second tree.
@@ -135,7 +126,6 @@ throbber-widgets-tui = "0.11"
 tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "process", "sync", "io-util", "net", "time", "signal"] }
 tempfile = "3"
 tracing = "0.1.44"
-tray-icon = { version = "0.24.1", optional = true }
 tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 # The transport strip lays out wide media glyphs (⏮ ⏯ ⏭) and registers click rects by
@@ -148,7 +138,6 @@ unicode-normalization = "0.1"
 # Extended-grapheme boundaries for every TUI text editor. Cursor offsets remain UTF-8 byte
 # indices, but movement/deletion must never split combining sequences or emoji clusters.
 unicode-segmentation = "1.13"
-wry = { version = "0.55.1", default-features = false, features = ["os-webview", "protocol"], optional = true }
 yututui-core = { path = "crates/yututui-core" }
 # Wipe temporary credential/key buffers. `derive` is compile-time only.
 zeroize = { version = "1.9", features = ["derive"] }
@@ -231,11 +220,6 @@ objc2-app-kit = "0.3"
 objc2-core-foundation = "0.3"
 objc2-foundation = "0.3"
 objc2-media-player = "0.3"
-# Enable wry's `transparent` feature on macOS only. It gates the WKWebView
-# `drawsBackground = NO` path; without it `with_transparent(true)` is a silent no-op and
-# the mini-player webview paints an opaque base backdrop (the visible rectangle/halo).
-# Unifies with the base `wry` dep (features are additive); other targets are unaffected.
-wry = { version = "0.55.1", default-features = false, features = ["transparent"], optional = true }
 
 # Linux MPRIS media session (`src/media/mpris.rs`): the maintained zbus-based server-side
 # implementation of org.mpris.MediaPlayer2 (pure Rust; playerctl/GNOME/KDE widgets all

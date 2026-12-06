@@ -75,5 +75,3 @@ pub mod zoom;
 #[cfg(test)]
 pub mod test_util;
 
-#[cfg(feature = "desktop")]
-pub mod desktop;

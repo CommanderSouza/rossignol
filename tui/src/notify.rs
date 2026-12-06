@@ -143,17 +143,7 @@ fn show_native(title: &str, body: &str) {
     }));
 }
 
-/// Emit a native desktop toast without terminal capability detection. Desktop-shell commands use
-/// this path when no WebView is visible, so a rejected tray-menu action never disappears into the
-/// log. Best-effort and non-blocking, like the recording notification fallback above.
-/// Note the macOS abort-build gap documented on [`emit_native`] — macOS callers that must be
-/// heard in release builds need their own `osascript` fallback.
-#[cfg(feature = "desktop")]
-pub(crate) fn emit_native_notification(title: &str, body: &str) {
-    emit_native(title.to_owned(), body.to_owned());
-}
-
-/// Like [`emit_native_notification`] but delivered on the calling thread: `show()` completes
+/// Like [`emit_native`] but delivered on the calling thread: `show()` completes
 /// (or fails) before this returns. The second-launch no-tty path uses this because it exits
 /// the process immediately afterwards — a detached notify thread would be killed before the
 /// D-Bus/WinRT round-trip finishes and the toast would silently vanish.

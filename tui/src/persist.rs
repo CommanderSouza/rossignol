@@ -97,8 +97,6 @@ pub use startup::{
     StartupStoreSet, load_startup_store_set, load_verified_startup_state,
     preflight_all_startup_stores,
 };
-#[cfg(all(test, feature = "desktop"))]
-pub(crate) use writer_lease::with_test_writer_domain;
 pub use writer_lease::{
     PersistenceAccess, initialize_persistence_reader, initialize_persistence_writer,
     initialize_persistence_writer_for_roots,

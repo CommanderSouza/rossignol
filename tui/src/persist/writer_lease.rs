@@ -460,23 +460,6 @@ pub(crate) fn writer_lease_allows_mutation() -> std::io::Result<()> {
     }
 }
 
-/// Hold the real multi-root lease implementation around one isolated unit-test operation without
-/// consuming the production process-wide `OnceLock`.
-#[cfg(all(test, feature = "desktop"))]
-pub(crate) fn with_test_writer_domain<I, P, T>(
-    roots: I,
-    operation: impl FnOnce() -> std::io::Result<T>,
-) -> std::io::Result<T>
-where
-    I: IntoIterator<Item = P>,
-    P: AsRef<Path>,
-{
-    let state = acquire_state_for_roots(roots, false)?;
-    state.ensure_writable()?;
-    let result = operation();
-    drop(state);
-    result
-}
 
 #[cfg(test)]
 #[path = "writer_lease/tests.rs"]

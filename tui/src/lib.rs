@@ -67,7 +67,6 @@ pub mod track_identity;
 pub mod transfer;
 pub mod tui;
 pub mod ui;
-pub mod update;
 pub mod util;
 pub mod why_djai;
 pub mod zoom;

@@ -76,9 +76,6 @@ impl Field {
             Field::EnqueueNext => {
                 "Added tracks play right after the current one instead of at the end."
             }
-            Field::UpdateCheck => {
-                "Ask GitHub for a newer release at startup. Off means no version check."
-            }
             Field::ExportPersonalData => {
                 "Save your library, playlists, and preferences as one JSON file. No keys or passwords."
             }

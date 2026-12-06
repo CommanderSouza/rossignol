@@ -265,8 +265,6 @@ pub enum Field {
     AutoplayOnStart,
     /// Manual "add to queue" inserts immediately after the current track instead of at the end.
     EnqueueNext,
-    /// Check GitHub on startup for a newer Rossignol release (the About-card update notice).
-    UpdateCheck,
     /// A non-destructive button that exports the portable personal-data snapshot to Downloads.
     ExportPersonalData,
     /// A button (not a value): restores all keybindings to their built-in defaults.
@@ -458,8 +456,6 @@ pub struct SettingsDraft {
     pub album_art_quality: AlbumArtQuality,
     pub autoplay_on_start: bool,
     pub enqueue_next: bool,
-    /// Whether the startup app-update check runs (the About-card update notice).
-    pub update_check_enabled: bool,
     pub speed: f64,
     /// Seek step (seconds) for the seek-back/-forward keys.
     pub seek_seconds: f64,
@@ -584,7 +580,6 @@ impl SettingsDraft {
         cfg.local_crossfade_secs = Some(self.local_crossfade.as_secs_f64());
         cfg.mouse_wheel_volume = Some(self.mouse_wheel_volume);
         cfg.gapless = Some(self.gapless);
-        cfg.update_check_enabled = self.update_check_enabled;
         cfg.media_controls = Some(self.media_controls);
         cfg.streaming.skip_non_music = Some(self.skip_non_music);
         cfg.audio.backend = self.audio_backend;

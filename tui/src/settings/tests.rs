@@ -17,7 +17,6 @@ fn base_draft() -> SettingsDraft {
         album_art_quality: crate::config::AlbumArtQuality::High,
         autoplay_on_start: false,
         enqueue_next: false,
-        update_check_enabled: true,
         speed: 1.0,
         seek_seconds: 10.0,
         local_crossfade: crate::crossfade::LocalCrossfade::Off,
@@ -449,7 +448,6 @@ fn apply_to_persists_every_settings_field() {
         album_art_quality: crate::config::AlbumArtQuality::Original,
         autoplay_on_start: true,
         enqueue_next: true,
-        update_check_enabled: false,
         speed: 1.7,
         seek_seconds: 25.0,
         local_crossfade: crate::crossfade::LocalCrossfade::from_tenths(18),
@@ -549,7 +547,6 @@ fn apply_to_persists_every_settings_field() {
     );
     assert_eq!(cfg.autoplay_on_start, Some(true));
     assert_eq!(cfg.enqueue_next, Some(true));
-    assert!(!cfg.update_check_enabled);
     assert_eq!(cfg.speed, Some(1.7));
     assert_eq!(cfg.seek_seconds, Some(25.0));
     assert_eq!(cfg.local_crossfade_secs, Some(1.8));

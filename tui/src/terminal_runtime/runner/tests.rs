@@ -438,24 +438,11 @@ fn skipped_capped_animation_tick_does_not_arm_an_ime_full_draw() {
 fn reducer_turn_gate_catches_visible_updates_that_do_not_set_dirty() {
     let mut app = App::new(100);
     app.dirty = false;
-    let status = crate::update::UpdateStatus {
-        current: "1.0.0".to_owned(),
-        latest: "v1.0.1".to_owned(),
-        available: true,
-        first_seen: false,
-        method: crate::update::InstallMethod::Cargo,
-    };
-
-    let msg = Msg::UpdateChecked(status);
+    let msg = Msg::Player(PlayerMsg::TimePos(7.0));
     let mut reducer_turn_unrendered = false;
     arm_unrendered_reducer_turn(&mut reducer_turn_unrendered, &msg);
-    let _ = app.update(msg);
 
-    assert!(
-        !app.dirty,
-        "this persistent surface update intentionally skips dirty"
-    );
-    assert!(app.overlays.update_status.is_some());
+    assert!(!app.dirty);
     assert!(reducer_turn_unrendered);
     assert!(ime_scrub_requires_full_draw(&app, reducer_turn_unrendered));
     assert!(

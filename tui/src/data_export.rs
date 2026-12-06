@@ -650,7 +650,6 @@ fn project_settings(config: &Config) -> PortableSettingsV1 {
             "album_art": config.album_art,
             "local_include_download_dir": config.local.include_download_dir,
             "language": config.language,
-            "update_check_enabled": config.update_check_enabled,
         }),
         playback: json!({
             "eq_preset": config.eq_preset,

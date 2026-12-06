@@ -297,21 +297,6 @@ fn run_inner(verbose: bool) -> i32 {
     let mut ok = true;
 
     println!("ytt doctor — Rossignol {}", env!("CARGO_PKG_VERSION"));
-    // Install method (from the running binary's path) + any cached "newer release" notice.
-    // Offline: reads only persisted state, never the network — run `ytt update` to re-check.
-    let method = crate::update::detect_install_method();
-    let installed_via = "installed via:";
-    match crate::update::cached_newer_tag() {
-        Some(latest) => {
-            let display = latest.trim_start_matches(['v', 'V']);
-            println!(
-                "{installed_via} {} · {}",
-                method.label(),
-                format!("update available: v{display} (`ytt update`)")
-            );
-        }
-        None => println!("{installed_via} {}", method.label()),
-    }
     println!();
 
     // 1) External tools.

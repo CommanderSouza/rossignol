@@ -39,7 +39,6 @@ pub enum OneShotCommand {
     Transfer,
     Doctor,
     Tools,
-    Update,
 }
 
 impl OneShotCommand {
@@ -49,7 +48,6 @@ impl OneShotCommand {
             Self::Transfer => "transfer",
             Self::Doctor => "doctor",
             Self::Tools => "tools",
-            Self::Update => "update",
         }
     }
 
@@ -59,7 +57,6 @@ impl OneShotCommand {
             Self::Transfer => transfer_persistence(args),
             Self::Doctor => doctor_persistence(args),
             Self::Tools => tools_persistence(args),
-            Self::Update => CliPersistenceCapability::ReadOnly,
         }
     }
 }

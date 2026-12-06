@@ -303,13 +303,6 @@ fn runtime_event_policy_covers_leaf_event_classes() {
         },
     );
     assert_policy(
-        RuntimeEvent::Update(crate::update::UpdateEvent::Checked(update_status())),
-        EventPolicy::CoalesceLatest {
-            lane: EventLane::WorkResult,
-            key: EventKey::UpdateCheck,
-        },
-    );
-    assert_policy(
         RuntimeEvent::Transfer(crate::transfer::actor::TransferEvent::Progress(
             transfer_progress("job"),
         )),

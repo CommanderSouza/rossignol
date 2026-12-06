@@ -15,7 +15,6 @@ impl SettingsDraft {
             | Field::AlbumArt
             | Field::AutoplayOnStart
             | Field::EnqueueNext
-            | Field::UpdateCheck
             | Field::ExportPersonalData
             | Field::ResetKeybindings
             | Field::ResetAll
@@ -137,7 +136,6 @@ impl SettingsDraft {
             Field::AlbumArt => toggle_str(self.album_art),
             Field::AutoplayOnStart => toggle_str(self.autoplay_on_start),
             Field::EnqueueNext => toggle_str(self.enqueue_next),
-            Field::UpdateCheck => toggle_str(self.update_check_enabled),
             // Buttons, not values: these rows show how to trigger them.
             Field::ExportPersonalData => PersonalDataExportStatus::Idle.value_display(),
             Field::ResetKeybindings | Field::ResetAll | Field::About => "↵ press Enter".to_owned(),

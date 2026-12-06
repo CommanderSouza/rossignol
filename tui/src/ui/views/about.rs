@@ -30,8 +30,7 @@ const ICON_PNG: &[u8] = include_bytes!("../../../assets/icons/rossignol.png");
 
 /// How many rows the icon band gets at the top of the card.
 const ICON_ROWS: u16 = 12;
-const NORMAL_TEXT_ROWS: u16 = 13;
-const UPDATE_TEXT_ROWS: u16 = 17;
+const TEXT_ROWS: u16 = 13;
 /// Card width. The widest line (the close hint, 44 cells) keeps ~10 cells of side air.
 const CARD_WIDTH: u16 = 66;
 /// Display width of the key column in the info block (`Command` / `라이선스` …).
@@ -41,9 +40,7 @@ const ABOUT_ICON_KITTY_Z_INDEX: i32 = 0;
 
 /// Render the About card as a centered popup over `area`.
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
-    // Grow the card by the update block's four rows only when there's an update to show.
-    let height = if update_available(app) { 31 } else { 27 };
-    let popup = centered_fixed(area, CARD_WIDTH, height);
+    let popup = centered_fixed(area, CARD_WIDTH, 27);
     crate::ui::render_modal_background(frame, app, popup);
 
     let block = Block::default()
@@ -54,7 +51,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
-    let icon_rows = about_icon_rows(inner.height, update_available(app));
+    let icon_rows = inner.height.saturating_sub(TEXT_ROWS).clamp(1, ICON_ROWS);
     let rows = Layout::vertical([Constraint::Length(icon_rows), Constraint::Min(0)]).split(inner);
     let icon = draw_icon(frame, app, rows[0]);
     // Sparkles twinkle on the blank cells around the icon while the About animation is on
@@ -64,15 +61,6 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     draw_text(frame, app, rows[1]);
     crate::ui::seal_popup_background(frame, app, popup);
     crate::ui::mark_art_rows_for_popup(frame, app, popup);
-}
-
-fn about_icon_rows(inner_height: u16, update_available: bool) -> u16 {
-    let text_rows = if update_available {
-        UPDATE_TEXT_ROWS
-    } else {
-        NORMAL_TEXT_ROWS
-    };
-    inner_height.saturating_sub(text_rows).clamp(1, ICON_ROWS)
 }
 
 /// Draw the embedded icon centered in `band`, building (and caching) its protocol on first use.
@@ -224,16 +212,8 @@ fn indexed_to_rgb(i: u8) -> (u8, u8, u8) {
 }
 
 /// Draw the name, description, info rows, the clickable GitHub link, and the close hint.
-/// Whether the About card should show the "update available" notice.
-fn update_available(app: &App) -> bool {
-    app.overlays
-        .update_status
-        .as_ref()
-        .is_some_and(|s| s.available)
-}
-
 /// Push a constraint and return its row index, so every row below is addressed by a
-/// recorded name instead of a magic number that shifts with the update block.
+/// recorded name instead of a magic number.
 fn push_row(constraints: &mut Vec<Constraint>, c: Constraint) -> usize {
     constraints.push(c);
     constraints.len() - 1
@@ -257,26 +237,13 @@ fn kv_left_pad(inner_w: u16) -> usize {
 }
 
 fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
-    let has_update = update_available(app);
-
-    // Layout: the update block's four rows are inserted between the info block and the
-    // GitHub link only when an update is available, so the card's normal look is untouched.
     let mut constraints: Vec<Constraint> = Vec::new();
     let name_row = push_row(&mut constraints, Constraint::Length(1));
     push_row(&mut constraints, Constraint::Length(1)); // spacer
     let desc_row = push_row(&mut constraints, Constraint::Length(2));
     push_row(&mut constraints, Constraint::Length(1)); // spacer
     let info_row = push_row(&mut constraints, Constraint::Length(4));
-    let section_row = push_row(&mut constraints, Constraint::Length(1)); // spacer / update rule
-    let update_rows = if has_update {
-        let headline = push_row(&mut constraints, Constraint::Length(1));
-        let body = push_row(&mut constraints, Constraint::Length(1));
-        let link = push_row(&mut constraints, Constraint::Length(1));
-        push_row(&mut constraints, Constraint::Length(1)); // spacer
-        Some((headline, body, link))
-    } else {
-        None
-    };
+    push_row(&mut constraints, Constraint::Length(1)); // spacer
     let github_row = push_row(&mut constraints, Constraint::Length(1));
     push_row(&mut constraints, Constraint::Length(1)); // spacer
     let close_row = push_row(&mut constraints, Constraint::Min(1));
@@ -337,19 +304,6 @@ fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
         .collect();
     frame.render_widget(Paragraph::new(lines), rows[info_row]);
 
-    // Update notice (only when a newer release is available): a headline, the tailored
-    // upgrade command/instruction for the detected install method, and a clickable
-    // "Releases" link. A subtle centered rule in the spacer above marks it as its own section.
-    if let Some((headline, body, link)) = update_rows {
-        frame.render_widget(
-            Paragraph::new(Line::from("─".repeat(28)))
-                .alignment(Alignment::Center)
-                .style(crate::ui::popup_style(app, R::TextSubtle)),
-            rows[section_row],
-        );
-        draw_update_block(frame, app, rows[headline], rows[body], rows[link]);
-    }
-
     // GitHub row: the URL is a real click target that opens the repo in the system browser. The
     // leading label is padded to line its value up with the info rows above.
     let link_style = app
@@ -386,56 +340,6 @@ fn draw_text(frame: &mut Frame, app: &App, area: Rect) {
     );
 }
 
-/// The "update available" notice: headline, tailored upgrade command/note, and a
-/// clickable Releases link. Only called when [`update_available`] is true.
-fn draw_update_block(frame: &mut Frame, app: &App, headline: Rect, body: Rect, link: Rect) {
-    let Some(status) = app.overlays.update_status.as_ref() else {
-        return;
-    };
-    let ins = crate::update::update_instructions(status.method);
-
-    // Headline — the one line that must stand out; Accent + bold, centered.
-    // `↑` (U+2191) means "version upgrade"; `↗` (U+2197) is reserved for links that open
-    // externally. Both stay in the text-presentation Arrows block — `⬆` (U+2B06) renders
-    // as a double-width color emoji in common terminal font stacks and breaks centering.
-    let head = format!("↑ New version v{} available", status.latest_display());
-    frame.render_widget(
-        Paragraph::new(Line::from(head))
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::Accent).add_modifier(Modifier::BOLD)),
-        headline,
-    );
-
-    // Body — the exact command when the channel has one, else the short instruction.
-    let body_text = match ins.command {
-        Some(cmd) => format!("$ {cmd}"),
-        None => ins.note.to_owned(),
-    };
-    frame.render_widget(
-        Paragraph::new(Line::from(body_text))
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(app, R::HelpAction)),
-        body,
-    );
-
-    // Releases link — a real click target (opens the latest release page in the browser).
-    let link_style = app
-        .theme
-        .style(R::TextPrimary)
-        .bg(crate::ui::popup_bg(app))
-        .add_modifier(Modifier::UNDERLINED);
-    let segs = [Seg::button(MouseTarget::AboutUpdateLink, "Releases ↗")];
-    buttons::render_segments(
-        frame,
-        app,
-        link,
-        &segs,
-        link_style,
-        link_style,
-        Alignment::Center,
-    );
-}
-
 /// A `w`×`h` rect centered in `area`, clamped so it never exceeds the available space.
 fn centered_fixed(area: Rect, w: u16, h: u16) -> Rect {
     let w = w.min(area.width);
@@ -454,7 +358,6 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     use super::*;
-    use crate::update::{InstallMethod, UpdateStatus};
 
     fn buffer_text(terminal: &Terminal<TestBackend>) -> String {
         terminal
@@ -485,24 +388,6 @@ mod tests {
         assert!(!text.contains("⬆"));
         assert!(!text.contains("↑"));
         assert!(!text.contains("Releases"));
-    }
-
-    #[test]
-    fn update_card_marks_the_upgrade_with_the_up_arrow() {
-        let mut app = App::new(100);
-        app.overlays.update_status = Some(UpdateStatus {
-            current: "0.1.0".into(),
-            latest: "v9.9.9".into(),
-            available: true,
-            first_seen: false,
-            method: InstallMethod::Homebrew,
-        });
-        let text = draw(&app, 90, 40);
-        assert!(text.contains("↑"));
-        assert!(text.contains("9.9.9"));
-        assert!(text.contains("Releases"));
-        assert!(text.contains("↗"));
-        assert!(!text.contains("⬆"));
     }
 
     #[test]

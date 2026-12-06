@@ -307,11 +307,6 @@ fn compatibility_corpus_preserves_parser_precedence() {
             &["privacy", "--help"],
             CliPersistenceCapability::ReadOnly,
         ),
-        (
-            OneShotCommand::Update,
-            &["--help", "ignored"],
-            CliPersistenceCapability::ReadOnly,
-        ),
     ];
 
     for &(command, values, expected) in cases {
@@ -430,7 +425,6 @@ fn model(command: OneShotCommand, args: &[String]) -> CliPersistenceCapability {
             }
             Some(_) => CliPersistenceCapability::NotRequired,
         },
-        OneShotCommand::Update => CliPersistenceCapability::ReadOnly,
     }
 }
 
@@ -500,12 +494,11 @@ fn model_organize(args: &[String]) -> CliPersistenceCapability {
 
 #[test]
 fn classifier_matches_reference_model_across_deterministic_fuzz_corpus() {
-    const COMMANDS: [OneShotCommand; 5] = [
+    const COMMANDS: [OneShotCommand; 4] = [
         OneShotCommand::Auth,
         OneShotCommand::Transfer,
         OneShotCommand::Doctor,
         OneShotCommand::Tools,
-        OneShotCommand::Update,
     ];
     let mut fuzz = DeterministicFuzz(0x6a09_e667_f3bc_c909);
     for case in 0..25_000 {

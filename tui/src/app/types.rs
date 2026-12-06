@@ -267,9 +267,6 @@ pub enum Msg {
     /// success are informational; a failure is an error only when no usable yt-dlp
     /// exists at all (a failed background refresh of a working setup stays log-only).
     Tools(crate::tools::ToolsEvent),
-    /// The background app-update check finished: whether a newer Rossignol release exists,
-    /// how this build was installed, and whether this is the first sighting (toast gate).
-    UpdateChecked(crate::update::UpdateStatus),
     /// A [`Cmd::YtdlpSelfHeal`] update check finished. `updated` means a new binary was
     /// installed (a retry is worth it); anything else falls through to the skip path.
     YtdlpHealResult {
@@ -380,10 +377,6 @@ pub enum Cmd {
     /// Off-loop disk work for the radio recorder (copy/tag a saved track, delete a temp,
     /// wipe the temp dir). Run via `spawn_blocking`; a `Save` reports back as `Msg::Recorder`.
     Recorder(crate::recorder::job::RecorderJob),
-    /// Mark a newer release tag as accepted by the reducer and queued for notification.
-    UpdateSeen {
-        tag: String,
-    },
     /// Search queries and remote search-row fetches.
     Search(SearchCmd),
     /// Test, commit, refresh, or remove the one configured music-server profile.

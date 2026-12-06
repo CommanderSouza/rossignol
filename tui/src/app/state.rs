@@ -1268,9 +1268,6 @@ pub struct Overlays {
             StatefulProtocol,
         )>,
     >,
-    /// Result of the background app-update check (`None` until it completes / when disabled).
-    /// When `available`, the About card shows an upgrade notice and the nav brand gets a dot.
-    pub update_status: Option<crate::update::UpdateStatus>,
     /// The video id whose per-track WhyDjAi card is open. `None` means closed. Queue-row and
     /// Now Playing affordances set the exact target; Esc / `w` / Back dismiss it.
     pub why_djai_video_id: Option<String>,

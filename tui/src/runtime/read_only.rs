@@ -3,7 +3,6 @@ use crate::app::{App, Cmd, DataCmd, DownloadCmd, Msg};
 pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
     match cmd {
         Cmd::Recorder(_) => Some("recorder"),
-        Cmd::UpdateSeen { .. } => Some("update state"),
         Cmd::Persist(crate::app::PersistCmd::TransferPlaylistCommit(commit))
             if matches!(
                 &commit.kind,

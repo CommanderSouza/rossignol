@@ -274,9 +274,6 @@ pub enum MouseTarget {
     /// The `yututui` brand label at the top-left of the nav bar — opens the About card.
     /// The GitHub link inside the About card — opens the repo in the system browser.
     AboutLink,
-    /// The "Releases" link inside the About card's update notice — opens the latest release
-    /// page in the system browser (only present when an update is available).
-    AboutUpdateLink,
     /// A row in the radio-recording settings popup, by row index (`0..7`). Clicking focuses the
     /// row; for the folder (edit) and browse (open list) rows it also activates them — the mouse
     /// equivalent of moving there and pressing Enter. Value rows (mode / sliders / notify) only

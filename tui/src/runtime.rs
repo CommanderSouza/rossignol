@@ -73,8 +73,6 @@ pub enum RuntimeEvent {
     Signal(crate::player::lifetime::SignalEvent),
     /// Managed yt-dlp maintenance progress (download %, installed, failed).
     Tools(crate::tools::ToolsEvent),
-    /// Background app-update check result (newer release available + install method).
-    Update(crate::update::UpdateEvent),
     Transfer(crate::transfer::actor::TransferEvent),
     /// Owner-only completion carrying a newly constructed credential-owning server runtime.
     /// The runner intercepts this before reducer conversion so no secret-bearing owner can enter
@@ -170,10 +168,6 @@ impl RuntimeEvent {
                     lane: Lane::WorkResult,
                 },
             },
-            RuntimeEvent::Update(_) => EventPolicy::CoalesceLatest {
-                lane: Lane::WorkResult,
-                key: Key::UpdateCheck,
-            },
             RuntimeEvent::Transfer(event) => transfer_event_policy(event),
             RuntimeEvent::OpenSubsonicReloaded { .. } => EventPolicy::MustDeliver {
                 lane: Lane::WorkResult,
@@ -203,7 +197,6 @@ impl RuntimeEvent {
             RuntimeEvent::Scrobble(_) => "scrobble",
             RuntimeEvent::Signal(_) => "signal",
             RuntimeEvent::Tools(_) => "tools",
-            RuntimeEvent::Update(_) => "update",
             RuntimeEvent::Transfer(_) => "transfer",
             RuntimeEvent::OpenSubsonicReloaded { .. } => "open_subsonic_reloaded",
             RuntimeEvent::OpenSubsonicBridge(_) => "open_subsonic_bridge",
@@ -510,9 +503,6 @@ impl From<RuntimeEvent> for Msg {
             RuntimeEvent::Scrobble(event) => Msg::Scrobble(event),
             RuntimeEvent::Signal(crate::player::lifetime::SignalEvent::Quit) => Msg::Quit,
             RuntimeEvent::Tools(event) => Msg::Tools(event),
-            RuntimeEvent::Update(crate::update::UpdateEvent::Checked(status)) => {
-                Msg::UpdateChecked(status)
-            }
             RuntimeEvent::Transfer(event) => Msg::Transfer(event),
             RuntimeEvent::OpenSubsonicReloaded { .. } => {
                 unreachable!(

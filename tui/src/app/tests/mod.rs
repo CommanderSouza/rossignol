@@ -80,6 +80,5 @@ mod text_cursor_rendering;
 mod track_transitions;
 mod transport_recovery;
 mod tui_polish;
-mod update;
 mod why_djai_mouse;
 mod zoom_retro_nav;

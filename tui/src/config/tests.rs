@@ -379,14 +379,12 @@ fn json_round_trips() {
             past_tracks_count: 25,
             notify: false,
         },
-        update_check_enabled: false,
         sleep_timer: crate::config::SleepTimerConfig::default(),
     };
     let s = serde_json::to_string(&c).unwrap();
     let back: Config = serde_json::from_str(&s).unwrap();
     assert!(back.beginner_mode);
     assert_eq!(back.beginner_tutorial.next_step, "settings");
-    assert!(!back.update_check_enabled);
     assert_eq!(back.recording.mode, crate::recorder::RecordingMode::Decide);
     assert_eq!(back.recording.min_duration_secs, 20);
     assert_eq!(

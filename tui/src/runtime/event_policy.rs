@@ -36,10 +36,6 @@ pub(super) fn app_msg_policy(msg: &Msg) -> EventPolicy {
             lane: Lane::Telemetry,
             key: Key::ToolProgress,
         },
-        Msg::UpdateChecked(_) => EventPolicy::CoalesceLatest {
-            lane: Lane::WorkResult,
-            key: Key::UpdateCheck,
-        },
         Msg::Transfer(crate::transfer::actor::TransferEvent::Progress(_)) => {
             EventPolicy::CoalesceLatest {
                 lane: Lane::Telemetry,

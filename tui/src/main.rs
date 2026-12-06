@@ -286,12 +286,6 @@ fn run() -> Result<()> {
                 }
                 std::process::exit(tools::cli::run(&rest));
             }
-            "update" => {
-                println!(
-                    "Update Rossignol through your package manager or the Rossignol source repository."
-                );
-                return Ok(());
-            }
             // Hidden maintenance command (run by install.ps1 / Scoop post_install): registers
             // the AppUserModelId so the Windows media flyout shows "Rossignol" + icon instead of
             // "Unknown app". Kept out of --help; errors out on other platforms.

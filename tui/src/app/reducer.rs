@@ -926,36 +926,6 @@ impl App {
         Vec::new()
     }
 
-    fn handle_update_checked(&mut self, status: crate::update::UpdateStatus) -> Vec<Cmd> {
-        let mut cmds = Vec::new();
-        // One-time status toast + desktop notification the first time a newer
-        // release is accepted by the reducer. The persistent surfaces — About
-        // notice + brand dot — read `update_status` directly on every frame.
-        if status.available && status.first_seen {
-            self.status.kind = StatusKind::Info;
-            self.status.text = format!(
-                "Update available: v{} — see About (F1)",
-                status.latest_display()
-            );
-            self.dirty = true;
-            let instructions = crate::update::update_instructions(status.method);
-            let action = instructions.command.unwrap_or(instructions.note);
-            cmds.push(Cmd::DesktopNotify {
-                title: format!("Rossignol v{} available", status.latest_display()),
-                body: format!(
-                    "Latest: v{} (current: v{}). {action}",
-                    status.latest_display(),
-                    status.current
-                ),
-            });
-            cmds.push(Cmd::UpdateSeen {
-                tag: status.latest.clone(),
-            });
-        }
-        self.overlays.update_status = Some(status);
-        cmds
-    }
-
     fn handle_tools(&mut self, event: crate::tools::ToolsEvent) -> Vec<Cmd> {
         match event {
             crate::tools::ToolsEvent::Progress { channel, percent } => {
@@ -1227,7 +1197,6 @@ impl App {
             Msg::Streaming(sm) => return self.handle_streaming(sm),
             Msg::Ai(am) => return self.handle_ai(am),
             Msg::Scrobble(event) => return self.on_scrobble_event(event),
-            Msg::UpdateChecked(status) => return self.handle_update_checked(status),
             Msg::Tools(event) => return self.handle_tools(event),
             Msg::Transfer(event) => return self.on_transfer_event(event),
             Msg::Data(DataMsg::TransferPlaylistPersisted(result)) => {

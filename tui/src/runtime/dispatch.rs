@@ -30,7 +30,6 @@ impl RuntimeHandles {
             Cmd::PlayerControl(PlayerControl::Intent(intent)) => {
                 self.dispatch_player_intent(app, intent);
             }
-            Cmd::UpdateSeen { tag } => crate::update::mark_notified(&tag),
             Cmd::Search(search_cmd) => self.dispatch_search(app, search_cmd),
             Cmd::MusicServer(command) => self.dispatch_music_server(command),
             Cmd::ServerLibrary(command) => self.dispatch_server_library(command),

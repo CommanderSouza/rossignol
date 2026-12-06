@@ -38,7 +38,6 @@ fn draft_toggle_flag(field: Field, draft: &mut SettingsDraft) -> Option<&mut boo
         Field::AlbumArt => &mut draft.album_art,
         Field::MediaControls => &mut draft.media_controls,
         Field::SkipNonMusic => &mut draft.skip_non_music,
-        Field::UpdateCheck => &mut draft.update_check_enabled,
         Field::LocalIncludeDownloadDir => &mut draft.local_include_download_dir,
         Field::LocalMusicRootRecursive => &mut draft.local_music_root_recursive,
         Field::AutoplayOnStart => &mut draft.autoplay_on_start,
@@ -146,7 +145,6 @@ impl App {
             album_art_quality: self.config.album_art_quality,
             autoplay_on_start: self.config.effective_autoplay_on_start(),
             enqueue_next: self.config.effective_enqueue_next(),
-            update_check_enabled: self.config.update_check_enabled,
             speed: self.playback.speed,
             seek_seconds: self.audio.seek_seconds,
             local_crossfade: self.audio.local_crossfade,
@@ -480,7 +478,6 @@ impl App {
             | Field::AlbumArt
             | Field::MediaControls
             | Field::SkipNonMusic
-            | Field::UpdateCheck
             | Field::LocalIncludeDownloadDir
             | Field::LocalMusicRootRecursive
             | Field::AutoplayOnStart

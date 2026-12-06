@@ -421,11 +421,6 @@ pub struct Config {
     /// Shortwave-style recording of the live radio stream. See [`RecordingConfig`].
     pub recording: RecordingConfig,
 
-    /// Check GitHub on startup for a newer Rossignol release and, if behind, show an About-card
-    /// notice + nav-brand dot + one-time toast. Defaults to `true`; set `false` to make the
-    /// app never contact GitHub for its own version. See [`crate::update`].
-    pub update_check_enabled: bool,
-
     /// Sleep-timer defaults: the popup preset and the fade-out length. See [`SleepTimerConfig`].
     pub sleep_timer: SleepTimerConfig,
 
@@ -593,7 +588,6 @@ impl Default for Config {
             tools: ToolsConfig::default(),
             audio: AudioConfig::default(),
             recording: RecordingConfig::default(),
-            update_check_enabled: false,
             sleep_timer: SleepTimerConfig::default(),
         }
     }

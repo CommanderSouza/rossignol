@@ -41,16 +41,6 @@ fn transfer_progress(job_id: &str) -> crate::transfer::TransferProgress {
     }
 }
 
-fn update_status() -> crate::update::UpdateStatus {
-    crate::update::UpdateStatus {
-        current: "1.0.0".to_owned(),
-        latest: "v1.0.1".to_owned(),
-        available: true,
-        first_seen: true,
-        method: crate::update::InstallMethod::Cargo,
-    }
-}
-
 #[test]
 fn pending_player_cmds_preserve_active_player_barriers_and_order() {
     let mut pending = PendingPlayerCmds::default();
@@ -958,14 +948,6 @@ fn runtime_event_to_msg_validates_resolver_urls_and_side_channels() {
         crate::player::lifetime::SignalEvent::Quit,
     ));
     assert!(matches!(msg, Msg::Quit));
-
-    let msg = Msg::from(RuntimeEvent::Update(crate::update::UpdateEvent::Checked(
-        update_status(),
-    )));
-    assert!(matches!(
-        msg,
-        Msg::UpdateChecked(status) if status.latest == "v1.0.1" && status.available
-    ));
 
     let msg = Msg::from(RuntimeEvent::Transfer(
         crate::transfer::actor::TransferEvent::Progress(transfer_progress("job-2")),

@@ -74,7 +74,6 @@ pub enum EventKey {
     ToolResult,
     TransferAuth,
     TransferJob,
-    UpdateCheck,
     YtdlpHealVideo,
 }
 
@@ -163,7 +162,6 @@ impl EventKey {
             EventKey::ToolResult => "tool.result",
             EventKey::TransferAuth => "transfer.auth",
             EventKey::TransferJob => "transfer.job",
-            EventKey::UpdateCheck => "update.check",
             EventKey::YtdlpHealVideo => "ytdlp.heal.video",
         }
     }

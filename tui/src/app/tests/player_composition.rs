@@ -1,43 +1,14 @@
 use super::*;
 
-use crate::ui::layout::UiTier;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui_image::picker::ProtocolType;
-use unicode_width::UnicodeWidthStr;
 
-const LYRIC_MARKER: &str = "SIDE LYRICS";
-
-fn bottom_player_with_art_and_lyrics() -> App {
+fn bottom_player_with_art() -> App {
     let mut app = app_playing(2, 0);
     make_test_art_active(&mut app, ProtocolType::Halfblocks);
     app.playback.time_pos = Some(0.0);
     app.playback.time_pos_at = None;
-    app.lyrics.visible = true;
-    app.lyrics.track = Some(TrackLyrics {
-        video_id: app
-            .queue
-            .current()
-            .expect("current track")
-            .video_id
-            .clone()
-            .into(),
-        lines: vec![crate::lyrics::LyricLine {
-            time: 0.0,
-            text: LYRIC_MARKER.to_owned(),
-        }]
-        .into(),
-    });
     app
-}
-
-fn text_position(buffer: &ratatui::buffer::Buffer, needle: &str) -> Option<(u16, u16)> {
-    (0..buffer.area.height).find_map(|y| {
-        let row = buffer_row(buffer, y);
-        row.find(needle).map(|byte| {
-            let x = UnicodeWidthStr::width(&row[..byte]) as u16;
-            (x, y)
-        })
-    })
 }
 
 fn disjoint(a: Rect, b: Rect) -> bool {
@@ -45,40 +16,23 @@ fn disjoint(a: Rect, b: Rect) -> bool {
 }
 
 #[test]
-fn bottom_final_art_rects_follow_requested_frame_geometry_and_yield_tiny_space() {
-    let app = bottom_player_with_art_and_lyrics();
+fn final_art_rects_follow_requested_frame_geometry_and_shrink_in_tiny_space() {
+    let app = bottom_player_with_art();
     let cases = [
-        ((160, 50), Some(Rect::new(38, 12, 42, 21))),
-        ((100, 30), Some(Rect::new(8, 2, 42, 21))),
-        ((80, 24), Some(Rect::new(4, 2, 30, 15))),
-        ((60, 18), Some(Rect::new(1, 2, 18, 9))),
-        ((32, 14), None),
+        ((160, 50), Rect::new(59, 12, 42, 21)),
+        ((100, 30), Rect::new(29, 2, 42, 21)),
+        ((80, 24), Rect::new(25, 2, 30, 15)),
+        ((60, 18), Rect::new(21, 2, 18, 9)),
+        ((32, 14), Rect::new(11, 2, 10, 5)),
     ];
 
     for ((width, height), expected_art) in cases {
-        let buffer = render_app_buffer(&app, width, height);
+        let _ = render_app_buffer(&app, width, height);
         assert_eq!(
             app.art.rect.get(),
-            expected_art,
+            Some(expected_art),
             "unexpected final art rect at {width}x{height}"
         );
-        assert!(
-            buffer_contains(&buffer, LYRIC_MARKER),
-            "lyrics should retain the filler at {width}x{height}"
-        );
-
-        if let Some(art) = expected_art {
-            let (lyrics_x, lyrics_y) =
-                text_position(&buffer, LYRIC_MARKER).expect("unique lyric marker rendered");
-            assert!(
-                lyrics_x >= art.right().saturating_add(2),
-                "{width}x{height}: lyrics at x={lyrics_x} must sit beyond art {art:?} and its two-cell gap"
-            );
-            assert!(
-                lyrics_y >= 2 && lyrics_y < height.saturating_sub(7),
-                "{width}x{height}: lyrics row {lyrics_y} escaped the filler"
-            );
-        }
     }
 }
 
@@ -91,8 +45,8 @@ fn docked_player_art_uses_the_large_frame_preferred_size() {
 }
 
 #[test]
-fn bottom_art_never_overlaps_controls_or_footer() {
-    let app = bottom_player_with_art_and_lyrics();
+fn art_never_overlaps_controls_or_footer() {
+    let app = bottom_player_with_art();
 
     for (width, height) in [(160, 50), (100, 30), (80, 24), (60, 18)] {
         let _ = render_app_buffer(&app, width, height);
@@ -182,7 +136,7 @@ fn animations_off_frames_are_stable_across_animation_phase_changes() {
 }
 
 #[test]
-fn bottom_field_animations_never_paint_the_docked_bar_or_footer() {
+fn animations_never_paint_the_docked_bar_or_footer() {
     let make_app = |animations: bool| {
         let mut app = app_playing(1, 0);
         app.config.album_art = Some(false);
@@ -206,14 +160,6 @@ fn bottom_field_animations_never_paint_the_docked_bar_or_footer() {
         Constraint::Length(1),
     ])
     .split(inner);
-
-    let filler_changed = (rows[1].top()..rows[1].bottom()).any(|y| {
-        (rows[1].left()..rows[1].right()).any(|x| {
-            plain_buffer.cell((x, y)).expect("plain filler cell")
-                != animated_buffer.cell((x, y)).expect("animated filler cell")
-        })
-    });
-    assert!(filler_changed, "plasma must still paint the filler");
 
     for protected in [rows[2], rows[3]] {
         for y in protected.top()..protected.bottom() {

@@ -1,7 +1,6 @@
-//! The scrobble network actor: owns the monitor, the durable queue, one `reqwest`
-//! client, per-service health/backoff, and the Last.fm auth flow. Fed by
-//! [`super::ScrobbleHandle::observe`]; talks back only for auth results and rare
-//! service-health notices (scrobbling itself is fire-and-forget from the app's view).
+//! The playback-report actor: owns the monitor and the durable queue of exact music-server
+//! (OpenSubsonic) play submissions. Fed by [`super::ScrobbleHandle::observe`]; talks back with
+//! music-server submissions and rare queue-health notices.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -14,16 +13,12 @@ use tokio::sync::mpsc::Receiver;
 #[cfg(test)]
 use tokio::sync::oneshot;
 
-use super::lastfm::{LastfmClient, SCROBBLE_BATCH_MAX, SessionPoll};
-use super::listenbrainz::ListenBrainzClient;
 use super::monitor::{ScrobbleAction, ScrobbleMonitor};
 use super::queue::{
-    OPEN_SUBSONIC_QUEUE_CAP, QUEUE_CAP, QueueDropSummary, QueueEntry, QueueFile, QueueFlushLock,
-    compact,
+    OPEN_SUBSONIC_QUEUE_CAP, QueueDropSummary, QueueEntry, QueueFile, QueueFlushLock, compact,
 };
-use super::service::{ScrobbleError, ScrobbleService, ScrobbleTrack, ServiceKind};
 use super::{
-    ObservationBatch, PendingCommands, ScrobbleHandle, ScrobbleSettings, ShutdownRequest,
+    ObservationBatch, PendingCommands, ScrobbleHandle, ScrobbleTrack, ShutdownRequest,
     take_terminal_retry, wait_until_pending_drained,
 };
 use crate::util::backpressure::{SCROBBLE_CONTROL_QUEUE, SCROBBLE_QUEUE, bounded_channel};
@@ -41,57 +36,27 @@ const FLUSH_DEBOUNCE: Duration = Duration::from_secs(2);
 const FLUSH_RETRY: Duration = Duration::from_secs(30);
 /// First flush after spawn — delivers leftovers from the previous run.
 const FLUSH_ON_START: Duration = Duration::from_secs(10);
-/// Network-error backoff ladder (exponential, capped).
-const BACKOFF_STEPS: [Duration; 3] = [
-    Duration::from_secs(60),
-    Duration::from_secs(300),
-    Duration::from_secs(900),
-];
-/// Browser-approval polling: every 5s, give up after 5 minutes.
-const AUTH_POLL: Duration = Duration::from_secs(5);
-const AUTH_BUDGET: Duration = Duration::from_secs(300);
-/// "Queue is stuck" notices are emitted at most this often.
-const STALL_NOTICE_EVERY: Duration = Duration::from_secs(3600);
-/// Fallback backoff when a `Retry-After` is so large that `Instant + Duration` would overflow.
-/// A well-behaved server never asks for this long; a hostile/misconfigured one can't crash us.
-const MAX_SANE_BACKOFF: Duration = Duration::from_secs(3600);
 /// Leave room inside the run loop's outer 1.5s quit budget for scheduling and acknowledgement.
 const SHUTDOWN_FLUSH_BUDGET: Duration = Duration::from_secs(1);
 
 pub enum ScrobbleCmd {
     Observe(Box<ObservationBatch>),
-    Reconfigure(Box<ScrobbleSettings>),
-    AuthStart,
 }
 
-/// Events back to the app. No `Debug`: `AuthDone` carries the session key.
+/// Events back to the app.
 #[allow(
     clippy::large_enum_variant,
     reason = "submission events cross a bounded channel and retaining the full track avoids a second allocation"
 )]
 pub enum ScrobbleEvent {
-    /// Open this URL for the user (and show it, in case the browser can't launch).
-    AuthUrl(String),
-    AuthDone {
-        username: String,
-        session_key: String,
-    },
-    AuthFailed(String),
-    /// The stored session key / token was rejected. Latched: emitted once per
-    /// invalidation, cleared by a `Reconfigure` with fresh credentials.
-    SessionInvalid(ServiceKind),
     /// Scrobbles are piling up undelivered (emitted at most once an hour), or a durable
     /// append failed. `pending == 0` is the one-shot recovery signal after append storage
     /// becomes writable again; it does not claim that network delivery is complete.
-    QueueStalled {
-        pending: usize,
-    },
+    QueueStalled { pending: usize },
     /// A queue retention category exceeded its cap and eligible delivery markers were dropped.
     /// `dropped` is the actor-lifetime cumulative total, so a latest-value event transport
     /// may coalesce repeated notifications without understating permanent data loss.
-    QueueDropped {
-        dropped: usize,
-    },
+    QueueDropped { dropped: usize },
     /// An exact OpenSubsonic item crossed a playback threshold. Delivery to the server
     /// bridge stays on the playback owner's durable work lane; the scrobble actor never
     /// owns server credentials or mutates the bridge store directly.
@@ -108,38 +73,25 @@ type EventSink = Arc<dyn Fn(ScrobbleEvent) + Send + Sync>;
 
 /// Spawn the actor; returns the run loop's handle. The default queue path is used —
 /// tests drive [`Actor`] pieces directly instead.
-pub fn spawn(
-    mut settings: ScrobbleSettings,
-    emit: impl Fn(ScrobbleEvent) + Send + Sync + 'static,
-) -> ScrobbleHandle {
+pub fn spawn(emit: impl Fn(ScrobbleEvent) + Send + Sync + 'static) -> ScrobbleHandle {
     let (tx, rx) = bounded_channel(SCROBBLE_QUEUE);
     let (shutdown_tx, shutdown_rx) = bounded_channel(SCROBBLE_CONTROL_QUEUE);
     let pending = Arc::new(PendingCommands::default());
     let queue = if crate::persist::persistence_access().is_read_only() {
         // Keep a live inert owner so shutdown remains coherent, but do not read, deliver, append,
-        // compact, authenticate, or refresh any durable scrobble state in a secondary process.
-        settings.lastfm_app = None;
-        settings.lastfm = None;
-        settings.listenbrainz = None;
-        settings.local_files = false;
+        // or compact any durable playback-report state in a secondary process.
         None
     } else {
         QueueFile::default_path().map(QueueFile::at)
     };
-    let actor_thread = match spawn_actor_thread(
-        rx,
-        shutdown_rx,
-        Arc::clone(&pending),
-        settings,
-        Arc::new(emit),
-        queue,
-    ) {
-        Ok(actor_thread) => Some(actor_thread),
-        Err(error) => {
-            tracing::error!(error = %error, "failed to spawn isolated scrobble actor thread");
-            None
-        }
-    };
+    let actor_thread =
+        match spawn_actor_thread(rx, shutdown_rx, Arc::clone(&pending), Arc::new(emit), queue) {
+            Ok(actor_thread) => Some(actor_thread),
+            Err(error) => {
+                tracing::error!(error = %error, "failed to spawn isolated scrobble actor thread");
+                None
+            }
+        };
     ScrobbleHandle::with_pending(tx, shutdown_tx, pending, actor_thread)
 }
 
@@ -151,7 +103,6 @@ fn spawn_actor_thread(
     rx: Receiver<ScrobbleCmd>,
     shutdown_rx: Receiver<ShutdownRequest>,
     pending: Arc<PendingCommands>,
-    settings: ScrobbleSettings,
     emit: EventSink,
     queue: Option<QueueFile>,
 ) -> std::io::Result<std::thread::JoinHandle<()>> {
@@ -168,112 +119,23 @@ fn spawn_actor_thread(
                     return;
                 }
             };
-            runtime.block_on(run_actor(rx, shutdown_rx, pending, settings, emit, queue));
+            runtime.block_on(run_actor(rx, shutdown_rx, pending, emit, queue));
         })
 }
 
-/// Per-service delivery health: auth failures latch (no retry until reconfigured);
-/// network trouble backs off exponentially; success resets everything.
-#[derive(Default)]
-struct Health {
-    auth_latched: bool,
-    backoff_until: Option<Instant>,
-    backoff_step: usize,
-    invalid_notified: bool,
-}
-
-impl Health {
-    fn ready(&self, now: Instant) -> bool {
-        !self.auth_latched && self.backoff_until.is_none_or(|until| now >= until)
-    }
-
-    fn note_success(&mut self) {
-        self.backoff_until = None;
-        self.backoff_step = 0;
-    }
-
-    /// Classify a delivery error; returns an event to emit (once) for auth latches.
-    fn note_error(
-        &mut self,
-        kind: ServiceKind,
-        err: &ScrobbleError,
-        now: Instant,
-    ) -> Option<ScrobbleEvent> {
-        match err {
-            ScrobbleError::Auth(_) => {
-                self.auth_latched = true;
-                if !self.invalid_notified {
-                    self.invalid_notified = true;
-                    return Some(ScrobbleEvent::SessionInvalid(kind));
-                }
-                None
-            }
-            ScrobbleError::RateLimited(after) => {
-                // A hostile/misconfigured `Retry-After` can be enormous; `Instant + Duration`
-                // panics on overflow, so add checked and fall back to a bounded max instead of
-                // crashing the actor. The normal (representable) delay is used unchanged.
-                let delay = after.unwrap_or(FLUSH_RETRY).max(Duration::from_secs(10));
-                self.backoff_until = Some(
-                    now.checked_add(delay)
-                        .unwrap_or_else(|| now + MAX_SANE_BACKOFF),
-                );
-                None
-            }
-            ScrobbleError::Network(_) => {
-                let step = BACKOFF_STEPS[self.backoff_step.min(BACKOFF_STEPS.len() - 1)];
-                self.backoff_step = (self.backoff_step + 1).min(BACKOFF_STEPS.len() - 1);
-                self.backoff_until = Some(now + step);
-                None
-            }
-            // Content rejections are "delivered" — the flusher already treats them so.
-            ScrobbleError::Invalid(_) => None,
-        }
-    }
-
-    fn reset(&mut self) {
-        *self = Self::default();
-    }
-}
-
-#[derive(Clone, PartialEq, Eq)]
-struct CompactionAck {
-    entry_id: String,
-    service: ServiceKind,
-}
-
-struct PendingCompaction {
-    acknowledgements: Vec<CompactionAck>,
-    /// The acknowledgement and its queue ownership are one recovery unit. Keeping the kernel
-    /// lock across rewrite uncertainty prevents another process from reloading and resubmitting
-    /// the acknowledged entry before this actor establishes the durable replacement.
-    lock: QueueFlushLock,
-}
-
 struct Actor {
-    settings: ScrobbleSettings,
     emit: EventSink,
     monitor: ScrobbleMonitor,
     queue: Option<QueueFile>,
-    http: reqwest::Client,
-    lastfm: Option<LastfmClient>,
-    lastfm_health: Health,
-    listenbrainz: Option<ListenBrainzClient>,
-    listenbrainz_health: Health,
-    auth_task: Option<tokio::task::JoinHandle<()>>,
     next_flush: Option<Instant>,
-    last_stall_notice: Option<Instant>,
-    /// Threshold crossings whose durable append failed. Either retention category may briefly
-    /// exceed its cap while the redacted loss audit is unavailable; command ingress pauses until
+    /// Threshold crossings whose durable append failed. The retention cap may briefly be
+    /// exceeded while the redacted loss audit is unavailable; command ingress pauses until
     /// retry resolves that durable boundary.
     pending_appends: VecDeque<QueueEntry>,
-    pending_generic_appends: usize,
     pending_open_subsonic_appends: usize,
     /// Queue ownership retained across an ambiguous append result. A retry uses `append_locked`
     /// with this exact guard, avoiding self-deadlock and excluding cross-process resubmission.
     pending_append_lock: Option<QueueFlushLock>,
-    /// Network acknowledgements whose atomic queue rewrite did not reach a confirmed durability
-    /// boundary. The guard stays attached until the replacement is durably confirmed.
-    pending_compaction: Option<PendingCompaction>,
     /// Latches append-health notifications so a full disk produces one failure and one recovery
     /// event instead of a toast on every observation/retry.
     append_failure_active: bool,
@@ -295,43 +157,24 @@ struct Actor {
     /// bounded queue explicitly defers them. The shared flag permits a same-process retry while
     /// the map remains bounded by the exact durable queue cap.
     announced_open_subsonic: HashMap<String, Arc<AtomicBool>>,
-    /// In-flight love/unlove sub-tasks keyed by `(artist, title)`. A newer toggle for the same
-    /// track aborts the prior one (last-writer-wins) so rapid liking can't settle the wrong way.
-    love_tasks: HashMap<(String, String), tokio::task::JoinHandle<()>>,
 }
 
 async fn run_actor(
     mut rx: Receiver<ScrobbleCmd>,
     mut shutdown_rx: Receiver<ShutdownRequest>,
     pending: Arc<PendingCommands>,
-    settings: ScrobbleSettings,
     emit: EventSink,
     queue: Option<QueueFile>,
 ) {
     let (open_subsonic_ack_tx, mut open_subsonic_ack_rx) = bounded_channel(SCROBBLE_CONTROL_QUEUE);
-    let http = reqwest::Client::builder()
-        .user_agent(format!("yututui/{}", env!("CARGO_PKG_VERSION")))
-        .timeout(Duration::from_secs(15))
-        .build()
-        .unwrap_or_default();
     let mut actor = Actor {
-        lastfm: lastfm_client(&http, &settings),
-        listenbrainz: listenbrainz_client(&http, &settings),
-        settings,
         emit,
         monitor: ScrobbleMonitor::new(),
         queue,
-        http,
-        lastfm_health: Health::default(),
-        listenbrainz_health: Health::default(),
-        auth_task: None,
         next_flush: None,
-        last_stall_notice: None,
         pending_appends: VecDeque::new(),
-        pending_generic_appends: 0,
         pending_open_subsonic_appends: 0,
         pending_append_lock: None,
-        pending_compaction: None,
         append_failure_active: false,
         queue_read_failure_active: false,
         dropped_total: 0,
@@ -339,10 +182,9 @@ async fn run_actor(
         open_subsonic_ack_tx,
         pending_open_subsonic_acks: HashMap::new(),
         announced_open_subsonic: HashMap::new(),
-        love_tasks: HashMap::new(),
     };
-    // Leftovers from the previous run include durable OpenSubsonic submissions even when no
-    // external scrobble service is active, so every writable queue gets an early replay pass.
+    // Leftovers from the previous run include durable OpenSubsonic submissions, so every
+    // writable queue gets an early replay pass.
     if actor.queue.is_some() {
         actor.schedule_flush(FLUSH_ON_START);
     }
@@ -368,36 +210,7 @@ async fn run_actor(
             },
             cmd = rx.recv(), if actor.accepts_command_ingress() => match cmd {
                 None => break,
-                Some(ScrobbleCmd::Observe(obs)) => {
-                    // Commit durable actions before polling any ephemeral network work. If
-                    // shutdown becomes ready below, this observation has already crossed the
-                    // persistence boundary and only its NowPlaying request is cancelled.
-                    let now_playing = actor.record_observation_batch(*obs);
-                    let mut interrupted = None;
-                    for track in now_playing {
-                        interrupted = tokio::select! {
-                            biased;
-                            shutdown = shutdown_rx.recv() => Some(shutdown),
-                            () = actor.send_now_playing(track) => None,
-                        };
-                        if interrupted.is_some() {
-                            break;
-                        }
-                    }
-                    match interrupted {
-                        Some(Some(done)) => {
-                            finish_shutdown(&mut actor, &mut rx, &pending, Some(done)).await;
-                            break;
-                        }
-                        Some(None) => {
-                            finish_shutdown(&mut actor, &mut rx, &pending, None).await;
-                            break;
-                        }
-                        None => {}
-                    }
-                }
-                Some(ScrobbleCmd::Reconfigure(settings)) => actor.reconfigure(*settings),
-                Some(ScrobbleCmd::AuthStart) => actor.start_auth(),
+                Some(ScrobbleCmd::Observe(obs)) => actor.record_observation_batch(*obs),
             },
             _ = tokio::time::sleep_until(deadline.unwrap_or_else(Instant::now).into()),
                 if deadline.is_some() => {
@@ -490,7 +303,6 @@ async fn finish_shutdown(
             delivery_outcome = error.reason(),
             pending_appends = actor.pending_appends.len(),
             append_lock_held = actor.pending_append_lock.is_some(),
-            compaction_lock_held = actor.pending_compaction.is_some(),
             "scrobble shutdown could not confirm all queue durability; in-memory appends may be lost on exit"
         );
     } else if elapsed > SHUTDOWN_FLUSH_BUDGET {
@@ -506,35 +318,8 @@ async fn finish_shutdown(
 
 fn record_shutdown_command(actor: &mut Actor, command: ScrobbleCmd) {
     match command {
-        ScrobbleCmd::Observe(obs) => {
-            let _now_playing = actor.record_observation_batch(*obs);
-        }
-        ScrobbleCmd::Reconfigure(settings) => actor.reconfigure(*settings),
-        ScrobbleCmd::AuthStart => {}
+        ScrobbleCmd::Observe(obs) => actor.record_observation_batch(*obs),
     }
-}
-
-fn lastfm_client(http: &reqwest::Client, settings: &ScrobbleSettings) -> Option<LastfmClient> {
-    let app = settings.lastfm_app.as_ref()?;
-    let session = settings.lastfm.as_ref()?;
-    Some(LastfmClient::new(
-        http.clone(),
-        app.api_key.clone(),
-        app.api_secret.clone(),
-        Some(session.session_key.clone()),
-    ))
-}
-
-fn listenbrainz_client(
-    http: &reqwest::Client,
-    settings: &ScrobbleSettings,
-) -> Option<ListenBrainzClient> {
-    let session = settings.listenbrainz.as_ref()?;
-    Some(ListenBrainzClient::new(
-        http.clone(),
-        session.token.clone(),
-        session.api_url.clone(),
-    ))
 }
 
 fn emit_queue_drop(dropped_total: &mut usize, emit: &EventSink, dropped: usize) {
@@ -546,7 +331,6 @@ fn emit_queue_drop(dropped_total: &mut usize, emit: &EventSink, dropped: usize) 
 
 fn publish_queue_drop(dropped_total: &mut usize, emit: &EventSink, dropped: &QueueDropSummary) {
     tracing::warn!(
-        generic_dropped = dropped.generic_dropped(),
         open_subsonic_dropped = dropped.open_subsonic_dropped(),
         "scrobble queue exceeded a retention cap; dropped eligible markers"
     );
@@ -610,46 +394,28 @@ impl Actor {
     fn accepts_command_ingress(&self) -> bool {
         // Stop polling the bounded inbox after an accepted batch crosses either cap. Flush,
         // acknowledgement, and shutdown lanes remain live while its loss audit is retried.
-        self.pending_generic_appends <= QUEUE_CAP
-            && self.pending_open_subsonic_appends <= OPEN_SUBSONIC_QUEUE_CAP
+        self.pending_open_subsonic_appends <= OPEN_SUBSONIC_QUEUE_CAP
     }
 
-    fn record_observation_batch(&mut self, batch: ObservationBatch) -> Vec<ScrobbleTrack> {
+    fn record_observation_batch(&mut self, batch: ObservationBatch) {
         let (first, tail) = batch.into_parts();
-        let mut actions = self.monitor.observe(&first, self.settings.local_files);
+        let mut actions = self.monitor.observe(&first);
         if let Some((latest, preserved_credit)) = tail {
-            actions.extend(self.monitor.observe_with_preserved_credit(
-                &latest,
-                self.settings.local_files,
-                preserved_credit,
-            ));
+            actions.extend(
+                self.monitor
+                    .observe_with_preserved_credit(&latest, preserved_credit),
+            );
         }
-        self.record_durable_actions(actions)
+        self.record_durable_actions(actions);
     }
 
-    fn record_durable_actions(&mut self, actions: Vec<ScrobbleAction>) -> Vec<ScrobbleTrack> {
-        let mut now_playing = Vec::new();
+    fn record_durable_actions(&mut self, actions: Vec<ScrobbleAction>) {
         for action in actions {
             match action {
-                // Persist threshold-crossing scrobbles before awaiting any ephemeral
-                // now-playing request. Shutdown is allowed to cancel those network
-                // awaits, but it must never cancel the durable queue append that was
-                // produced by the same observation.
-                ScrobbleAction::NowPlaying(track) => {
-                    self.emit_open_subsonic_now_playing(&track);
-                    now_playing.push(track);
-                }
-                ScrobbleAction::Scrobble(track) => {
-                    self.enqueue_scrobble(track);
-                }
-                ScrobbleAction::Love {
-                    artist,
-                    title,
-                    love,
-                } => self.send_love(artist, title, love),
+                ScrobbleAction::NowPlaying(track) => self.emit_open_subsonic_now_playing(&track),
+                ScrobbleAction::Scrobble(track) => self.enqueue_scrobble(track),
             }
         }
-        now_playing
     }
 
     fn emit_open_subsonic_now_playing(&self, track: &ScrobbleTrack) {
@@ -684,58 +450,24 @@ impl Actor {
         self.schedule_flush(Duration::ZERO);
     }
 
-    /// Now-playing is ephemeral: one attempt per service, never queued.
-    async fn send_now_playing(&mut self, track: ScrobbleTrack) {
-        let now = Instant::now();
-        if let Some(client) = &self.lastfm
-            && self.lastfm_health.ready(now)
-            && let Err(e) = client.now_playing(&track).await
-        {
-            tracing::debug!(error = %e, "last.fm now-playing failed");
-            if let Some(event) = self.lastfm_health.note_error(ServiceKind::Lastfm, &e, now) {
-                (self.emit)(event);
-            }
-        }
-        if let Some(client) = &self.listenbrainz
-            && self.listenbrainz_health.ready(now)
-            && let Err(e) = client.now_playing(&track).await
-        {
-            tracing::debug!(error = %e, "listenbrainz playing-now failed");
-            if let Some(event) =
-                self.listenbrainz_health
-                    .note_error(ServiceKind::ListenBrainz, &e, now)
-            {
-                (self.emit)(event);
-            }
-        }
-    }
-
     /// Durability first: the entry hits the JSONL queue before any network attempt. A failed
     /// append retains this exact entry (and therefore its dedupe id) for bounded retry.
     fn enqueue_scrobble(&mut self, mut track: ScrobbleTrack) {
-        let mut pending = Vec::new();
-        if self.settings.lastfm.is_some() {
-            pending.push(ServiceKind::Lastfm);
-        }
-        if self.settings.listenbrainz.is_some() {
-            pending.push(ServiceKind::ListenBrainz);
-        }
         let Some(_queue) = &self.queue else { return };
-        if pending.is_empty() && track.open_subsonic_item.is_none() {
+        if track.open_subsonic_item.is_none() {
             return;
         }
-        // Clock-skew guard: Last.fm rejects future timestamps.
+        // Clock-skew guard: never record a listen in the future.
         let now_unix = crate::signals::unix_now();
         if track.started_unix > now_unix + 60 {
             track.started_unix = now_unix - 1;
         }
-        self.retain_pending_append(QueueEntry::from_track(&track, pending));
+        self.retain_pending_append(QueueEntry::from_track(&track));
         let _ = self.retry_pending_appends();
     }
 
     fn retain_pending_append(&mut self, entry: QueueEntry) {
         if entry.has_pending_delivery() {
-            self.pending_generic_appends += usize::from(!entry.pending.is_empty());
             self.pending_open_subsonic_appends += usize::from(entry.open_subsonic_pending);
             self.pending_appends.push_back(entry);
         }
@@ -747,11 +479,10 @@ impl Actor {
     /// stays held from the first uncertain result through its successful retry so another process
     /// cannot observe, submit, and remove that id between attempts.
     fn retry_pending_appends(&mut self) -> Result<(), DeliveryError> {
-        let generic_excess = self.pending_generic_appends.saturating_sub(QUEUE_CAP);
         let exact_excess = self
             .pending_open_subsonic_appends
             .saturating_sub(OPEN_SUBSONIC_QUEUE_CAP);
-        if generic_excess > 0 || exact_excess > 0 {
+        if exact_excess > 0 {
             if self.pending_append_lock.is_none() {
                 let lock = match self
                     .queue
@@ -772,16 +503,6 @@ impl Actor {
                 self.pending_append_lock = Some(lock);
             }
             let mut dropped = QueueDropSummary::default();
-            let generic_ids = self
-                .pending_appends
-                .iter()
-                .filter(|entry| !entry.pending.is_empty())
-                .take(generic_excess)
-                .map(|entry| entry.id.clone())
-                .collect::<HashSet<_>>();
-            for entry_id in &generic_ids {
-                dropped.note_generic(entry_id);
-            }
             let exact_ids = self
                 .pending_appends
                 .iter()
@@ -793,10 +514,8 @@ impl Actor {
             for entry_id in &exact_ids {
                 dropped.note_open_subsonic(entry_id);
             }
-            if generic_ids.len() != generic_excess || exact_ids.len() != exact_excess {
+            if exact_ids.len() != exact_excess {
                 tracing::error!(
-                    generic_excess,
-                    generic_eligible = generic_ids.len(),
                     excess = exact_excess,
                     eligible = exact_ids.len(),
                     "protected pending delivery marker cannot be evicted from append memory"
@@ -820,9 +539,6 @@ impl Actor {
                 return Err(DeliveryError::Saturated);
             }
             for entry in &mut self.pending_appends {
-                if generic_ids.contains(&entry.id) {
-                    entry.pending.clear();
-                }
                 if exact_ids.contains(&entry.id) {
                     entry.open_subsonic_pending = false;
                     entry.open_subsonic_handoff_started = false;
@@ -831,11 +547,6 @@ impl Actor {
             }
             self.pending_appends
                 .retain(QueueEntry::has_pending_delivery);
-            self.pending_generic_appends = self
-                .pending_appends
-                .iter()
-                .filter(|entry| !entry.pending.is_empty())
-                .count();
             self.pending_open_subsonic_appends = self
                 .pending_appends
                 .iter()
@@ -881,9 +592,6 @@ impl Actor {
                         .pending_appends
                         .pop_front()
                         .expect("the appended entry remains at the queue front");
-                    self.pending_generic_appends = self
-                        .pending_generic_appends
-                        .saturating_sub(usize::from(!appended_entry.pending.is_empty()));
                     self.pending_open_subsonic_appends = self
                         .pending_open_subsonic_appends
                         .saturating_sub(usize::from(appended_entry.open_subsonic_pending));
@@ -933,147 +641,21 @@ impl Actor {
         self.schedule_flush(FLUSH_RETRY);
     }
 
-    /// Love/unlove is ephemeral like now-playing, but worth a couple of retries; runs in
-    /// a sub-task so a slow call never delays queue flushes or observations.
-    fn send_love(&mut self, artist: String, title: String, love: bool) {
-        let Some(session) = &self.settings.lastfm else {
-            return;
-        };
-        if !session.love_sync {
-            return;
-        }
-        let Some(client) = self.lastfm.clone() else {
-            return;
-        };
-        // Last-writer-wins: abort any in-flight love for this same track so a slow older toggle
-        // can't land after a newer one. Prune finished handles first so the map can't grow
-        // without bound across a long session.
-        self.love_tasks.retain(|_, h| !h.is_finished());
-        let key = (artist.clone(), title.clone());
-        if let Some(prev) = self.love_tasks.remove(&key) {
-            prev.abort();
-        }
-        let handle = tokio::spawn(async move {
-            for attempt in 0..3u32 {
-                match client.love(&artist, &title, love).await {
-                    Ok(()) => return,
-                    Err(ScrobbleError::Network(_) | ScrobbleError::RateLimited(_))
-                        if attempt < 2 =>
-                    {
-                        tokio::time::sleep(Duration::from_secs(5 << attempt)).await;
-                    }
-                    Err(e) => {
-                        tracing::info!(error = %e, love, "last.fm love sync failed");
-                        return;
-                    }
-                }
-            }
-        });
-        self.love_tasks.insert(key, handle);
-    }
-
-    fn reconfigure(&mut self, settings: ScrobbleSettings) {
-        self.settings = settings;
-        self.lastfm = lastfm_client(&self.http, &self.settings);
-        self.listenbrainz = listenbrainz_client(&self.http, &self.settings);
-        // Fresh credentials mean a fresh start: clear latches and retry soon.
-        self.lastfm_health.reset();
-        self.listenbrainz_health.reset();
-        if self.settings.any_active() || !self.pending_appends.is_empty() {
-            self.schedule_flush(FLUSH_DEBOUNCE);
-        }
-    }
-
-    fn start_auth(&mut self) {
-        if self.auth_task.as_ref().is_some_and(|t| !t.is_finished()) {
-            return; // one flow at a time; the browser tab is already open
-        }
-        let Some(app) = self.settings.lastfm_app.clone() else {
-            (self.emit)(ScrobbleEvent::AuthFailed(
-                "app credentials missing (scrobble.lastfm.api_key/api_secret)".to_owned(),
-            ));
-            return;
-        };
-        let client = LastfmClient::new(self.http.clone(), app.api_key, app.api_secret, None);
-        let emit = Arc::clone(&self.emit);
-        self.auth_task = Some(tokio::spawn(async move {
-            let token = match client.get_token().await {
-                Ok(t) => t,
-                Err(e) => {
-                    emit(ScrobbleEvent::AuthFailed(e.to_string()));
-                    return;
-                }
-            };
-            emit(ScrobbleEvent::AuthUrl(client.auth_url(&token)));
-            let deadline = Instant::now() + AUTH_BUDGET;
-            loop {
-                tokio::time::sleep(AUTH_POLL).await;
-                if Instant::now() >= deadline {
-                    emit(ScrobbleEvent::AuthFailed(
-                        "authorization timed out".to_owned(),
-                    ));
-                    return;
-                }
-                match client.get_session(&token).await {
-                    Ok(SessionPoll::Pending) => {}
-                    Ok(SessionPoll::Granted { key, username }) => {
-                        emit(ScrobbleEvent::AuthDone {
-                            username,
-                            session_key: key,
-                        });
-                        return;
-                    }
-                    // Transient trouble mid-poll: keep waiting out the budget.
-                    Err(ScrobbleError::Network(_) | ScrobbleError::RateLimited(_)) => {}
-                    Err(e) => {
-                        emit(ScrobbleEvent::AuthFailed(e.to_string()));
-                        return;
-                    }
-                }
-            }
-        }));
-    }
-
     fn schedule_flush(&mut self, after: Duration) {
         let at = Instant::now() + after;
         self.next_flush = Some(self.next_flush.map_or(at, |cur| cur.min(at)));
     }
 
     fn has_pending_durability(&self) -> bool {
-        !self.pending_appends.is_empty()
-            || self.pending_append_lock.is_some()
-            || self.pending_compaction.is_some()
+        !self.pending_appends.is_empty() || self.pending_append_lock.is_some()
     }
 
-    /// Drain the queue: compact, deliver per healthy service in chunks of at most
-    /// [`SCROBBLE_BATCH_MAX`] (compacting after every successful chunk), and reschedule while
-    /// anything stays pending.
+    /// Drain the queue: apply music-server acknowledgements, compact, announce surviving exact
+    /// submissions, and reschedule while anything stays pending.
     async fn flush(&mut self) -> Result<(), DeliveryError> {
         self.next_flush = None;
-        if self.pending_compaction.is_some() {
-            let retry = {
-                let queue = self
-                    .queue
-                    .as_ref()
-                    .expect("pending compaction requires a durable queue");
-                let pending = self
-                    .pending_compaction
-                    .as_mut()
-                    .expect("checked pending compaction");
-                retry_pending_compaction(queue, &pending.lock, &mut pending.acknowledgements)
-            };
-            if let Err(error) = retry {
-                tracing::warn!(error = %error, "failed to retry acknowledged scrobble compaction");
-                self.schedule_flush(FLUSH_RETRY);
-                return Err(DeliveryError::Saturated);
-            }
-            // Release the recovery guard as soon as the acknowledged replacement is durable.
-            self.pending_compaction = None;
-        }
-
-        // A retained compaction owns the same kernel lock that new appends need. Recover and
-        // release it first; otherwise a newly queued listen can make this actor contend with its
-        // own guard forever.
+        // Retained appends own the same kernel lock the flush needs. Recover and release it
+        // first; otherwise a newly queued listen can make this actor contend with its own guard.
         self.retry_pending_appends()?;
         debug_assert!(self.pending_appends.is_empty());
         debug_assert!(self.pending_append_lock.is_none());
@@ -1189,7 +771,7 @@ impl Actor {
             }
         }
         let now_unix = crate::signals::unix_now();
-        let (mut entries, capped) = compact(entries, now_unix);
+        let (mut entries, capped) = compact(entries);
         if !capped.is_empty()
             && let Err(error) = queue.record_drop_audit_locked(&capped, now_unix, &lock)
         {
@@ -1239,45 +821,6 @@ impl Actor {
             );
         }
 
-        if let Some(client) = self.lastfm.clone()
-            && self.lastfm_health.ready(Instant::now())
-            && let Some(pending) = flush_service(
-                &client,
-                &mut entries,
-                queue,
-                &lock,
-                &mut self.lastfm_health,
-                &self.emit,
-            )
-            .await
-        {
-            self.pending_compaction = Some(PendingCompaction {
-                acknowledgements: pending,
-                lock,
-            });
-            self.schedule_flush(FLUSH_RETRY);
-            return Err(DeliveryError::Saturated);
-        }
-        if let Some(client) = self.listenbrainz.clone()
-            && self.listenbrainz_health.ready(Instant::now())
-            && let Some(pending) = flush_service(
-                &client,
-                &mut entries,
-                queue,
-                &lock,
-                &mut self.listenbrainz_health,
-                &self.emit,
-            )
-            .await
-        {
-            self.pending_compaction = Some(PendingCompaction {
-                acknowledgements: pending,
-                lock,
-            });
-            self.schedule_flush(FLUSH_RETRY);
-            return Err(DeliveryError::Saturated);
-        }
-
         if let Err(e) = queue.rewrite_locked(&entries, &lock) {
             tracing::warn!(error = %e, "failed to rewrite scrobble queue");
             self.schedule_flush(FLUSH_RETRY);
@@ -1287,123 +830,11 @@ impl Actor {
         for (_, acknowledgements) in self.pending_open_subsonic_acks.drain() {
             acknowledgements.mark_durable();
         }
-        let exact_pending = entries.iter().any(|entry| entry.open_subsonic_pending);
-        let external_pending = entries.iter().any(|entry| !entry.pending.is_empty());
-        if exact_pending || (external_pending && self.settings.any_active()) {
+        if entries.iter().any(|entry| entry.open_subsonic_pending) {
             self.schedule_flush(FLUSH_RETRY);
-        }
-        let pending = entries.len();
-        if external_pending && self.settings.any_active() {
-            let notice_due = self
-                .last_stall_notice
-                .is_none_or(|t| t.elapsed() >= STALL_NOTICE_EVERY);
-            // Only nag when nothing can move (auth latch), not while a routine retry is
-            // seconds away from clearing the queue.
-            let all_latched = (self.lastfm.is_none() || self.lastfm_health.auth_latched)
-                && (self.listenbrainz.is_none() || self.listenbrainz_health.auth_latched);
-            if notice_due && all_latched {
-                self.last_stall_notice = Some(Instant::now());
-                (self.emit)(ScrobbleEvent::QueueStalled { pending });
-            }
         }
         Ok(())
     }
-}
-
-/// Deliver everything `kind` still owes, oldest first, in chunks of [`SCROBBLE_BATCH_MAX`]
-/// until nothing is pending; strip the marker (and rewrite the file) after each successful
-/// chunk so a crash re-sends at most one chunk. Content rejections count as delivered.
-async fn flush_service<S: ScrobbleService>(
-    service: &S,
-    entries: &mut Vec<QueueEntry>,
-    queue: &QueueFile,
-    lock: &QueueFlushLock,
-    health: &mut Health,
-    emit: &EventSink,
-) -> Option<Vec<CompactionAck>> {
-    let kind = service.kind();
-    loop {
-        let mut chunk_ids = Vec::new();
-        let mut tracks = Vec::new();
-        for e in entries.iter() {
-            if e.pending.contains(&kind) {
-                chunk_ids.push(e.id.clone());
-                tracks.push(e.to_track());
-                if tracks.len() == SCROBBLE_BATCH_MAX {
-                    break;
-                }
-            }
-        }
-        if tracks.is_empty() {
-            health.note_success();
-            return None;
-        }
-        let delivered = match service.scrobble_batch(&tracks).await {
-            Ok(()) => true,
-            Err(ScrobbleError::Invalid(msg)) => {
-                tracing::info!(error = %msg, service = kind.label(), "scrobbles rejected as invalid; dropping");
-                true
-            }
-            Err(e) => {
-                tracing::info!(error = %e, service = kind.label(), "scrobble delivery failed; will retry");
-                if let Some(event) = health.note_error(kind, &e, Instant::now()) {
-                    emit(event);
-                }
-                false
-            }
-        };
-        if !delivered {
-            return None;
-        }
-        let acknowledgements: Vec<CompactionAck> = chunk_ids
-            .iter()
-            .map(|entry_id| CompactionAck {
-                entry_id: entry_id.clone(),
-                service: kind,
-            })
-            .collect();
-        for e in entries.iter_mut() {
-            if chunk_ids.contains(&e.id) {
-                e.pending.retain(|s| *s != kind);
-            }
-        }
-        entries.retain(QueueEntry::has_pending_delivery);
-        if let Err(e) = queue.rewrite_locked(entries, lock) {
-            tracing::warn!(error = %e, "failed to compact scrobble queue after chunk");
-            return Some(acknowledgements);
-        }
-    }
-}
-
-fn apply_compaction_acks(entries: &mut Vec<QueueEntry>, acknowledgements: &[CompactionAck]) {
-    for entry in entries.iter_mut() {
-        for acknowledgement in acknowledgements {
-            if entry.id == acknowledgement.entry_id {
-                entry
-                    .pending
-                    .retain(|service| *service != acknowledgement.service);
-            }
-        }
-    }
-    entries.retain(QueueEntry::has_pending_delivery);
-}
-
-fn retry_pending_compaction(
-    queue: &QueueFile,
-    lock: &QueueFlushLock,
-    acknowledgements: &mut Vec<CompactionAck>,
-) -> std::io::Result<()> {
-    let loaded = queue.load();
-    if loaded.read_failed {
-        return Err(std::io::Error::other(
-            "scrobble queue unreadable during acknowledged compaction retry",
-        ));
-    }
-    let mut entries = loaded.entries;
-    apply_compaction_acks(&mut entries, acknowledgements);
-    queue.rewrite_locked(&entries, lock)?;
-    acknowledgements.clear();
-    Ok(())
 }
 
 #[cfg(test)]

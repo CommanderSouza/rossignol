@@ -298,12 +298,7 @@ impl App {
     /// Move the field cursor to `row` before a mouse-driven change/activate, so the shared
     /// keyboard handlers (`settings_change`/`settings_activate`) act on the clicked row.
     pub(in crate::app) fn settings_focus_row(&mut self, row: usize) {
-        // Commit any in-progress text edit *before* moving focus: a secret editor (API key) is
-        // opened with its buffer cleared and the prior key stashed in `secret_restore`. Clicking
-        // straight to another control would otherwise leave that buffer empty with `editing_text`
-        // cleared, orphaning the stash - and `close_settings` would then erase the saved key.
-        // `finish_settings_text_edit` runs while the cursor is still on the secret row, so it
-        // restores into the right buffer.
+        // Commit any in-progress text edit *before* moving focus.
         self.finish_settings_text_edit();
         if let Some(st) = self.settings.as_mut() {
             // The Keys tab has no `Field`s; leave its binding-selection cursor untouched (no

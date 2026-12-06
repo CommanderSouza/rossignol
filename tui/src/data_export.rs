@@ -697,16 +697,6 @@ fn project_settings(config: &Config) -> PortableSettingsV1 {
             "mouse_bindings": safe_identifier_bindings(&config.mouse_bindings),
         }),
         integrations: json!({
-            "scrobble": {
-                "local_files": config.scrobble.local_files,
-                "lastfm": {
-                    "enabled": config.scrobble.lastfm.enabled,
-                    "love_sync": config.scrobble.lastfm.love_sync,
-                },
-                "listenbrainz": {
-                    "enabled": config.scrobble.listenbrainz.enabled,
-                },
-            },
             "spotify": {
                 "redirect_port": config.spotify.redirect_port,
                 "market": config.spotify.market.as_deref().and_then(|market| safe_public_identifier(market, 16)),

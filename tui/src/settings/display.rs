@@ -76,13 +76,7 @@ impl SettingsDraft {
             | Field::AnimProgressSparkle
             | Field::AnimBorderChase
             | Field::AnimVisualizer => self.value_display_graphics(field),
-            Field::LastfmEnabled
-            | Field::LastfmConnect
-            | Field::LastfmLoveSync
-            | Field::ListenBrainzEnabled
-            | Field::ListenBrainzToken
-            | Field::ScrobbleLocalFiles
-            | Field::SpotifyClientId
+            Field::SpotifyClientId
             | Field::SpotifyRedirectPort
             | Field::SpotifyConnect
             | Field::SpotifyImportMode
@@ -240,27 +234,6 @@ impl SettingsDraft {
 
     fn value_display_accounts(&self, field: Field) -> String {
         match field {
-            Field::LastfmEnabled => toggle_str(self.lastfm_enabled),
-            // The Connect button doubles as the connection status line.
-            Field::LastfmConnect => {
-                if self.lastfm_session_key.trim().is_empty() {
-                    "↵ connect in browser".to_owned()
-                } else if self.lastfm_username.trim().is_empty() {
-                    "connected · ↵ disconnect".to_owned()
-                } else {
-                    format!("connected as {} · ↵ disconnect", self.lastfm_username)
-                }
-            }
-            Field::LastfmLoveSync => toggle_str(self.lastfm_love_sync),
-            Field::ListenBrainzEnabled => toggle_str(self.listenbrainz_enabled),
-            Field::ListenBrainzToken => {
-                if self.listenbrainz_token.trim().is_empty() {
-                    "(none)".to_owned()
-                } else {
-                    "***configured***".to_owned()
-                }
-            }
-            Field::ScrobbleLocalFiles => toggle_str(self.scrobble_local_files),
             Field::SpotifyClientId => {
                 if self.spotify_client_id.trim().is_empty() {
                     "(none — create an app at developer.spotify.com)".to_owned()

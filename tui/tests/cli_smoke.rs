@@ -1096,16 +1096,6 @@ fn transfer_and_auth_one_shots_report_setup_failures_without_tui_startup() {
         stderr(&resume)
     );
 
-    let listenbrainz = isolated_command(&root, &["auth", "listenbrainz"])
-        .output()
-        .expect("ytt auth listenbrainz should run");
-    assert_eq!(listenbrainz.status.code(), Some(1));
-    assert!(
-        stderr(&listenbrainz).contains("missing token"),
-        "stderr={}",
-        stderr(&listenbrainz)
-    );
-
     let spotify_status = isolated_command(&root, &["auth", "spotify", "--status"])
         .output()
         .expect("ytt auth spotify --status should run");

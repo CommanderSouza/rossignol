@@ -1,6 +1,6 @@
 use super::*;
 
-fn track(duration: Option<f64>, liked: bool) -> ObservedTrack {
+fn track(duration: Option<f64>) -> ObservedTrack {
     ObservedTrack {
         key: "repeat-a".to_owned(),
         open_subsonic_item: None,
@@ -11,7 +11,6 @@ fn track(duration: Option<f64>, liked: bool) -> ObservedTrack {
         is_live: false,
         is_local: false,
         origin_url: None,
-        liked,
     }
 }
 
@@ -43,9 +42,9 @@ fn apply_batch(
     batch: ObservationBatch,
 ) -> Vec<monitor::ScrobbleAction> {
     let (first, tail) = batch.into_parts();
-    let mut actions = monitor.observe(&first, false);
+    let mut actions = monitor.observe(&first);
     if let Some((latest, preserved_credit)) = tail {
-        actions.extend(monitor.observe_with_preserved_credit(&latest, false, preserved_credit));
+        actions.extend(monitor.observe_with_preserved_credit(&latest, preserved_credit));
     }
     actions
 }
@@ -54,7 +53,7 @@ fn apply_batch(
 fn terminal_fifo_preserves_same_track_restart_rearm_pivot() {
     let started = Instant::now();
     let observation = |seconds: u64, playing: bool, epoch: u64, position: f64| Observation {
-        track: Some(track(Some(40.0), false)),
+        track: Some(track(Some(40.0))),
         playing,
         stopped: false,
         position,
@@ -66,7 +65,7 @@ fn terminal_fifo_preserves_same_track_restart_rearm_pivot() {
     let mut monitor = monitor::ScrobbleMonitor::new();
     let mut first_listen = Vec::new();
     for seconds in [0, 5, 10, 15, 20] {
-        first_listen.extend(monitor.observe(&observation(seconds, true, 1, seconds as f64), false));
+        first_listen.extend(monitor.observe(&observation(seconds, true, 1, seconds as f64)));
     }
     assert_eq!(scrobble_count(&first_listen), 1);
 
@@ -88,10 +87,12 @@ fn terminal_fifo_preserves_same_track_restart_rearm_pivot() {
 
     let mut second_listen = Vec::new();
     for elapsed in [0, 5, 10, 15, 20] {
-        second_listen.extend(monitor.observe(
-            &observation(22 + elapsed, true, 3, 10.0 + elapsed as f64),
-            false,
-        ));
+        second_listen.extend(monitor.observe(&observation(
+            22 + elapsed,
+            true,
+            3,
+            10.0 + elapsed as f64,
+        )));
     }
     assert_eq!(
         scrobble_count(&second_listen),
@@ -104,7 +105,7 @@ fn terminal_fifo_preserves_same_track_restart_rearm_pivot() {
 fn terminal_fifo_is_bounded_and_never_overwrites_an_accepted_edge() {
     let started = Instant::now();
     let paused = |epoch: u64, position: f64| Observation {
-        track: Some(track(Some(40.0), false)),
+        track: Some(track(Some(40.0))),
         playing: false,
         stopped: false,
         position,
@@ -177,7 +178,7 @@ fn terminal_fifo_is_bounded_and_never_overwrites_an_accepted_edge() {
 fn eligibility_metadata_changes_are_semantic_edges_not_heartbeats() {
     let started = Instant::now();
     let paused = |duration, seconds| Observation {
-        track: Some(track(duration, false)),
+        track: Some(track(duration)),
         playing: false,
         stopped: false,
         position: 20.0,
@@ -198,40 +199,6 @@ fn eligibility_metadata_changes_are_semantic_edges_not_heartbeats() {
         3,
         "transient eligibility must reach the monitor instead of disappearing in first/latest"
     );
-}
-
-#[test]
-fn paused_love_toggles_reach_the_monitor_in_order() {
-    let started = Instant::now();
-    let paused = |liked, seconds| Observation {
-        track: Some(track(Some(40.0), liked)),
-        playing: false,
-        stopped: false,
-        position: 10.0,
-        position_epoch: 1,
-        rate: 1.0,
-        at: started + std::time::Duration::from_secs(seconds),
-        wall_unix: 1_751_400_000 + seconds as i64,
-    };
-    let mut monitor = monitor::ScrobbleMonitor::new();
-    let _ = monitor.observe(&paused(false, 0), false);
-    let mut pending = PendingState::default();
-    for edge in [paused(true, 1), paused(false, 2), paused(true, 3)] {
-        assert!(
-            stage_terminal_observation(&mut pending, Box::new(ObservationBatch::single(edge)))
-                .is_ok()
-        );
-    }
-    let mut love = Vec::new();
-    while let Some(batch) = pending.terminal_observations.pop_front() {
-        love.extend(apply_batch(&mut monitor, *batch).into_iter().filter_map(
-            |action| match action {
-                monitor::ScrobbleAction::Love { love, .. } => Some(love),
-                _ => None,
-            },
-        ));
-    }
-    assert_eq!(love, vec![true, false, true]);
 }
 
 #[test]

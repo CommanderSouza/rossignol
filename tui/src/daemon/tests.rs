@@ -431,10 +431,8 @@ fn daemon_event_kind_and_telemetry_slots_are_stable() {
         None
     );
     assert_eq!(
-        DaemonEvent::Scrobble(crate::scrobble::ScrobbleEvent::SessionInvalid(
-            crate::scrobble::service::ServiceKind::ListenBrainz,
-        ))
-        .telemetry_slot(),
+        DaemonEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 1 })
+            .telemetry_slot(),
         None
     );
 }
@@ -623,17 +621,9 @@ fn retiring_media_generation_releases_callback_without_closing_daemon_owner() {
 #[test]
 fn log_scrobble_event_accepts_all_notice_shapes() {
     use crate::scrobble::ScrobbleEvent;
-    use crate::scrobble::service::ServiceKind;
 
-    log_scrobble_event(ScrobbleEvent::SessionInvalid(ServiceKind::Lastfm));
     log_scrobble_event(ScrobbleEvent::QueueStalled { pending: 4 });
     log_scrobble_event(ScrobbleEvent::QueueDropped { dropped: 2 });
-    log_scrobble_event(ScrobbleEvent::AuthUrl("http://localhost/auth".to_owned()));
-    log_scrobble_event(ScrobbleEvent::AuthDone {
-        username: "user".to_owned(),
-        session_key: "secret".to_owned(),
-    });
-    log_scrobble_event(ScrobbleEvent::AuthFailed("bad\nsecret".to_owned()));
 }
 
 #[tokio::test]

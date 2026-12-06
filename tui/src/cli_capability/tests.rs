@@ -156,16 +156,6 @@ fn compatibility_corpus_preserves_parser_precedence() {
         ),
         (
             OneShotCommand::Auth,
-            &["lastfm", "--help"],
-            CliPersistenceCapability::Writer,
-        ),
-        (
-            OneShotCommand::Auth,
-            &["listenbrainz"],
-            CliPersistenceCapability::Writer,
-        ),
-        (
-            OneShotCommand::Auth,
             &["spotify", "--help", "--status"],
             CliPersistenceCapability::NotRequired,
         ),
@@ -335,8 +325,6 @@ impl DeterministicFuzz {
             "",
             "auth",
             "spotify",
-            "lastfm",
-            "listenbrainz",
             "list",
             "jobs",
             "sessions",
@@ -400,7 +388,6 @@ impl DeterministicFuzz {
 fn model(command: OneShotCommand, args: &[String]) -> CliPersistenceCapability {
     match command {
         OneShotCommand::Auth => match args.first().map(String::as_str) {
-            Some("lastfm" | "listenbrainz") => CliPersistenceCapability::Writer,
             Some("spotify") => model_spotify(&args[1..]),
             _ => CliPersistenceCapability::NotRequired,
         },
@@ -536,19 +523,8 @@ fn mutating_transfer_routes_never_downgrade_for_fuzzed_suffixes() {
 }
 
 #[test]
-fn fixed_auth_and_observational_transfer_routes_ignore_fuzzed_suffixes_safely() {
+fn observational_transfer_routes_ignore_fuzzed_suffixes_safely() {
     let mut fuzz = DeterministicFuzz(0x3c6e_f372_fe94_f82b);
-    for route in ["lastfm", "listenbrainz"] {
-        for _ in 0..2_000 {
-            let mut candidate = vec![route.to_owned()];
-            candidate.extend(fuzz.argv());
-            assert_eq!(
-                OneShotCommand::Auth.persistence_capability(&candidate),
-                CliPersistenceCapability::Writer,
-                "{candidate:?}"
-            );
-        }
-    }
     for route in ["list", "jobs", "sessions", "session", "report", "download"] {
         for _ in 0..2_000 {
             let mut candidate = vec![route.to_owned()];

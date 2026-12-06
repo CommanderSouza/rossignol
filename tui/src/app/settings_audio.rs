@@ -66,7 +66,6 @@ struct SettingsResetGuard {
     tab: SettingsTab,
     row: usize,
     editing_text: bool,
-    secret_restore: Option<String>,
     capturing: Option<(KeyContext, Action)>,
     spotify_import_mode_dropdown: Option<usize>,
 }
@@ -79,7 +78,6 @@ impl SettingsResetGuard {
             tab: state.tab,
             row: state.row,
             editing_text: state.editing_text,
-            secret_restore: state.secret_restore.clone(),
             capturing: state.capturing,
             spotify_import_mode_dropdown: state.spotify_import_mode_dropdown,
         }
@@ -91,7 +89,6 @@ impl SettingsResetGuard {
             && self.tab == state.tab
             && self.row == state.row
             && self.editing_text == state.editing_text
-            && self.secret_restore == state.secret_restore
             && self.capturing == state.capturing
             && self.spotify_import_mode_dropdown == state.spotify_import_mode_dropdown
     }
@@ -503,10 +500,6 @@ fn reset_settings_state(state: &mut SettingsState, local_dedicated_mode: bool) {
     };
     draft.language = defaults.effective_language();
     draft.animations = defaults.animations;
-    draft.lastfm_enabled = true;
-    draft.lastfm_love_sync = true;
-    draft.listenbrainz_enabled = true;
-    draft.scrobble_local_files = true;
     draft.spotify_redirect_port = String::new();
     draft.spotify_import_mode = defaults.spotify.import_mode;
     state.keymap = KeyMap::default();

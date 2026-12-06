@@ -283,11 +283,9 @@ async fn serve(_from_tray: bool, resume: bool) -> i32 {
             record_daemon_event(&media_art_tx, DaemonEvent::MediaArt(ready));
         },
     );
-    // Scrobbler: same snapshot feed as the TUI loop, headless-safe (log-only events).
-    // Config is read at daemon start — reconnecting via `ytt auth lastfm` needs a daemon
-    // restart, which the CLI prints as a hint.
+    // Playback reports: same snapshot feed as the TUI loop, headless-safe (log-only events).
     let scrobble_event_tx = event_tx.clone();
-    let scrobble = crate::scrobble::spawn(engine.scrobble_settings(), move |event| {
+    let scrobble = crate::scrobble::spawn(move |event| {
         record_daemon_event(&scrobble_event_tx, DaemonEvent::Scrobble(event));
     });
 
@@ -731,12 +729,6 @@ fn log_scrobble_event(event: crate::scrobble::ScrobbleEvent) {
         ScrobbleEvent::OpenSubsonic { .. } => {
             tracing::warn!("music server playback report missed its owner route");
         }
-        ScrobbleEvent::SessionInvalid(kind) => {
-            tracing::warn!(
-                service = kind.label(),
-                "scrobble session invalid; run `ytt auth`"
-            );
-        }
         ScrobbleEvent::QueueStalled { pending } => {
             if pending == 0 {
                 tracing::info!("scrobble storage recovered; retained listens were saved");
@@ -746,13 +738,6 @@ fn log_scrobble_event(event: crate::scrobble::ScrobbleEvent) {
         }
         ScrobbleEvent::QueueDropped { dropped } => {
             tracing::warn!(dropped, "scrobble queue over cap; dropped oldest entries");
-        }
-        // The daemon never starts the interactive flow, so these are unexpected.
-        ScrobbleEvent::AuthUrl(_) | ScrobbleEvent::AuthDone { .. } => {
-            tracing::info!("unexpected scrobble auth event in daemon");
-        }
-        ScrobbleEvent::AuthFailed(error) => {
-            tracing::warn!(error = %crate::util::sanitize::sanitize_error_text(error), "scrobble auth failed");
         }
     }
 }

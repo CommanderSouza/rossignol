@@ -24,7 +24,6 @@ pub(super) fn durable_mutation_component(cmd: &Cmd) -> Option<&'static str> {
         Cmd::SummarizeFeedback { .. } | Cmd::AskAi { .. } | Cmd::AiRerank { .. } => {
             Some("AI usage")
         }
-        Cmd::Scrobble(_) => Some("scrobble state"),
         Cmd::Transfer(_) => Some("transfer state"),
         Cmd::Data(DataCmd::PersonalSync { .. }) => Some("personal sync"),
         Cmd::Data(DataCmd::SyncUi(command)) if !command.is_read_only() => Some("personal sync"),

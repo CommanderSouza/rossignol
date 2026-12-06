@@ -22,8 +22,7 @@ pub(super) enum DaemonEvent {
     Media(crate::media::MediaCommand),
     /// The media-artwork cache resolved a local file for a track.
     MediaArt(crate::media::artwork::MediaArtworkReady),
-    /// Scrobble-actor notices. The daemon has no UI and never runs the interactive auth
-    /// flow (`ytt auth lastfm` does), so these only reach the log.
+    /// Play-report queue notices. The daemon has no UI, so these only reach the log.
     Scrobble(crate::scrobble::ScrobbleEvent),
     /// A durable, secret-free server observation waiting for the daemon personal-state owner.
     OpenSubsonicBridge(crate::open_subsonic::OpenSubsonicBridgeImport),

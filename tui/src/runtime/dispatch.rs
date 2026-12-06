@@ -167,7 +167,6 @@ impl RuntimeHandles {
                 config,
             ),
             Cmd::ReloadAi { assistant_enabled } => self.handle_ai_reload(app, assistant_enabled),
-            Cmd::Scrobble(scrobble) => self.dispatch_scrobble(app, scrobble),
             Cmd::Transfer(cmd) => self.dispatch_transfer(app, cmd),
         }
     }

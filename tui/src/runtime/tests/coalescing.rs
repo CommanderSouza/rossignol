@@ -227,18 +227,11 @@ async fn terminal_work_result_survives_a_full_telemetry_buffer() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn scrobble_auth_and_cumulative_loss_notices_survive_telemetry_saturation() {
+async fn scrobble_cumulative_loss_notices_survive_telemetry_saturation() {
     let (raw_tx, mut rx) = tokio::sync::mpsc::channel(1);
     let tx = RuntimeSender::new(raw_tx);
 
     for event in [
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::AuthUrl(
-            "https://example.invalid/auth".to_owned(),
-        )),
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::AuthDone {
-            username: "listener".to_owned(),
-            session_key: "secret".to_owned(),
-        }),
         RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 1 }),
         RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 9 }),
     ] {
@@ -258,24 +251,12 @@ async fn scrobble_auth_and_cumulative_loss_notices_survive_telemetry_saturation(
     }
 
     let mut controls = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..2 {
         controls.push(rx.recv().await.expect("scrobble control event was lost"));
     }
     assert!(matches!(rx.recv().await, Some(RuntimeEvent::TelemetryWake)));
     let drained = tx.drain_coalesced();
     assert_eq!(drained.len(), 256);
-    assert!(controls.iter().any(|event| matches!(
-        event,
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::AuthUrl(url))
-            if url == "https://example.invalid/auth"
-    )));
-    assert!(controls.iter().any(|event| matches!(
-        event,
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::AuthDone {
-            username,
-            session_key,
-        }) if username == "listener" && session_key == "secret"
-    )));
     assert!(controls.iter().any(|event| matches!(
         event,
         RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 1 })
@@ -284,49 +265,6 @@ async fn scrobble_auth_and_cumulative_loss_notices_survive_telemetry_saturation(
         event,
         RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 9 })
     )));
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn scrobble_session_invalidation_is_must_deliver_per_service() {
-    use crate::scrobble::service::ServiceKind;
-
-    let (raw_tx, mut rx) = tokio::sync::mpsc::channel(1);
-    let tx = RuntimeSender::new(raw_tx);
-    assert!(
-        emit(
-            &tx,
-            RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::SessionInvalid(
-                ServiceKind::Lastfm,
-            )),
-        )
-        .is_ok()
-    );
-    assert!(
-        emit(
-            &tx,
-            RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::SessionInvalid(
-                ServiceKind::ListenBrainz,
-            )),
-        )
-        .is_ok()
-    );
-
-    let first = rx.recv().await.expect("first invalidation was lost");
-    let second = rx.recv().await.expect("second invalidation was lost");
-    let delivered = [first, second];
-    assert!(delivered.iter().any(|event| matches!(
-        event,
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::SessionInvalid(
-            ServiceKind::Lastfm
-        ))
-    )));
-    assert!(delivered.iter().any(|event| matches!(
-        event,
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::SessionInvalid(
-            ServiceKind::ListenBrainz
-        ))
-    )));
-    assert!(tx.drain_coalesced().is_empty());
 }
 
 #[tokio::test(flavor = "current_thread")]

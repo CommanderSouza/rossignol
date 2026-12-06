@@ -79,7 +79,6 @@ pub fn collect_lossy_cli_args(args: impl IntoIterator<Item = OsString>) -> Vec<S
 
 fn auth_persistence(args: &[String]) -> CliPersistenceCapability {
     match args.first().map(String::as_str) {
-        Some("lastfm" | "listenbrainz") => CliPersistenceCapability::Writer,
         Some("spotify") => spotify_auth_persistence(&args[1..]),
         _ => CliPersistenceCapability::NotRequired,
     }

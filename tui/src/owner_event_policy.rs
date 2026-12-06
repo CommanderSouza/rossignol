@@ -125,11 +125,7 @@ pub(crate) fn download_event_policy(event: &crate::download::DownloadEvent) -> E
 
 pub(crate) fn scrobble_event_policy(event: &crate::scrobble::ScrobbleEvent) -> EventPolicy {
     match event {
-        crate::scrobble::ScrobbleEvent::AuthUrl(_)
-        | crate::scrobble::ScrobbleEvent::AuthDone { .. }
-        | crate::scrobble::ScrobbleEvent::AuthFailed(_)
-        | crate::scrobble::ScrobbleEvent::SessionInvalid(_)
-        | crate::scrobble::ScrobbleEvent::QueueDropped { .. } => EventPolicy::MustDeliver {
+        crate::scrobble::ScrobbleEvent::QueueDropped { .. } => EventPolicy::MustDeliver {
             lane: Lane::Control,
         },
         crate::scrobble::ScrobbleEvent::OpenSubsonic { .. } => EventPolicy::MustDeliver {
@@ -211,7 +207,7 @@ mod tests {
             scrobble_event_policy(&crate::scrobble::ScrobbleEvent::OpenSubsonic {
                 event_id: "server-play-1".to_owned(),
                 kind: crate::open_subsonic::OpenSubsonicScrobbleKind::Submission,
-                track: crate::scrobble::service::ScrobbleTrack {
+                track: crate::scrobble::ScrobbleTrack {
                     key: "server-track".to_owned(),
                     open_subsonic_item: None,
                     artist: "Artist".to_owned(),

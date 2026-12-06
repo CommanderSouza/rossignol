@@ -446,17 +446,8 @@ pub enum Cmd {
     /// (Re)build the DJAI actor (settings save, DJAI switched on or off), so the change
     /// takes effect immediately, with no relaunch.
     ReloadAi { assistant_enabled: bool },
-    /// Last.fm owner controls (browser auth and live settings reconfiguration).
-    Scrobble(ScrobbleCmd),
     /// A command for the transfer actor (Spotify auth / playlist listing / jobs).
     Transfer(crate::transfer::actor::TransferCmd),
-}
-
-/// Scrobble-owner controls share one top-level effect bucket so authentication and live
-/// reconfiguration cannot grow the already-broad [`Cmd`] surface independently.
-pub enum ScrobbleCmd {
-    AuthStart,
-    Reconfigure(Box<crate::scrobble::ScrobbleSettings>),
 }
 
 /// Which persisted store a [`Cmd::Persist`] targets. The marker variants carry no data — the

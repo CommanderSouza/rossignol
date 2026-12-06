@@ -5,10 +5,9 @@ fn failed_exact_append_retention_uses_its_independent_twenty_thousand_event_cap(
     let (dir, queue) = temp_queue("open-subsonic-append-cap");
     queue.fail_next_appends(1);
     let (events, emit) = captured_events();
-    let mut actor = test_actor(inactive_settings(), Some(queue), emit);
+    let mut actor = test_actor(Some(queue), emit);
     for index in 0..OPEN_SUBSONIC_QUEUE_CAP {
-        let mut pending =
-            QueueEntry::from_track(&open_subsonic_track(1_000 + index as i64), Vec::new());
+        let mut pending = QueueEntry::from_track(&open_subsonic_track(1_000 + index as i64));
         pending.id = format!("exact-pending-{index}");
         actor.pending_appends.push_back(pending);
     }
@@ -22,7 +21,7 @@ fn failed_exact_append_retention_uses_its_independent_twenty_thousand_event_cap(
     assert_eq!(actor.pending_appends.front().unwrap().id, oldest_id);
     assert_eq!(
         actor.queue.as_ref().unwrap().drop_audit_counts().unwrap(),
-        (0, 1, 1)
+        (1, 1)
     );
     let captured = events.lock().unwrap();
     assert!(matches!(
@@ -46,10 +45,9 @@ fn exact_in_memory_overflow_remains_retained_until_its_loss_audit_is_durable() {
     std::fs::create_dir_all(audit_path.parent().unwrap()).unwrap();
     std::fs::write(&audit_path, b"{invalid").unwrap();
     let (events, emit) = captured_events();
-    let mut actor = test_actor(inactive_settings(), Some(queue), emit);
+    let mut actor = test_actor(Some(queue), emit);
     for index in 0..OPEN_SUBSONIC_QUEUE_CAP {
-        let mut pending =
-            QueueEntry::from_track(&open_subsonic_track(1_000 + index as i64), Vec::new());
+        let mut pending = QueueEntry::from_track(&open_subsonic_track(1_000 + index as i64));
         pending.id = format!("retained-{index}");
         actor.pending_appends.push_back(pending);
     }
@@ -83,7 +81,7 @@ fn exact_in_memory_overflow_remains_retained_until_its_loss_audit_is_durable() {
     assert_eq!(actor.pending_appends.len(), OPEN_SUBSONIC_QUEUE_CAP);
     assert_eq!(
         actor.queue.as_ref().unwrap().drop_audit_counts().unwrap(),
-        (0, 1, 1)
+        (1, 1)
     );
     assert!(
         events
@@ -99,7 +97,7 @@ fn exact_in_memory_overflow_remains_retained_until_its_loss_audit_is_durable() {
 fn owner_acknowledgement_handoff_is_bounded_without_retiring_accepted_markers() {
     let (dir, queue) = temp_queue("open-subsonic-ack-cap");
     let (_events, emit) = captured_events();
-    let mut actor = test_actor(inactive_settings(), Some(queue), emit);
+    let mut actor = test_actor(Some(queue), emit);
     for index in 0..OPEN_SUBSONIC_QUEUE_CAP {
         actor.pending_open_subsonic_acks.insert(
             format!("accepted-{index}"),
@@ -132,14 +130,7 @@ async fn fresh_terminal_owner_observation_crosses_threshold_before_actor_shutdow
     let (_events, emit) = captured_events();
     let mut handle = ScrobbleHandle::new(tx, shutdown_tx);
     let pending = Arc::clone(&handle.pending);
-    let actor = tokio::spawn(run_actor(
-        rx,
-        shutdown_rx,
-        pending,
-        inactive_settings(),
-        emit,
-        Some(queue),
-    ));
+    let actor = tokio::spawn(run_actor(rx, shutdown_rx, pending, emit, Some(queue)));
     let item = crate::open_subsonic::OpenSubsonicItemRef::new(
         crate::open_subsonic::BackendId::new("server-backend").unwrap(),
         crate::open_subsonic::AccountScopeId::new("account-scope").unwrap(),
@@ -155,7 +146,6 @@ async fn fresh_terminal_owner_observation_crosses_threshold_before_actor_shutdow
         is_live: false,
         is_local: false,
         origin_url: None,
-        liked: false,
     };
     let started_at = Instant::now()
         .checked_sub(Duration::from_secs(20))
@@ -164,18 +154,16 @@ async fn fresh_terminal_owner_observation_crosses_threshold_before_actor_shutdow
     for step in 0..4_u64 {
         assert!(
             handle
-                .admit_pending(PendingCommand::Observe(Box::new(ObservationBatch::single(
-                    Observation {
-                        track: Some(observed_track.clone()),
-                        playing: true,
-                        stopped: false,
-                        position: (step * 5) as f64,
-                        position_epoch: 1,
-                        rate: 1.0,
-                        at: started_at + Duration::from_secs(step * 5),
-                        wall_unix: started_unix + (step * 5) as i64,
-                    },
-                ))))
+                .admit_observation(Box::new(ObservationBatch::single(Observation {
+                    track: Some(observed_track.clone()),
+                    playing: true,
+                    stopped: false,
+                    position: (step * 5) as f64,
+                    position_epoch: 1,
+                    rate: 1.0,
+                    at: started_at + Duration::from_secs(step * 5),
+                    wall_unix: started_unix + (step * 5) as i64,
+                },)))
                 .is_ok()
         );
     }
@@ -215,7 +203,7 @@ async fn fresh_terminal_owner_observation_crosses_threshold_before_actor_shutdow
 async fn same_second_server_submissions_keep_distinct_shared_journal_ids() {
     let (dir, queue) = temp_queue("open-subsonic-same-second");
     let (events, emit) = captured_events();
-    let mut actor = test_actor(inactive_settings(), Some(queue), emit);
+    let mut actor = test_actor(Some(queue), emit);
     let first = open_subsonic_track(1_000);
     let second = open_subsonic_track(1_000);
 
@@ -257,8 +245,7 @@ async fn same_second_server_submissions_keep_distinct_shared_journal_ids() {
 async fn owner_backpressure_reannounces_only_the_deferred_event_in_the_same_actor_run() {
     let (dir, queue) = temp_queue("open-subsonic-same-run-defer");
     let (events, emit) = captured_events();
-    let (mut actor, _acknowledgement_rx) =
-        test_actor_with_ack(inactive_settings(), Some(queue), emit);
+    let (mut actor, _acknowledgement_rx) = test_actor_with_ack(Some(queue), emit);
     actor.record_durable_actions(vec![ScrobbleAction::Scrobble(open_subsonic_track(1_000))]);
     assert_eq!(actor.flush().await, Ok(()));
 
@@ -306,21 +293,20 @@ async fn cap_rewrite_failure_never_emits_or_evicts_a_started_handoff() {
     let queue_path = queue.path().to_path_buf();
     let mut entries = (0..OPEN_SUBSONIC_QUEUE_CAP)
         .map(|index| {
-            let mut entry =
-                QueueEntry::from_track(&open_subsonic_track(1_000 + index as i64), Vec::new());
+            let mut entry = QueueEntry::from_track(&open_subsonic_track(1_000 + index as i64));
             entry.id = format!("protected-{index}");
             entry.open_subsonic_handoff_started = true;
             entry
         })
         .collect::<Vec<_>>();
     entries[0].open_subsonic_bridge_durable = true;
-    let mut overflow = QueueEntry::from_track(&open_subsonic_track(30_000), Vec::new());
+    let mut overflow = QueueEntry::from_track(&open_subsonic_track(30_000));
     overflow.id = "newest-never-handed-off".to_owned();
     entries.push(overflow);
     queue.rewrite(&entries).unwrap();
     queue.fail_next_rewrites(1);
     let (failed_events, failed_emit) = captured_events();
-    let mut failed = test_actor(inactive_settings(), Some(queue), failed_emit);
+    let mut failed = test_actor(Some(queue), failed_emit);
 
     assert_eq!(failed.flush().await, Err(DeliveryError::Saturated));
     assert!(failed_events.lock().unwrap().is_empty());
@@ -345,11 +331,7 @@ async fn cap_rewrite_failure_never_emits_or_evicts_a_started_handoff() {
             emitted.1 |= event_id == "newest-never-handed-off";
         }
     });
-    let mut restarted = test_actor(
-        inactive_settings(),
-        Some(QueueFile::at(queue_path.clone())),
-        emit,
-    );
+    let mut restarted = test_actor(Some(QueueFile::at(queue_path.clone())), emit);
     assert_eq!(restarted.flush().await, Ok(()));
     assert_eq!(*emitted.lock().unwrap(), (OPEN_SUBSONIC_QUEUE_CAP, false));
     let recovered = QueueFile::at(queue_path).load();
@@ -371,77 +353,11 @@ async fn cap_rewrite_failure_never_emits_or_evicts_a_started_handoff() {
 }
 
 #[tokio::test]
-async fn scope_retirement_requires_audit_and_rewrite_before_preserving_generic_delivery() {
-    let (dir, queue) = temp_queue("open-subsonic-scope-retirement");
-    let queue_path = queue.path().to_path_buf();
-    let mut marker =
-        QueueEntry::from_track(&open_subsonic_track(1_000), vec![ServiceKind::ListenBrainz]);
-    marker.open_subsonic_handoff_started = true;
-    marker.open_subsonic_bridge_durable = true;
-    queue.rewrite(std::slice::from_ref(&marker)).unwrap();
-    let (events, emit) = captured_events();
-    let (mut actor, mut acknowledgement_rx) =
-        test_actor_with_ack(inactive_settings(), Some(queue), emit);
-    assert_eq!(actor.flush().await, Ok(()));
-    let confirmation = match events.lock().unwrap().pop().unwrap() {
-        ScrobbleEvent::OpenSubsonic {
-            confirmation: Some(confirmation),
-            ..
-        } => confirmation,
-        _ => panic!("expected an awaiting-source-ack marker"),
-    };
-    assert!(confirmation.bridge_marker_is_durable());
-    confirmation.retire_account_scope().unwrap();
-    actor.confirm_open_subsonic_submission(acknowledgement_rx.try_recv().unwrap());
-
-    let audit_path = queue_path.with_extension("drops.json");
-    std::fs::write(&audit_path, b"{invalid").unwrap();
-    assert_eq!(actor.flush().await, Err(DeliveryError::Saturated));
-    let after_audit_failure = QueueFile::at(queue_path.clone()).load().entries.remove(0);
-    assert!(after_audit_failure.open_subsonic_pending);
-    assert!(after_audit_failure.open_subsonic_handoff_started);
-    assert!(after_audit_failure.open_subsonic_bridge_durable);
-    assert_eq!(after_audit_failure.pending, vec![ServiceKind::ListenBrainz]);
-    assert!(!confirmation.account_scope_is_retired());
-
-    std::fs::remove_file(audit_path).unwrap();
-    actor.queue.as_ref().unwrap().fail_next_rewrites(1);
-    assert_eq!(actor.flush().await, Err(DeliveryError::Saturated));
-    let after_rewrite_failure = QueueFile::at(queue_path.clone()).load().entries.remove(0);
-    assert!(after_rewrite_failure.open_subsonic_pending);
-    assert!(after_rewrite_failure.open_subsonic_handoff_started);
-    assert!(after_rewrite_failure.open_subsonic_bridge_durable);
-    assert_eq!(
-        after_rewrite_failure.pending,
-        vec![ServiceKind::ListenBrainz]
-    );
-    assert!(!confirmation.account_scope_is_retired());
-
-    assert_eq!(actor.flush().await, Ok(()));
-    let retired = QueueFile::at(queue_path).load().entries.remove(0);
-    assert!(!retired.open_subsonic_pending);
-    assert!(!retired.open_subsonic_handoff_started);
-    assert!(!retired.open_subsonic_bridge_durable);
-    assert_eq!(retired.pending, vec![ServiceKind::ListenBrainz]);
-    assert!(confirmation.account_scope_is_retired());
-    assert_eq!(
-        actor
-            .queue
-            .as_ref()
-            .unwrap()
-            .scope_retirement_audit_count()
-            .unwrap(),
-        1
-    );
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-#[tokio::test]
 async fn server_submission_three_stage_journal_survives_both_crash_boundaries() {
     let (dir, queue) = temp_queue("open-subsonic-crash-replay");
     let queue_path = queue.path().to_path_buf();
     let (first_events, first_emit) = captured_events();
-    let mut producer = test_actor(inactive_settings(), Some(queue), first_emit);
+    let mut producer = test_actor(Some(queue), first_emit);
     producer.record_durable_actions(vec![ScrobbleAction::Scrobble(open_subsonic_track(1_000))]);
     assert_eq!(producer.flush().await, Ok(()));
     let event_id = producer.queue.as_ref().unwrap().load().entries[0]
@@ -459,11 +375,8 @@ async fn server_submission_three_stage_journal_survives_both_crash_boundaries() 
 
     // A fresh actor replays the journal marker with the original owner-event identity.
     let (replay_events, replay_emit) = captured_events();
-    let (mut replay, mut acknowledgement_rx) = test_actor_with_ack(
-        inactive_settings(),
-        Some(QueueFile::at(queue_path.clone())),
-        replay_emit,
-    );
+    let (mut replay, mut acknowledgement_rx) =
+        test_actor_with_ack(Some(QueueFile::at(queue_path.clone())), replay_emit);
     assert_eq!(replay.flush().await, Ok(()));
     let replay_event = replay_events
         .lock()
@@ -502,11 +415,8 @@ async fn server_submission_three_stage_journal_survives_both_crash_boundaries() 
     // Restart still emits a real submission phase. A successful retry persists the intermediate
     // state without removing the only source marker.
     let (second_replay_events, second_replay_emit) = captured_events();
-    let (mut second_replay, mut second_ack_rx) = test_actor_with_ack(
-        inactive_settings(),
-        Some(QueueFile::at(queue_path.clone())),
-        second_replay_emit,
-    );
+    let (mut second_replay, mut second_ack_rx) =
+        test_actor_with_ack(Some(QueueFile::at(queue_path.clone())), second_replay_emit);
     assert_eq!(second_replay.flush().await, Ok(()));
     let second_confirmation = match second_replay_events.lock().unwrap().pop().unwrap() {
         ScrobbleEvent::OpenSubsonic {
@@ -532,11 +442,8 @@ async fn server_submission_three_stage_journal_survives_both_crash_boundaries() 
     // Boundary 2: the bridge source-ack is durable, but final marker removal fails. Restart sees
     // AwaitingSourceAck and therefore must never submit the event again.
     let (third_events, third_emit) = captured_events();
-    let (mut third, mut third_ack_rx) = test_actor_with_ack(
-        inactive_settings(),
-        Some(QueueFile::at(queue_path.clone())),
-        third_emit,
-    );
+    let (mut third, mut third_ack_rx) =
+        test_actor_with_ack(Some(QueueFile::at(queue_path.clone())), third_emit);
     assert_eq!(third.flush().await, Ok(()));
     let third_confirmation = match third_events.lock().unwrap().pop().unwrap() {
         ScrobbleEvent::OpenSubsonic {
@@ -561,11 +468,8 @@ async fn server_submission_three_stage_journal_survives_both_crash_boundaries() 
     drop(third);
 
     let (fourth_events, fourth_emit) = captured_events();
-    let (mut fourth, mut fourth_ack_rx) = test_actor_with_ack(
-        inactive_settings(),
-        Some(QueueFile::at(queue_path.clone())),
-        fourth_emit,
-    );
+    let (mut fourth, mut fourth_ack_rx) =
+        test_actor_with_ack(Some(QueueFile::at(queue_path.clone())), fourth_emit);
     assert_eq!(fourth.flush().await, Ok(()));
     let fourth_confirmation = match fourth_events.lock().unwrap().pop().unwrap() {
         ScrobbleEvent::OpenSubsonic {
@@ -579,41 +483,5 @@ async fn server_submission_three_stage_journal_survives_both_crash_boundaries() 
     fourth.confirm_open_subsonic_submission(fourth_ack_rx.try_recv().unwrap());
     assert_eq!(fourth.flush().await, Ok(()));
     assert!(QueueFile::at(queue_path).load().entries.is_empty());
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-#[tokio::test]
-async fn external_service_compaction_preserves_server_marker_until_owner_ack() {
-    let (dir, queue) = temp_queue("open-subsonic-service-compaction");
-    let marker = QueueEntry::from_track(&open_subsonic_track(1_000), vec![ServiceKind::Lastfm]);
-    let event_id = marker.id.clone();
-    queue.rewrite(std::slice::from_ref(&marker)).unwrap();
-    let mut entries = vec![marker];
-    let service = FakeService::new(ServiceKind::Lastfm, Vec::new());
-    let mut health = Health::default();
-    let (_events, emit) = captured_events();
-    let lock = queue.try_lock().expect("test owns queue");
-
-    assert!(
-        flush_service(&service, &mut entries, &queue, &lock, &mut health, &emit,)
-            .await
-            .is_none()
-    );
-    drop(lock);
-    let loaded = queue.load();
-    assert_eq!(loaded.entries.len(), 1);
-    assert!(loaded.entries[0].pending.is_empty());
-    assert!(loaded.entries[0].open_subsonic_pending);
-
-    let (mut actor, mut acknowledgement_rx) =
-        test_actor_with_ack(inactive_settings(), Some(queue), emit);
-    let confirmation = OpenSubsonicSubmissionAck::new(event_id, actor.open_subsonic_ack_tx.clone());
-    confirmation.confirm_bridge_durable().unwrap();
-    actor.confirm_open_subsonic_submission(acknowledgement_rx.try_recv().unwrap());
-    assert_eq!(actor.flush().await, Ok(()));
-    confirmation.confirm_source_acknowledged().unwrap();
-    actor.confirm_open_subsonic_submission(acknowledgement_rx.try_recv().unwrap());
-    assert_eq!(actor.flush().await, Ok(()));
-    assert!(actor.queue.as_ref().unwrap().load().entries.is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }

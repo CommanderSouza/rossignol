@@ -365,10 +365,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         draft.animations.pause_unfocused = true;
         draft.animations.master = false;
         draft.animations.title = false;
-        draft.lastfm_enabled = true;
-        draft.lastfm_love_sync = true;
-        draft.listenbrainz_enabled = true;
-        draft.scrobble_local_files = false;
         draft.spotify_import_mode = crate::config::SpotifyImportMode::FastPlaylist;
     }
 
@@ -444,19 +440,11 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
     change_stored!(SettingsTab::Graphics, Field::AnimVisualizer);
     assert!(app.settings.as_ref().unwrap().draft.animations.visualizer);
 
-    change_stored!(SettingsTab::Accounts, Field::LastfmEnabled);
-    assert!(!app.settings.as_ref().unwrap().draft.lastfm_enabled);
-    change_stored!(SettingsTab::Accounts, Field::LastfmLoveSync);
-    assert!(!app.settings.as_ref().unwrap().draft.lastfm_love_sync);
-    change_stored!(SettingsTab::Accounts, Field::ListenBrainzEnabled);
-    assert!(!app.settings.as_ref().unwrap().draft.listenbrainz_enabled);
     change_stored!(SettingsTab::Accounts, Field::SpotifyImportMode);
     assert_eq!(
         app.settings.as_ref().unwrap().draft.spotify_import_mode,
         crate::config::SpotifyImportMode::StrictPlaylist
     );
-    change_stored!(SettingsTab::Accounts, Field::ScrobbleLocalFiles);
-    assert!(app.settings.as_ref().unwrap().draft.scrobble_local_files);
 }
 
 #[test]
@@ -716,7 +704,7 @@ fn spotify_import_mode_dropdown_mouse_targets_select_and_dismiss() {
         .hits
         .regions()
         .iter()
-        .find(|r| r.target == (MouseTarget::SettingsChange { row: 0, delta: 1 }))
+        .find(|r| r.target == MouseTarget::SettingsActivate(0))
         .map(|r| (r.rect.x + r.rect.width / 2, r.rect.y + r.rect.height / 2))
         .expect("outside settings control hit rect");
     let cmds = app.update(Msg::MouseClick {
@@ -727,6 +715,10 @@ fn spotify_import_mode_dropdown_mouse_targets_select_and_dismiss() {
     assert!(cmds.is_empty());
     let st = app.settings.as_ref().unwrap();
     assert!(st.spotify_import_mode_dropdown.is_none());
+    assert!(
+        !st.editing_text,
+        "outside click should dismiss without activating the other row"
+    );
     assert_eq!(
         st.draft.spotify_import_mode,
         crate::config::SpotifyImportMode::MusicVideoPlaylist,
@@ -807,64 +799,12 @@ fn spotify_settings_connect_button_uses_draft_state_without_token_io() {
 }
 
 #[test]
-fn account_buttons_start_lastfm_auth_or_cancel_spotify_imports() {
+fn spotify_import_button_cancels_running_imports() {
     let _guard = crate::i18n::lock_for_test();
     use crate::transfer::actor::TransferCmd;
 
     let mut app = App::new(100);
     app.open_settings();
-    focus_settings_field(&mut app, SettingsTab::Accounts, Field::LastfmConnect);
-
-    let cmds = app.settings_activate();
-    assert!(matches!(
-        cmds.as_slice(),
-        [Cmd::Scrobble(ScrobbleCmd::AuthStart)]
-    ));
-    assert_eq!(app.status.kind, StatusKind::Info);
-    assert!(app.status.text.contains("Requesting Last.fm authorization"));
-
-    {
-        let draft = &mut app.settings.as_mut().unwrap().draft;
-        draft.lastfm_session_key = "session".to_owned();
-        draft.lastfm_username = "listener".to_owned();
-    }
-    app.config.scrobble.lastfm.session_key = Some("session".to_owned());
-    app.config.scrobble.lastfm.username = Some("listener".to_owned());
-
-    let cmds = app.settings_activate();
-    assert!(cmds.is_empty());
-    assert_eq!(
-        app.overlays.pending_settings_confirm,
-        Some(SettingsConfirm::LastfmDisconnect)
-    );
-    let cmds = app.settings_apply_confirm(SettingsConfirm::LastfmDisconnect);
-    assert!(
-        app.settings
-            .as_ref()
-            .unwrap()
-            .draft
-            .lastfm_session_key
-            .is_empty()
-    );
-    assert!(
-        app.settings
-            .as_ref()
-            .unwrap()
-            .draft
-            .lastfm_username
-            .is_empty()
-    );
-    assert!(app.config.scrobble.lastfm.session_key.is_none());
-    assert!(app.config.scrobble.lastfm.username.is_none());
-    assert!(
-        cmds.iter()
-            .any(|cmd| matches!(cmd, Cmd::Persist(PersistCmd::Config(_))))
-    );
-    assert!(
-        cmds.iter()
-            .any(|cmd| matches!(cmd, Cmd::Scrobble(ScrobbleCmd::Reconfigure(_))))
-    );
-
     focus_settings_field(&mut app, SettingsTab::Accounts, Field::SpotifyImport);
     app.transfer_running = true;
     let cmds = app.settings_activate();

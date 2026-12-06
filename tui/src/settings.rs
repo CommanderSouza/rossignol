@@ -65,8 +65,7 @@ pub enum SettingsTab {
     /// Theme preset, color roles, and animation toggles grouped by feature and expected cost.
     Graphics,
     Ai,
-    /// External accounts: Last.fm / ListenBrainz scrobbling (and later Spotify), as
-    /// per-service sub-categories.
+    /// External accounts (Spotify), as per-service sub-categories.
     Accounts,
     MusicServer,
     /// Encrypted personal-state sync. This tab has its own render/navigation path.
@@ -195,17 +194,11 @@ impl SettingsTab {
             SettingsTab::Ai => vec![Field::AiEnabled, Field::DjAiSignIn, Field::StreamingMode],
             // Per-service account sections; see `sections` for the headers.
             SettingsTab::Accounts => vec![
-                Field::LastfmEnabled,
-                Field::LastfmConnect,
-                Field::LastfmLoveSync,
-                Field::ListenBrainzEnabled,
-                Field::ListenBrainzToken,
                 Field::SpotifyClientId,
                 Field::SpotifyRedirectPort,
                 Field::SpotifyConnect,
                 Field::SpotifyImportMode,
                 Field::SpotifyImport,
-                Field::ScrobbleLocalFiles,
             ],
             // The Keys tab is a list of remappable bindings, not `Field`s; it has its own
             // navigation and rendering paths (see `crate::keymap::editable_entries`).
@@ -342,17 +335,6 @@ pub enum Field {
     // Audio spectrum.
     AnimVisualizer,
     // Accounts
-    /// Scrobble to Last.fm (kept separate from connecting, so the session survives an off).
-    LastfmEnabled,
-    /// A button: starts the browser authorization flow, or disconnects when connected.
-    LastfmConnect,
-    /// Mirror in-app like/unlike to Last.fm love/unlove.
-    LastfmLoveSync,
-    ListenBrainzEnabled,
-    /// The user token from listenbrainz.org/settings (masked like the API key).
-    ListenBrainzToken,
-    /// Scrobble local files too (when they carry title + artist metadata).
-    ScrobbleLocalFiles,
     /// The user's own Spotify app Client ID (a public identifier, not a secret).
     SpotifyClientId,
     /// Loopback port — must match the app's registered redirect URI.
@@ -370,7 +352,6 @@ pub enum Field {
 pub enum SettingsConfirm {
     ResetKeybindings,
     ResetAll,
-    LastfmDisconnect,
     SpotifyDisconnect,
 }
 
@@ -379,7 +360,6 @@ impl SettingsConfirm {
         match self {
             SettingsConfirm::ResetKeybindings => " Confirm reset keybindings ",
             SettingsConfirm::ResetAll => " Confirm reset all settings ",
-            SettingsConfirm::LastfmDisconnect => " Confirm Last.fm disconnect ",
             SettingsConfirm::SpotifyDisconnect => " Confirm Spotify disconnect ",
         }
     }
@@ -388,7 +368,6 @@ impl SettingsConfirm {
         match self {
             SettingsConfirm::ResetKeybindings => "Reset every keybinding to default?",
             SettingsConfirm::ResetAll => "Restore every setting to its default?",
-            SettingsConfirm::LastfmDisconnect => "Disconnect Last.fm?",
             SettingsConfirm::SpotifyDisconnect => "Disconnect Spotify?",
         }
     }
@@ -399,9 +378,6 @@ impl SettingsConfirm {
                 "The edited keymap will be replaced in this settings draft."
             }
             SettingsConfirm::ResetAll => "Includes keybindings and theme.",
-            SettingsConfirm::LastfmDisconnect => {
-                "Scrobbling stops; queued scrobbles are kept until you reconnect."
-            }
             SettingsConfirm::SpotifyDisconnect => {
                 "Removes the saved token; the Client ID stays configured."
             }
@@ -478,17 +454,6 @@ pub struct SettingsDraft {
     /// Player-view animation toggles (the Animations tab). Edited in place; the whole struct
     /// is copied into `Config` on save. See [`AnimationsConfig`].
     pub animations: AnimationsConfig,
-    pub lastfm_enabled: bool,
-    pub lastfm_love_sync: bool,
-    /// The stored session key; not edited directly (the Connect flow / disconnect set it),
-    /// carried in the draft so closing the screen round-trips it via `apply_to`.
-    pub lastfm_session_key: String,
-    /// Display-only: whose account the session belongs to (set by the Connect flow).
-    pub lastfm_username: String,
-    pub listenbrainz_enabled: bool,
-    /// The ListenBrainz user token (masked like the API key).
-    pub listenbrainz_token: String,
-    pub scrobble_local_files: bool,
     pub spotify_client_id: String,
     /// Edited as text; validated + parsed on apply.
     pub spotify_redirect_port: String,
@@ -505,9 +470,8 @@ pub struct SettingsDraft {
 }
 
 impl SettingsDraft {
-    /// The raw buffer backing a text field, for the view's caret/masking math (so a secret
-    /// field is masked by *its own* length rather than a hardcoded one). `None` for
-    /// non-text fields. Mirrors the editable routing in `App::settings_text_buf`.
+    /// The raw buffer backing a text field, for the view's caret math. `None` for non-text
+    /// fields. Mirrors the editable routing in `App::settings_text_buf`.
     pub fn text_value(&self, field: Field) -> Option<&str> {
         match field {
             Field::CookiesFile => Some(&self.cookies_file),
@@ -517,7 +481,6 @@ impl SettingsDraft {
             Field::AudioMpvDevice => Some(&self.audio_mpv_device),
             Field::AudioMpvCacheForward => Some(&self.audio_mpv_cache_forward),
             Field::AudioMpvCacheBack => Some(&self.audio_mpv_cache_back),
-            Field::ListenBrainzToken => Some(&self.listenbrainz_token),
             Field::SpotifyClientId => Some(&self.spotify_client_id),
             Field::SpotifyRedirectPort => Some(&self.spotify_redirect_port),
             Field::ThemeColor(role) => self
@@ -578,13 +541,6 @@ impl SettingsDraft {
         cfg.theme = self.theme.normalized();
         cfg.language = self.language;
         cfg.animations = self.animations;
-        cfg.scrobble.lastfm.enabled = Some(self.lastfm_enabled);
-        cfg.scrobble.lastfm.love_sync = Some(self.lastfm_love_sync);
-        cfg.scrobble.lastfm.session_key = blank_to_none(&self.lastfm_session_key);
-        cfg.scrobble.lastfm.username = blank_to_none(&self.lastfm_username);
-        cfg.scrobble.listenbrainz.enabled = Some(self.listenbrainz_enabled);
-        cfg.scrobble.listenbrainz.token = blank_to_none(&self.listenbrainz_token);
-        cfg.scrobble.local_files = Some(self.scrobble_local_files);
         cfg.spotify.client_id = blank_to_none(&self.spotify_client_id);
         // Invalid port text falls back to the default rather than persisting garbage.
         cfg.spotify.redirect_port = self.spotify_redirect_port.trim().parse::<u16>().ok();
@@ -604,8 +560,6 @@ fn display_path(path: &Path) -> String {
 }
 
 /// The whole settings-screen state, boxed in `App` so it costs nothing when closed.
-// No `Debug`: carries `secret_restore` (a captured copy of the API key) and the `draft` above,
-// so it must not be `{:?}`-printable.
 #[derive(Clone)]
 pub struct SettingsState {
     pub tab: SettingsTab,
@@ -618,10 +572,6 @@ pub struct SettingsState {
     /// Open color picker for the focused theme role. Owned here (rather than the global overlay
     /// mask) so closing Settings always drops it and does not consume an album-art mask bit.
     pub color_picker: Option<ColorPickerState>,
-    /// The masked secret's value captured when its editor opened. The buffer is cleared
-    /// on edit-start (blind-paste of a whole new key), so this lets a commit that typed
-    /// nothing restore the prior key instead of wiping it. `None` outside a secret edit.
-    pub secret_restore: Option<String>,
     /// A working copy of the keymap edited on the Keys tab; committed to `App.keymap` and
     /// persisted when settings closes.
     pub keymap: KeyMap,

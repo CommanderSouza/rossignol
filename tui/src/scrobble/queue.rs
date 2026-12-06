@@ -1,11 +1,9 @@
-//! The durable offline scrobble queue: `<data dir>/scrobble-queue.jsonl`.
+//! The durable playback-report queue: `<data dir>/scrobble-queue.jsonl`.
 //!
-//! Crash-safety contract: a [`QueueEntry`] is **appended the moment the monitor decides a
-//! listen counts** (threshold crossing), before any network attempt. The flusher then
-//! drains per service and compacts — a full atomic rewrite that strips acknowledged
-//! services from `pending` and drops delivered entries. The duplicate-on-crash window is
-//! therefore just the gap between a successful submit and the rename, the same
-//! best-effort standard every desktop scrobbler accepts.
+//! Crash-safety contract: a [`QueueEntry`] for an exact music-server (OpenSubsonic) item is
+//! **appended the moment the monitor decides a listen counts** (threshold crossing), before it
+//! is handed to the server bridge. The flusher applies bridge acknowledgements and compacts — a
+//! full atomic rewrite that drops delivered entries.
 //!
 //! Single-writer story: the app's single-instance guard means one playback-owning process
 //! at a time, so appends and compactions normally have one owner. The `--new-instance`
@@ -20,24 +18,17 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(test)]
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::service::{ScrobbleTrack, ServiceKind};
+use super::ScrobbleTrack;
 use crate::util::safe_fs;
 
 mod audit;
 
-/// External scrobble services keep at most this many pending listens. Exact music-server
-/// submissions have an independent, larger retention budget below.
-pub const QUEUE_CAP: usize = 2000;
-/// Exact OpenSubsonic submissions are local-first engagement events, not best-effort third-party
-/// scrobbles. Keep a full personal-state event window even when external services hit their cap.
+/// Exact OpenSubsonic submissions are local-first engagement events. Keep a full personal-state
+/// event window.
 pub const OPEN_SUBSONIC_QUEUE_CAP: usize = 20_000;
-/// Last.fm silently ignores scrobbles older than two weeks; stop owing it those. Other
-/// services (ListenBrainz imports) accept arbitrary ages and keep their markers.
-const LASTFM_MAX_AGE: Duration = Duration::from_secs(14 * 24 * 3600);
 /// Personal-state payloads share the repository-wide 192 MiB interpretation ceiling. The normal
 /// 22,000-entry post-compaction queue stays much smaller, while this permits recovery from a
 /// pre-compaction exact-event backlog.
@@ -51,26 +42,20 @@ static BOOT_NONCE: OnceLock<String> = OnceLock::new();
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct QueueDropKinds {
-    generic: bool,
     open_subsonic: bool,
     scope_retired: bool,
 }
 
 /// Exact loss description produced before compaction mutates the durable queue.
 ///
-/// Keeping marker categories separate prevents the generic 2,000-listen policy from silently
-/// consuming the larger exact OpenSubsonic budget. IDs make the audit write idempotent across a
-/// crash between its fsync and the queue replacement.
+/// IDs make the audit write idempotent across a crash between its fsync and the queue
+/// replacement.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueueDropSummary {
     records: std::collections::BTreeMap<String, QueueDropKinds>,
 }
 
 impl QueueDropSummary {
-    pub(crate) fn note_generic(&mut self, entry_id: &str) {
-        self.records.entry(entry_id.to_owned()).or_default().generic = true;
-    }
-
     pub(crate) fn note_open_subsonic(&mut self, entry_id: &str) {
         self.records
             .entry(entry_id.to_owned())
@@ -83,10 +68,6 @@ impl QueueDropSummary {
             .entry(entry_id.to_owned())
             .or_default()
             .scope_retired = true;
-    }
-
-    pub fn generic_dropped(&self) -> usize {
-        self.records.values().filter(|kinds| kinds.generic).count()
     }
 
     pub fn open_subsonic_dropped(&self) -> usize {
@@ -121,8 +102,7 @@ impl QueueDropSummary {
                 .iter()
                 .find(|entry| entry.id == entry_id.as_str())
                 .is_none_or(|entry| {
-                    (!kinds.generic || entry.pending.is_empty())
-                        && (!kinds.open_subsonic || !entry.open_subsonic_pending)
+                    (!kinds.open_subsonic || !entry.open_subsonic_pending)
                         && (!kinds.scope_retired || !entry.open_subsonic_pending)
                 })
         })
@@ -130,8 +110,9 @@ impl QueueDropSummary {
 }
 
 /// One queued listen. The field names are a stable on-disk format (JSONL, one per line).
+///
+/// Unknown fields are ignored so queues written by older builds still load.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct QueueEntry {
     /// Unique per listen, stable across reloads (dedupe key). New entries use
     /// `"{ts}-{boot nonce}-{monotonic seq}"`; old JSONL used `"{ts}-{track key}"`.
@@ -152,8 +133,7 @@ pub struct QueueEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin_url: Option<String>,
     /// An exact OpenSubsonic submission still needs confirmation that the credential owner's
-    /// bridge store crossed its durability boundary. This marker is independent from external
-    /// scrobble-service delivery and survives restarts with the same `id`.
+    /// bridge store crossed its durability boundary. It survives restarts with the same `id`.
     #[serde(default, skip_serializing_if = "is_false")]
     pub open_subsonic_pending: bool,
     /// This exact marker crossed the source journal's pre-handoff durability boundary. Once set,
@@ -165,12 +145,10 @@ pub struct QueueEntry {
     /// acknowledgement and never the server submission itself.
     #[serde(default, skip_serializing_if = "is_false")]
     pub open_subsonic_bridge_durable: bool,
-    /// Services that still owe this listen a delivery.
-    pub pending: Vec<ServiceKind>,
 }
 
 impl QueueEntry {
-    pub fn from_track(track: &ScrobbleTrack, pending: Vec<ServiceKind>) -> Self {
+    pub fn from_track(track: &ScrobbleTrack) -> Self {
         Self {
             id: next_event_id(track.started_unix),
             track_key: track.key.clone(),
@@ -184,12 +162,11 @@ impl QueueEntry {
             open_subsonic_pending: track.open_subsonic_item.is_some(),
             open_subsonic_handoff_started: false,
             open_subsonic_bridge_durable: false,
-            pending,
         }
     }
 
     pub fn has_pending_delivery(&self) -> bool {
-        self.open_subsonic_pending || !self.pending.is_empty()
+        self.open_subsonic_pending
     }
 
     pub fn to_track(&self) -> ScrobbleTrack {
@@ -295,15 +272,9 @@ pub struct QueueFile {
     /// Deterministic append fault injection. Production builds have no extra state or branch.
     #[cfg(test)]
     append_failures: AtomicUsize,
-    /// Deterministic ambiguous append fault: the durable write succeeds, but the caller sees an
-    /// error as if a later acknowledgement or sync boundary had failed.
-    #[cfg(test)]
-    post_append_failures: AtomicUsize,
-    /// Deterministic rewrite failures before and after the atomic replacement boundary.
+    /// Deterministic rewrite failures before the atomic replacement boundary.
     #[cfg(test)]
     rewrite_failures: AtomicUsize,
-    #[cfg(test)]
-    post_rewrite_failures: AtomicUsize,
     /// Deterministic blocking-I/O hook used to prove production actor isolation.
     #[cfg(test)]
     append_block: Option<Arc<AppendBlockState>>,
@@ -351,11 +322,7 @@ impl QueueFile {
             #[cfg(test)]
             append_failures: AtomicUsize::new(0),
             #[cfg(test)]
-            post_append_failures: AtomicUsize::new(0),
-            #[cfg(test)]
             rewrite_failures: AtomicUsize::new(0),
-            #[cfg(test)]
-            post_rewrite_failures: AtomicUsize::new(0),
             #[cfg(test)]
             append_block: None,
         }
@@ -377,18 +344,8 @@ impl QueueFile {
     }
 
     #[cfg(test)]
-    pub(crate) fn fail_next_appends_after_write(&self, count: usize) {
-        self.post_append_failures.store(count, Ordering::Relaxed);
-    }
-
-    #[cfg(test)]
     pub(crate) fn fail_next_rewrites(&self, count: usize) {
         self.rewrite_failures.store(count, Ordering::Relaxed);
-    }
-
-    #[cfg(test)]
-    pub(crate) fn fail_next_rewrites_after_replace(&self, count: usize) {
-        self.post_rewrite_failures.store(count, Ordering::Relaxed);
     }
 
     #[cfg(test)]
@@ -452,18 +409,6 @@ impl QueueFile {
         }
         let line = serde_json::to_string(entry)?;
         safe_fs::append_private_jsonl_durable(&self.path, &line)?;
-        #[cfg(test)]
-        if self
-            .post_append_failures
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |remaining| {
-                remaining.checked_sub(1)
-            })
-            .is_ok()
-        {
-            return Err(std::io::Error::other(
-                "fault injection: append durability acknowledgement lost",
-            ));
-        }
         Ok(())
     }
 
@@ -597,12 +542,6 @@ impl QueueFile {
             }
             safe_fs::write_private_atomic(&self.path, buf.as_bytes())?;
         }
-        #[cfg(test)]
-        if consume_failure(&self.post_rewrite_failures) {
-            return Err(std::io::Error::other(
-                "fault injection: rewrite durability acknowledgement lost after replacement",
-            ));
-        }
         Ok(())
     }
 
@@ -635,13 +574,8 @@ impl QueueFile {
     }
 
     #[cfg(test)]
-    pub(crate) fn drop_audit_counts(&self) -> std::io::Result<(u64, u64, usize)> {
+    pub(crate) fn drop_audit_counts(&self) -> std::io::Result<(u64, usize)> {
         audit::counts(&self.path)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn scope_retirement_audit_count(&self) -> std::io::Result<u64> {
-        audit::scope_retired_count(&self.path)
     }
 }
 
@@ -659,15 +593,9 @@ pub struct QueueFlushLock {
     _guard: safe_fs::AdvisoryFileLock,
 }
 
-/// Compaction policy, pure so it's testable: age out Last.fm markers past two weeks, drop
-/// fully-delivered entries, then cap generic and exact-server markers independently.
-pub fn compact(mut entries: Vec<QueueEntry>, now_unix: i64) -> (Vec<QueueEntry>, QueueDropSummary) {
-    let lastfm_cutoff = now_unix - LASTFM_MAX_AGE.as_secs() as i64;
-    for e in &mut entries {
-        if e.ts < lastfm_cutoff {
-            e.pending.retain(|s| *s != ServiceKind::Lastfm);
-        }
-    }
+/// Compaction policy, pure so it's testable: drop fully-delivered entries, then cap the
+/// exact-server markers.
+pub fn compact(mut entries: Vec<QueueEntry>) -> (Vec<QueueEntry>, QueueDropSummary) {
     entries.retain(QueueEntry::has_pending_delivery);
     entries.sort_by(|left, right| left.ts.cmp(&right.ts).then_with(|| left.id.cmp(&right.id)));
 
@@ -687,20 +615,6 @@ pub fn compact(mut entries: Vec<QueueEntry>, now_unix: i64) -> (Vec<QueueEntry>,
         entry.open_subsonic_handoff_started = false;
         entry.open_subsonic_bridge_durable = false;
         dropped.note_open_subsonic(&entry.id);
-    }
-
-    let generic_excess = entries
-        .iter()
-        .filter(|entry| !entry.pending.is_empty())
-        .count()
-        .saturating_sub(QUEUE_CAP);
-    for entry in entries
-        .iter_mut()
-        .filter(|entry| !entry.pending.is_empty())
-        .take(generic_excess)
-    {
-        entry.pending.clear();
-        dropped.note_generic(&entry.id);
     }
     entries.retain(QueueEntry::has_pending_delivery);
     (entries, dropped)
@@ -722,7 +636,7 @@ mod tests {
         (dir, file)
     }
 
-    fn entry(id_key: &str, ts: i64, pending: Vec<ServiceKind>) -> QueueEntry {
+    fn entry(id_key: &str, ts: i64) -> QueueEntry {
         QueueEntry {
             id: format!("{ts}-{id_key}"),
             track_key: id_key.to_owned(),
@@ -736,12 +650,11 @@ mod tests {
             open_subsonic_pending: false,
             open_subsonic_handoff_started: false,
             open_subsonic_bridge_durable: false,
-            pending,
         }
     }
 
-    fn server_entry(id_key: &str, ts: i64, pending: Vec<ServiceKind>) -> QueueEntry {
-        let mut entry = entry(id_key, ts, pending);
+    fn server_entry(id_key: &str, ts: i64) -> QueueEntry {
+        let mut entry = entry(id_key, ts);
         entry.open_subsonic_item = Some(crate::open_subsonic::OpenSubsonicItemRef::new(
             crate::open_subsonic::BackendId::new("server-backend").unwrap(),
             crate::open_subsonic::AccountScopeId::new("account-scope").unwrap(),
@@ -754,12 +667,8 @@ mod tests {
     #[test]
     fn append_load_rewrite_round_trip() {
         let (dir, q) = temp_queue("rt");
-        let a = entry(
-            "a",
-            100,
-            vec![ServiceKind::Lastfm, ServiceKind::ListenBrainz],
-        );
-        let b = entry("b", 200, vec![ServiceKind::Lastfm]);
+        let a = entry("a", 100);
+        let b = entry("b", 200);
         q.append(&a).unwrap();
         q.append(&b).unwrap();
         let loaded = q.load();
@@ -777,10 +686,10 @@ mod tests {
     #[test]
     fn corrupt_json_fails_closed_without_returning_a_partial_queue() {
         let (dir, q) = temp_queue("corrupt");
-        let a = entry("a", 100, vec![ServiceKind::Lastfm]);
+        let a = entry("a", 100);
         q.append(&a).unwrap();
         crate::util::safe_fs::append_private_jsonl(q.path(), "{not json").unwrap();
-        let b = entry("b", 200, vec![ServiceKind::Lastfm]);
+        let b = entry("b", 200);
         q.append(&b).unwrap();
         let loaded = q.load();
         assert!(loaded.read_failed);
@@ -792,8 +701,8 @@ mod tests {
     #[test]
     fn jsonl_loader_fails_closed_on_deterministic_corrupt_corpus() {
         let (dir, q) = temp_queue("corrupt-corpus");
-        let a = entry("a", 100, vec![ServiceKind::Lastfm]);
-        let b = entry("b", 200, vec![ServiceKind::ListenBrainz]);
+        let a = entry("a", 100);
+        let b = entry("b", 200);
         q.append(&a).unwrap();
 
         let mut state = 0x1319_8a2e_0370_7344u64;
@@ -832,7 +741,7 @@ mod tests {
         assert!(loaded.entries.is_empty());
 
         let (shape_dir, shape_queue) = temp_queue("invalid-exact-shape");
-        let mut malformed = entry("server", 100, Vec::new());
+        let mut malformed = entry("server", 100);
         malformed.open_subsonic_pending = true;
         shape_queue.append(&malformed).unwrap();
         let loaded = shape_queue.load();
@@ -876,13 +785,34 @@ mod tests {
     }
 
     #[test]
+    fn legacy_entries_with_service_markers_still_load() {
+        let (dir, q) = temp_queue("legacy-pending");
+        std::fs::create_dir_all(q.path().parent().unwrap()).unwrap();
+        let mut exact = server_entry("server", 200);
+        exact.open_subsonic_handoff_started = true;
+        let mut legacy_exact = serde_json::to_value(&exact).unwrap();
+        legacy_exact["pending"] = serde_json::json!(["lastfm"]);
+        let lines = format!(
+            "{}\n{}\n",
+            r#"{"id":"100-a","ts":100,"artist":"artist","title":"title","pending":["lastfm","listenbrainz"]}"#,
+            legacy_exact
+        );
+        std::fs::write(q.path(), lines).unwrap();
+
+        let loaded = q.load();
+
+        assert!(!loaded.read_failed);
+        assert_eq!(loaded.entries.len(), 2);
+        let (kept, dropped) = compact(loaded.entries);
+        assert!(dropped.is_empty());
+        assert_eq!(kept, vec![exact]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn identical_duplicate_ids_are_an_idempotent_single_entry() {
         let (dir, q) = temp_queue("identical-dupe");
-        let a = entry(
-            "a",
-            100,
-            vec![ServiceKind::Lastfm, ServiceKind::ListenBrainz],
-        );
+        let a = entry("a", 100);
         q.append(&a).unwrap();
         q.append(&a).unwrap();
 
@@ -897,13 +827,9 @@ mod tests {
     #[test]
     fn conflicting_duplicate_ids_fail_closed_and_preserve_the_journal() {
         let (dir, q) = temp_queue("conflicting-dupe");
-        let a = entry(
-            "a",
-            100,
-            vec![ServiceKind::Lastfm, ServiceKind::ListenBrainz],
-        );
+        let a = entry("a", 100);
         let mut a_later = a.clone();
-        a_later.pending = vec![ServiceKind::Lastfm];
+        a_later.artist = "another artist".to_owned();
         q.append(&a).unwrap();
         q.append(&a_later).unwrap();
         let before = std::fs::read(q.path()).unwrap();
@@ -918,89 +844,15 @@ mod tests {
     }
 
     #[test]
-    fn compaction_ages_out_lastfm_and_drops_empty() {
-        let now = 10_000_000;
-        let old_ts = now - 15 * 24 * 3600; // 15 days: past the Last.fm window
-        let entries = vec![
-            entry(
-                "old-both",
-                old_ts,
-                vec![ServiceKind::Lastfm, ServiceKind::ListenBrainz],
-            ),
-            entry("old-lastfm", old_ts, vec![ServiceKind::Lastfm]),
-            entry("fresh", now - 60, vec![ServiceKind::Lastfm]),
-        ];
-        let (kept, dropped) = compact(entries, now);
-        assert!(dropped.is_empty());
-        // old-lastfm lost its only marker → gone; old-both keeps LB only.
-        assert_eq!(kept.len(), 2);
-        assert_eq!(kept[0].pending, vec![ServiceKind::ListenBrainz]);
-        assert_eq!(kept[1].pending, vec![ServiceKind::Lastfm]);
-    }
-
-    #[test]
-    fn cap_drops_oldest_first() {
-        let now = 10_000_000;
-        let entries: Vec<QueueEntry> = (0..QUEUE_CAP + 10)
-            .map(|i| {
-                entry(
-                    &format!("k{i}"),
-                    now - 100_000 + i as i64,
-                    vec![ServiceKind::Lastfm],
-                )
-            })
-            .collect();
-        let (kept, dropped) = compact(entries, now);
-        assert_eq!(dropped.generic_dropped(), 10);
-        assert_eq!(dropped.open_subsonic_dropped(), 0);
-        assert_eq!(kept.len(), QUEUE_CAP);
-        assert!(kept.iter().all(|e| e.ts >= now - 100_000 + 10));
-    }
-
-    #[test]
-    fn generic_cap_clears_external_markers_without_dropping_exact_server_events() {
-        let now = 10_000_000;
-        let entries = (0..QUEUE_CAP + 10)
-            .map(|index| {
-                server_entry(
-                    &format!("song-{index}"),
-                    now - 100_000 + index as i64,
-                    vec![ServiceKind::ListenBrainz],
-                )
-            })
-            .collect();
-
-        let (kept, dropped) = compact(entries, now);
-
-        assert_eq!(kept.len(), QUEUE_CAP + 10);
-        assert_eq!(dropped.generic_dropped(), 10);
-        assert_eq!(dropped.open_subsonic_dropped(), 0);
-        assert!(kept.iter().all(|entry| entry.open_subsonic_pending));
-        assert_eq!(
-            kept.iter()
-                .filter(|entry| !entry.pending.is_empty())
-                .count(),
-            QUEUE_CAP
-        );
-    }
-
-    #[test]
     fn exact_server_cap_is_independent_and_drops_only_its_newest_unstarted_markers() {
         let now = 10_000_000;
         let entries = (0..OPEN_SUBSONIC_QUEUE_CAP + 10)
-            .map(|index| {
-                server_entry(
-                    &format!("song-{index}"),
-                    now - 100_000 + index as i64,
-                    Vec::new(),
-                )
-            })
+            .map(|index| server_entry(&format!("song-{index}"), now - 100_000 + index as i64))
             .collect();
 
-        let (kept, dropped) = compact(entries, now);
+        let (kept, dropped) = compact(entries);
 
         assert_eq!(kept.len(), OPEN_SUBSONIC_QUEUE_CAP);
-        assert_eq!(dropped.generic_dropped(), 0);
         assert_eq!(dropped.open_subsonic_dropped(), 10);
         assert!(
             kept.iter()
@@ -1013,20 +865,17 @@ mod tests {
         let now = 10_000_000;
         let mut entries = (0..OPEN_SUBSONIC_QUEUE_CAP)
             .map(|index| {
-                let mut entry = server_entry(
-                    &format!("protected-{index}"),
-                    now - 100_000 + index as i64,
-                    Vec::new(),
-                );
+                let mut entry =
+                    server_entry(&format!("protected-{index}"), now - 100_000 + index as i64);
                 entry.open_subsonic_handoff_started = true;
                 entry
             })
             .collect::<Vec<_>>();
         entries[0].open_subsonic_bridge_durable = true;
-        let newest = server_entry("never-handed-off", now, Vec::new());
+        let newest = server_entry("never-handed-off", now);
         entries.push(newest.clone());
 
-        let (kept, dropped) = compact(entries, now);
+        let (kept, dropped) = compact(entries);
 
         assert_eq!(kept.len(), OPEN_SUBSONIC_QUEUE_CAP);
         assert_eq!(dropped.open_subsonic_dropped(), 1);
@@ -1040,63 +889,13 @@ mod tests {
     }
 
     #[test]
-    fn drop_audit_is_durable_and_idempotent_across_queue_reopen() {
-        let (dir, queue) = temp_queue("drop-audit");
-        let now = 10_000_000;
-        let entries = (0..QUEUE_CAP + 3)
-            .map(|index| {
-                entry(
-                    &format!("track-{index}"),
-                    now - 100_000 + index as i64,
-                    vec![ServiceKind::ListenBrainz],
-                )
-            })
-            .collect();
-        let (_kept, dropped) = compact(entries, now);
-        let lock = queue.try_lock().unwrap();
-        queue
-            .record_drop_audit_locked(&dropped, now, &lock)
-            .unwrap();
-        drop(lock);
-
-        let reopened = QueueFile::at(queue.path().to_path_buf());
-        let lock = reopened.try_lock().unwrap();
-        reopened
-            .record_drop_audit_locked(&dropped, now + 1, &lock)
-            .unwrap();
-        drop(lock);
-
-        assert_eq!(reopened.drop_audit_counts().unwrap(), (3, 0, 1));
-        let audit_path = queue.path().with_extension("drops.json");
-        let serialized = std::fs::read_to_string(&audit_path).unwrap();
-        assert!(!serialized.contains("track-0"));
-        assert!(!serialized.contains("https://"));
-        assert!(!serialized.contains(&dir.to_string_lossy().to_string()));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            assert_eq!(
-                std::fs::metadata(audit_path).unwrap().permissions().mode() & 0o777,
-                0o600
-            );
-        }
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
     fn capped_exact_queue_and_audit_survive_reopen() {
         let (dir, queue) = temp_queue("exact-cap-reopen");
         let now = 10_000_000;
         let entries = (0..OPEN_SUBSONIC_QUEUE_CAP + 2)
-            .map(|index| {
-                server_entry(
-                    &format!("song-{index}"),
-                    now - 100_000 + index as i64,
-                    Vec::new(),
-                )
-            })
+            .map(|index| server_entry(&format!("song-{index}"), now - 100_000 + index as i64))
             .collect();
-        let (kept, dropped) = compact(entries, now);
+        let (kept, dropped) = compact(entries);
         let lock = queue.try_lock().unwrap();
         queue
             .record_drop_audit_locked(&dropped, now, &lock)
@@ -1114,7 +913,7 @@ mod tests {
                 .iter()
                 .all(|entry| entry.open_subsonic_pending)
         );
-        assert_eq!(reopened.drop_audit_counts().unwrap(), (0, 2, 1));
+        assert_eq!(reopened.drop_audit_counts().unwrap(), (2, 1));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1135,7 +934,7 @@ mod tests {
     #[test]
     fn advisory_lock_excludes_until_owner_drops_even_if_lockfile_is_old() {
         let (dir, q) = temp_queue("lock");
-        q.append(&entry("a", 1, vec![ServiceKind::Lastfm])).unwrap();
+        q.append(&entry("a", 1)).unwrap();
         let lock = q.try_lock().expect("first lock succeeds");
         assert!(q.try_lock().is_none(), "second concurrent lock is refused");
         // Aging the persistent lock path must never grant ownership while the kernel still has
@@ -1168,8 +967,8 @@ mod tests {
     fn append_cannot_cross_an_in_progress_rewrite_from_another_queue_owner() {
         let (dir, writer) = temp_queue("append-rewrite-exclusion");
         let contender = QueueFile::at(writer.path().to_path_buf());
-        let retained = entry("retained", 1, vec![ServiceKind::Lastfm]);
-        let appended = entry("appended", 2, vec![ServiceKind::Lastfm]);
+        let retained = entry("retained", 1);
+        let appended = entry("appended", 2);
         writer.append(&retained).unwrap();
 
         let rewrite_owner = writer.try_lock().expect("rewrite takes ownership");
@@ -1214,7 +1013,7 @@ mod tests {
             origin_url: Some("https://music.youtube.com/watch?v=dQw4w9WgXcQ".to_owned()),
             started_unix: 1_751_400_000,
         };
-        let e = QueueEntry::from_track(&track, vec![ServiceKind::Lastfm]);
+        let e = QueueEntry::from_track(&track);
         assert!(e.id.starts_with("1751400000-"));
         assert_eq!(e.track_key, "dQw4w9WgXcQ");
         assert_eq!(e.to_track(), track);
@@ -1239,8 +1038,8 @@ mod tests {
             started_unix: 1_751_400_000,
         };
 
-        let a = QueueEntry::from_track(&track, vec![ServiceKind::Lastfm]);
-        let b = QueueEntry::from_track(&track, vec![ServiceKind::Lastfm]);
+        let a = QueueEntry::from_track(&track);
+        let b = QueueEntry::from_track(&track);
 
         assert_ne!(a.id, b.id);
         assert_eq!(a.to_track(), track);
@@ -1262,7 +1061,6 @@ mod tests {
             open_subsonic_pending: false,
             open_subsonic_handoff_started: false,
             open_subsonic_bridge_durable: false,
-            pending: vec![ServiceKind::Lastfm],
         };
 
         assert_eq!(entry.to_track().key, "old-key");

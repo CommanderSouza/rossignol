@@ -45,10 +45,6 @@ fn draft_toggle_flag(field: Field, draft: &mut SettingsDraft) -> Option<&mut boo
         Field::MouseWheelVolume => &mut draft.mouse_wheel_volume,
         Field::AnimPauseUnfocused => &mut draft.animations.pause_unfocused,
         Field::AiEnabled => &mut draft.ai_enabled,
-        Field::LastfmEnabled => &mut draft.lastfm_enabled,
-        Field::LastfmLoveSync => &mut draft.lastfm_love_sync,
-        Field::ListenBrainzEnabled => &mut draft.listenbrainz_enabled,
-        Field::ScrobbleLocalFiles => &mut draft.scrobble_local_files,
         _ => return None,
     })
 }
@@ -171,31 +167,6 @@ impl App {
             theme: self.theme.clone(),
             language: self.config.effective_language(),
             animations: self.config.animations,
-            lastfm_enabled: self.config.scrobble.lastfm.enabled.unwrap_or(true),
-            lastfm_love_sync: self.config.scrobble.lastfm.love_sync.unwrap_or(true),
-            lastfm_session_key: self
-                .config
-                .scrobble
-                .lastfm
-                .session_key
-                .clone()
-                .unwrap_or_default(),
-            lastfm_username: self
-                .config
-                .scrobble
-                .lastfm
-                .username
-                .clone()
-                .unwrap_or_default(),
-            listenbrainz_enabled: self.config.scrobble.listenbrainz.enabled.unwrap_or(true),
-            listenbrainz_token: self
-                .config
-                .scrobble
-                .listenbrainz
-                .token
-                .clone()
-                .unwrap_or_default(),
-            scrobble_local_files: self.config.effective_scrobble_local_files(),
             spotify_client_id,
             spotify_redirect_port: self
                 .config
@@ -217,7 +188,6 @@ impl App {
             editing_text: false,
             text_cursor: TextCursor::default(),
             color_picker: None,
-            secret_restore: None,
             keymap: self.keymap.clone(),
             mousemap: self.mousemap.clone(),
             capturing: None,
@@ -472,11 +442,7 @@ impl App {
             | Field::Gapless
             | Field::MouseWheelVolume
             | Field::AnimPauseUnfocused
-            | Field::AiEnabled
-            | Field::LastfmEnabled
-            | Field::LastfmLoveSync
-            | Field::ListenBrainzEnabled
-            | Field::ScrobbleLocalFiles => {
+            | Field::AiEnabled => {
                 let s = self.settings_mut();
                 let flag = draft_toggle_flag(field, &mut s.draft)
                     .expect("field listed in the toggle arm but missing from draft_toggle_flag");
@@ -657,7 +623,6 @@ impl App {
             | Field::AudioMpvDevice
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
-            | Field::ListenBrainzToken
             | Field::SpotifyClientId
             | Field::SpotifyRedirectPort
             | Field::ThemeColor(_)
@@ -666,7 +631,6 @@ impl App {
             | Field::ResetAll
             | Field::About
             | Field::AudioOutput
-            | Field::LastfmConnect
             | Field::SpotifyConnect
             | Field::SpotifyImport
             | Field::DjAiSignIn => Vec::new(),
@@ -683,17 +647,6 @@ impl App {
                 let st = self.settings_mut();
                 if let Field::ThemeColor(role) = field {
                     st.draft.theme.ensure_override_for_edit(role);
-                }
-                // A secret field (the API key) is masked, so editing in place is blind —
-                // appending to the hidden value silently corrupts it. Start fresh: clear
-                // the buffer so the user types/pastes a whole new key, but remember the
-                // prior value so committing without typing restores it (no accidental wipe).
-                if field.is_secret() {
-                    st.secret_restore = Self::settings_text_buf(st).map(|buf| {
-                        let prev = buf.clone();
-                        buf.clear();
-                        prev
-                    });
                 }
                 st.text_cursor = Self::settings_text_buf(st)
                     .map_or_else(TextCursor::default, |buf| TextCursor::at_end(buf));
@@ -725,21 +678,6 @@ impl App {
                     self.overlays.about_visible = true;
                     self.dirty = true;
                     Vec::new()
-                }
-                Field::LastfmConnect => {
-                    let connected = self
-                        .settings
-                        .as_ref()
-                        .is_some_and(|s| !s.draft.lastfm_session_key.trim().is_empty());
-                    if connected {
-                        self.settings_request_confirm(SettingsConfirm::LastfmDisconnect);
-                        Vec::new()
-                    } else {
-                        self.status.text = "Requesting Last.fm authorization…".to_owned();
-                        self.status.kind = StatusKind::Info;
-                        self.dirty = true;
-                        vec![Cmd::Scrobble(ScrobbleCmd::AuthStart)]
-                    }
                 }
                 Field::SpotifyConnect => {
                     let (connected, stale, client_id, port) = {

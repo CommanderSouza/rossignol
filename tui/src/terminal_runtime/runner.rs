@@ -678,12 +678,9 @@ pub async fn run(
     );
     app.ai.available = ai_runtime.assistant_enabled && ai_handle.is_some();
 
-    // Scrobble actor (Last.fm / ListenBrainz): fed playback snapshots from the loop below,
-    // delivers via a durable queue. Idles when no account is connected.
-    let scrobble_handle = scrobble::spawn(
-        cfg.scrobble_settings(),
-        runtime::sink(worker_tx.clone(), RuntimeEvent::Scrobble),
-    );
+    // Playback-report actor: fed playback snapshots from the loop below, it records music
+    // server plays in a durable queue until the server bridge confirms them.
+    let scrobble_handle = scrobble::spawn(runtime::sink(worker_tx.clone(), RuntimeEvent::Scrobble));
 
     let mut handles = runtime::RuntimeHandles::new(
         worker_tx.clone(),

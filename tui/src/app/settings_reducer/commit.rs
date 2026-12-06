@@ -14,22 +14,6 @@ impl App {
         match confirm {
             SettingsConfirm::ResetKeybindings => self.settings_reset_keybindings(),
             SettingsConfirm::ResetAll => self.settings_reset_all(),
-            SettingsConfirm::LastfmDisconnect => {
-                if let Some(st) = self.settings.as_mut() {
-                    st.draft.lastfm_session_key.clear();
-                    st.draft.lastfm_username.clear();
-                }
-                self.config.scrobble.lastfm.session_key = None;
-                self.config.scrobble.lastfm.username = None;
-                self.status.text = "Last.fm disconnected".to_owned();
-                self.status.kind = StatusKind::Info;
-                vec![
-                    Cmd::Persist(PersistCmd::Config(Box::new(self.config.clone()))),
-                    Cmd::Scrobble(ScrobbleCmd::Reconfigure(Box::new(
-                        self.config.scrobble_settings(),
-                    ))),
-                ]
-            }
             SettingsConfirm::SpotifyDisconnect => {
                 // The actor deletes the token file and answers with `Disconnected`,
                 // which flips the draft's display state.
@@ -76,14 +60,6 @@ impl App {
                 }
                 if let Some(st) = self.settings.as_mut() {
                     st.editing_text = false;
-                    // Secret editor opened but left empty (no new key typed): restore the
-                    // prior value rather than wiping the saved key.
-                    if let Some(prev) = st.secret_restore.take()
-                        && let Some(buf) = Self::settings_text_buf(st)
-                        && buf.is_empty()
-                    {
-                        *buf = prev;
-                    }
                 }
                 self.settings_persist_text_field(field)
             }
@@ -138,7 +114,6 @@ impl App {
             Field::AudioMpvDevice => Some(&mut st.draft.audio_mpv_device),
             Field::AudioMpvCacheForward => Some(&mut st.draft.audio_mpv_cache_forward),
             Field::AudioMpvCacheBack => Some(&mut st.draft.audio_mpv_cache_back),
-            Field::ListenBrainzToken => Some(&mut st.draft.listenbrainz_token),
             Field::SpotifyClientId => Some(&mut st.draft.spotify_client_id),
             Field::SpotifyRedirectPort => Some(&mut st.draft.spotify_redirect_port),
             Field::ThemeColor(role) => st.draft.theme.override_value_mut(role),
@@ -154,12 +129,6 @@ impl App {
             return;
         }
         st.editing_text = false;
-        if let Some(prev) = st.secret_restore.take()
-            && let Some(buf) = Self::settings_text_buf(st)
-            && buf.is_empty()
-        {
-            *buf = prev;
-        }
     }
 
     /// Apply a Settings snapshot whose complete player-audio batch was already admitted.
@@ -281,12 +250,6 @@ impl App {
         if self.local_dedicated_mode && self.local_scan_roots() != old_local_roots {
             cmds.extend(self.request_local_scan(false));
         }
-        // Hand the scrobble actor the committed account settings. Unconditional: the
-        // snapshot is a few strings and the actor's swap is trivial, so this is cheaper
-        // than tracking which of the scrobble fields changed.
-        cmds.push(Cmd::Scrobble(ScrobbleCmd::Reconfigure(Box::new(
-            self.config.scrobble_settings(),
-        ))));
         // React to an album-art toggle or quality change. Turning it off drops the held image
         // (frees RAM). Turning it on or selecting a different quality fetches the current track's
         // art live: the graphics protocol is probed unconditionally at startup, so the picker is

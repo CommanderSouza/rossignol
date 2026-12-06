@@ -228,7 +228,7 @@ fn field_value_text(
         (Field::ExportPersonalData, _) => st.personal_data_export.value_display(),
         (Field::AudioOutput, _) => app.audio_output_display_label(&st.draft.audio_mpv_device),
         (_, FieldKind::Toggle) => switch_str(toggle_on(st, field)),
-        (f, FieldKind::Text) if focused && st.editing_text => {
+        (_, FieldKind::Text) if focused && st.editing_text => {
             let value = st.draft.text_value(field).unwrap_or_default();
             let cursor = st.text_cursor.byte_index(value);
             crate::ui::text::editable_value(
@@ -236,7 +236,7 @@ fn field_value_text(
                 cursor,
                 width,
                 crate::ui::anim::caret_char(app),
-                f.is_secret(),
+                false,
             )
         }
         (Field::Speed, _) => slider_str(
@@ -675,8 +675,7 @@ fn detail_rows(
         .max(1);
     let mut lines = Vec::new();
     if !matches!(field, Field::ThemeColor(_)) {
-        // `usize::MAX` asks the editor window for the whole buffer; secrets stay masked
-        // because `field_value_text` masks them at every width.
+        // `usize::MAX` asks the editor window for the whole buffer.
         let value = field_value_text(app, st, field, true, usize::MAX);
         if UnicodeWidthStr::width(value.as_str()) > value_width {
             for (i, part) in crate::ui::text::wrap_to_width(&value, inner.saturating_sub(2))

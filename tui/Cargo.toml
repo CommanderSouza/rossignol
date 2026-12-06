@@ -73,8 +73,8 @@ interprocess = { version = "2.4.2", features = ["tokio"] }
 # Read embedded cover art out of locally downloaded tracks (m4a/mp3/flac). Pure Rust —
 # no C, so the macOS→Windows cross-build stays clean (same reason native-tls was chosen).
 lofty = "0.24"
-# Last.fm `api_sig` request signing (md5 per their auth spec — a format requirement,
-# not a security choice). Pure Rust, tiny (RustCrypto).
+# OpenSubsonic salted-token authentication (md5 per the Subsonic API spec — a format
+# requirement, not a security choice). Pure Rust, tiny (RustCrypto).
 md-5 = "0.10"
 # Inspect reqwest's existing native-TLS source chain so certificate failures can be surfaced as a
 # distinct, redacted recovery state. This is already in reqwest's graph; declaring it directly

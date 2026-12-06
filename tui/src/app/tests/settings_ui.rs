@@ -200,11 +200,6 @@ fn settings_accounts_tab_renders_service_sections() {
         .map(|c| c.symbol().to_owned())
         .collect();
 
-    assert!(text.contains("Last.fm"), "Last.fm section header renders");
-    assert!(
-        text.contains("ListenBrainz"),
-        "ListenBrainz section renders"
-    );
     assert!(text.contains("Spotify"), "Spotify section renders");
     assert!(
         text.contains("connect in browser"),

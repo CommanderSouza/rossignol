@@ -751,10 +751,6 @@ impl DaemonEngine {
         self.config.effective_media_controls()
     }
 
-    pub fn scrobble_settings(&self) -> crate::scrobble::ScrobbleSettings {
-        self.config.scrobble_settings()
-    }
-
     /// The v8 publisher's read view of this owner (the daemon analog of
     /// `App::core_view`). Interpolates elapsed to "now" from the same
     /// anchor the OS media session uses. EQ reflects config; the daemon has no ICY

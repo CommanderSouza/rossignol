@@ -11,7 +11,6 @@
 //! - **Scrobble** the moment accumulated listening crosses `min(duration/2, 4min)` — not at
 //!   track end — so the durable queue append happens seconds after the threshold and a
 //!   crash/quit mid-listen loses nothing.
-//! - **Love** when the current track's like flag flips.
 //!
 //! Accumulation is wall-clock × rate ("track-seconds"), credited in ≤5s steps: pauses
 //! credit nothing, seeks neither add nor reset, and a suspend/sleep gap credits at most
@@ -19,7 +18,7 @@
 
 use std::time::Instant;
 
-use super::service::ScrobbleTrack;
+use super::ScrobbleTrack;
 
 /// Longest interval a single observation may credit. mpv reports ~1 Hz while playing, so
 /// anything larger means we were paused-without-events, stalled, or asleep — credit it as
@@ -30,10 +29,10 @@ const NOW_PLAYING_AFTER: f64 = 5.0;
 /// A position discontinuity landing at/below this is a "restart" (repeat-one or
 /// seek-to-start); above it is an ordinary seek.
 const RESTART_EPSILON: f64 = 5.0;
-/// The scrobble threshold caps at 4 minutes regardless of track length (Last.fm rule).
+/// The scrobble threshold caps at 4 minutes regardless of track length (the common scrobble rule).
 const FOUR_MINUTES: f64 = 240.0;
 pub(crate) const MAX_PRESERVED_CREDIT: f64 = FOUR_MINUTES;
-/// Tracks at/below 30s never scrobble (Last.fm rule).
+/// Tracks at/below 30s never scrobble (the common scrobble rule).
 const MIN_TRACK_LEN: f64 = 30.0;
 
 /// A point-in-time view of playback, derived from `MediaSnapshot` by the caller (which
@@ -85,25 +84,18 @@ pub struct ObservedTrack {
     pub duration: Option<f64>,
     /// Live radio — never scrobbled, never announced.
     pub is_live: bool,
-    /// `key` starts with `local:`. Gated by the `local_files` setting.
+    /// `key` starts with `local:`. Local files are never reported.
     pub is_local: bool,
     /// Shareable URL when the track has one.
     pub origin_url: Option<String>,
-    /// Current in-app favorite state (drives love sync).
-    pub liked: bool,
 }
 
 /// What the monitor asks the actor to do. `Scrobble` must be appended to the durable
-/// queue before any network attempt — that ordering is the crash-safety story.
+/// queue before it is handed to the server bridge — that ordering is the crash-safety story.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ScrobbleAction {
     NowPlaying(ScrobbleTrack),
     Scrobble(ScrobbleTrack),
-    Love {
-        artist: String,
-        title: String,
-        love: bool,
-    },
 }
 
 /// One armed listen.
@@ -120,7 +112,6 @@ struct Listen {
     /// The rate in effect during that gap.
     last_rate: f64,
     last_epoch: u64,
-    last_liked: bool,
     now_playing_sent: bool,
     scrobbled: bool,
 }
@@ -128,7 +119,6 @@ struct Listen {
 impl Listen {
     fn arm(track: ObservedTrack, obs: &Observation) -> Self {
         Self {
-            last_liked: track.liked,
             track,
             started_unix: obs.wall_unix,
             accumulated: 0.0,
@@ -154,19 +144,19 @@ impl Listen {
         }
     }
 
-    /// Track metadata good enough to announce/love: real title + artist, not live, and
-    /// local files only when the setting allows. Duration is deliberately NOT required —
-    /// mpv reports it within ~1s and the scrobble gate re-checks it anyway.
-    fn announceable(&self, local_files_ok: bool) -> bool {
+    /// Track metadata good enough to announce: real title + artist, not live, not a local
+    /// file. Duration is deliberately NOT required — mpv reports it within ~1s and the
+    /// scrobble gate re-checks it anyway.
+    fn announceable(&self) -> bool {
         !self.track.is_live
             && !self.track.title.trim().is_empty()
             && !self.track.artist.trim().is_empty()
-            && (!self.track.is_local || local_files_ok)
+            && !self.track.is_local
     }
 
     /// Fully scrobble-eligible: announceable and longer than 30s.
-    fn scrobble_eligible(&self, local_files_ok: bool) -> bool {
-        self.announceable(local_files_ok)
+    fn scrobble_eligible(&self) -> bool {
+        self.announceable()
             && self
                 .track
                 .duration
@@ -192,8 +182,8 @@ impl ScrobbleMonitor {
         Self::default()
     }
 
-    pub fn observe(&mut self, obs: &Observation, local_files_ok: bool) -> Vec<ScrobbleAction> {
-        self.observe_inner(obs, local_files_ok, None)
+    pub fn observe(&mut self, obs: &Observation) -> Vec<ScrobbleAction> {
+        self.observe_inner(obs, None)
     }
 
     /// Apply an observation whose immediately preceding compatible heartbeats were coalesced by
@@ -202,12 +192,10 @@ impl ScrobbleMonitor {
     pub(crate) fn observe_with_preserved_credit(
         &mut self,
         obs: &Observation,
-        local_files_ok: bool,
         preserved_credit: f64,
     ) -> Vec<ScrobbleAction> {
         self.observe_inner(
             obs,
-            local_files_ok,
             Some(crate::util::finite_or(preserved_credit, 0.0).clamp(0.0, MAX_PRESERVED_CREDIT)),
         )
     }
@@ -215,7 +203,6 @@ impl ScrobbleMonitor {
     fn observe_inner(
         &mut self,
         obs: &Observation,
-        local_files_ok: bool,
         preserved_credit: Option<f64>,
     ) -> Vec<ScrobbleAction> {
         let mut actions = Vec::new();
@@ -248,19 +235,7 @@ impl ScrobbleMonitor {
             (Some(new_track), false) => {
                 match self.current.as_mut() {
                     Some(l) if l.track.key == new_track.key => {
-                        // Same track. A like flip is worth reporting before anything else
-                        // mutates the listen (uses the freshest metadata below either way).
-                        if new_track.liked != l.last_liked {
-                            l.last_liked = new_track.liked;
-                            if l.announceable(local_files_ok) {
-                                actions.push(ScrobbleAction::Love {
-                                    artist: new_track.artist.clone(),
-                                    title: new_track.title.clone(),
-                                    love: new_track.liked,
-                                });
-                            }
-                        }
-                        // Metadata refresh in place (duration arriving from mpv, romanized
+                        // Same track. Metadata refresh in place (duration arriving from mpv, romanized
                         // titles, stream now-playing updates…) — never re-arms.
                         l.track = new_track.clone();
 
@@ -290,15 +265,12 @@ impl ScrobbleMonitor {
 
         // Phases 3+4 — eligibility gates and emissions.
         if let Some(l) = self.current.as_mut() {
-            if !l.now_playing_sent
-                && l.announceable(local_files_ok)
-                && l.accumulated >= NOW_PLAYING_AFTER
-            {
+            if !l.now_playing_sent && l.announceable() && l.accumulated >= NOW_PLAYING_AFTER {
                 l.now_playing_sent = true;
                 actions.push(ScrobbleAction::NowPlaying(l.scrobble_track()));
             }
             if !l.scrobbled
-                && l.scrobble_eligible(local_files_ok)
+                && l.scrobble_eligible()
                 && l.threshold().is_some_and(|t| l.accumulated >= t)
             {
                 l.scrobbled = true;
@@ -326,7 +298,6 @@ mod tests {
             is_live: false,
             is_local: false,
             origin_url: None,
-            liked: false,
         }
     }
 
@@ -370,10 +341,11 @@ mod tests {
         fn play(&mut self, t: &ObservedTrack, secs: u32, start_pos: f64) -> Vec<ScrobbleAction> {
             let mut out = Vec::new();
             for i in 0..=secs {
-                out.extend(self.monitor.observe(
-                    &self.obs(Some(t.clone()), true, start_pos + f64::from(i)),
+                out.extend(self.monitor.observe(&self.obs(
+                    Some(t.clone()),
                     true,
-                ));
+                    start_pos + f64::from(i),
+                )));
                 if i < secs {
                     self.advance(1.0);
                 }
@@ -437,7 +409,6 @@ mod tests {
                     saw_submission = true;
                     assert_eq!(track.open_subsonic_item, Some(item.clone()));
                 }
-                ScrobbleAction::Love { .. } => {}
             }
         }
         assert!(saw_now_playing);
@@ -476,11 +447,9 @@ mod tests {
         assert_eq!(scrobbles(&a1).len(), 0);
         // …pause for 300s (a paused observation, then a long silent gap)…
         sim.advance(1.0);
-        sim.monitor
-            .observe(&sim.obs(Some(t.clone()), false, 61.0), true);
+        sim.monitor.observe(&sim.obs(Some(t.clone()), false, 61.0));
         sim.advance(300.0);
-        sim.monitor
-            .observe(&sim.obs(Some(t.clone()), false, 61.0), true);
+        sim.monitor.observe(&sim.obs(Some(t.clone()), false, 61.0));
         sim.advance(1.0);
         // …resume: 100 - 60 - small = ~40 more seconds needed. After 35s: still nothing.
         let a2 = sim.play(&t, 35, 61.0);
@@ -576,40 +545,13 @@ mod tests {
     }
 
     #[test]
-    fn local_files_gate() {
-        let t = {
-            let mut t = track("local:x", Some(200.0));
-            t.is_local = true;
-            t
-        };
-        // Gate off: silent.
-        let mut sim = Sim::new();
-        let mut all = Vec::new();
-        for i in 0..=150 {
-            all.extend(sim.monitor.observe(
-                &sim.obs(Some(t.clone()), true, f64::from(i)),
-                false, // local_files_ok = false
-            ));
-            sim.advance(1.0);
-        }
-        assert!(all.is_empty());
-        // Gate on: scrobbles like any track.
-        let mut sim = Sim::new();
-        let actions = sim.play(&t, 150, 0.0);
-        assert_eq!(scrobbles(&actions).len(), 1);
-    }
-
-    #[test]
     fn sleep_gap_is_capped_to_one_step() {
         let mut sim = Sim::new();
         let t = track("z", Some(7200.0));
-        sim.monitor
-            .observe(&sim.obs(Some(t.clone()), true, 0.0), true);
+        sim.monitor.observe(&sim.obs(Some(t.clone()), true, 0.0));
         // Machine sleeps 2 hours mid-play; one observation arrives after wake.
         sim.advance(7200.0);
-        let actions = sim
-            .monitor
-            .observe(&sim.obs(Some(t.clone()), true, 3.0), true);
+        let actions = sim.monitor.observe(&sim.obs(Some(t.clone()), true, 3.0));
         assert!(scrobbles(&actions).is_empty(), "a 2h gap credits ≤5s");
         // 5s credited (< NOW_PLAYING_AFTER not yet reached? exactly 5.0 → announced).
         assert_eq!(now_playings(&actions), 1);
@@ -623,7 +565,7 @@ mod tests {
         for i in 0..=51 {
             let mut o = sim.obs(Some(t.clone()), true, f64::from(i) * 2.0);
             o.rate = 2.0;
-            all.extend(sim.monitor.observe(&o, true));
+            all.extend(sim.monitor.observe(&o));
             sim.advance(1.0);
         }
         assert_eq!(
@@ -634,56 +576,20 @@ mod tests {
     }
 
     #[test]
-    fn love_flip_emits_once_per_flip() {
-        let mut sim = Sim::new();
-        let t = track("l", Some(200.0));
-        sim.play(&t, 10, 0.0);
-        sim.advance(1.0);
-        let mut liked = t.clone();
-        liked.liked = true;
-        let a1 = sim
-            .monitor
-            .observe(&sim.obs(Some(liked.clone()), true, 11.0), true);
-        assert!(
-            a1.contains(&ScrobbleAction::Love {
-                artist: "artist".to_owned(),
-                title: "title-l".to_owned(),
-                love: true,
-            }),
-            "like → love"
-        );
-        // Steady state: no repeat.
-        sim.advance(1.0);
-        let a2 = sim
-            .monitor
-            .observe(&sim.obs(Some(liked.clone()), true, 12.0), true);
-        assert!(!a2.iter().any(|a| matches!(a, ScrobbleAction::Love { .. })));
-        // Unlike → unlove.
-        sim.advance(1.0);
-        let a3 = sim
-            .monitor
-            .observe(&sim.obs(Some(t.clone()), true, 13.0), true);
-        assert!(
-            a3.iter()
-                .any(|a| matches!(a, ScrobbleAction::Love { love: false, .. }))
-        );
-    }
-
-    #[test]
     fn late_duration_still_scrobbles() {
         // Catalog had no duration; mpv reports it at t=1s. The listen must not re-arm.
         let mut sim = Sim::new();
         let started = sim.unix;
         let nodur = track("late", None);
         sim.monitor
-            .observe(&sim.obs(Some(nodur.clone()), true, 0.0), true);
+            .observe(&sim.obs(Some(nodur.clone()), true, 0.0));
         sim.advance(1.0);
         let withdur = track("late", Some(120.0));
         let mut all = Vec::new();
         for i in 1..=61 {
             all.extend(
                 sim.monitor
-                    .observe(&sim.obs(Some(withdur.clone()), true, f64::from(i)), true),
+                    .observe(&sim.obs(Some(withdur.clone()), true, f64::from(i))),
             );
             sim.advance(1.0);
         }

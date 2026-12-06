@@ -16,7 +16,6 @@ const AUDIT_BATCH_CAP: usize = 128;
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct QueueDropAudit {
     schema_version: u8,
-    generic_dropped: u64,
     open_subsonic_dropped: u64,
     #[serde(default)]
     scope_retired: u64,
@@ -28,7 +27,6 @@ struct QueueDropBatch {
     batch_id: String,
     observed_at_unix: i64,
     affected_entries: u64,
-    generic_dropped: u64,
     open_subsonic_dropped: u64,
     #[serde(default)]
     scope_retired: u64,
@@ -53,11 +51,9 @@ pub(super) fn record(
         return Ok(());
     }
 
-    let generic_dropped = summary.generic_dropped() as u64;
     let open_subsonic_dropped = summary.open_subsonic_dropped() as u64;
     let scope_retired = summary.scope_retired() as u64;
     audit.schema_version = AUDIT_SCHEMA_VERSION;
-    audit.generic_dropped = audit.generic_dropped.saturating_add(generic_dropped);
     audit.open_subsonic_dropped = audit
         .open_subsonic_dropped
         .saturating_add(open_subsonic_dropped);
@@ -66,7 +62,6 @@ pub(super) fn record(
         batch_id,
         observed_at_unix,
         affected_entries: summary.affected_entries() as u64,
-        generic_dropped,
         open_subsonic_dropped,
         scope_retired,
     });
@@ -106,11 +101,7 @@ fn batch_id(summary: &QueueDropSummary) -> String {
     for (entry_id, kinds) in &summary.records {
         digest.update((entry_id.len() as u64).to_be_bytes());
         digest.update(entry_id.as_bytes());
-        digest.update([
-            u8::from(kinds.generic),
-            u8::from(kinds.open_subsonic),
-            u8::from(kinds.scope_retired),
-        ]);
+        digest.update([u8::from(kinds.open_subsonic), u8::from(kinds.scope_retired)]);
     }
     HEXLOWER.encode(&digest.finalize())
 }
@@ -120,16 +111,7 @@ fn audit_path(queue_path: &Path) -> std::path::PathBuf {
 }
 
 #[cfg(test)]
-pub(super) fn counts(queue_path: &Path) -> std::io::Result<(u64, u64, usize)> {
+pub(super) fn counts(queue_path: &Path) -> std::io::Result<(u64, usize)> {
     let audit = load(&audit_path(queue_path))?;
-    Ok((
-        audit.generic_dropped,
-        audit.open_subsonic_dropped,
-        audit.recent_batches.len(),
-    ))
-}
-
-#[cfg(test)]
-pub(super) fn scope_retired_count(queue_path: &Path) -> std::io::Result<u64> {
-    Ok(load(&audit_path(queue_path))?.scope_retired)
+    Ok((audit.open_subsonic_dropped, audit.recent_batches.len()))
 }

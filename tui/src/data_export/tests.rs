@@ -49,12 +49,6 @@ fn secret_config() -> Config {
         enabled: Some(true),
         recursive: Some(true),
     });
-    config.scrobble.lastfm.session_key = Some(SECRET.to_owned());
-    config.scrobble.lastfm.api_key = Some(SECRET.to_owned());
-    config.scrobble.lastfm.api_secret = Some(SECRET.to_owned());
-    config.scrobble.lastfm.username = Some("private-user".to_owned());
-    config.scrobble.listenbrainz.token = Some(SECRET.to_owned());
-    config.scrobble.listenbrainz.api_url = Some(PLAYABLE_URL.to_owned());
     config.spotify.client_id = Some(SPOTIFY_CLIENT_ID.to_owned());
     config.tools.ytdlp_path = Some(PathBuf::from(PRIVATE_PATH));
     config.tools.mpv_path = Some(PathBuf::from(PRIVATE_PATH));

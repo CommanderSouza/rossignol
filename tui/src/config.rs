@@ -126,65 +126,6 @@ pub const DOWNLOAD_CONCURRENCY_MIN: usize = 1;
 pub const DOWNLOAD_CONCURRENCY_MAX: usize = 3;
 pub const DOWNLOAD_CONCURRENCY_DEFAULT: usize = 2;
 
-/// Scrobbling accounts (the **Accounts** settings tab) plus shared behavior, grouped under
-/// one JSON key (`"scrobble"`). Every field is `#[serde(default)]` so older config files
-/// forward-migrate cleanly.
-// No `Debug`: holds the Last.fm session key and the ListenBrainz token (see `Config`).
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ScrobbleConfig {
-    pub lastfm: LastfmConfig,
-    pub listenbrainz: ListenBrainzConfig,
-    /// Also scrobble local files (when they carry real title + artist metadata). `None` → on.
-    pub local_files: Option<bool>,
-}
-
-/// Last.fm account + behavior. The app ships embedded API credentials
-/// (see [`crate::scrobble::lastfm`]); `api_key`/`api_secret` override them when set.
-// No `Debug`: `session_key` and `api_secret` are secrets.
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct LastfmConfig {
-    /// `None` → on whenever a session key is present (mirrors the `ai_enabled` idiom), so
-    /// connecting is enough; this exists to switch scrobbling off without disconnecting.
-    pub enabled: Option<bool>,
-    /// The infinite-lifetime web-service session key from `auth.getSession`.
-    pub session_key: Option<String>,
-    /// Display-only: whose account the session key belongs to.
-    pub username: Option<String>,
-    /// Mirror in-app like/unlike to Last.fm `track.love`/`track.unlove`. `None` → on.
-    pub love_sync: Option<bool>,
-    /// Override the embedded application API key (for self-built binaries).
-    pub api_key: Option<String>,
-    pub api_secret: Option<String>,
-}
-
-impl LastfmConfig {
-    /// Connected *and* not switched off — the "should we scrobble here" gate.
-    pub fn is_active(&self) -> bool {
-        self.session_key.as_deref().is_some_and(|k| !k.is_empty()) && self.enabled.unwrap_or(true)
-    }
-}
-
-/// ListenBrainz account. Token auth only — no browser flow (the user copies their token
-/// from listenbrainz.org/settings). `api_url` supports self-hosted instances.
-// No `Debug`: `token` is a secret.
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ListenBrainzConfig {
-    /// `None` → on whenever a token is present (same idiom as [`LastfmConfig::enabled`]).
-    pub enabled: Option<bool>,
-    pub token: Option<String>,
-    /// `None` → `https://api.listenbrainz.org`.
-    pub api_url: Option<String>,
-}
-
-impl ListenBrainzConfig {
-    pub fn is_active(&self) -> bool {
-        self.token.as_deref().is_some_and(|t| !t.is_empty()) && self.enabled.unwrap_or(true)
-    }
-}
-
 /// Spotify Web API access (the transfer feature). Development-mode apps are limited to an
 /// allowlist of 25 users, so every user registers their **own** app at
 /// developer.spotify.com and pastes the Client ID here — there is no embedded one. Tokens
@@ -267,9 +208,8 @@ impl ToolsConfig {
     }
 }
 
-// No `Debug`: this holds secrets (`cookie` raw header, the scrobbling
-// session key/token), so a stray `{:?}` must not be able to leak them — same reason
-// `config should never be logged.
+// No `Debug`: this holds secrets (the `cookie` raw header), so a stray `{:?}` must not be
+// able to leak them — same reason `config should never be logged.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -390,9 +330,6 @@ pub struct Config {
     /// Publish playback to the OS media session — macOS Now Playing, Windows SMTC,
     /// Linux MPRIS — and accept media keys / widget control. `None` → on.
     pub media_controls: Option<bool>,
-
-    /// Last.fm / ListenBrainz accounts and scrobbling behavior. See [`ScrobbleConfig`].
-    pub scrobble: ScrobbleConfig,
 
     /// Spotify Web API app registration for playlist import/export. See [`SpotifyConfig`].
     pub spotify: SpotifyConfig,
@@ -532,7 +469,6 @@ impl Default for Config {
             keybindings: std::collections::BTreeMap::new(),
             mouse_bindings: std::collections::BTreeMap::new(),
             media_controls: None,
-            scrobble: ScrobbleConfig::default(),
             spotify: SpotifyConfig::default(),
             tools: ToolsConfig::default(),
             audio: AudioConfig::default(),
@@ -701,27 +637,11 @@ impl Config {
         self.media_controls.unwrap_or(true)
     }
 
-    /// Whether local files scrobble too (when they carry title + artist metadata; default on).
-    pub fn effective_scrobble_local_files(&self) -> bool {
-        self.scrobble.local_files.unwrap_or(true)
-    }
-
     /// The Spotify loopback-redirect port (must match the registered redirect URI).
     pub fn effective_spotify_port(&self) -> u16 {
         self.spotify
             .redirect_port
             .unwrap_or(SPOTIFY_REDIRECT_PORT_DEFAULT)
-    }
-
-    /// Personal scrobbling services are disabled. Keep legacy settings readable;
-    /// OpenSubsonic's separate playback reporting still works.
-    pub fn scrobble_settings(&self) -> crate::scrobble::ScrobbleSettings {
-        crate::scrobble::ScrobbleSettings {
-            lastfm: None,
-            lastfm_app: None,
-            listenbrainz: None,
-            local_files: false,
-        }
     }
 
     /// The ten band gains to apply: the hand-tuned array if set, else the preset's.

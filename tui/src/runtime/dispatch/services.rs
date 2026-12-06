@@ -159,7 +159,6 @@ impl RuntimeHandles {
         }
     }
 
-
     #[allow(clippy::too_many_arguments)]
     pub(super) fn handle_streaming_fallback(
         &mut self,
@@ -223,37 +222,13 @@ impl RuntimeHandles {
         }
     }
 
-    pub(super) fn handle_ai_reload(
-        &mut self,
-        app: &mut App,
-        assistant_enabled: bool,
-    ) {
+    pub(super) fn handle_ai_reload(&mut self, app: &mut App, assistant_enabled: bool) {
         self.ai_handle = crate::ai::spawn(
             assistant_enabled,
             sink(self.worker_tx.clone(), RuntimeEvent::Ai),
         );
         app.ai.available = assistant_enabled && self.ai_handle.is_some();
     }
-
-    pub(super) fn dispatch_scrobble(&self, app: &mut App, scrobble: ScrobbleCmd) {
-        match scrobble {
-            ScrobbleCmd::AuthStart => {
-                let result = self.scrobble_handle.as_ref().map_or(
-                    Err(crate::util::delivery::DeliveryError::Closed),
-                    |handle| handle.auth_start(),
-                );
-                report_actor_delivery(app, "scrobble.auth", result);
-            }
-            ScrobbleCmd::Reconfigure(settings) => {
-                let result = self.scrobble_handle.as_ref().map_or(
-                    Err(crate::util::delivery::DeliveryError::Closed),
-                    |handle| handle.reconfigure(*settings),
-                );
-                report_actor_delivery(app, "scrobble.reconfigure", result);
-            }
-        }
-    }
-
 
     pub(super) fn dispatch_transfer(
         &mut self,

@@ -71,13 +71,6 @@ impl App {
                 mpv.set_cache_back(settings::blank_to_none(&value));
                 self.status.text = "Settings saved".to_owned();
             }
-            Field::ListenBrainzToken => {
-                self.config.scrobble.listenbrainz.token = settings::blank_to_none(&value);
-                self.status.text = "Settings saved".to_owned();
-                cmds.push(Cmd::Scrobble(ScrobbleCmd::Reconfigure(Box::new(
-                    self.config.scrobble_settings(),
-                ))));
-            }
             Field::SpotifyClientId => {
                 self.config.spotify.client_id = settings::blank_to_none(&value);
                 self.status.text = "Settings saved".to_owned();

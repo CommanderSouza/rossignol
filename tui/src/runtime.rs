@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicU64;
 use crate::app::PersistCmd;
 use crate::app::{
     AiMsg, App, Cmd, DataCmd, DownloadCmd, Msg, PersonalDataExportCmd, PlayerControl, PlayerMsg,
-    ScrobbleCmd, SearchCmd, SearchMsg, StreamingMsg,
+    SearchCmd, SearchMsg, StreamingMsg,
 };
 use crate::owner_event_policy::{
     api_event_policy, download_event_policy, player_event_policy, remote_event_policy,

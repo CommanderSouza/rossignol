@@ -142,40 +142,12 @@ fn runtime_event_policy_covers_representative_events() {
         }
     ));
     assert_eq!(
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::AuthDone {
-            username: "listener".to_owned(),
-            session_key: "secret".to_owned(),
-        })
-        .policy(),
-        EventPolicy::MustDeliver {
-            lane: EventLane::Control,
-        }
-    );
-    assert_eq!(
         RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::QueueDropped { dropped: 7 })
             .policy(),
         EventPolicy::MustDeliver {
             lane: EventLane::Control,
         }
     );
-    for event in [
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::AuthUrl(
-            "https://example.invalid/auth".to_owned(),
-        )),
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::AuthFailed(
-            "denied".to_owned(),
-        )),
-        RuntimeEvent::Scrobble(crate::scrobble::ScrobbleEvent::SessionInvalid(
-            crate::scrobble::service::ServiceKind::Lastfm,
-        )),
-    ] {
-        assert_eq!(
-            event.policy(),
-            EventPolicy::MustDeliver {
-                lane: EventLane::Control,
-            }
-        );
-    }
 }
 
 #[test]

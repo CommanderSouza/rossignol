@@ -43,13 +43,6 @@ fn base_draft() -> SettingsDraft {
 
         language: Language::English,
         animations: AnimationsConfig::default(),
-        lastfm_enabled: true,
-        lastfm_love_sync: true,
-        lastfm_session_key: String::new(),
-        lastfm_username: String::new(),
-        listenbrainz_enabled: true,
-        listenbrainz_token: String::new(),
-        scrobble_local_files: true,
         spotify_client_id: String::new(),
         spotify_redirect_port: String::new(),
         spotify_import_mode: SpotifyImportMode::FastPlaylist,
@@ -70,7 +63,6 @@ fn state_on(tab: SettingsTab, retro: bool) -> SettingsState {
         editing_text: false,
         text_cursor: TextCursor::default(),
         color_picker: None,
-        secret_restore: None,
         keymap: KeyMap::default(),
         mousemap: MouseMap::default(),
         capturing: None,
@@ -124,16 +116,7 @@ fn accounts_tab_sections_partition_its_fields() {
     let sections = SettingsTab::Accounts.sections();
     // Section counts must partition the field list exactly (the view walks them in lockstep).
     assert_eq!(sections.iter().map(|(_, n)| n).sum::<usize>(), f.len());
-    assert_eq!(f[0], Field::LastfmEnabled);
-    assert_eq!(Field::LastfmConnect.kind(), FieldKind::Button);
-    assert_eq!(Field::ListenBrainzToken.kind(), FieldKind::Text);
-    assert!(Field::ListenBrainzToken.is_secret());
-    // The connect row doubles as the status line: it must reflect the session state.
-    let mut d = base_draft();
-    assert!(d.value_display(Field::LastfmConnect).contains('↵'));
-    d.lastfm_session_key = "sk".to_owned();
-    d.lastfm_username = "listener".to_owned();
-    assert!(d.value_display(Field::LastfmConnect).contains("listener"));
+    assert_eq!(f[0], Field::SpotifyClientId);
 }
 
 #[test]
@@ -357,14 +340,12 @@ fn ai_tab_sections_cover_every_field() {
     let secs: usize = SettingsTab::Ai.sections().iter().map(|(_, n)| n).sum();
     assert_eq!(secs, SettingsTab::Ai.fields().len());
     assert_eq!(Field::AiEnabled.kind(), FieldKind::Toggle);
-    assert!(!Field::AiEnabled.is_secret());
     // Enabled by default in a fresh draft.
     assert_eq!(base_draft().value_display(Field::AiEnabled), "[x]");
 
-    // Curating mode + style are non-secret cycle fields; both default to DJAI / Balanced.
+    // Curating mode + style are cycle fields; both default to DJAI / Balanced.
 
     assert_eq!(Field::StreamingMode.kind(), FieldKind::Select);
-    assert!(!Field::StreamingMode.is_secret());
     assert_eq!(base_draft().value_display(Field::StreamingMode), "Balanced");
 }
 
@@ -460,13 +441,6 @@ fn apply_to_persists_every_settings_field() {
             pause_unfocused: false,
             ..Default::default()
         },
-        lastfm_enabled: false,
-        lastfm_love_sync: false,
-        lastfm_session_key: "sk-abc".to_owned(),
-        lastfm_username: "listener".to_owned(),
-        listenbrainz_enabled: true,
-        listenbrainz_token: "lb-tok".to_owned(),
-        scrobble_local_files: false,
         spotify_client_id: "  spotify-cid  ".to_owned(),
         spotify_redirect_port: "9333".to_owned(),
         spotify_import_mode: crate::config::SpotifyImportMode::StrictPlaylist,
@@ -530,13 +504,6 @@ fn apply_to_persists_every_settings_field() {
     assert_eq!(cfg.streaming.mode, StreamingMode::Discovery);
     // Curating mode = YT Native → the AI rerank flag persists as false.
     assert!(!cfg.streaming.ai.enabled);
-    assert_eq!(cfg.scrobble.lastfm.enabled, Some(false));
-    assert_eq!(cfg.scrobble.lastfm.love_sync, Some(false));
-    assert_eq!(cfg.scrobble.lastfm.session_key.as_deref(), Some("sk-abc"));
-    assert_eq!(cfg.scrobble.lastfm.username.as_deref(), Some("listener"));
-    assert_eq!(cfg.scrobble.listenbrainz.enabled, Some(true));
-    assert_eq!(cfg.scrobble.listenbrainz.token.as_deref(), Some("lb-tok"));
-    assert_eq!(cfg.scrobble.local_files, Some(false));
     assert_eq!(cfg.spotify.client_id.as_deref(), Some("spotify-cid"));
     assert_eq!(cfg.spotify.redirect_port, Some(9333));
     assert_eq!(

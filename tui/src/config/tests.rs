@@ -92,6 +92,16 @@ fn saved_config_with_a_recording_block_still_loads() {
 }
 
 #[test]
+fn saved_config_with_a_scrobble_block_still_loads() {
+    let old: Config = serde_json::from_str(
+        r#"{"volume": 55, "scrobble": {"local_files": true, "lastfm": {"enabled": true, "session_key": "sk", "love_sync": true}, "listenbrainz": {"token": "tok"}}}"#,
+    )
+    .unwrap();
+    assert_eq!(old.volume, 55);
+    assert!(!serde_json::to_string(&old).unwrap().contains("scrobble"));
+}
+
+#[test]
 fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
     // A config written by a build with a different album-art quality enum.
     // Under the old strict load this reset the entire file (and
@@ -283,22 +293,6 @@ fn json_round_trips() {
         keybindings: std::collections::BTreeMap::new(),
         mouse_bindings: std::collections::BTreeMap::new(),
         media_controls: Some(false),
-        scrobble: ScrobbleConfig {
-            lastfm: LastfmConfig {
-                enabled: Some(true),
-                session_key: Some("sk-123".to_owned()),
-                username: Some("listener".to_owned()),
-                love_sync: Some(false),
-                api_key: None,
-                api_secret: None,
-            },
-            listenbrainz: ListenBrainzConfig {
-                enabled: None,
-                token: Some("lb-token".to_owned()),
-                api_url: None,
-            },
-            local_files: Some(false),
-        },
         spotify: SpotifyConfig {
             client_id: Some("spotify-app-id".to_owned()),
             redirect_port: Some(9333),
@@ -362,15 +356,6 @@ fn json_round_trips() {
     assert_eq!(back.animations.radio_master, Some(false));
 
     assert_eq!(back.media_controls, Some(false));
-    assert_eq!(back.scrobble.lastfm.session_key.as_deref(), Some("sk-123"));
-    assert_eq!(back.scrobble.lastfm.username.as_deref(), Some("listener"));
-    assert_eq!(back.scrobble.lastfm.love_sync, Some(false));
-    assert_eq!(
-        back.scrobble.listenbrainz.token.as_deref(),
-        Some("lb-token")
-    );
-    assert_eq!(back.scrobble.local_files, Some(false));
-    assert!(back.scrobble.lastfm.is_active());
     assert_eq!(back.spotify.client_id.as_deref(), Some("spotify-app-id"));
     assert_eq!(back.effective_spotify_port(), 9333);
     assert_eq!(back.spotify.import_mode, SpotifyImportMode::StrictPlaylist);

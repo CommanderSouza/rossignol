@@ -402,7 +402,7 @@ impl BridgeRuntime {
         store_set: &mut OpenSubsonicStoreSet,
         owner_event_id: &str,
         kind: OpenSubsonicScrobbleKind,
-        track: crate::scrobble::service::ScrobbleTrack,
+        track: crate::scrobble::ScrobbleTrack,
     ) -> Result<(), ServiceError> {
         if !self.is_writable() {
             return Err(ServiceError::InvalidSetup);
@@ -447,7 +447,7 @@ impl BridgeRuntime {
         &self,
         store_set: &mut OpenSubsonicStoreSet,
         owner_event_id: &str,
-        track: crate::scrobble::service::ScrobbleTrack,
+        track: crate::scrobble::ScrobbleTrack,
     ) -> Result<(), ServiceError> {
         if !self.is_writable() {
             return Err(ServiceError::InvalidSetup);

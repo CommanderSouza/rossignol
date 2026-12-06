@@ -148,12 +148,6 @@ impl Field {
             | Field::AnimBorderChase
             | Field::AnimBorder => "Runs on the player while a track plays.",
             Field::AnimVisualizer => "Show a live spectrum of desktop audio on Now Playing (Cava).",
-            Field::LastfmEnabled => "Send finished tracks to your Last.fm profile.",
-            Field::LastfmConnect => "Sign in through the browser, or disconnect this account.",
-            Field::LastfmLoveSync => "Liking a track here also loves it on Last.fm.",
-            Field::ListenBrainzEnabled => "Send finished tracks to ListenBrainz.",
-            Field::ListenBrainzToken => "Your user token from listenbrainz.org/settings.",
-            Field::ScrobbleLocalFiles => "Also scrobble local files that have a title and artist.",
             Field::SpotifyClientId => "Client ID of your own app from developer.spotify.com.",
             Field::SpotifyRedirectPort => {
                 "Local port for sign-in. It must match the redirect URI in your Spotify app."

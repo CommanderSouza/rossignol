@@ -14,7 +14,6 @@ impl Field {
             | Field::AudioMpvDevice
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
-            | Field::ListenBrainzToken
             | Field::SpotifyClientId
             | Field::SpotifyRedirectPort
             | Field::ThemeColor(_) => FieldKind::Text,
@@ -62,11 +61,7 @@ impl Field {
             | Field::AnimTimeGlow
             | Field::AnimProgressSparkle
             | Field::AnimBorderChase
-            | Field::AnimVisualizer
-            | Field::LastfmEnabled
-            | Field::LastfmLoveSync
-            | Field::ListenBrainzEnabled
-            | Field::ScrobbleLocalFiles => FieldKind::Toggle,
+            | Field::AnimVisualizer => FieldKind::Toggle,
             Field::Language
             | Field::StreamingSource
             | Field::EqPreset
@@ -87,7 +82,6 @@ impl Field {
             | Field::ResetKeybindings
             | Field::ResetAll
             | Field::AudioOutput
-            | Field::LastfmConnect
             | Field::SpotifyConnect
             | Field::SpotifyImport => FieldKind::Button,
         }
@@ -205,22 +199,11 @@ impl Field {
             Field::AnimProgressSparkle => "Playhead sparkles".to_owned(),
             Field::AnimBorderChase => "Border comet".to_owned(),
             Field::AnimVisualizer => "Audio spectrum".to_owned(),
-            Field::LastfmEnabled => "Scrobble to Last.fm".to_owned(),
-            Field::LastfmConnect => "Last.fm account".to_owned(),
-            Field::LastfmLoveSync => "Sync likes as loves".to_owned(),
-            Field::ListenBrainzEnabled => "Scrobble to ListenBrainz".to_owned(),
-            Field::ListenBrainzToken => "User token".to_owned(),
-            Field::ScrobbleLocalFiles => "Scrobble local files".to_owned(),
             Field::SpotifyClientId => "Client ID".to_owned(),
             Field::SpotifyRedirectPort => "Redirect port".to_owned(),
             Field::SpotifyConnect => "Spotify account".to_owned(),
             Field::SpotifyImportMode => "Spotify import mode".to_owned(),
             Field::SpotifyImport => "Import from Spotify…".to_owned(),
         }
-    }
-
-    /// Whether the field's value must be hidden when displayed (keys / tokens).
-    pub fn is_secret(self) -> bool {
-        matches!(self, Field::ListenBrainzToken)
     }
 }

@@ -184,7 +184,7 @@ fn run() -> Result<()> {
                 println!("Usage: {bin} [OPTIONS] [--] [AUDIO_FILE|FOLDER ...]");
                 println!("       {bin} -r <command>     Control a running instance");
                 println!("       {bin} daemon <command> Manage the headless music daemon");
-                println!("       {bin} auth <service>   Connect Last.fm / ListenBrainz / Spotify");
+                println!("       {bin} auth <service>   Connect Spotify");
                 println!(
                     "       {bin} transfer <cmd>   Import/export playlists (Spotify ↔ YTM ↔ files)"
                 );
@@ -225,8 +225,7 @@ fn run() -> Result<()> {
                 let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
                 std::process::exit(daemon::run_cli(&rest));
             }
-            // One-shot account connections (Last.fm approval flow, ListenBrainz token,
-            // Spotify PKCE) - usable without a terminal UI, e.g. for daemon-only setups.
+            // One-shot account connection (Spotify PKCE) - usable without a terminal UI.
             "auth" => {
                 let rest = collect_lossy_cli_args(std::env::args_os().skip(2));
                 if !initialize_cli_persistence(OneShotCommand::Auth, &rest) {

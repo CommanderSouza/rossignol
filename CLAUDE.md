@@ -25,7 +25,7 @@ the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher
   `keys.rs`, `mouse*.rs` input; per-area reducers (`player*.rs`, `library*.rs`, `search.rs`,
   `local*.rs`, `ai_reducer.rs`, `settings_reducer/`, `lyrics_control.rs`,
   `streaming_reducer.rs`, `media_reducer.rs`, `navigation.rs` for tab/music-source switching).
-  Tests live in `app/tests/` (helpers in `support.rs`).
+  Reducer tests live in `app/tests/` (helpers in `support.rs`).
 - `runtime/` + `runtime.rs` owner loop: runs `Cmd`s, talks to the actors, feeds results back
   as `Msg` (`runtime/dispatch.rs`).
 - `ui/` rendering: `ui/mod.rs` picks the screen, `ui/views/*` one file per screen (player, search,
@@ -95,4 +95,13 @@ Rust is not a pacman package, so put mise's cargo on PATH first.
   trailer given by the session. Do not push unless asked. Credit upstream projects in the README
   `## Credits` section when borrowing from them.
 - Tests use scratch folders and explicit paths, never real user data.
+- Test files: a source file never holds its tests. `foo.rs` declares `#[cfg(test)] mod tests;` and the
+  tests live in `foo/tests.rs` (for `mod.rs`, `lib.rs` and `main.rs` the file is `tests.rs` next to
+  it); extra test modules are `foo/<name>.rs`. No `#[path]` attributes, tests keep private access as
+  child modules. Integration tests are in `tui/tests/`.
+- Tests cover behaviour, not layout: queue and playback control, saving and loading with crash
+  safety, hotkeys and mouse bindings, streaming picks, search, downloads, MPRIS, config, the
+  single-instance hand-off. Do not add tests that pin rendered text, styling, widths or animation
+  frames, tests of private helpers already covered by a behaviour test, or large table fixtures; one
+  representative case per behaviour is enough. Remove test-only helpers when their last test goes.
 - Screenshots in the README come only from a demo-data run in a private headless session.

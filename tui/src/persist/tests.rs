@@ -197,36 +197,6 @@ fn journaled_snapshot_replays_and_clears() {
 }
 
 #[test]
-fn journaled_delete_supersedes_an_older_save_and_a_newer_save_supersedes_delete() {
-    #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
-    struct Tiny {
-        value: u8,
-    }
-
-    let dir = temp_dir("delete-intent");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("tiny.json");
-    let replace = |value| JournalIntent::Replace {
-        order: next_test_order().order,
-        kind: StoreKind::RomanizedTitles,
-        path: path.clone(),
-        bytes: serde_json::to_vec_pretty(&Tiny { value }).unwrap(),
-    };
-    write_journal_intent(&replace(7)).unwrap();
-    write_journal_intent(&JournalIntent::Delete {
-        order: next_test_order().order,
-        kind: StoreKind::RomanizedTitles,
-        path: path.clone(),
-    })
-    .unwrap();
-
-    write_journal_intent(&replace(9)).unwrap();
-
-    clear_store_journal(&path);
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-#[test]
 fn generationless_v1_latest_sidecar_remains_replayable() {
     #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
     struct Tiny {
@@ -380,7 +350,7 @@ fn torn_segment_does_not_masquerade_as_a_sequential_legacy_rollback() {
 }
 
 #[test]
-fn stale_journal_completion_cannot_replace_newer_delete_or_save() {
+fn stale_journal_completion_cannot_replace_a_newer_save() {
     #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
     struct Tiny {
         value: u8,
@@ -393,9 +363,9 @@ fn stale_journal_completion_cannot_replace_newer_delete_or_save() {
 
     let old_save_order = journal_order(10, 1);
     lock(&pending).insert(
-        StoreKind::RomanizedTitles,
+        StoreKind::Station,
         test_operation(
-            StoreKind::RomanizedTitles,
+            StoreKind::Station,
             old_save_order,
             None,
             Arc::new(|| Ok(())),
@@ -403,16 +373,16 @@ fn stale_journal_completion_cannot_replace_newer_delete_or_save() {
     );
     let old_save = JournalIntent::Replace {
         order: old_save_order,
-        kind: StoreKind::RomanizedTitles,
+        kind: StoreKind::Station,
         path: path.clone(),
         bytes: serde_json::to_vec_pretty(&Tiny { value: 3 }).unwrap(),
     };
-    let newer_delete_order = journal_order(20, 2);
+    let newer_save_order = journal_order(20, 2);
     lock(&pending).insert(
-        StoreKind::RomanizedTitles,
+        StoreKind::Station,
         test_operation(
-            StoreKind::RomanizedTitles,
-            newer_delete_order,
+            StoreKind::Station,
+            newer_save_order,
             None,
             Arc::new(|| Ok(())),
         ),
@@ -421,46 +391,9 @@ fn stale_journal_completion_cannot_replace_newer_delete_or_save() {
         write_journal_intent_if_current(&old_save, &pending).unwrap(),
         JournalAppend::Stale
     ));
-    write_journal_intent(&JournalIntent::Delete {
-        order: newer_delete_order,
-        kind: StoreKind::RomanizedTitles,
-        path: path.clone(),
-    })
-    .unwrap();
-
-    clear_store_journal(&path);
-    let old_delete_order = journal_order(30, 3);
-    lock(&pending).insert(
-        StoreKind::RomanizedTitles,
-        test_operation(
-            StoreKind::RomanizedTitles,
-            old_delete_order,
-            None,
-            Arc::new(|| Ok(())),
-        ),
-    );
-    let old_delete = JournalIntent::Delete {
-        order: old_delete_order,
-        kind: StoreKind::RomanizedTitles,
-        path: path.clone(),
-    };
-    let newer_save_order = journal_order(40, 4);
-    lock(&pending).insert(
-        StoreKind::RomanizedTitles,
-        test_operation(
-            StoreKind::RomanizedTitles,
-            newer_save_order,
-            None,
-            Arc::new(|| Ok(())),
-        ),
-    );
-    assert!(matches!(
-        write_journal_intent_if_current(&old_delete, &pending).unwrap(),
-        JournalAppend::Stale
-    ));
     write_journal_intent(&JournalIntent::Replace {
         order: newer_save_order,
-        kind: StoreKind::RomanizedTitles,
+        kind: StoreKind::Station,
         path: path.clone(),
         bytes: serde_json::to_vec_pretty(&Tiny { value: 9 }).unwrap(),
     })

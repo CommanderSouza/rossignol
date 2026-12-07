@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use serde::{Serialize, de::DeserializeOwned};
 
 use super::{
-    INTENT_SNAPSHOT_MAX_BYTES, JournalCandidate, JournalOperation, JournalOrder, StoreKind,
+    INTENT_SNAPSHOT_MAX_BYTES, JournalCandidate, JournalOrder, StoreKind,
     acquire_intent_lock_with_budget, read_journal_state, sha256_hex, sibling_path_from_record,
 };
 
@@ -281,7 +281,7 @@ pub(crate) fn remove_store_file(path: &Path) -> std::io::Result<bool> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
         Err(error) => return Err(error),
     };
-    // A committed delete journal record is a durability claim. Sync the parent after unlink (and
+    // Sync the parent after unlink (and
     // after an already-absent retry) before the caller is allowed to advance that commit frontier.
     crate::util::safe_fs::remove_private_file_durable(path)?;
     Ok(existed)
@@ -881,68 +881,56 @@ where
     let Some(candidate) = candidate else {
         return Ok(None);
     };
-    match &candidate.operation {
-        JournalOperation::Delete if kind == StoreKind::RomanizedTitles => {
-            tracing::info!(store = kind.label(), "replayed pending deletion intent");
-            Ok(Some(T::default()))
+    let JournalCandidate {
+        sidecar, sha256, ..
+    } = candidate;
+    let sidecar_path = sibling_path_from_record(path, sidecar).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("{} recovery journal names an invalid sidecar", kind.label()),
+        )
+    })?;
+    let cap = max_bytes.min(INTENT_SNAPSHOT_MAX_BYTES);
+    let snapshot_bytes = crate::util::safe_fs::read_no_symlink_limited(&sidecar_path, cap)
+        .map_err(|error| {
+            std::io::Error::new(
+                error.kind(),
+                format!(
+                    "could not verify {} recovery sidecar {}: {error}",
+                    kind.label(),
+                    sidecar_path.display()
+                ),
+            )
+        })?;
+    if sha256_hex(&snapshot_bytes) != *sha256 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("{} recovery sidecar checksum mismatch", kind.label()),
+        ));
+    }
+    match serde_json::from_slice::<T>(&snapshot_bytes) {
+        Ok(snapshot) => {
+            tracing::info!(store = kind.label(), "replayed pending persistence intent");
+            Ok(Some(snapshot))
         }
-        JournalOperation::Replace { sidecar, sha256 } => {
-            let sidecar_path = sibling_path_from_record(path, sidecar).ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!("{} recovery journal names an invalid sidecar", kind.label()),
-                )
-            })?;
-            let cap = max_bytes.min(INTENT_SNAPSHOT_MAX_BYTES);
-            let snapshot_bytes = crate::util::safe_fs::read_no_symlink_limited(&sidecar_path, cap)
-                .map_err(|error| {
+        Err(strict_error) => {
+            let value = serde_json::from_slice::<serde_json::Value>(&snapshot_bytes)
+                .map_err(|json_error| {
                     std::io::Error::new(
-                        error.kind(),
+                        std::io::ErrorKind::InvalidData,
                         format!(
-                            "could not verify {} recovery sidecar {}: {error}",
-                            kind.label(),
-                            sidecar_path.display()
+                            "{} recovery sidecar is not valid JSON after strict decode failed ({strict_error}): {json_error}",
+                            kind.label()
                         ),
                     )
                 })?;
-            if sha256_hex(&snapshot_bytes) != *sha256 {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!("{} recovery sidecar checksum mismatch", kind.label()),
-                ));
-            }
-            match serde_json::from_slice::<T>(&snapshot_bytes) {
-                Ok(snapshot) => {
-                    tracing::info!(store = kind.label(), "replayed pending persistence intent");
-                    Ok(Some(snapshot))
-                }
-                Err(strict_error) => {
-                    let value = serde_json::from_slice::<serde_json::Value>(&snapshot_bytes)
-                        .map_err(|json_error| {
-                            std::io::Error::new(
-                                std::io::ErrorKind::InvalidData,
-                                format!(
-                                    "{} recovery sidecar is not valid JSON after strict decode failed ({strict_error}): {json_error}",
-                                    kind.label()
-                                ),
-                            )
-                        })?;
-                    tracing::warn!(
-                        store = kind.label(),
-                        error = %strict_error,
-                        "recovering schema-drifted persistence intent field-by-field"
-                    );
-                    Ok(Some(crate::util::safe_fs::recover_lenient::<T>(value)))
-                }
-            }
+            tracing::warn!(
+                store = kind.label(),
+                error = %strict_error,
+                "recovering schema-drifted persistence intent field-by-field"
+            );
+            Ok(Some(crate::util::safe_fs::recover_lenient::<T>(value)))
         }
-        JournalOperation::Delete => Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!(
-                "{} recovery journal contains an unsupported delete intent",
-                kind.label()
-            ),
-        )),
     }
 }
 

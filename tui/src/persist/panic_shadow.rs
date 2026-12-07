@@ -7,7 +7,7 @@ pub(super) struct PanicShadowSealed;
 
 struct PanicShadowState {
     phase: PanicShadowPhase,
-    slots: [Option<PanicOwnedOperation>; 9],
+    slots: [Option<PanicOwnedOperation>; 8],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +110,7 @@ impl PanicShadow {
     /// Clean shutdown uses this after ordinary admission is sealed. Every returned Arc remains
     /// hook-owned until its write is confirmed and [`Self::clear_through`] retires it, so a timed
     /// out fallback can truthfully return while preserving recovery ownership.
-    pub(super) fn snapshot(&self) -> [Option<PanicOwnedOperation>; 9] {
+    pub(super) fn snapshot(&self) -> [Option<PanicOwnedOperation>; 8] {
         let state = self.state.read().unwrap_or_else(PoisonError::into_inner);
         std::array::from_fn(|index| state.slots[index].clone())
     }
@@ -119,7 +119,7 @@ impl PanicShadow {
     #[must_use = "only the first panic hook owns the sealed persistence frontier"]
     pub(super) fn seal_and_snapshot(
         &self,
-    ) -> Result<[Option<PanicOwnedOperation>; 9], PanicShadowSealed> {
+    ) -> Result<[Option<PanicOwnedOperation>; 8], PanicShadowSealed> {
         let mut state = self.state.write().unwrap_or_else(PoisonError::into_inner);
         if state.phase == PanicShadowPhase::Sealed {
             return Err(PanicShadowSealed);
@@ -129,7 +129,7 @@ impl PanicShadow {
     }
 
     #[cfg(test)]
-    pub(super) fn peek_for_test(&self) -> [Option<PanicOwnedOperation>; 9] {
+    pub(super) fn peek_for_test(&self) -> [Option<PanicOwnedOperation>; 8] {
         self.snapshot()
     }
 }
@@ -143,8 +143,7 @@ pub(super) const fn panic_slot(kind: StoreKind) -> usize {
         StoreKind::Config => 4,
         StoreKind::Playlists => 5,
         StoreKind::Station => 6,
-        StoreKind::RomanizedTitles => 7,
-        StoreKind::Session => 8,
+        StoreKind::Session => 7,
     }
 }
 

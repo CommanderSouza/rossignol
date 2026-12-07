@@ -108,7 +108,6 @@ pub enum StoreKind {
     Config,
     Playlists,
     Station,
-    RomanizedTitles,
     Session,
 }
 
@@ -122,13 +121,12 @@ impl StoreKind {
             StoreKind::Config => "config",
             StoreKind::Playlists => "playlists",
             StoreKind::Station => "station profile",
-            StoreKind::RomanizedTitles => "romanized title cache",
             StoreKind::Session => "session cache",
         }
     }
 
     fn user_visible_failure(self) -> bool {
-        !matches!(self, StoreKind::RomanizedTitles | StoreKind::Session)
+        !matches!(self, StoreKind::Session)
     }
 }
 
@@ -169,8 +167,6 @@ fn debounce(kind: StoreKind) -> Duration {
         StoreKind::Downloads | StoreKind::Config | StoreKind::Playlists | StoreKind::Station => {
             Duration::from_millis(500)
         }
-        // Pure display cache, fully rebuildable — lazy is fine.
-        StoreKind::RomanizedTitles => Duration::from_secs(3),
         // Only sent at quit, where flush() drains immediately anyway.
         StoreKind::Session => Duration::ZERO,
     }
@@ -191,22 +187,12 @@ enum JournalIntent {
         path: PathBuf,
         bytes: Vec<u8>,
     },
-    /// Production no longer deletes stores; tests write delete journals to cover recovery of
-    /// the ones an older build may have left behind.
-    #[cfg(test)]
-    Delete {
-        order: JournalOrder,
-        kind: StoreKind,
-        path: PathBuf,
-    },
 }
 
 impl JournalIntent {
     fn order(&self) -> JournalOrder {
         match self {
             Self::Replace { order, .. } => *order,
-            #[cfg(test)]
-            Self::Delete { order, .. } => *order,
         }
     }
 }
@@ -457,8 +443,6 @@ impl JournalIntent {
     fn kind(&self) -> StoreKind {
         match self {
             Self::Replace { kind, .. } => *kind,
-            #[cfg(test)]
-            Self::Delete { kind, .. } => *kind,
         }
     }
 }
@@ -470,15 +454,10 @@ enum JournalAppend {
 }
 
 #[derive(Clone)]
-enum JournalOperation {
-    Replace { sidecar: String, sha256: String },
-    Delete,
-}
-
-#[derive(Clone)]
 struct JournalCandidate {
     order: Option<JournalOrder>,
-    operation: JournalOperation,
+    sidecar: String,
+    sha256: String,
     raw_line: String,
 }
 
@@ -549,8 +528,6 @@ fn write_journal_intent_if_current(
 fn intent_kind_path(intent: &JournalIntent) -> (StoreKind, &Path) {
     match intent {
         JournalIntent::Replace { kind, path, .. } => (*kind, path),
-        #[cfg(test)]
-        JournalIntent::Delete { kind, path, .. } => (*kind, path),
     }
 }
 
@@ -589,17 +566,6 @@ fn prepare_journal_record(intent: &JournalIntent) -> std::io::Result<PreparedJou
                 }),
                 created_sidecar: created.then_some(sidecar_path),
             })
-        }
-        #[cfg(test)]
-        JournalIntent::Delete { .. } => {
-            Ok(PreparedJournalRecord::without_sidecar(serde_json::json!({
-                "v": 1,
-                "op": "delete",
-                "kind": kind.label(),
-                "generation": generation,
-                "process_epoch": process_epoch,
-                "sequence": sequence,
-            })))
         }
     }
 }
@@ -793,13 +759,10 @@ fn cleanup_journal_sidecars_after_ambiguous_write_locked(
 }
 
 fn candidate_sidecar(state: &JournalState) -> Option<&str> {
-    state.candidate.as_ref().and_then(|candidate| {
-        if let JournalOperation::Replace { sidecar, .. } = &candidate.operation {
-            Some(sidecar.as_str())
-        } else {
-            None
-        }
-    })
+    state
+        .candidate
+        .as_ref()
+        .map(|candidate| candidate.sidecar.as_str())
 }
 
 #[cfg(test)]
@@ -982,19 +945,17 @@ fn parse_journal_event(kind: StoreKind, line: &str) -> Option<ParsedJournalEvent
     if declares_order && order.is_none() {
         return None;
     }
-    let operation = match record.get("op").and_then(|value| value.as_str()) {
+    match record.get("op").and_then(|value| value.as_str()) {
         Some("commit") => return order.map(ParsedJournalEvent::Commit),
-        Some("replace") => {
-            let sidecar = record.get("sidecar")?.as_str()?.to_owned();
-            let sha256 = record.get("sha256")?.as_str()?.to_owned();
-            JournalOperation::Replace { sidecar, sha256 }
-        }
-        Some("delete") => JournalOperation::Delete,
+        Some("replace") => {}
         _ => return None,
-    };
+    }
+    let sidecar = record.get("sidecar")?.as_str()?.to_owned();
+    let sha256 = record.get("sha256")?.as_str()?.to_owned();
     Some(ParsedJournalEvent::Candidate(JournalCandidate {
         order,
-        operation,
+        sidecar,
+        sha256,
         raw_line: line.to_owned(),
     }))
 }

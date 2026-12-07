@@ -37,10 +37,6 @@ impl Snapshot {
 }
 
 /// Private thread-shareable form of the public admission API.
-///
-/// `RomanizeCache` carries a render-only `RefCell` scratch buffer, so moving that public payload
-/// directly behind `Arc` would make every snapshot non-`Sync`. Admission moves only its serialized
-/// `entries` state into a DTO; every other variant is moved unchanged without cloning.
 pub(super) enum OwnedSnapshot {
     PersonalState(Box<crate::personal_state::PersonalStateCommit>),
     Library(Arc<crate::library::Library>),

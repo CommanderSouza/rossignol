@@ -9,9 +9,9 @@ const PROPERTY_SEEDS: u64 = 512;
 const MAX_TRACE_EVENTS: usize = 96;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum OperationView {
-    Replace { sidecar: String, sha256: String },
-    Delete,
+struct OperationView {
+    sidecar: String,
+    sha256: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,17 +82,13 @@ enum GeneratedEvent {
     Blank,
 }
 
-fn operation_view(seed: u64, step: usize, replace: bool) -> OperationView {
-    if replace {
-        OperationView::Replace {
-            sidecar: format!("config.json.intent.model-{seed}-{step}.json"),
-            sha256: format!(
-                "{:064x}",
-                seed.rotate_left((step % 64) as u32) ^ step as u64
-            ),
-        }
-    } else {
-        OperationView::Delete
+fn operation_view(seed: u64, step: usize) -> OperationView {
+    OperationView {
+        sidecar: format!("config.json.intent.model-{seed}-{step}.json"),
+        sha256: format!(
+            "{:064x}",
+            seed.rotate_left((step % 64) as u32) ^ step as u64
+        ),
     }
 }
 
@@ -109,20 +105,13 @@ fn render_operation(
     order: Option<JournalOrder>,
     operation: &OperationView,
 ) -> String {
-    let mut record = match operation {
-        OperationView::Replace { sidecar, sha256 } => serde_json::json!({
-            "v": 1,
-            "op": "replace",
-            "kind": kind.label(),
-            "sidecar": sidecar,
-            "sha256": sha256,
-        }),
-        OperationView::Delete => serde_json::json!({
-            "v": 1,
-            "op": "delete",
-            "kind": kind.label(),
-        }),
-    };
+    let mut record = serde_json::json!({
+        "v": 1,
+        "op": "replace",
+        "kind": kind.label(),
+        "sidecar": operation.sidecar,
+        "sha256": operation.sha256,
+    });
     if let Some(order) = order {
         let object = record
             .as_object_mut()
@@ -184,19 +173,25 @@ fn render_event(kind: StoreKind, event: &GeneratedEvent) -> String {
         GeneratedEvent::Invalid(InvalidLine::TornJson) => "{\"v\":1".to_owned(),
         GeneratedEvent::Invalid(InvalidLine::WrongVersion) => serde_json::json!({
             "v": 2,
-            "op": "delete",
+            "op": "replace",
+            "sidecar": "invalid-line.json",
+            "sha256": format!("{:064x}", 0),
             "kind": kind.label(),
         })
         .to_string(),
         GeneratedEvent::Invalid(InvalidLine::WrongKind) => serde_json::json!({
             "v": 1,
-            "op": "delete",
+            "op": "replace",
+            "sidecar": "invalid-line.json",
+            "sha256": format!("{:064x}", 0),
             "kind": StoreKind::Library.label(),
         })
         .to_string(),
         GeneratedEvent::Invalid(InvalidLine::IncompleteOrder) => serde_json::json!({
             "v": 1,
-            "op": "delete",
+            "op": "replace",
+            "sidecar": "invalid-line.json",
+            "sha256": format!("{:064x}", 0),
             "kind": kind.label(),
             "generation": generation_hex(JournalGeneration([0x5a; 16])),
             "process_epoch": "7",
@@ -222,7 +217,7 @@ fn generated_trace(seed: u64) -> Vec<GeneratedEvent> {
             match rng.usize(0..14) {
                 0..=2 => GeneratedEvent::OrderedCandidate(CandidateView {
                     order: Some(order),
-                    operation: operation_view(seed, step, rng.bool()),
+                    operation: operation_view(seed, step),
                 }),
                 3 => GeneratedEvent::TransitionalCandidate(CandidateView {
                     order: Some(JournalOrder {
@@ -230,10 +225,10 @@ fn generated_trace(seed: u64) -> Vec<GeneratedEvent> {
                         sequence: order.sequence,
                         generation: order.generation,
                     }),
-                    operation: operation_view(seed, step, rng.bool()),
+                    operation: operation_view(seed, step),
                 }),
                 4..=5 => GeneratedEvent::Commit(order),
-                6..=7 => GeneratedEvent::LegacyCandidate(operation_view(seed, step, rng.bool())),
+                6..=7 => GeneratedEvent::LegacyCandidate(operation_view(seed, step)),
                 8 => GeneratedEvent::Invalid(InvalidLine::TornJson),
                 9 => GeneratedEvent::Invalid(InvalidLine::WrongVersion),
                 10 => GeneratedEvent::Invalid(InvalidLine::WrongKind),
@@ -330,12 +325,9 @@ fn implementation_state(state: &JournalState) -> ProtocolState {
         committed_through: state.committed_through,
         candidate: state.candidate.as_ref().map(|candidate| CandidateView {
             order: candidate.order,
-            operation: match &candidate.operation {
-                JournalOperation::Replace { sidecar, sha256 } => OperationView::Replace {
-                    sidecar: sidecar.clone(),
-                    sha256: sha256.clone(),
-                },
-                JournalOperation::Delete => OperationView::Delete,
+            operation: OperationView {
+                sidecar: candidate.sidecar.clone(),
+                sha256: candidate.sha256.clone(),
             },
         }),
     }
@@ -481,7 +473,7 @@ fn generated_journal_traces_match_the_reference_model_and_compact_safely() {
         } else {
             GeneratedEvent::OrderedCandidate(CandidateView {
                 order: Some(journal_order_in_epoch(6, u128::from(seed % 41), 0xe2)),
-                operation: operation_view(seed, MAX_TRACE_EVENTS, seed % 2 == 0),
+                operation: operation_view(seed, MAX_TRACE_EVENTS),
             })
         };
         let mut appended_events = events.clone();
@@ -504,10 +496,7 @@ fn generated_journal_traces_match_the_reference_model_and_compact_safely() {
 }
 
 #[derive(Clone, Copy, Debug)]
-enum CandidateSpec {
-    Replace(u8),
-    Delete,
-}
+struct CandidateSpec(u8);
 
 #[derive(Clone, Copy, Debug)]
 enum InitialJournal {
@@ -540,44 +529,29 @@ struct TinyState {
     value: u8,
 }
 
-fn payload(spec: CandidateSpec) -> Option<Vec<u8>> {
-    match spec {
-        CandidateSpec::Replace(value) => {
-            Some(serde_json::to_vec(&TinyState { value }).expect("serialize test state"))
-        }
-        CandidateSpec::Delete => None,
-    }
+fn payload(spec: CandidateSpec) -> Vec<u8> {
+    serde_json::to_vec(&TinyState { value: spec.0 }).expect("serialize test state")
 }
 
 fn candidate_intent(spec: CandidateSpec, order: JournalOrder, path: &Path) -> JournalIntent {
-    match payload(spec) {
-        Some(bytes) => JournalIntent::Replace {
-            order,
-            kind: StoreKind::RomanizedTitles,
-            path: path.to_path_buf(),
-            bytes,
-        },
-        None => JournalIntent::Delete {
-            order,
-            kind: StoreKind::RomanizedTitles,
-            path: path.to_path_buf(),
-        },
+    JournalIntent::Replace {
+        order,
+        kind: StoreKind::Station,
+        path: path.to_path_buf(),
+        bytes: payload(spec),
     }
 }
 
 fn candidate_view_for(spec: CandidateSpec, order: JournalOrder, path: &Path) -> CandidateView {
-    let operation = match payload(spec) {
-        Some(bytes) => OperationView::Replace {
-            sidecar: unique_intent_sidecar_path(path, order)
-                .and_then(|sidecar| {
-                    sidecar
-                        .file_name()
-                        .map(|name| name.to_string_lossy().into())
-                })
-                .expect("test order produces a sidecar path"),
-            sha256: sha256_hex(&bytes),
-        },
-        None => OperationView::Delete,
+    let operation = OperationView {
+        sidecar: unique_intent_sidecar_path(path, order)
+            .and_then(|sidecar| {
+                sidecar
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into())
+            })
+            .expect("test order produces a sidecar path"),
+        sha256: sha256_hex(&payload(spec)),
     };
     CandidateView {
         order: Some(order),
@@ -641,7 +615,7 @@ fn prepare_incoming(
                 .expect("prepare incoming candidate")
         }
         IncomingRecord::Commit => {
-            PreparedJournalRecord::without_sidecar(commit_record(StoreKind::RomanizedTitles, order))
+            PreparedJournalRecord::without_sidecar(commit_record(StoreKind::Station, order))
         }
     }
 }
@@ -653,7 +627,7 @@ fn retry_incoming(incoming: IncomingRecord, order: JournalOrder, path: &Path) {
                 .expect("candidate retry converges");
         }
         IncomingRecord::Commit => {
-            commit_journal_generation(StoreKind::RomanizedTitles, path, order)
+            commit_journal_generation(StoreKind::Station, path, order)
                 .expect("commit retry converges");
         }
     }
@@ -663,15 +637,12 @@ fn referenced_sidecars(state: &ProtocolState) -> BTreeSet<String> {
     state
         .candidate
         .iter()
-        .filter_map(|candidate| match &candidate.operation {
-            OperationView::Replace { sidecar, .. } => Some(sidecar.clone()),
-            OperationView::Delete => None,
-        })
+        .map(|candidate| candidate.operation.sidecar.clone())
         .collect()
 }
 
 fn assert_replayable(path: &Path, state: &ProtocolState) {
-    if let Some(OperationView::Replace { sidecar, sha256 }) = state
+    if let Some(OperationView { sidecar, sha256 }) = state
         .candidate
         .as_ref()
         .map(|candidate| &candidate.operation)
@@ -685,7 +656,7 @@ fn assert_replayable(path: &Path, state: &ProtocolState) {
 
 fn assert_referenced_sidecar_available(path: &Path, state: &ProtocolState) {
     let Some(CandidateView {
-        operation: OperationView::Replace { sidecar, sha256 },
+        operation: OperationView { sidecar, sha256 },
         ..
     }) = &state.candidate
     else {
@@ -726,7 +697,7 @@ fn seed_initial_journal(initial: InitialJournal, path: &Path) {
                 &serde_json::json!({
                     "v": 1,
                     "op": "replace",
-                    "kind": StoreKind::RomanizedTitles.label(),
+                    "kind": StoreKind::Station.label(),
                     "sidecar": sidecar.file_name().unwrap().to_string_lossy(),
                     "sha256": sha256_hex(&bytes),
                 }),
@@ -734,15 +705,15 @@ fn seed_initial_journal(initial: InitialJournal, path: &Path) {
             .unwrap();
         }
         InitialJournal::FrontierOnly => {
-            commit_journal_generation(StoreKind::RomanizedTitles, path, frontier)
+            commit_journal_generation(StoreKind::Station, path, frontier)
                 .expect("seed committed frontier");
         }
         InitialJournal::FrontierAndCandidate => {
-            commit_journal_generation(StoreKind::RomanizedTitles, path, frontier)
+            commit_journal_generation(StoreKind::Station, path, frontier)
                 .expect("seed committed frontier");
             let candidate = journal_order_in_epoch(4, 30, 0x42);
             write_journal_intent(&candidate_intent(
-                CandidateSpec::Replace(1),
+                CandidateSpec(1),
                 candidate,
                 path,
             ))
@@ -894,15 +865,13 @@ fn assert_failed_base_write_remains_pending(
 fn journal_publish_fault_matrix_preserves_all_recoverable_frontiers() {
     let mut case = 0_u64;
     for initial in [
-        InitialJournal::Ordered(CandidateSpec::Replace(1)),
-        InitialJournal::Ordered(CandidateSpec::Delete),
+        InitialJournal::Ordered(CandidateSpec(1)),
         InitialJournal::LegacyReplace,
         InitialJournal::FrontierOnly,
         InitialJournal::FrontierAndCandidate,
     ] {
         for incoming in [
-            IncomingRecord::Candidate(CandidateSpec::Replace(2)),
-            IncomingRecord::Candidate(CandidateSpec::Delete),
+            IncomingRecord::Candidate(CandidateSpec(2)),
             IncomingRecord::Commit,
         ] {
             for (sequence, marker) in [(10_u128, 0x31_u8), (40, 0x51)] {
@@ -912,10 +881,10 @@ fn journal_publish_fault_matrix_preserves_all_recoverable_frontiers() {
                     clear_startup_recovery_error_for_test();
                     let directory = temp_dir(&format!("protocol-fault-{case}"));
                     std::fs::create_dir_all(&directory).unwrap();
-                    let path = directory.join("romanized.json");
+                    let path = directory.join("store.json");
                     seed_initial_journal(initial, &path);
                     let before = implementation_state(
-                        &read_journal_state(StoreKind::RomanizedTitles, &path).unwrap(),
+                        &read_journal_state(StoreKind::Station, &path).unwrap(),
                     );
                     let journal_path = intent_journal_path(&path).unwrap();
                     let before_journal = std::fs::read(&journal_path).unwrap();
@@ -926,7 +895,7 @@ fn journal_publish_fault_matrix_preserves_all_recoverable_frontiers() {
                         let _lock = acquire_intent_lock(&path).unwrap();
                         let record = prepare_incoming(incoming, incoming_order, &path);
                         let error = replace_journal_with_record_locked_by(
-                            StoreKind::RomanizedTitles,
+                            StoreKind::Station,
                             &path,
                             &record,
                             |journal_path, bytes| match fault {
@@ -950,7 +919,7 @@ fn journal_publish_fault_matrix_preserves_all_recoverable_frontiers() {
                     }
 
                     let observed = implementation_state(
-                        &read_journal_state(StoreKind::RomanizedTitles, &path).unwrap(),
+                        &read_journal_state(StoreKind::Station, &path).unwrap(),
                     );
                     let observed_journal = std::fs::read(&journal_path).unwrap();
                     let expected_observed = match fault {
@@ -987,7 +956,7 @@ fn journal_publish_fault_matrix_preserves_all_recoverable_frontiers() {
                         .chain(referenced_sidecars(&observed))
                         .collect::<BTreeSet<_>>();
                     assert_eq!(
-                        intent_sidecar_count(&directory, "romanized.json"),
+                        intent_sidecar_count(&directory, "store.json"),
                         ambiguous_sidecars.len(),
                         "ambiguous publication retained the wrong sidecar set"
                     );
@@ -996,12 +965,12 @@ fn journal_publish_fault_matrix_preserves_all_recoverable_frontiers() {
 
                     retry_incoming(incoming, incoming_order, &path);
                     let settled = implementation_state(
-                        &read_journal_state(StoreKind::RomanizedTitles, &path).unwrap(),
+                        &read_journal_state(StoreKind::Station, &path).unwrap(),
                     );
                     assert_eq!(settled, desired, "retry did not converge");
                     assert_replayable(&path, &settled);
                     assert_eq!(
-                        intent_sidecar_count(&directory, "romanized.json"),
+                        intent_sidecar_count(&directory, "store.json"),
                         referenced_sidecars(&settled).len(),
                         "confirmed retry did not reclaim obsolete sidecars"
                     );

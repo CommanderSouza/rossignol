@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use super::*;
 
-const ALL_STORES: [persist::StoreKind; 9] = [
+const ALL_STORES: [persist::StoreKind; 8] = [
     persist::StoreKind::PersonalState,
     persist::StoreKind::Library,
     persist::StoreKind::Signals,
@@ -14,7 +14,6 @@ const ALL_STORES: [persist::StoreKind; 9] = [
     persist::StoreKind::Config,
     persist::StoreKind::Playlists,
     persist::StoreKind::Station,
-    persist::StoreKind::RomanizedTitles,
     persist::StoreKind::Session,
 ];
 

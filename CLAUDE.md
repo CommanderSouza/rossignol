@@ -42,7 +42,12 @@ the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher
 - `download.rs`, `downloads.rs` yt-dlp + ffmpeg downloads into `~/Music/_downloads/`;
   `sponsorblock.rs`.
 - `config.rs` + `config/` user config (serde, tolerant); `settings.rs` + `settings/` the Settings
-  form fields and tabs; `keymap/` actions (`metadata.rs`), default chords (`defaults.rs`), parsing.
+  form fields, laid out as the General, Playback and DJAI sections of one scrolling page (no
+  tabs); `keymap/` actions (`metadata.rs`) and the fixed chord table (`defaults.rs`). Hotkeys and
+  mouse gestures are not configurable: no rebinding UI, no `keybindings` config key.
+- `ui/views/sidebar.rs` the numbered left-hand list shared by Collection (`library.rs`) and the
+  Local Library (`local.rs`): 18 columns from 72 columns up, Tab swaps focus between sidebar and
+  list, number keys and clicks pick an entry.
 - Persistence: `persist.rs` + `persist/` journaled writes and recovery; `library.rs`, `playlists.rs`,
   `signals.rs`, `session.rs`, `personal_state/` (single-device ledger behind history, likes, playlists, bookmarks, resume points, DJ presets),
   `paths.rs` (config/data/cache dirs).
@@ -82,7 +87,7 @@ Rust is not a pacman package, so put mise's cargo on PATH first.
   and `.rossignol.json`, the crate is `rossignol-core`. The upstream name appears only in the README
   Credits, the About card ("Based on") and `LICENSE.yututui` in the package.
 - One way to do each thing: a removed option leaves no setting, config key, UI row, help text,
-  keymap action, test or code path behind (fixed behavior: always-on mouse, album art at 768 px,
+  keymap action, test or code path behind (fixed behavior: hotkeys and right-click gestures, always-on mouse, album art at 768 px,
   OS media controls, wheel volume; no crossfade, no audio backend choice, no long-form seek cache).
 - Keep Windows Terminal detection (`WT_SESSION`, Win32 input mode); it is used under WSL.
 - Deleting a feature means deleting its code, settings, keymap actions, help text, docs and tests.
@@ -100,7 +105,7 @@ Rust is not a pacman package, so put mise's cargo on PATH first.
   it); extra test modules are `foo/<name>.rs`. No `#[path]` attributes, tests keep private access as
   child modules. Integration tests are in `tui/tests/`.
 - Tests cover behaviour, not layout: queue and playback control, saving and loading with crash
-  safety, hotkeys and mouse bindings, streaming picks, search, downloads, MPRIS, config, the
+  safety, hotkeys, streaming picks, search, downloads, MPRIS, config, the
   single-instance hand-off. Do not add tests that pin rendered text, styling, widths or animation
   frames, tests of private helpers already covered by a behaviour test, or large table fixtures; one
   representative case per behaviour is enough. Remove test-only helpers when their last test goes.

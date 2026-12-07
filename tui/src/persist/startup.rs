@@ -183,7 +183,10 @@ mod tests {
             "op": "replace",
             "kind": crate::persist::StoreKind::Station.label(),
             "sidecar": missing_sidecar,
-            "sha256": "00"
+            "sha256": "00",
+            "generation": "5a".repeat(16),
+            "process_epoch": "1",
+            "sequence": "1",
         });
         std::fs::write(&journal, format!("{record}\n")).unwrap();
         let before = snapshot_without_lock_files(&directory);

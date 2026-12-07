@@ -160,8 +160,6 @@ mod tests {
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
-    use sha2::{Digest, Sha256};
-
     use super::*;
 
     const TEST_SYNC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -234,13 +232,6 @@ mod tests {
             }
             None => true,
         }
-    }
-
-    fn sha256_hex(bytes: &[u8]) -> String {
-        Sha256::digest(bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
     }
 
     fn assert_failed_replay_install_is_retryable(name: &str, visible_before_error: bool) {
@@ -536,55 +527,6 @@ mod tests {
         assert_eq!(record_order(&records[0]), newer_order);
         assert!(!newer_sidecar.exists());
         assert!(!crate::persist::test_journal_exists(&path));
-
-        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
-    }
-
-    #[test]
-    fn failed_legacy_replay_keeps_exact_record_until_successful_install() {
-        let path = temp_path("legacy-retry");
-        let mut base = serde_json::to_value(Config::default()).unwrap();
-        base["volume"] = serde_json::json!(11);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        safe_fs::write_private_atomic_json(&path, &base).unwrap();
-
-        let mut pending = base.clone();
-        pending["volume"] = serde_json::json!(67);
-        pending["unknown_legacy"] = serde_json::json!({"keep": true});
-        let pending_bytes = serde_json::to_vec_pretty(&pending).unwrap();
-        let sidecar = sibling(&path, ".intent.latest.json");
-        safe_fs::write_private_atomic(&sidecar, &pending_bytes).unwrap();
-        let record = serde_json::json!({
-            "v": 1,
-            "op": "replace",
-            "kind": "config",
-            "sidecar": sidecar.file_name().unwrap().to_str().unwrap(),
-            "sha256": sha256_hex(&pending_bytes),
-        });
-        let journal = format!("{record}\n").into_bytes();
-        safe_fs::write_private_atomic(&journal_path(&path), &journal).unwrap();
-
-        let recovered = recover_value_with_writer(
-            crate::persist::begin_config_recovery(&path),
-            base.clone(),
-            InstallPolicy::IfChanged,
-            |_, _| Err(std::io::Error::other("injected legacy install failure")),
-        );
-        assert_eq!(recovered.volume, 67);
-        assert_eq!(std::fs::read(journal_path(&path)).unwrap(), journal);
-        assert_eq!(std::fs::read(&sidecar).unwrap(), pending_bytes);
-
-        let recovered = recover_value(
-            crate::persist::begin_config_recovery(&path),
-            base,
-            InstallPolicy::IfChanged,
-        );
-        assert_eq!(recovered.volume, 67);
-        let installed: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(installed, pending);
-        assert!(!journal_path(&path).exists());
-        assert!(!sidecar.exists());
 
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }

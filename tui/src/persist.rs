@@ -455,7 +455,7 @@ enum JournalAppend {
 
 #[derive(Clone)]
 struct JournalCandidate {
-    order: Option<JournalOrder>,
+    order: JournalOrder,
     sidecar: String,
     sha256: String,
     raw_line: String,
@@ -541,8 +541,7 @@ fn prepare_journal_record(intent: &JournalIntent) -> std::io::Result<PreparedJou
     // Keep the original v1/op/kind/sidecar/sha256 shape and add ordering fields. A rolled-back
     // reader can replay immutable sidecars and simply ignores `commit` records. Concurrent old
     // and new binaries are not a supported coordination mode because the old binary does not
-    // take this advisory lock. A complete generation-less record on an otherwise clean segment
-    // after the ordered frontier is treated as a sequential rollback boundary.
+    // take this advisory lock.
     match intent {
         JournalIntent::Replace { bytes, .. } => {
             let sidecar_path = unique_intent_sidecar_path(path, order)
@@ -642,18 +641,17 @@ fn verify_intent_state(state: &JournalState, order: JournalOrder) -> std::io::Re
     if state
         .candidate
         .as_ref()
-        .is_some_and(|candidate| candidate.order == Some(order))
+        .is_some_and(|candidate| candidate.order == order)
     {
         return Ok(IntentState::Current);
     }
     if state
         .committed_through
         .is_some_and(|frontier| frontier >= order)
-        || state.candidate.as_ref().is_some_and(|candidate| {
-            candidate
-                .order
-                .is_none_or(|candidate_order| candidate_order > order)
-        })
+        || state
+            .candidate
+            .as_ref()
+            .is_some_and(|candidate| candidate.order > order)
     {
         return Ok(IntentState::Superseded);
     }
@@ -854,11 +852,6 @@ fn intent_journal_path(path: &Path) -> Option<PathBuf> {
     sibling_with_suffix(path, ".intent.jsonl")
 }
 
-#[cfg(test)]
-fn intent_sidecar_path(path: &Path) -> Option<PathBuf> {
-    sibling_with_suffix(path, ".intent.latest.json")
-}
-
 fn unique_intent_sidecar_path(path: &Path, order: JournalOrder) -> Option<PathBuf> {
     sibling_with_suffix(
         path,
@@ -890,32 +883,18 @@ fn sibling_path_from_record(path: &Path, name: &str) -> Option<PathBuf> {
 
 fn parse_journal_order(record: &serde_json::Value) -> Option<JournalOrder> {
     let generation = JournalGeneration::from_hex(record.get("generation")?.as_str()?)?;
-    if let (Some(process_epoch), Some(sequence)) =
-        (record.get("process_epoch"), record.get("sequence"))
-    {
-        let process_epoch = process_epoch
-            .as_str()
-            .and_then(|value| value.parse().ok())
-            .or_else(|| process_epoch.as_u64())?;
-        let sequence = sequence
-            .as_str()
-            .and_then(|value| value.parse().ok())
-            .or_else(|| sequence.as_u64().map(u128::from))?;
-        return Some(JournalOrder {
-            process_epoch,
-            sequence,
-            generation,
-        });
-    }
-    // Transitional development records used wall-clock nanos. Keep them replayable below every
-    // durable process epoch; no released reader depended on this ordering field.
-    let accepted = record.get("accepted_unix_nanos")?;
-    let sequence = accepted
+    let process_epoch = record.get("process_epoch")?;
+    let sequence = record.get("sequence")?;
+    let process_epoch = process_epoch
         .as_str()
         .and_then(|value| value.parse().ok())
-        .or_else(|| accepted.as_u64().map(u128::from))?;
+        .or_else(|| process_epoch.as_u64())?;
+    let sequence = sequence
+        .as_str()
+        .and_then(|value| value.parse().ok())
+        .or_else(|| sequence.as_u64().map(u128::from))?;
     Some(JournalOrder {
-        process_epoch: 0,
+        process_epoch,
         sequence,
         generation,
     })
@@ -933,20 +912,9 @@ fn parse_journal_event(kind: StoreKind, line: &str) -> Option<ParsedJournalEvent
     {
         return None;
     }
-    let order = parse_journal_order(&record);
-    let declares_order = [
-        "generation",
-        "process_epoch",
-        "sequence",
-        "accepted_unix_nanos",
-    ]
-    .iter()
-    .any(|field| record.get(field).is_some());
-    if declares_order && order.is_none() {
-        return None;
-    }
+    let order = parse_journal_order(&record)?;
     match record.get("op").and_then(|value| value.as_str()) {
-        Some("commit") => return order.map(ParsedJournalEvent::Commit),
+        Some("commit") => return Some(ParsedJournalEvent::Commit(order)),
         Some("replace") => {}
         _ => return None,
     }
@@ -962,58 +930,30 @@ fn parse_journal_event(kind: StoreKind, line: &str) -> Option<ParsedJournalEvent
 
 fn parse_journal_state(kind: StoreKind, text: &str) -> JournalState {
     let mut committed_through = None;
-    let mut latest_ordered: Option<JournalCandidate> = None;
-    let mut latest_legacy: Option<(usize, JournalCandidate)> = None;
-    let mut latest_ordered_line = None;
-    let mut invalid_after_latest_ordered = false;
-    for (line_index, line) in text.lines().enumerate() {
+    let mut latest: Option<JournalCandidate> = None;
+    for line in text.lines() {
         if line.trim().is_empty() {
             continue;
         }
-        let Some(event) = parse_journal_event(kind, line) else {
-            if latest_ordered_line.is_some() {
-                invalid_after_latest_ordered = true;
-            }
-            continue;
-        };
-        match event {
-            ParsedJournalEvent::Commit(order) => {
-                latest_ordered_line = Some(line_index);
-                invalid_after_latest_ordered = false;
+        match parse_journal_event(kind, line) {
+            None => {}
+            Some(ParsedJournalEvent::Commit(order)) => {
                 committed_through = Some(
                     committed_through.map_or(order, |current: JournalOrder| current.max(order)),
                 );
             }
-            ParsedJournalEvent::Candidate(candidate) => {
-                if let Some(order) = candidate.order {
-                    latest_ordered_line = Some(line_index);
-                    invalid_after_latest_ordered = false;
-                    if latest_ordered
-                        .as_ref()
-                        .and_then(|current| current.order)
-                        .is_none_or(|current| order > current)
-                    {
-                        latest_ordered = Some(candidate);
-                    }
-                } else {
-                    latest_legacy = Some((line_index, candidate));
-                }
+            Some(ParsedJournalEvent::Candidate(candidate))
+                if latest
+                    .as_ref()
+                    .is_none_or(|current| candidate.order > current.order) =>
+            {
+                latest = Some(candidate);
             }
+            Some(ParsedJournalEvent::Candidate(_)) => {}
         }
     }
-    let ordered_candidate = latest_ordered.filter(|candidate| {
-        committed_through.is_none_or(|frontier| candidate.order.is_some_and(|o| o > frontier))
-    });
-    // Generation-less v1 records cannot participate in epoch ordering. A *complete* legacy line
-    // physically after the last ordered event is nevertheless a machine-checkable sequential
-    // rollback boundary: the old binary ran after the new writer stopped. Concurrent old/new
-    // writers remain unsupported because old binaries do not acquire the journal lock.
-    let later_legacy = latest_legacy.and_then(|(line_index, candidate)| {
-        (latest_ordered_line.is_none_or(|ordered_line| line_index > ordered_line)
-            && !invalid_after_latest_ordered)
-            .then_some(candidate)
-    });
-    let candidate = later_legacy.or(ordered_candidate);
+    let candidate = latest
+        .filter(|candidate| committed_through.is_none_or(|frontier| candidate.order > frontier));
     JournalState {
         committed_through,
         candidate,

@@ -16,7 +16,7 @@ struct OperationView {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CandidateView {
-    order: Option<JournalOrder>,
+    order: JournalOrder,
     operation: OperationView,
 }
 
@@ -53,7 +53,7 @@ impl ModelOrder {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ModelCandidate {
-    order: Option<ModelOrder>,
+    order: ModelOrder,
     operation: OperationView,
 }
 
@@ -76,8 +76,6 @@ enum InvalidLine {
 enum GeneratedEvent {
     Commit(JournalOrder),
     OrderedCandidate(CandidateView),
-    TransitionalCandidate(CandidateView),
-    LegacyCandidate(OperationView),
     Invalid(InvalidLine),
     Blank,
 }
@@ -100,36 +98,18 @@ fn generation_hex(generation: JournalGeneration) -> String {
         .collect()
 }
 
-fn render_operation(
-    kind: StoreKind,
-    order: Option<JournalOrder>,
-    operation: &OperationView,
-) -> String {
-    let mut record = serde_json::json!({
+fn render_operation(kind: StoreKind, order: JournalOrder, operation: &OperationView) -> String {
+    serde_json::json!({
         "v": 1,
         "op": "replace",
         "kind": kind.label(),
         "sidecar": operation.sidecar,
         "sha256": operation.sha256,
-    });
-    if let Some(order) = order {
-        let object = record
-            .as_object_mut()
-            .expect("generated journal record is an object");
-        object.insert(
-            "generation".to_owned(),
-            serde_json::Value::String(generation_hex(order.generation)),
-        );
-        object.insert(
-            "process_epoch".to_owned(),
-            serde_json::Value::String(order.process_epoch.to_string()),
-        );
-        object.insert(
-            "sequence".to_owned(),
-            serde_json::Value::String(order.sequence.to_string()),
-        );
-    }
-    record.to_string()
+        "generation": generation_hex(order.generation),
+        "process_epoch": order.process_epoch.to_string(),
+        "sequence": order.sequence.to_string(),
+    })
+    .to_string()
 }
 
 fn render_event(kind: StoreKind, event: &GeneratedEvent) -> String {
@@ -146,30 +126,6 @@ fn render_event(kind: StoreKind, event: &GeneratedEvent) -> String {
         GeneratedEvent::OrderedCandidate(candidate) => {
             render_operation(kind, candidate.order, &candidate.operation)
         }
-        GeneratedEvent::TransitionalCandidate(candidate) => {
-            let order = candidate
-                .order
-                .expect("transitional candidate carries an order");
-            let mut record = serde_json::from_str::<serde_json::Value>(&render_operation(
-                kind,
-                None,
-                &candidate.operation,
-            ))
-            .expect("generated transitional record is valid JSON");
-            let object = record
-                .as_object_mut()
-                .expect("generated transitional record is an object");
-            object.insert(
-                "generation".to_owned(),
-                serde_json::Value::String(generation_hex(order.generation)),
-            );
-            object.insert(
-                "accepted_unix_nanos".to_owned(),
-                serde_json::Value::String(order.sequence.to_string()),
-            );
-            record.to_string()
-        }
-        GeneratedEvent::LegacyCandidate(operation) => render_operation(kind, None, operation),
         GeneratedEvent::Invalid(InvalidLine::TornJson) => "{\"v\":1".to_owned(),
         GeneratedEvent::Invalid(InvalidLine::WrongVersion) => serde_json::json!({
             "v": 2,
@@ -214,30 +170,21 @@ fn generated_trace(seed: u64) -> Vec<GeneratedEvent> {
         .map(|step| {
             let order =
                 journal_order_in_epoch(rng.u64(0..5), u128::from(rng.u64(0..32)), rng.u8(..));
-            match rng.usize(0..14) {
+            match rng.usize(0..11) {
                 0..=2 => GeneratedEvent::OrderedCandidate(CandidateView {
-                    order: Some(order),
+                    order,
                     operation: operation_view(seed, step),
                 }),
-                3 => GeneratedEvent::TransitionalCandidate(CandidateView {
-                    order: Some(JournalOrder {
-                        process_epoch: 0,
-                        sequence: order.sequence,
-                        generation: order.generation,
-                    }),
-                    operation: operation_view(seed, step),
-                }),
-                4..=5 => GeneratedEvent::Commit(order),
-                6..=7 => GeneratedEvent::LegacyCandidate(operation_view(seed, step)),
-                8 => GeneratedEvent::Invalid(InvalidLine::TornJson),
-                9 => GeneratedEvent::Invalid(InvalidLine::WrongVersion),
-                10 => GeneratedEvent::Invalid(InvalidLine::WrongKind),
-                11 => GeneratedEvent::Invalid(if rng.bool() {
+                3..=4 => GeneratedEvent::Commit(order),
+                5 => GeneratedEvent::Invalid(InvalidLine::TornJson),
+                6 => GeneratedEvent::Invalid(InvalidLine::WrongVersion),
+                7 => GeneratedEvent::Invalid(InvalidLine::WrongKind),
+                8 => GeneratedEvent::Invalid(if rng.bool() {
                     InvalidLine::IncompleteOrder
                 } else {
                     InvalidLine::UnknownOperation
                 }),
-                12..=13 => GeneratedEvent::Blank,
+                9..=10 => GeneratedEvent::Blank,
                 _ => unreachable!("generated choice is bounded"),
             }
         })
@@ -252,43 +199,14 @@ fn reference_state(events: &[GeneratedEvent]) -> ModelState {
             _ => None,
         })
         .max();
-    let latest_ordered_line = events.iter().rposition(|event| {
-        matches!(
-            event,
-            GeneratedEvent::Commit(_)
-                | GeneratedEvent::OrderedCandidate(_)
-                | GeneratedEvent::TransitionalCandidate(_)
-        )
-    });
-    let invalid_after_latest_ordered = latest_ordered_line.is_some_and(|line_index| {
-        events[line_index + 1..]
-            .iter()
-            .any(|event| matches!(event, GeneratedEvent::Invalid(_)))
-    });
-    let latest_legacy =
-        events
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(line_index, event)| match event {
-                GeneratedEvent::LegacyCandidate(operation) => Some((
-                    line_index,
-                    ModelCandidate {
-                        order: None,
-                        operation: operation.clone(),
-                    },
-                )),
-                _ => None,
-            });
-    let ordered_winner = events
+    let candidate = events
         .iter()
         .enumerate()
         .filter_map(|(line_index, event)| match event {
-            GeneratedEvent::OrderedCandidate(candidate)
-            | GeneratedEvent::TransitionalCandidate(candidate) => Some((
+            GeneratedEvent::OrderedCandidate(candidate) => Some((
                 line_index,
                 ModelCandidate {
-                    order: candidate.order.map(ModelOrder::from_journal),
+                    order: ModelOrder::from_journal(candidate.order),
                     operation: candidate.operation.clone(),
                 },
             )),
@@ -302,21 +220,10 @@ fn reference_state(events: &[GeneratedEvent]) -> ModelState {
                 .then_with(|| right_line.cmp(left_line))
         })
         .map(|(_, candidate)| candidate)
-        .filter(|candidate| {
-            committed_through.is_none_or(|frontier| {
-                candidate
-                    .order
-                    .is_some_and(|candidate_order| candidate_order > frontier)
-            })
-        });
-    let later_legacy = latest_legacy.and_then(|(line_index, candidate)| {
-        (latest_ordered_line.is_none_or(|ordered_line| line_index > ordered_line)
-            && !invalid_after_latest_ordered)
-            .then_some(candidate)
-    });
+        .filter(|candidate| committed_through.is_none_or(|frontier| candidate.order > frontier));
     ModelState {
         committed_through,
-        candidate: later_legacy.or(ordered_winner),
+        candidate,
     }
 }
 
@@ -338,7 +245,7 @@ fn implementation_model_state(state: &JournalState) -> ModelState {
     ModelState {
         committed_through: observed.committed_through.map(ModelOrder::from_journal),
         candidate: observed.candidate.map(|candidate| ModelCandidate {
-            order: candidate.order.map(ModelOrder::from_journal),
+            order: ModelOrder::from_journal(candidate.order),
             operation: candidate.operation,
         }),
     }
@@ -347,11 +254,8 @@ fn implementation_model_state(state: &JournalState) -> ModelState {
 fn event_order(event: &GeneratedEvent) -> Option<JournalOrder> {
     match event {
         GeneratedEvent::Commit(order) => Some(*order),
-        GeneratedEvent::OrderedCandidate(candidate)
-        | GeneratedEvent::TransitionalCandidate(candidate) => candidate.order,
-        GeneratedEvent::LegacyCandidate(_) | GeneratedEvent::Invalid(_) | GeneratedEvent::Blank => {
-            None
-        }
+        GeneratedEvent::OrderedCandidate(candidate) => Some(candidate.order),
+        GeneratedEvent::Invalid(_) | GeneratedEvent::Blank => None,
     }
 }
 
@@ -365,17 +269,16 @@ fn assert_verification_matches(
     let expected = if modeled
         .candidate
         .as_ref()
-        .is_some_and(|candidate| candidate.order == Some(model_order))
+        .is_some_and(|candidate| candidate.order == model_order)
     {
         Some(IntentState::Current)
     } else if modeled
         .committed_through
         .is_some_and(|frontier| frontier >= model_order)
-        || modeled.candidate.as_ref().is_some_and(|candidate| {
-            candidate
-                .order
-                .is_none_or(|candidate_order| candidate_order > model_order)
-        })
+        || modeled
+            .candidate
+            .as_ref()
+            .is_some_and(|candidate| candidate.order > model_order)
     {
         Some(IntentState::Superseded)
     } else {
@@ -455,10 +358,7 @@ fn generated_journal_traces_match_the_reference_model_and_compact_safely() {
         if let Some(frontier) = expected.committed_through {
             probes.push(frontier.into_journal());
         }
-        if let Some(candidate_order) = expected
-            .candidate
-            .as_ref()
-            .and_then(|candidate| candidate.order)
+        if let Some(candidate_order) = expected.candidate.as_ref().map(|candidate| candidate.order)
         {
             probes.push(candidate_order.into_journal());
         }
@@ -472,7 +372,7 @@ fn generated_journal_traces_match_the_reference_model_and_compact_safely() {
             GeneratedEvent::Commit(journal_order_in_epoch(6, u128::from(seed % 41), 0xe1))
         } else {
             GeneratedEvent::OrderedCandidate(CandidateView {
-                order: Some(journal_order_in_epoch(6, u128::from(seed % 41), 0xe2)),
+                order: journal_order_in_epoch(6, u128::from(seed % 41), 0xe2),
                 operation: operation_view(seed, MAX_TRACE_EVENTS),
             })
         };
@@ -501,7 +401,6 @@ struct CandidateSpec(u8);
 #[derive(Clone, Copy, Debug)]
 enum InitialJournal {
     Ordered(CandidateSpec),
-    LegacyReplace,
     FrontierOnly,
     FrontierAndCandidate,
 }
@@ -553,10 +452,7 @@ fn candidate_view_for(spec: CandidateSpec, order: JournalOrder, path: &Path) -> 
             .expect("test order produces a sidecar path"),
         sha256: sha256_hex(&payload(spec)),
     };
-    CandidateView {
-        order: Some(order),
-        operation,
-    }
+    CandidateView { order, operation }
 }
 
 fn apply_ordered_record(
@@ -571,20 +467,12 @@ fn apply_ordered_record(
             if state
                 .candidate
                 .as_ref()
-                .and_then(|current| current.order)
-                .is_none_or(|current| order > current)
+                .is_none_or(|current| order > current.order)
             {
                 state.candidate = Some(candidate);
             }
         }
         IncomingRecord::Commit => {
-            if state
-                .candidate
-                .as_ref()
-                .is_some_and(|candidate| candidate.order.is_none())
-            {
-                state.candidate = None;
-            }
             state.committed_through = Some(
                 state
                     .committed_through
@@ -596,7 +484,7 @@ fn apply_ordered_record(
         state
             .candidate
             .as_ref()
-            .and_then(|candidate| candidate.order)
+            .map(|candidate| candidate.order)
             .is_some_and(|candidate_order| candidate_order <= frontier)
     }) {
         state.candidate = None;
@@ -688,22 +576,6 @@ fn seed_initial_journal(initial: InitialJournal, path: &Path) {
             write_journal_intent(&candidate_intent(spec, frontier, path))
                 .expect("seed ordered candidate");
         }
-        InitialJournal::LegacyReplace => {
-            let bytes = serde_json::to_vec(&TinyState { value: 1 }).unwrap();
-            let sidecar = intent_sidecar_path(path).expect("legacy sidecar path");
-            crate::util::safe_fs::write_private_atomic(&sidecar, &bytes).unwrap();
-            append_journal_record(
-                path,
-                &serde_json::json!({
-                    "v": 1,
-                    "op": "replace",
-                    "kind": StoreKind::Station.label(),
-                    "sidecar": sidecar.file_name().unwrap().to_string_lossy(),
-                    "sha256": sha256_hex(&bytes),
-                }),
-            )
-            .unwrap();
-        }
         InitialJournal::FrontierOnly => {
             commit_journal_generation(StoreKind::Station, path, frontier)
                 .expect("seed committed frontier");
@@ -712,12 +584,8 @@ fn seed_initial_journal(initial: InitialJournal, path: &Path) {
             commit_journal_generation(StoreKind::Station, path, frontier)
                 .expect("seed committed frontier");
             let candidate = journal_order_in_epoch(4, 30, 0x42);
-            write_journal_intent(&candidate_intent(
-                CandidateSpec(1),
-                candidate,
-                path,
-            ))
-            .expect("seed candidate above frontier");
+            write_journal_intent(&candidate_intent(CandidateSpec(1), candidate, path))
+                .expect("seed candidate above frontier");
         }
     }
 }
@@ -846,10 +714,7 @@ fn assert_failed_base_write_remains_pending(
     let pending = read_journal_state(StoreKind::Config, path).unwrap();
     assert_eq!(pending.committed_through, None);
     assert_eq!(
-        pending
-            .candidate
-            .as_ref()
-            .and_then(|candidate| candidate.order),
+        pending.candidate.as_ref().map(|candidate| candidate.order),
         Some(order)
     );
     assert!(unique_intent_sidecar_path(path, order).unwrap().exists());
@@ -866,7 +731,6 @@ fn journal_publish_fault_matrix_preserves_all_recoverable_frontiers() {
     let mut case = 0_u64;
     for initial in [
         InitialJournal::Ordered(CandidateSpec(1)),
-        InitialJournal::LegacyReplace,
         InitialJournal::FrontierOnly,
         InitialJournal::FrontierAndCandidate,
     ] {
@@ -1035,10 +899,7 @@ fn config_base_publish_faults_keep_the_exact_candidate_for_restart_retry() {
         assert_eq!(&visible_base, expected_base);
         let pending = read_journal_state(StoreKind::Config, &path).unwrap();
         assert_eq!(
-            pending
-                .candidate
-                .as_ref()
-                .and_then(|candidate| candidate.order),
+            pending.candidate.as_ref().map(|candidate| candidate.order),
             Some(order)
         );
         assert!(sidecar.exists());

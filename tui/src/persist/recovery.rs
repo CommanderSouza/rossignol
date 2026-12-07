@@ -13,7 +13,7 @@ const COHERENT_LOAD_LOCK_ATTEMPT_BUDGET: Duration = Duration::from_secs(5);
 
 /// Coherent ownership for one config load, acquired before the base file is inspected.
 ///
-/// Config recovery can back up an invalid base, import a legacy file, migrate raw JSON, and write
+/// Config recovery can back up an invalid base, repair raw JSON, and write
 /// the resulting snapshot. Keeping this guard alive across that entire sequence prevents a base
 /// value read before a concurrent writer's commit from being installed after that newer commit.
 pub(crate) struct ConfigRecoveryGuard {
@@ -30,14 +30,9 @@ enum ConfigRecoveryGuardState {
     },
 }
 
-enum ConfigRecoveryReceipt {
-    Ordered {
-        order: JournalOrder,
-        raw_line: String,
-    },
-    Legacy {
-        raw_line: String,
-    },
+struct ConfigRecoveryReceipt {
+    order: JournalOrder,
+    raw_line: String,
 }
 
 /// Raw config plus the exact journal candidate that produced it, while coherent ownership is
@@ -392,7 +387,7 @@ where
             "loading store through the strict read-only persistence path"
         );
         // Writer-lease losers may run only as explicit secondary read-only instances. Do not call
-        // ordinary loaders: they can back up corrupt files, import legacy config, repair counts,
+        // ordinary loaders: they can back up corrupt files, repair counts,
         // or run a migration finalizer before the first frame explains the read-only mode.
         return load_read_only(path, max_bytes);
     }
@@ -755,14 +750,9 @@ fn replay_config_locked(
     let Some(candidate) = state.candidate.as_ref() else {
         return Ok(None);
     };
-    let receipt = match candidate.order {
-        Some(order) => ConfigRecoveryReceipt::Ordered {
-            order,
-            raw_line: candidate.raw_line.clone(),
-        },
-        None => ConfigRecoveryReceipt::Legacy {
-            raw_line: candidate.raw_line.clone(),
-        },
+    let receipt = ConfigRecoveryReceipt {
+        order: candidate.order,
+        raw_line: candidate.raw_line.clone(),
     };
     replay_candidate(StoreKind::Config, path, max_bytes, Some(candidate))
         .map(|value| value.map(|value| (value, receipt)))
@@ -772,19 +762,15 @@ fn settle_config_recovery_locked(
     path: &Path,
     receipt: &ConfigRecoveryReceipt,
 ) -> std::io::Result<()> {
-    settle_config_recovery_locked_using(
-        path,
-        receipt,
-        |path, order| super::commit_journal_generation_locked(StoreKind::Config, path, order),
-        clear_legacy_config_recovery_locked,
-    )
+    settle_config_recovery_locked_using(path, receipt, |path, order| {
+        super::commit_journal_generation_locked(StoreKind::Config, path, order)
+    })
 }
 
 fn settle_config_recovery_locked_using(
     path: &Path,
     receipt: &ConfigRecoveryReceipt,
     commit_ordered: impl FnOnce(&Path, JournalOrder) -> std::io::Result<()>,
-    clear_legacy: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
     ensure_persistence_writes_allowed()?;
     let state = read_journal_state(StoreKind::Config, path)?;
@@ -794,46 +780,14 @@ fn settle_config_recovery_locked_using(
             "installed config recovery candidate is no longer current",
         ));
     };
-    match receipt {
-        ConfigRecoveryReceipt::Ordered { order, raw_line }
-            if candidate.order == Some(*order) && candidate.raw_line == *raw_line =>
-        {
-            commit_ordered(path, *order)
-        }
-        ConfigRecoveryReceipt::Legacy { raw_line }
-            if candidate.order.is_none() && candidate.raw_line == *raw_line =>
-        {
-            clear_legacy(path)
-        }
-        ConfigRecoveryReceipt::Ordered { .. } | ConfigRecoveryReceipt::Legacy { .. } => {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "installed config recovery receipt no longer matches the journal candidate",
-            ))
-        }
+    if candidate.order == receipt.order && candidate.raw_line == receipt.raw_line {
+        commit_ordered(path, receipt.order)
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "installed config recovery receipt no longer matches the journal candidate",
+        ))
     }
-}
-
-fn clear_legacy_config_recovery_locked(path: &Path) -> std::io::Result<()> {
-    clear_legacy_config_recovery_locked_with(path, |journal_path| {
-        crate::util::safe_fs::remove_private_file_durable(journal_path)
-    })
-}
-
-fn clear_legacy_config_recovery_locked_with(
-    path: &Path,
-    remove_journal: impl FnOnce(&Path) -> std::io::Result<()>,
-) -> std::io::Result<()> {
-    let journal_path = super::intent_journal_path(path)
-        .ok_or_else(|| std::io::Error::other("invalid config recovery journal path"))?;
-    // The sidecar is the only replay payload for a generation-less record. Remove and sync the
-    // journal name first; on any unlink/sync failure the sidecar must remain available for retry.
-    remove_journal(&journal_path)?;
-    // Unix establishes a durable name-removal boundary with the parent-directory sync above.
-    // Windows has no documented directory-fsync API for an unlink, so retain the one bounded
-    // legacy sidecar there; the next confirmed ordered journal write will reclaim it safely.
-    super::cleanup_orphan_sidecars_locked(path, None);
-    Ok(())
 }
 
 #[cfg(test)]
@@ -935,9 +889,9 @@ mod tests {
     use serde::{Deserialize, Serialize};
 
     use super::super::{
-        JournalIntent, JournalOrder, JournalOrderSource, PendingOperation, Snapshot,
-        clear_store_journal, intent_journal_path, read_journal_state, unique_intent_sidecar_path,
-        write_journal_intent, write_panic_operation,
+        JournalIntent, JournalOrderSource, PendingOperation, Snapshot, clear_store_journal,
+        intent_journal_path, read_journal_state, unique_intent_sidecar_path, write_journal_intent,
+        write_panic_operation,
     };
     use super::*;
 
@@ -1188,42 +1142,6 @@ mod tests {
         directory
     }
 
-    #[test]
-    fn failed_legacy_journal_removal_keeps_the_only_replay_sidecar() {
-        let directory = artifact_test_dir("legacy-clear-failure");
-        let path = directory.join("config.json");
-        let journal = intent_journal_path(&path).unwrap();
-        let sidecar = path.with_file_name("config.json.intent.latest.json");
-        crate::util::safe_fs::write_private_atomic(&journal, b"legacy record\n").unwrap();
-        crate::util::safe_fs::write_private_atomic(&sidecar, b"replay payload").unwrap();
-
-        let error = clear_legacy_config_recovery_locked_with(&path, |_| {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::PermissionDenied,
-                "injected journal unlink failure",
-            ))
-        })
-        .unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
-        assert_eq!(std::fs::read(&journal).unwrap(), b"legacy record\n");
-        assert_eq!(std::fs::read(&sidecar).unwrap(), b"replay payload");
-
-        let error = clear_legacy_config_recovery_locked_with(&path, |journal| {
-            crate::util::safe_fs::remove_private_file_durable(journal)?;
-            Err(std::io::Error::other(
-                "injected failure after durable journal unlink",
-            ))
-        })
-        .unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::Other);
-        assert!(!journal.exists());
-        assert_eq!(std::fs::read(&sidecar).unwrap(), b"replay payload");
-
-        clear_legacy_config_recovery_locked(&path).unwrap();
-        assert!(!sidecar.exists());
-        std::fs::remove_dir_all(directory).unwrap();
-    }
-
     fn seed_artifact_intent(
         path: &Path,
         bytes: Vec<u8>,
@@ -1272,12 +1190,9 @@ mod tests {
         let original_journal = std::fs::read(&journal).unwrap();
         let original_sidecar = std::fs::read(&sidecar).unwrap();
 
-        let error = settle_config_recovery_locked_using(
-            &path,
-            &receipt,
-            |_, _| Err(std::io::Error::other("injected pre-visible commit failure")),
-            |_| unreachable!("ordered receipt must not take the legacy settlement path"),
-        )
+        let error = settle_config_recovery_locked_using(&path, &receipt, |_, _| {
+            Err(std::io::Error::other("injected pre-visible commit failure"))
+        })
         .unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::Other);
         assert_eq!(std::fs::read(&journal).unwrap(), original_journal);
@@ -1292,17 +1207,12 @@ mod tests {
 
         let (directory, path, order, sidecar, receipt) =
             seed_ordered_config_receipt("ordered-commit-post-visible", 82);
-        let error = settle_config_recovery_locked_using(
-            &path,
-            &receipt,
-            |path, order| {
-                super::super::commit_journal_generation_locked(StoreKind::Config, path, order)?;
-                Err(std::io::Error::other(
-                    "injected failure after visible commit",
-                ))
-            },
-            |_| unreachable!("ordered receipt must not take the legacy settlement path"),
-        )
+        let error = settle_config_recovery_locked_using(&path, &receipt, |path, order| {
+            super::super::commit_journal_generation_locked(StoreKind::Config, path, order)?;
+            Err(std::io::Error::other(
+                "injected failure after visible commit",
+            ))
+        })
         .unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::Other);
         let state = read_journal_state(StoreKind::Config, &path).unwrap();
@@ -1381,7 +1291,7 @@ mod tests {
             read_journal_state(StoreKind::Config, &path)
                 .unwrap()
                 .candidate
-                .and_then(|candidate| candidate.order),
+                .map(|candidate| candidate.order),
             Some(original_order),
             "{label}: failed recovery must not be superseded later in the process"
         );

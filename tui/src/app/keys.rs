@@ -71,19 +71,6 @@ impl App {
             };
         }
 
-        // Settings confirmations are modal: Enter or `y` confirms, anything else cancels.
-        // Handle it here so the key can't leak through to the settings list.
-        if let Some(confirm) = self.overlays.pending_settings_confirm.take() {
-            self.dirty = true;
-            let confirmed = k.code == KeyCode::Enter
-                || chord == Chord::new(KeyCode::Char('y'), KeyModifiers::empty());
-            return if confirmed {
-                self.settings_apply_confirm(confirm)
-            } else {
-                Vec::new()
-            };
-        }
-
         // Deleting downloaded files is irreversible, so it's gated behind the same modal:
         // Enter or `y` confirms the on-disk delete, anything else backs out. Handled here so
         // the key can't fall through to the library list underneath.

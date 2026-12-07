@@ -70,22 +70,6 @@ fn stale_settings_preview_and_save_are_rejected_before_audio_reaches_player() {
         save_app.settings.as_deref().unwrap().draft.download_dir,
         "newer-dir"
     );
-
-    let mut reset_app = App::new(100);
-    reset_app.open_settings();
-    let reset = reset_app.settings_reset_all();
-    reset_app
-        .settings
-        .as_deref_mut()
-        .unwrap()
-        .draft
-        .download_dir = "keep-me".to_owned();
-
-    assert_rejected_before_send(&mut reset_app, reset);
-    assert_eq!(
-        reset_app.settings.as_deref().unwrap().draft.download_dir,
-        "keep-me"
-    );
 }
 
 #[test]

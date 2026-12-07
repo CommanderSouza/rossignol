@@ -73,49 +73,6 @@ fn long_form_seek_selector_cycles_forward_reverse_and_enter() {
 }
 
 #[test]
-fn reset_all_preserves_tui_mpv_output_device_and_cache_like_origin_main() {
-    // The terminal Settings reset has never included the mpv output/device/cache draft fields; keep that exact
-    // behavior unless the user explicitly approves the visible settings-semantics change.
-    let mut app = app_playing(1, 0);
-    app.config.audio.mpv.output = Some("pipewire".to_owned());
-    app.config.audio.mpv.device = Some("alsa/custom".to_owned());
-    app.config.audio.mpv.cache_forward = "64MiB".to_owned();
-    app.config.audio.mpv.cache_back = "12MiB".to_owned();
-    app.config.audio.mpv.long_form_seek_optimization = crate::config::LongFormSeekOptimization::On;
-
-    app.update(Msg::Key(key(KeyCode::Char('o'))));
-    let mut reset = app.settings_reset_all();
-    assert!(reset.iter().flat_map(Cmd::player_commands).any(|command| {
-        matches!(
-            command,
-            PlayerCmd::SetLongFormSeekOptimization(crate::config::LongFormSeekOptimization::Off)
-        )
-    }));
-    admit_player_transition(&mut app, &mut reset);
-
-    let draft = &app.settings.as_ref().unwrap().draft;
-    assert_eq!(draft.audio_mpv_output, "pipewire");
-    assert_eq!(draft.audio_mpv_device, "alsa/custom");
-    assert_eq!(draft.audio_mpv_cache_forward, "64MiB");
-    assert_eq!(draft.audio_mpv_cache_back, "12MiB");
-    assert_eq!(
-        draft.long_form_seek_optimization,
-        crate::config::LongFormSeekOptimization::Off
-    );
-
-    let cmds = super::settings_ui::update_and_admit(&mut app, Msg::Key(key(KeyCode::Char('q'))));
-    let saved = save_config(&cmds).unwrap();
-    assert_eq!(saved.audio.mpv.output.as_deref(), Some("pipewire"));
-    assert_eq!(saved.audio.mpv.device.as_deref(), Some("alsa/custom"));
-    assert_eq!(saved.audio.mpv.cache_forward, "64MiB");
-    assert_eq!(saved.audio.mpv.cache_back, "12MiB");
-    assert_eq!(
-        saved.audio.mpv.long_form_seek_optimization,
-        crate::config::LongFormSeekOptimization::Off
-    );
-}
-
-#[test]
 fn settings_save_updates_live_long_form_policy_only_after_batch_admission() {
     use crate::config::LongFormSeekOptimization::{Off, On};
 

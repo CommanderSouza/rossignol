@@ -164,7 +164,7 @@ fn settings_mouse_binding_row_is_rendered_and_clickable() {
 #[test]
 fn settings_whole_row_click_activates_a_button_row() {
     // A click anywhere on a Button row (not only the value glyph) activates it. Activating the
-    // "Reset all" row opens its confirmation — proof the click reached the handler rather than
+    // The "About" row opens the About card — proof the click reached the handler rather than
     // only focusing the row.
     let mut app = App::new(100);
 
@@ -176,19 +176,18 @@ fn settings_whole_row_click_activates_a_button_row() {
         .unwrap()
         .fields()
         .iter()
-        .position(|f| *f == Field::ResetAll)
-        .expect("a ResetAll row");
-    assert!(app.overlays.pending_settings_confirm.is_none());
+        .position(|f| *f == Field::About)
+        .expect("an About row");
+    assert!(!app.overlays.about_visible);
     let _ = app.on_list_row_click(idx);
     assert_eq!(
         app.settings.as_ref().unwrap().row,
         idx,
         "the row is focused"
     );
-    // A focus-only click, the old behaviour, would leave no confirmation pending.
-    assert_eq!(
-        app.overlays.pending_settings_confirm,
-        Some(SettingsConfirm::ResetAll),
+    // A focus-only click would leave the card closed.
+    assert!(
+        app.overlays.about_visible,
         "a whole-row click activated the button"
     );
 }
@@ -478,124 +477,6 @@ fn settings_key_capture_conflict_raises_modal_warning() {
     assert!(app.settings.is_some(), "settings stayed open after dismiss");
 }
 
-/// Move the General-tab cursor onto the Reset-all button.
-
-#[test]
-fn reset_keybindings_button_restores_defaults_and_persists_on_close() {
-    let mut app = app_playing(1, 0);
-    app.keymap
-        .rebind(
-            KeyContext::Player,
-            Action::TogglePause,
-            crate::keymap::parse_chord("f8").unwrap(),
-        )
-        .unwrap();
-    assert_eq!(
-        app.keymap.action(
-            KeyContext::Player,
-            crate::keymap::parse_chord("f8").unwrap()
-        ),
-        Some(Action::TogglePause)
-    );
-
-    focus_reset_keybindings(&mut app);
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert!(cmds.is_empty());
-    assert_eq!(
-        app.overlays.pending_settings_confirm,
-        Some(SettingsConfirm::ResetKeybindings)
-    );
-    let cmds = app.update(Msg::Key(key(KeyCode::Char('y'))));
-    assert!(cmds.is_empty());
-    assert_eq!(app.status.text, "Keybindings reset to defaults");
-
-    let draft_keymap = &app.settings.as_ref().unwrap().keymap;
-    assert_eq!(
-        draft_keymap.action(
-            KeyContext::Player,
-            crate::keymap::parse_chord("space").unwrap()
-        ),
-        Some(Action::TogglePause)
-    );
-    assert_eq!(
-        draft_keymap.action(
-            KeyContext::Player,
-            crate::keymap::parse_chord("f8").unwrap()
-        ),
-        None
-    );
-    // The live keymap follows the existing Settings flow: changes commit on close.
-    assert_eq!(
-        app.keymap.action(
-            KeyContext::Player,
-            crate::keymap::parse_chord("f8").unwrap()
-        ),
-        Some(Action::TogglePause)
-    );
-
-    let cmds = update_and_admit(&mut app, Msg::Key(key(KeyCode::Char('q'))));
-    let saved = save_config(&cmds).expect("a SaveConfig cmd");
-    assert!(saved.keybindings.is_empty());
-    assert_eq!(
-        app.keymap.action(
-            KeyContext::Player,
-            crate::keymap::parse_chord("space").unwrap()
-        ),
-        Some(Action::TogglePause)
-    );
-    assert_eq!(
-        app.keymap.action(
-            KeyContext::Player,
-            crate::keymap::parse_chord("f8").unwrap()
-        ),
-        None
-    );
-}
-
-#[test]
-fn reset_all_button_confirms_then_restores_defaults() {
-    let mut app = app_playing(1, 0);
-    focus_reset_all(&mut app);
-    // Dirty several draft values across tabs.
-    {
-        let d = &mut app.settings.as_mut().unwrap().draft;
-        d.speed = 1.8;
-        d.seek_seconds = 45.0;
-
-        d.album_art_quality = crate::config::AlbumArtQuality::Original;
-    }
-    // Enter opens the confirmation modal (does not reset yet).
-    app.update(Msg::Key(key(KeyCode::Enter)));
-    assert_eq!(
-        app.overlays.pending_settings_confirm,
-        Some(SettingsConfirm::ResetAll)
-    );
-    assert!((app.settings.as_ref().unwrap().draft.speed - 1.8).abs() < 1e-9);
-    // `y` confirms → every draft value is back to its default.
-    update_and_admit(&mut app, Msg::Key(key(KeyCode::Char('y'))));
-    assert!(app.overlays.pending_settings_confirm.is_none());
-    let d = &app.settings.as_ref().unwrap().draft;
-    assert!((d.speed - 1.0).abs() < 1e-9);
-    assert!((d.seek_seconds - 10.0).abs() < 1e-9);
-
-    assert_eq!(d.album_art_quality, crate::config::AlbumArtQuality::High);
-}
-
-#[test]
-fn reset_all_button_cancel_leaves_settings_untouched() {
-    let mut app = app_playing(1, 0);
-    focus_reset_all(&mut app);
-    app.settings.as_mut().unwrap().draft.speed = 1.8;
-    app.update(Msg::Key(key(KeyCode::Enter))); // open modal
-    assert_eq!(
-        app.overlays.pending_settings_confirm,
-        Some(SettingsConfirm::ResetAll)
-    );
-    app.update(Msg::Key(key(KeyCode::Esc))); // anything but Enter/`y` cancels
-    assert!(app.overlays.pending_settings_confirm.is_none());
-    assert!((app.settings.as_ref().unwrap().draft.speed - 1.8).abs() < 1e-9);
-}
-
 #[test]
 fn settings_close_applies_and_persists() {
     let mut app = app_playing(1, 0);
@@ -737,22 +618,6 @@ fn settings_text_field_edits_path_buffer() {
     assert_eq!(
         save_config(&cmds).unwrap().cookies_file,
         Some(std::path::PathBuf::from("/x.txt"))
-    );
-}
-
-#[test]
-fn reset_all_re_enables_ai() {
-    // Reset All must restore *every* field to its default, including the DJAI on/off switch —
-    // otherwise a user who disabled DJAI then reset would be stranded with DJAI off.
-    let mut app = app_playing(1, 0);
-    app.config.ai_enabled = Some(false);
-    app.update(Msg::Key(key(KeyCode::Char('o')))); // open (draft.ai_enabled seeds false)
-    assert!(!app.settings.as_ref().unwrap().draft.ai_enabled);
-    let mut cmds = app.settings_reset_all();
-    admit_player_transition(&mut app, &mut cmds);
-    assert!(
-        app.settings.as_ref().unwrap().draft.ai_enabled,
-        "reset returns DJAI to its default (enabled)"
     );
 }
 

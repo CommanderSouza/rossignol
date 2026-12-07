@@ -187,7 +187,7 @@ fn art_overlay_mask_bits_are_unique_and_fit_u32() {
     }
     assert_eq!(
         ART_OVERLAY_BITS.len(),
-        21,
+        20,
         "all assigned u32 overlay bits are inventoried"
     );
     assert!(

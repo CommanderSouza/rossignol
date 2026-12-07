@@ -14,7 +14,6 @@ pub(in crate::app) const ART_OVERLAY_HELP_BIT: u32 = 1 << 3;
 pub(in crate::app) const ART_OVERLAY_ABOUT_BIT: u32 = 1 << 4;
 pub(in crate::app) const ART_OVERLAY_WHY_AI_BIT: u32 = 1 << 5;
 pub(in crate::app) const ART_OVERLAY_KEY_CONFLICT_BIT: u32 = 1 << 6;
-pub(in crate::app) const ART_OVERLAY_SETTINGS_CONFIRM_BIT: u32 = 1 << 8;
 pub(in crate::app) const ART_OVERLAY_LIBRARY_CONFIRM_BIT: u32 = 1 << 9;
 pub(in crate::app) const ART_OVERLAY_NOT_PLAYER_BIT: u32 = 1 << 10;
 pub(in crate::app) const ART_OVERLAY_MOUSE_HELP_BIT: u32 = 1 << 11;
@@ -42,7 +41,6 @@ pub(in crate::app) const ART_OVERLAY_BITS: &[(&str, u32)] = &[
     ("about", ART_OVERLAY_ABOUT_BIT),
     ("why_ai", ART_OVERLAY_WHY_AI_BIT),
     ("key_conflict", ART_OVERLAY_KEY_CONFLICT_BIT),
-    ("settings_confirm", ART_OVERLAY_SETTINGS_CONFIRM_BIT),
     ("library_confirm", ART_OVERLAY_LIBRARY_CONFIRM_BIT),
     ("not_player", ART_OVERLAY_NOT_PLAYER_BIT),
     ("mouse_help", ART_OVERLAY_MOUSE_HELP_BIT),
@@ -481,10 +479,6 @@ impl App {
             | flag(
                 self.overlays.key_conflict.is_some(),
                 ART_OVERLAY_KEY_CONFLICT_BIT,
-            )
-            | flag(
-                self.overlays.pending_settings_confirm.is_some(),
-                ART_OVERLAY_SETTINGS_CONFIRM_BIT,
             )
             // Bit 9 is shared by Library/Local confirmation modals. They are modal and use the
             // same centered footprint, so one bit tracks them.

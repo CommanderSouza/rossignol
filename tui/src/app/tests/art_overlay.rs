@@ -319,11 +319,6 @@ fn popup_surfaces_render_opaque_backgrounds_with_transparent_theme() {
     let buf = render_app_buffer(&conflict, modal_area.width, modal_area.height);
     assert_opaque_rect(&buf, centered_fixed(modal_area, 54, 9));
 
-    let mut reset = app_playing(1, 0);
-    reset.overlays.pending_settings_confirm = Some(SettingsConfirm::ResetAll);
-    let buf = render_app_buffer(&reset, modal_area.width, modal_area.height);
-    assert_opaque_rect(&buf, centered_fixed(modal_area, 56, 9));
-
     let mut delete = app_playing(1, 0);
     delete.library_ui.confirm_delete = Some(vec![std::path::PathBuf::from("track.mp3")]);
     let buf = render_app_buffer(&delete, modal_area.width, modal_area.height);

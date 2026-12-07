@@ -138,7 +138,6 @@ impl App {
             capturing: None,
         }));
         self.mode = Mode::Settings;
-        self.overlays.pending_settings_confirm = None;
         self.status.text.clear();
         // Start every Settings session at the top; clear any offset left from a prior session.
         self.bridges.reset_settings_scroll();
@@ -424,8 +423,6 @@ impl App {
             | Field::AudioMpvDevice
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
-            | Field::ResetKeybindings
-            | Field::ResetAll
             | Field::About
             | Field::AudioOutput
             | Field::DjAiSignIn => Vec::new(),
@@ -452,14 +449,6 @@ impl App {
             }
             FieldKind::Button => match field {
                 Field::AudioOutput => self.open_audio_output_picker(),
-                Field::ResetKeybindings => {
-                    self.settings_request_confirm(SettingsConfirm::ResetKeybindings);
-                    Vec::new()
-                }
-                Field::ResetAll => {
-                    self.settings_request_confirm(SettingsConfirm::ResetAll);
-                    Vec::new()
-                }
                 Field::DjAiSignIn => self.settings_launch_djai_sign_in(),
                 Field::About => {
                     self.overlays.about_visible = true;

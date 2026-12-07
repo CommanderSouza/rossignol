@@ -14,7 +14,6 @@ impl App {
             || self.overlays.station_card.is_some()
             || self.overlays.listening.is_some()
             || self.overlays.key_conflict.is_some()
-            || self.overlays.pending_settings_confirm.is_some()
             || self.local_mode.find.pending_bulk_confirm.is_some()
             || self.local_mode.find.pending_rebuild_confirm
             || self.local_mode.find.refine_popup.open
@@ -104,20 +103,6 @@ impl App {
                 }
                 _ => {
                     self.close_now_playing_overlay();
-                    return Vec::new();
-                }
-            }
-        }
-        // Settings confirmations are modal: only their Confirm/Cancel buttons act; a click
-        // anywhere else backs out without changing the draft.
-        if self.overlays.pending_settings_confirm.is_some() {
-            match self.mouse_target_at(col, row) {
-                Some(t @ (MouseTarget::ConfirmSettings | MouseTarget::CancelSettings)) => {
-                    return self.on_mouse_target(t);
-                }
-                _ => {
-                    self.overlays.pending_settings_confirm = None;
-                    self.dirty = true;
                     return Vec::new();
                 }
             }
@@ -683,17 +668,6 @@ impl App {
             MouseTarget::ConfirmDelete => self.confirm_delete_files_apply(),
             MouseTarget::CancelDelete => {
                 self.library_ui.confirm_delete = None;
-                self.dirty = true;
-                Vec::new()
-            }
-            MouseTarget::ConfirmSettings => {
-                let Some(confirm) = self.overlays.pending_settings_confirm.take() else {
-                    return Vec::new();
-                };
-                self.settings_apply_confirm(confirm)
-            }
-            MouseTarget::CancelSettings => {
-                self.overlays.pending_settings_confirm = None;
                 self.dirty = true;
                 Vec::new()
             }

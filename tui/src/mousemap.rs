@@ -324,11 +324,6 @@ impl MouseMap {
         self.set(context, gesture, gesture.default_action())
     }
 
-    /// Restore every mouse binding to its built-in value.
-    pub fn reset_all(&mut self) {
-        *self = Self::default();
-    }
-
     /// Only deviations from defaults, suitable for [`crate::config::Config::mouse_bindings`].
     pub fn to_overrides(&self) -> BTreeMap<String, String> {
         let mut overrides = BTreeMap::new();
@@ -475,19 +470,6 @@ mod tests {
             ),
             Err(MouseBindingError::ActionNotAllowed { .. })
         ));
-    }
-
-    #[test]
-    fn reset_all_restores_defaults() {
-        let mut map = MouseMap::default();
-        map.set(
-            MouseContext::Local,
-            MouseGesture::RightDoubleClick,
-            MouseAction::Disabled,
-        )
-        .unwrap();
-        map.reset_all();
-        assert_eq!(map, MouseMap::default());
     }
 
     #[test]

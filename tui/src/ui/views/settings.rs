@@ -7,7 +7,7 @@ mod footer;
 mod keys;
 mod tabs;
 
-pub use dialogs::{render_confirm, render_conflict};
+pub use dialogs::render_conflict;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -483,8 +483,6 @@ fn field_row<'a>(
         R::SettingsValueFocused
     } else if placeholder {
         R::TextMuted
-    } else if matches!(field, Field::ResetAll | Field::ResetKeybindings) {
-        R::Error
     } else if field.kind() == FieldKind::Button
         || (field.kind() == FieldKind::Toggle && toggle_on(st, field))
     {

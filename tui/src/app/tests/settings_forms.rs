@@ -249,41 +249,6 @@ fn the_crossfade_row_admits_that_this_build_cannot_overlap() {
 }
 
 #[test]
-fn settings_reset_all_turns_local_crossfade_off() {
-    let mut app = app_playing(1, 0);
-    app.config.local_crossfade_secs = Some(2.0);
-    app.audio.local_crossfade = app.config.effective_local_crossfade();
-
-    app.open_settings();
-    let mut reset = app.settings_reset_all();
-    admit_player_transition(&mut app, &mut reset);
-    assert_eq!(
-        app.settings.as_ref().unwrap().draft.local_crossfade,
-        crate::crossfade::LocalCrossfade::Off
-    );
-
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Esc)));
-    assert!(
-        cmds.iter().any(|cmd| {
-            cmd.player_commands()
-                .any(|command| matches!(command, PlayerCmd::SetOverlap(false)))
-        }),
-        "saving Off retires the extra deck"
-    );
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(
-        app.audio.local_crossfade,
-        crate::crossfade::LocalCrossfade::Off
-    );
-    assert_eq!(
-        save_config(&cmds)
-            .expect("reset save persists config")
-            .effective_local_crossfade(),
-        crate::crossfade::LocalCrossfade::Off
-    );
-}
-
-#[test]
 fn saving_an_already_off_crossfade_does_not_retire_the_extra_deck() {
     let mut app = app_playing(1, 0);
     assert!(app.audio.local_crossfade.is_off());

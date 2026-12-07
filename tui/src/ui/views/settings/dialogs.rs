@@ -1,17 +1,15 @@
-//! Confirmation and conflict dialogs owned by the settings view.
+//! Conflict dialog owned by the settings view.
 
 use ratatui::Frame;
-use ratatui::layout::{Alignment, Constraint, Layout, Rect};
+use ratatui::layout::{Alignment, Rect};
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 
 use super::centered_fixed;
-use crate::app::{App, MouseTarget};
+use crate::app::App;
 use crate::keymap::{self, Conflict};
-use crate::settings::SettingsConfirm;
 use crate::theme::ThemeRole as R;
-use crate::ui::buttons;
 
 /// A modal warning shown when a rebind on the Keys tab collides with an existing binding.
 /// Names the offending chord, the action already holding it, and where it lives, so the
@@ -61,58 +59,6 @@ pub fn render_conflict(frame: &mut Frame, app: &App, area: Rect, conflict: &Conf
             .alignment(Alignment::Center)
             .style(crate::ui::popup_style(R::TextPrimary)),
         inner,
-    );
-    crate::ui::seal_popup_background(frame, app, popup);
-    crate::ui::mark_art_rows_for_popup(frame, app, popup);
-}
-
-/// A modal confirmation for settings actions that have broad side effects.
-pub fn render_confirm(frame: &mut Frame, app: &App, area: Rect, confirm: SettingsConfirm) {
-    let popup = centered_fixed(area, 56, 9);
-    crate::ui::render_modal_background(frame, popup);
-
-    let block = Block::default()
-        .title(confirm.title())
-        .borders(Borders::ALL)
-        .border_style(crate::ui::confirm_border_style())
-        .style(crate::ui::popup_style(R::TextPrimary));
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
-
-    let rows = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Min(1),
-    ])
-    .split(inner);
-    frame.render_widget(
-        Paragraph::new(confirm.prompt())
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(R::TextPrimary)),
-        rows[1],
-    );
-    frame.render_widget(
-        Paragraph::new(confirm.detail())
-            .alignment(Alignment::Center)
-            .style(crate::ui::popup_style(R::TextMuted)),
-        rows[2],
-    );
-
-    let segs = [
-        buttons::Seg::button(MouseTarget::ConfirmSettings, " Confirm (Enter) "),
-        buttons::Seg::label("    "),
-        buttons::Seg::button(MouseTarget::CancelSettings, " Cancel (Esc) "),
-    ];
-    buttons::render_segments(
-        frame,
-        app,
-        rows[4],
-        &segs,
-        crate::ui::confirm_button_style(),
-        crate::ui::confirm_gap_style(),
-        Alignment::Center,
     );
     crate::ui::seal_popup_background(frame, app, popup);
     crate::ui::mark_art_rows_for_popup(frame, app, popup);

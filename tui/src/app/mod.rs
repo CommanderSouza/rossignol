@@ -36,7 +36,7 @@ use crate::playlists::Playlists;
 use crate::queue::Queue;
 use crate::search_source::{SearchConfig, SearchSource};
 use crate::settings::{
-    self, Field, FieldKind, SettingsConfirm, SettingsDraft, SettingsState, SettingsTab,
+    self, Field, FieldKind, SettingsDraft, SettingsState, SettingsTab,
 };
 use crate::signals::{self, Signals};
 use crate::station::StationStore;

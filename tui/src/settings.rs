@@ -94,8 +94,6 @@ impl SettingsTab {
                 Field::AlbumArt,
                 Field::AutoplayOnStart,
                 Field::EnqueueNext,
-                Field::ResetKeybindings,
-                Field::ResetAll,
                 Field::About,
             ],
             // "Now Playing" controls then the EQ (preset + ten bands + normalize).
@@ -159,10 +157,6 @@ pub enum Field {
     AutoplayOnStart,
     /// Manual "add to queue" inserts immediately after the current track instead of at the end.
     EnqueueNext,
-    /// A button (not a value): restores all keybindings to their built-in defaults.
-    ResetKeybindings,
-    /// A button (not a value): activates "reset every setting to defaults".
-    ResetAll,
     About,
     // Playback
     Speed,
@@ -203,38 +197,6 @@ pub enum Field {
     /// Who curates the autoplay stream: YouTube-native local engine, or DJAI's AI rerank.
     /// The streaming station's adventurousness (Focused / Balanced / Discovery).
     StreamingMode,
-}
-
-/// Settings actions that require an explicit confirmation before mutating state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsConfirm {
-    ResetKeybindings,
-    ResetAll,
-}
-
-impl SettingsConfirm {
-    pub fn title(self) -> &'static str {
-        match self {
-            SettingsConfirm::ResetKeybindings => " Confirm reset keybindings ",
-            SettingsConfirm::ResetAll => " Confirm reset all settings ",
-        }
-    }
-
-    pub fn prompt(self) -> &'static str {
-        match self {
-            SettingsConfirm::ResetKeybindings => "Reset every keybinding to default?",
-            SettingsConfirm::ResetAll => "Restore every setting to its default?",
-        }
-    }
-
-    pub fn detail(self) -> &'static str {
-        match self {
-            SettingsConfirm::ResetKeybindings => {
-                "The edited keymap will be replaced in this settings draft."
-            }
-            SettingsConfirm::ResetAll => "Includes keybindings.",
-        }
-    }
 }
 
 /// A human label for band `i`'s center frequency (e.g. `1 kHz`).

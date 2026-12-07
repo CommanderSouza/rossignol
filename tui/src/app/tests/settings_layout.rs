@@ -138,10 +138,10 @@ fn a_very_long_path_and_its_description_stay_reachable_at_narrow_sizes() {
 fn keyboard_focus_scrolls_the_detail_rows_into_view() {
     let mut app = App::new(100);
     // The last General field: its detail rows sit at the very end of the list.
-    focus_settings_field(&mut app, SettingsTab::General, Field::ResetAll);
+    focus_settings_field(&mut app, SettingsTab::General, Field::About);
     let text = compact_text(&render_app_buffer(&app, 40, 24));
     assert!(
-        text.contains(&compact(Field::ResetAll.description())),
+        text.contains(&compact(Field::About.description())),
         "{text}"
     );
 }
@@ -152,7 +152,7 @@ fn field_footer_names_the_scroll_keys() {
     app.open_settings();
     // A field list that overflows names the page keys.
     focus_settings_field(&mut app, SettingsTab::General, Field::CookiesFile);
-    let (text, _) = frame(&app, 100, 30);
+    let (text, _) = frame(&app, 100, 20);
     assert!(text.contains("PgUp/PgDnscroll"), "{text}");
 }
 

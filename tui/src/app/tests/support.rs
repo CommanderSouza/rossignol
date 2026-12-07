@@ -299,34 +299,6 @@ pub(super) fn focus_settings_field(app: &mut App, tab: SettingsTab, field: Field
     assert_eq!(st.current_field(), Some(field));
 }
 
-pub(super) fn focus_reset_all(app: &mut App) {
-    app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings (General tab)
-    for _ in 0..SettingsTab::General.fields().len() - 2 {
-        app.update(Msg::Key(key(KeyCode::Down)));
-    }
-    assert_eq!(
-        app.settings.as_ref().unwrap().current_field(),
-        Some(Field::ResetAll)
-    );
-}
-
-/// Move the General-tab cursor onto the Reset-keybindings button.
-pub(super) fn focus_reset_keybindings(app: &mut App) {
-    app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings (General tab)
-    let idx = SettingsTab::General
-        .fields()
-        .iter()
-        .position(|f| *f == Field::ResetKeybindings)
-        .expect("reset keybindings field");
-    for _ in 0..idx {
-        app.update(Msg::Key(key(KeyCode::Down)));
-    }
-    assert_eq!(
-        app.settings.as_ref().unwrap().current_field(),
-        Some(Field::ResetKeybindings)
-    );
-}
-
 pub(super) fn ask_ai(cmds: &[Cmd]) -> Option<&str> {
     cmds.iter().find_map(|c| match c {
         Cmd::AskAi { prompt, .. } => Some(prompt.as_str()),

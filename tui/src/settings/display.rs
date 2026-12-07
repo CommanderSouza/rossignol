@@ -13,8 +13,6 @@ impl SettingsDraft {
             | Field::AlbumArt
             | Field::AutoplayOnStart
             | Field::EnqueueNext
-            | Field::ResetKeybindings
-            | Field::ResetAll
             | Field::About => self.value_display_general(field),
             Field::StreamingSource | Field::SearchYoutube | Field::SearchRadioBrowser => {
                 self.value_display_search(field)
@@ -81,7 +79,7 @@ impl SettingsDraft {
             Field::AutoplayOnStart => toggle_str(self.autoplay_on_start),
             Field::EnqueueNext => toggle_str(self.enqueue_next),
             // Buttons, not values: these rows show how to trigger them.
-            Field::ResetKeybindings | Field::ResetAll | Field::About => "↵ press Enter".to_owned(),
+            Field::About => "↵ press Enter".to_owned(),
             _ => unreachable!("non-General field delegated to General display"),
         }
     }

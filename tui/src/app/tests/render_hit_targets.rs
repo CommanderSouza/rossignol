@@ -134,20 +134,6 @@ fn rendering_settings_registers_clickable_controls() {
         has(&p, MouseTarget::SettingsChange { row: 0, delta: 1 }),
         "speed › arrow"
     );
-
-    // General's destructive Reset button activates on click.
-    let reset_all = SettingsTab::General
-        .fields()
-        .iter()
-        .position(|f| *f == Field::ResetAll)
-        .unwrap();
-    assert!(
-        has(
-            &render_targets_at(SettingsTab::General, reset_all),
-            MouseTarget::SettingsActivate(reset_all)
-        ),
-        "reset-all button"
-    );
 }
 
 #[test]
@@ -359,9 +345,6 @@ fn art_overlay_mask_tracks_each_popup_independently() {
     });
     assert_eq!(app.art_overlay_mask(), ART_OVERLAY_KEY_CONFLICT_BIT);
     app.overlays.key_conflict = None;
-    app.overlays.pending_settings_confirm = Some(SettingsConfirm::ResetAll);
-    assert_eq!(app.art_overlay_mask(), ART_OVERLAY_SETTINGS_CONFIRM_BIT);
-    app.overlays.pending_settings_confirm = None;
     app.library_ui.confirm_delete = Some(vec![std::path::PathBuf::from("track.mp3")]);
     assert_eq!(app.art_overlay_mask(), ART_OVERLAY_LIBRARY_CONFIRM_BIT);
     app.library_ui.confirm_delete = None;

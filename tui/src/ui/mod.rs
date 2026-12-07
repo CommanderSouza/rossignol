@@ -114,10 +114,6 @@ pub fn render(frame: &mut Frame, app: &App) {
     if let Some(conflict) = &app.overlays.key_conflict {
         views::settings::render_conflict(frame, app, area, conflict);
     }
-    // Settings confirmations are likewise modal.
-    if let Some(confirm) = app.overlays.pending_settings_confirm {
-        views::settings::render_confirm(frame, app, area, confirm);
-    }
     if app.overlays.audio_output_picker.is_some() {
         views::audio_output_picker::render(frame, app, area);
     }

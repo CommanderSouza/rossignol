@@ -142,13 +142,9 @@ fn general_tab_has_file_options_and_about() {
             Field::AlbumArt,
             Field::AutoplayOnStart,
             Field::EnqueueNext,
-            Field::ResetKeybindings,
-            Field::ResetAll,
             Field::About,
         ]
     );
-    assert_eq!(Field::ResetKeybindings.kind(), FieldKind::Button);
-    assert_eq!(Field::ResetAll.kind(), FieldKind::Button);
     assert_eq!(Field::About.kind(), FieldKind::Button);
     assert_eq!(Field::LocalIncludeDownloadDir.kind(), FieldKind::Toggle);
     assert_eq!(Field::LocalMusicRoot.kind(), FieldKind::Text);

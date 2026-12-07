@@ -1062,9 +1062,6 @@ pub struct Overlays {
     /// A pending keybinding-conflict warning (Keys tab). When set, a modal popup is shown
     /// and the next key/click dismisses it; the attempted rebind is left unchanged.
     pub key_conflict: Option<Conflict>,
-    /// A pending destructive/settings-wide confirmation. Enter/`y` confirms; Esc/`n` or the
-    /// Cancel button backs out before the key can leak through to the settings list.
-    pub pending_settings_confirm: Option<SettingsConfirm>,
     /// Hotplug-aware local audio-output chooser opened from Settings › Playback.
     pub audio_output_picker: Option<AudioOutputPicker>,
     /// Whether the About card overlay is showing. Opened by clicking the `yututui` brand in the

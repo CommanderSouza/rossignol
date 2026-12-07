@@ -3,32 +3,6 @@
 use super::super::*;
 
 impl App {
-    pub(in crate::app) fn settings_request_confirm(&mut self, confirm: SettingsConfirm) {
-        self.overlays.pending_settings_confirm = Some(confirm);
-        self.status.text.clear();
-        self.dirty = true;
-    }
-
-    pub(in crate::app) fn settings_apply_confirm(&mut self, confirm: SettingsConfirm) -> Vec<Cmd> {
-        self.overlays.pending_settings_confirm = None;
-        match confirm {
-            SettingsConfirm::ResetKeybindings => self.settings_reset_keybindings(),
-            SettingsConfirm::ResetAll => self.settings_reset_all(),
-        }
-    }
-
-    pub(in crate::app) fn settings_reset_keybindings(&mut self) -> Vec<Cmd> {
-        let Some(st) = self.settings.as_mut() else {
-            return Vec::new();
-        };
-        st.keymap = KeyMap::default();
-        st.mousemap.reset_all();
-        st.capturing = None;
-        self.status.text = "Keybindings reset to defaults".to_owned();
-        self.dirty = true;
-        Vec::new()
-    }
-
     /// Clear only the generated Latin-script display overlays. Source metadata, library rows,
     /// settings, and provider settings are left untouched.
     pub(in crate::app) fn settings_edit_text(&mut self, k: KeyEvent) -> Vec<Cmd> {
@@ -93,7 +67,6 @@ impl App {
 
     /// Apply a Settings snapshot whose complete player-audio batch was already admitted.
     pub(in crate::app) fn apply_settings_save(&mut self, st: SettingsState) -> Vec<Cmd> {
-        self.overlays.pending_settings_confirm = None;
         // Drop the top-level overlays that live over the Settings screen so leaving it (Esc/q,
         // or any early-return path below) can't strand them painting on top of the Player.
         self.overlays.audio_output_picker = None;

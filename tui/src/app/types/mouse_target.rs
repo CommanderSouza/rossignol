@@ -171,10 +171,6 @@ pub enum MouseTarget {
     ConfirmDownload,
     /// Cancel button on the bulk "download N songs" modal.
     CancelDownload,
-    /// Confirm button on a Settings confirmation modal.
-    ConfirmSettings,
-    /// Cancel button on a Settings confirmation modal.
-    CancelSettings,
     /// "Save to favorites" on the "what's playing" overlay (resolves a real YT track first).
     NowPlayingFavorite,
     /// "Tell me more" on the "what's playing" overlay — hands off to the DJAI view.

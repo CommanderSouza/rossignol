@@ -54,46 +54,10 @@ impl SettingsAudioSnapshot {
 }
 
 #[derive(Clone)]
-enum SettingsAudioPreviewApply {
-    Audio(SettingsAudioSnapshot),
-    Reset(Box<SettingsState>),
-}
-
-#[derive(Clone, PartialEq)]
-struct SettingsResetGuard {
-    projected: Vec<u8>,
-    tab: SettingsTab,
-    row: usize,
-    editing_text: bool,
-    capturing: Option<(KeyContext, Action)>,
-}
-
-impl SettingsResetGuard {
-    fn capture(config: &Config, state: &SettingsState) -> Self {
-        Self {
-            projected: settings_projection(config, state),
-            tab: state.tab,
-            row: state.row,
-            editing_text: state.editing_text,
-            capturing: state.capturing,
-        }
-    }
-
-    fn matches(&self, config: &Config, state: &SettingsState) -> bool {
-        self.projected == settings_projection(config, state)
-            && self.tab == state.tab
-            && self.row == state.row
-            && self.editing_text == state.editing_text
-            && self.capturing == state.capturing
-    }
-}
-
-#[derive(Clone)]
 pub struct SettingsAudioPreviewPlan {
     expected_draft: SettingsAudioSnapshot,
     expected_live: SettingsAudioSnapshot,
-    expected_reset: Option<SettingsResetGuard>,
-    apply: SettingsAudioPreviewApply,
+    next: SettingsAudioSnapshot,
 }
 
 #[derive(Clone)]
@@ -128,7 +92,7 @@ impl App {
             "settings_normalize_preview",
             PlayerCmd::SetAudioFilter(next.filter()),
             expected,
-            SettingsAudioPreviewApply::Audio(next),
+            next,
         )
     }
 
@@ -145,7 +109,7 @@ impl App {
                 value: serde_json::Value::from(speed),
             },
             expected,
-            SettingsAudioPreviewApply::Audio(next),
+            next,
         )
     }
 
@@ -177,7 +141,7 @@ impl App {
             "settings_eq_preset_preview",
             PlayerCmd::SetAudioFilter(next.filter()),
             expected,
-            SettingsAudioPreviewApply::Audio(next),
+            next,
         )
     }
 
@@ -213,34 +177,7 @@ impl App {
             "settings_eq_band_preview",
             command,
             expected,
-            SettingsAudioPreviewApply::Audio(next),
-        )
-    }
-
-    /// Reset the complete working settings state only after the matching default audio batch is
-    /// admitted. This keeps a rejected reset from claiming that its audible preview succeeded.
-    pub(in crate::app) fn settings_reset_all(&self) -> Vec<Cmd> {
-        let Some(current) = self.settings.as_deref() else {
-            return Vec::new();
-        };
-        let expected = SettingsAudioSnapshot::from_draft(&current.draft);
-        let expected_reset = SettingsResetGuard::capture(&self.config, current);
-        let mut next = current.clone();
-        reset_settings_state(&mut next);
-        let next_audio = SettingsAudioSnapshot::from_draft(&next.draft);
-        self.settings_audio_batch_intent(
-            "settings_reset_all_preview",
-            vec![
-                PlayerCmd::SetProperty {
-                    name: "speed".to_owned(),
-                    value: serde_json::Value::from(next_audio.speed),
-                },
-                PlayerCmd::SetLongFormSeekOptimization(next_audio.long_form_seek_optimization),
-                PlayerCmd::SetAudioFilter(next_audio.filter()),
-            ],
-            expected,
-            expected_reset,
-            SettingsAudioPreviewApply::Reset(Box::new(next)),
+            next,
         )
     }
 
@@ -339,16 +276,8 @@ impl App {
             tracing::warn!("ignored stale Settings audio preview commit");
             return Vec::new();
         }
-        match plan.apply {
-            SettingsAudioPreviewApply::Audio(next) => {
-                if let Some(current) = self.settings.as_deref_mut() {
-                    next.apply_to(&mut current.draft);
-                }
-            }
-            SettingsAudioPreviewApply::Reset(next) => {
-                self.settings = Some(next);
-                self.status.text = "All settings reset to defaults".to_owned();
-            }
+        if let Some(current) = self.settings.as_deref_mut() {
+            plan.next.apply_to(&mut current.draft);
         }
         self.dirty = true;
         Vec::new()
@@ -369,11 +298,6 @@ impl App {
         plan: &SettingsAudioPreviewPlan,
     ) -> bool {
         self.settings_audio_plan_is_current(plan.expected_draft, plan.expected_live)
-            && plan.expected_reset.as_ref().is_none_or(|expected| {
-                self.settings
-                    .as_deref()
-                    .is_some_and(|current| expected.matches(&self.config, current))
-            })
     }
 
     pub(in crate::app) fn settings_save_is_current(&self, plan: &SettingsSavePlan) -> bool {
@@ -390,7 +314,7 @@ impl App {
         label: &'static str,
         command: PlayerCmd,
         expected_draft: SettingsAudioSnapshot,
-        apply: SettingsAudioPreviewApply,
+        next: SettingsAudioSnapshot,
     ) -> Vec<Cmd> {
         vec![Cmd::PlayerControl(PlayerControl::Intent(Box::new(
             PlayerIntent::one(
@@ -399,30 +323,7 @@ impl App {
                 PlayerCommit::SettingsAudioPreview(Box::new(SettingsAudioPreviewPlan {
                     expected_draft,
                     expected_live: SettingsAudioSnapshot::from_live(self),
-                    expected_reset: None,
-                    apply,
-                })),
-            ),
-        )))]
-    }
-
-    fn settings_audio_batch_intent(
-        &self,
-        label: &'static str,
-        commands: Vec<PlayerCmd>,
-        expected_draft: SettingsAudioSnapshot,
-        expected_reset: SettingsResetGuard,
-        apply: SettingsAudioPreviewApply,
-    ) -> Vec<Cmd> {
-        vec![Cmd::PlayerControl(PlayerControl::Intent(Box::new(
-            PlayerIntent::batch(
-                label,
-                commands,
-                PlayerCommit::SettingsAudioPreview(Box::new(SettingsAudioPreviewPlan {
-                    expected_draft,
-                    expected_live: SettingsAudioSnapshot::from_live(self),
-                    expected_reset: Some(expected_reset),
-                    apply,
+                    next,
                 })),
             ),
         )))]
@@ -451,33 +352,6 @@ fn settings_projection(config: &Config, state: &SettingsState) -> Vec<u8> {
     projected.keybindings = state.keymap.to_overrides();
     projected.mouse_bindings = state.mousemap.to_overrides();
     serde_json::to_vec(&projected).expect("Settings config projection must serialize")
-}
-
-fn reset_settings_state(state: &mut SettingsState) {
-    let defaults = Config::default();
-    let draft = &mut state.draft;
-    draft.cookies_file = String::new();
-    draft.download_dir = String::new();
-    draft.search = defaults.effective_search();
-    draft.mouse = defaults.effective_mouse();
-    draft.album_art = defaults.effective_album_art();
-    draft.album_art_quality = defaults.album_art_quality;
-    draft.autoplay_on_start = defaults.effective_autoplay_on_start();
-    draft.enqueue_next = defaults.effective_enqueue_next();
-    draft.speed = defaults.effective_speed();
-    draft.seek_seconds = defaults.effective_seek_seconds();
-    draft.local_crossfade = defaults.effective_local_crossfade();
-    draft.gapless = defaults.effective_gapless();
-    draft.long_form_seek_optimization = defaults.audio.mpv.long_form_seek_optimization;
-    draft.autoplay_streaming = defaults.effective_autoplay_streaming();
-    draft.streaming_mode = defaults.streaming.mode;
-    draft.eq_preset = defaults.eq_preset;
-    draft.eq_bands = defaults.effective_eq_bands();
-    draft.normalize = defaults.effective_normalize();
-    draft.ai_enabled = defaults.effective_ai_enabled();
-    state.keymap = KeyMap::default();
-    state.mousemap.reset_all();
-    state.editing_text = false;
 }
 
 #[cfg(test)]
@@ -628,47 +502,6 @@ mod tests {
         assert!(accept(&mut app, &second).is_empty());
         assert_eq!(app.settings.as_deref().unwrap().draft.eq_bands[0], 2.0);
         assert_eq!(app.audio.bands[0], 0.0);
-    }
-
-    #[test]
-    fn reset_all_audio_batch_is_admission_atomic() {
-        for error in [DeliveryError::Busy, DeliveryError::Closed] {
-            let mut app = app_with_settings();
-            {
-                let draft = &mut app.settings.as_deref_mut().unwrap().draft;
-                draft.speed = 1.8;
-                draft.eq_bands[0] = 6.0;
-                draft.eq_preset = EqPreset::Custom;
-            }
-            let cmds = app.settings_reset_all();
-            assert_eq!(cmds[0].player_commands().count(), 3);
-
-            assert!(reject(&mut app, cmds, error).is_empty());
-            let draft = &app.settings.as_deref().unwrap().draft;
-            assert_eq!(draft.speed, 1.8);
-            assert_eq!(draft.eq_bands[0], 6.0);
-            assert_eq!(app.playback.speed, 1.0);
-        }
-
-        let mut app = app_with_settings();
-        app.settings.as_deref_mut().unwrap().draft.speed = 1.8;
-        let cmds = app.settings_reset_all();
-        let commands: Vec<&PlayerCmd> = cmds.iter().flat_map(Cmd::player_commands).collect();
-        assert!(matches!(
-            commands.as_slice(),
-            [
-                PlayerCmd::SetProperty { name, value },
-                PlayerCmd::SetLongFormSeekOptimization(
-                    LongFormSeekOptimization::Off
-                ),
-                PlayerCmd::SetAudioFilter(_)
-            ] if name == "speed" && value.as_f64() == Some(1.0)
-        ));
-        assert!(accept(&mut app, &cmds).is_empty());
-        let draft = &app.settings.as_deref().unwrap().draft;
-        assert_eq!(draft.speed, 1.0);
-        assert_eq!(app.playback.speed, 1.0);
-        assert_eq!(app.config.speed, None);
     }
 
     #[test]

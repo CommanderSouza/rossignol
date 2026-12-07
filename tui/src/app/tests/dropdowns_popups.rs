@@ -148,22 +148,6 @@ fn settings_modal_renders_expose_actionable_hit_targets() {
     assert!(buffer_contains(&buf, "Keybinding conflict"));
     assert!(buffer_contains(&buf, "Next track"));
 
-    app.overlays.key_conflict = None;
-    app.overlays.pending_settings_confirm = Some(SettingsConfirm::ResetAll);
-    let buf = render_app_buffer(&app, 80, 24);
-    assert!(buffer_contains(&buf, "Confirm reset all settings"));
-    assert!(
-        app.hits
-            .regions()
-            .iter()
-            .any(|r| r.target == MouseTarget::ConfirmSettings)
-    );
-    assert!(
-        app.hits
-            .regions()
-            .iter()
-            .any(|r| r.target == MouseTarget::CancelSettings)
-    );
 }
 
 #[test]

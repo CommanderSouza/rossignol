@@ -29,8 +29,6 @@ impl Field {
             Field::EnqueueNext => {
                 "Added tracks play right after the current one instead of at the end."
             }
-            Field::ResetKeybindings => "Restore every hotkey to its default. Asks first.",
-            Field::ResetAll => "Restore every setting to its default. Asks first.",
             Field::Speed => "How fast tracks play. 1.0x is normal speed.",
             Field::SeekInterval => "How far one seek key jumps.",
             Field::MouseWheelVolume => "Scroll over the volume control to change volume.",

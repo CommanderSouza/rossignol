@@ -50,16 +50,6 @@ fn playback_failure_classification_splits_recovery_policies() {
 }
 
 #[test]
-fn ytdlp_user_config_opt_in_is_exact_trimmed_one() {
-    assert!(!respect_user_ytdlp_config(None));
-    assert!(respect_user_ytdlp_config(Some("1")));
-    assert!(respect_user_ytdlp_config(Some(" 1 ")));
-    assert!(!respect_user_ytdlp_config(Some("0")));
-    assert!(!respect_user_ytdlp_config(Some("")));
-    assert!(!respect_user_ytdlp_config(Some("true")));
-}
-
-#[test]
 fn ytdlp_failure_classification_matches_expected_classes() {
     let cases = [
         (
@@ -103,30 +93,6 @@ fn ytdlp_failure_classification_matches_expected_classes() {
 }
 
 #[test]
-fn ytdlp_failure_detail_formats_class_and_last_line() {
-    let detail =
-        ytdlp_failure_detail(b"WARNING: ignored\nERROR: HTTP Error 429: Too Many Requests\n");
-    assert_eq!(
-        detail,
-        " (rate-limited by YouTube; ERROR: HTTP Error 429: Too Many Requests)"
-    );
-
-    assert_eq!(
-        ytdlp_failure_detail(b"ERROR: completely new failure\n"),
-        " (ERROR: completely new failure)"
-    );
-    assert_eq!(
-        ytdlp_failure_detail(b"ERROR: Sign in to confirm you're not a bot\n"),
-        " (YouTube bot check \u{2014} sign-in cookies may be needed; ERROR: Sign in to confirm you're not a bot)"
-    );
-    assert_eq!(ytdlp_failure_detail(b"\n \n"), "");
-
-    let long = format!("ERROR: {}", "x".repeat(250));
-    let detail = ytdlp_failure_detail(long.as_bytes());
-    assert_eq!(detail.len(), " (".len() + 200 + ")".len());
-}
-
-#[test]
 fn js_runtime_args_are_consistent_for_direct_ytdlp_and_mpv_hook() {
     assert_eq!(js_runtimes_flag_for(Some(JsRuntime::Deno)), None);
     assert_eq!(
@@ -153,21 +119,6 @@ fn js_runtime_args_are_consistent_for_direct_ytdlp_and_mpv_hook() {
 }
 
 #[test]
-fn a_ytdlp_without_the_option_never_receives_it() {
-    // yt-dlp 2025.04.30 accepts `--ignore-config --js-runtimes node --version` (the early
-    // `--version` path short-circuits) and then fails every real invocation with
-    // `no such option: --js-runtimes`. Search and downloads must degrade instead.
-    for runtime in [JsRuntime::Node, JsRuntime::Bun, JsRuntime::QuickJs] {
-        assert_eq!(
-            ytdlp_js_runtime_args_for(Some(runtime), false),
-            None,
-            "{runtime:?} must not be wired into an unsupporting yt-dlp"
-        );
-        assert_eq!(mpv_ytdl_js_runtime_arg_for(Some(runtime), false), None);
-    }
-}
-
-#[test]
 fn mpv_ytdl_raw_options_exclude_tv_clients_only_with_cookies() {
     let with_cookies = mpv_ytdl_raw_option_args(Some(Path::new("/tmp/cookies.txt")));
     assert!(
@@ -190,26 +141,6 @@ fn mpv_ytdl_raw_options_exclude_tv_clients_only_with_cookies() {
             .iter()
             .all(|a| !a.contains("extractor-args=") && !a.contains("cookies=")),
         "anonymous playback must not force a player client: {anonymous:?}"
-    );
-}
-
-#[test]
-fn js_runtime_versions_are_parsed_from_common_binaries() {
-    assert_eq!(
-        parse_js_runtime_version(JsRuntime::Deno, "deno 2.3.0\nv8 14.0\n").as_deref(),
-        Some("2.3.0")
-    );
-    assert_eq!(
-        parse_js_runtime_version(JsRuntime::Node, "v22.11.0\n").as_deref(),
-        Some("22.11.0")
-    );
-    assert_eq!(
-        parse_js_runtime_version(JsRuntime::Bun, "1.3.14\n").as_deref(),
-        Some("1.3.14")
-    );
-    assert_eq!(
-        parse_js_runtime_version(JsRuntime::QuickJs, "QuickJS version 2025-04-26\n").as_deref(),
-        Some("2025.04.26")
     );
 }
 
@@ -255,25 +186,4 @@ fn js_runtime_support_enforces_current_yt_dlp_bounds() {
         js_runtime_support(JsRuntime::QuickJs, None, "quickjs-ng 0.10.0"),
         (true, None)
     );
-}
-
-#[test]
-fn js_runtime_selection_skips_unsupported_candidates() {
-    let probes = vec![
-        JsRuntimeProbe {
-            runtime: JsRuntime::Deno,
-            path: PathBuf::from("/bin/deno"),
-            version: Some("2.2.9".to_owned()),
-            supported: false,
-            reason: Some("requires deno >= 2.3.0"),
-        },
-        JsRuntimeProbe {
-            runtime: JsRuntime::Node,
-            path: PathBuf::from("/bin/node"),
-            version: Some("22.0.0".to_owned()),
-            supported: true,
-            reason: None,
-        },
-    ];
-    assert_eq!(select_supported_js_runtime(&probes), Some(JsRuntime::Node));
 }

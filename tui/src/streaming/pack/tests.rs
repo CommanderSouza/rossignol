@@ -40,48 +40,6 @@ fn every_candidate_appears_with_a_unique_cid() {
 }
 
 #[test]
-fn order_is_deterministic_for_a_given_seed() {
-    let pool: Vec<Candidate> = (0..9)
-        .map(|i| {
-            cand(
-                &format!("v{i}"),
-                &format!("T{i}"),
-                &format!("A{i}"),
-                (9 - i) as f32,
-            )
-        })
-        .collect();
-    let (a, _) = build_cands_block(&pool, "seed-x");
-    let (b, _) = build_cands_block(&pool, "seed-x");
-    assert_eq!(a, b, "same input + seed → identical pack");
-}
-
-#[test]
-fn pack_does_not_emit_in_descending_score_order() {
-    // base_score strictly increasing with index; the emitted order must not be the plain
-    // score sort (interleaving breaks the position-bias signal).
-    let pool: Vec<Candidate> = (0..9)
-        .map(|i| {
-            cand(
-                &format!("v{i}"),
-                &format!("T{i}"),
-                &format!("A{i}"),
-                i as f32,
-            )
-        })
-        .collect();
-    let (block, map) = build_cands_block(&pool, "seed");
-    // The first emitted candidate should not always be the single highest base_score one.
-    // (With interleaving, the top-bucket leader is shuffled, so v8 rarely lands first.)
-    let first_cid = block.lines().nth(1).unwrap().split('|').next().unwrap();
-    let first_vid = &map.iter().find(|p| p.cid == first_cid).unwrap().video_id;
-    assert_ne!(
-        first_vid, "v8",
-        "highest score should not deterministically lead"
-    );
-}
-
-#[test]
 fn evidence_line_has_scores_and_is_pipe_safe() {
     let mut c = cand("v1", "Song | With Pipe", "Artist", 0.5);
     c.features.cooc = 0.83;

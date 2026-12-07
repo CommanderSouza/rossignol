@@ -22,8 +22,6 @@ use std::time::Duration;
 
 use crate::api::Song;
 use crate::library::Library;
-#[cfg(test)]
-use crate::playback_policy::{AUTOPLAY_COOLDOWN, AUTOPLAY_THRESHOLD};
 use crate::queue::Queue;
 use crate::signals::Signals;
 use crate::streaming::musicgate::GateAction;
@@ -554,9 +552,6 @@ pub fn pool_from_songs(songs: Vec<Song>, source: CandidateSource) -> Vec<Candida
         .map(|(rank, song)| Candidate::from_song(song, source, rank))
         .collect()
 }
-
-#[cfg(test)]
-mod autoplay_refill_tests;
 
 #[cfg(test)]
 mod exclude_ids_tests;

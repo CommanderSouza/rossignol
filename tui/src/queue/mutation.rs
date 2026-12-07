@@ -127,11 +127,6 @@ impl QueueMutationPlan {
     }
 
     #[cfg(test)]
-    pub(crate) fn repeat(&self) -> Repeat {
-        self.repeat
-    }
-
-    #[cfg(test)]
     pub(crate) fn shuffle(&self) -> bool {
         self.shuffle
     }

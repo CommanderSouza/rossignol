@@ -482,16 +482,6 @@ impl ResumeCoordinator {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn back_command(&self) -> Option<&PlayerCmd> {
-        match &self.stage {
-            ResumeStage::Dispatching { commands, .. } => commands.back(),
-            ResumeStage::Idle
-            | ResumeStage::AwaitingFileLoaded(_)
-            | ResumeStage::AwaitingCorrelation(_) => None,
-        }
-    }
-
     pub(super) fn pop_command(&mut self) -> Option<PlayerCmd> {
         match &mut self.stage {
             ResumeStage::Dispatching { commands, .. } => commands.pop_front(),
@@ -677,32 +667,6 @@ impl ResumeCoordinator {
             .as_ref()
             .filter(|telemetry| telemetry.file_generation == file_generation)
             .map(|telemetry| telemetry.target_secs)
-    }
-
-    #[cfg(test)]
-    pub(super) fn telemetry_is_some(&self) -> bool {
-        self.telemetry.is_some()
-    }
-
-    #[cfg(test)]
-    pub(super) fn telemetry_is_prepared_for(&self, file_generation: u64, target_secs: f64) -> bool {
-        self.telemetry.as_ref().is_some_and(|telemetry| {
-            telemetry.file_generation == file_generation
-                && (telemetry.target_secs - target_secs).abs() < f64::EPSILON
-                && matches!(telemetry.phase, ResumeTelemetryPhase::Prepared)
-        })
-    }
-
-    #[cfg(test)]
-    pub(super) fn install_dispatching_for_test(
-        &mut self,
-        file_generation: u64,
-        commands: VecDeque<PlayerCmd>,
-    ) {
-        self.stage = ResumeStage::Dispatching {
-            file_generation,
-            commands,
-        };
     }
 }
 

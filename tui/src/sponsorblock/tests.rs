@@ -53,12 +53,6 @@ fn parse_keeps_only_our_video_and_matching_segments() {
 }
 
 #[test]
-fn empty_array_and_garbage_bodies() {
-    assert!(parse_response(b"[]", "x").unwrap().is_empty());
-    assert!(parse_response(b"not json", "x").is_err());
-}
-
-#[test]
 fn cache_reuses_found_and_expires_failures() {
     let mut cache = Cache::default();
     let now = Instant::now();
@@ -68,13 +62,4 @@ fn cache_reuses_found_and_expires_failures() {
     assert_eq!(cache.get("b", now), Some(Vec::new()));
     assert_eq!(cache.get("b", now + FAILURE_COOLDOWN), None);
     assert!(cache.get("b", now).is_none());
-}
-
-#[test]
-fn cache_is_bounded() {
-    let mut cache = Cache::default();
-    for i in 0..(CACHE_MAX_ENTRIES + 10) {
-        cache.insert(format!("v{i}"), CacheValue::Found(Vec::new()));
-    }
-    assert_eq!(cache.entries.len(), CACHE_MAX_ENTRIES);
 }

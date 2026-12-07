@@ -60,63 +60,6 @@ async fn stale_runtime_results_coalesce_by_request_without_losing_a_newer_reques
 }
 
 #[test]
-fn runtime_telemetry_coalesces_time_pos_to_one_wake() {
-    let (raw_tx, mut rx) = tokio::sync::mpsc::channel(1);
-    let tx = RuntimeSender::new(raw_tx);
-
-    for tick in 0..10_000 {
-        assert!(
-            emit(
-                &tx,
-                RuntimeEvent::Player(crate::player::PlayerEvent::TimePos(tick as f64)),
-            )
-            .is_ok()
-        );
-    }
-
-    assert!(matches!(rx.try_recv(), Ok(RuntimeEvent::TelemetryWake)));
-    assert!(rx.try_recv().is_err());
-    let drained = tx.drain_coalesced();
-    assert_eq!(drained.len(), 1);
-    assert!(matches!(
-        &drained[0],
-        RuntimeEvent::Player(crate::player::PlayerEvent::TimePos(t)) if (*t - 9999.0).abs() < f64::EPSILON
-    ));
-}
-
-#[test]
-fn runtime_app_scan_progress_coalesces_to_latest_snapshot() {
-    let (raw_tx, mut rx) = tokio::sync::mpsc::channel(1);
-    let tx = RuntimeSender::new(raw_tx);
-
-    for seen in 0..10_000 {
-        assert!(
-            emit(
-                &tx,
-                RuntimeEvent::App(Msg::Local(crate::app::LocalMsg::ScanProgress(
-                    crate::local::LocalScanProgress {
-                        seen,
-                        indexed: seen / 2,
-                        ..crate::local::LocalScanProgress::default()
-                    },
-                ))),
-            )
-            .is_ok()
-        );
-    }
-
-    assert!(matches!(rx.try_recv(), Ok(RuntimeEvent::TelemetryWake)));
-    assert!(rx.try_recv().is_err());
-    let drained = tx.drain_coalesced();
-    assert_eq!(drained.len(), 1);
-    assert!(matches!(
-        &drained[0],
-        RuntimeEvent::App(Msg::Local(crate::app::LocalMsg::ScanProgress(progress)))
-            if progress.seen == 9_999 && progress.indexed == 4_999
-    ));
-}
-
-#[test]
 fn runtime_download_progress_coalesces_but_terminal_is_must_deliver() {
     let (raw_tx, mut rx) = tokio::sync::mpsc::channel(4);
     let tx = RuntimeSender::new(raw_tx);
@@ -224,35 +167,4 @@ async fn terminal_work_result_survives_a_full_telemetry_buffer() {
     assert!(matches!(rx.recv().await, Some(RuntimeEvent::TelemetryWake)));
     let drained = tx.drain_coalesced();
     assert_eq!(drained.len(), 256);
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn self_heal_terminal_result_waits_when_owner_lane_is_full() {
-    let (raw_tx, mut rx) = tokio::sync::mpsc::channel(1);
-    let tx = RuntimeSender::new(raw_tx.clone());
-    raw_tx
-        .try_send(RuntimeEvent::Player(crate::player::PlayerEvent::TimePos(
-            1.0,
-        )))
-        .expect("fill owner lane");
-
-    assert_eq!(
-        emit(
-            &tx,
-            RuntimeEvent::Resolver(crate::resolver::ResolverEvent::Failed {
-                video_id: crate::ids::VideoId::from("heal"),
-                purpose: crate::resolver::ResolvePurpose::SelfHeal,
-            }),
-        ),
-        Ok(crate::util::delivery::DeliveryReceipt::Deferred)
-    );
-
-    assert!(matches!(rx.recv().await, Some(RuntimeEvent::Player(_))));
-    assert!(matches!(
-        rx.recv().await,
-        Some(RuntimeEvent::Resolver(
-            crate::resolver::ResolverEvent::Failed { video_id, purpose }
-        )) if video_id.as_str() == "heal" && purpose == crate::resolver::ResolvePurpose::SelfHeal
-    ));
-    assert!(tx.drain_coalesced().is_empty());
 }

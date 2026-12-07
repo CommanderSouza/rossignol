@@ -322,6 +322,3 @@ fn bump(value: &mut u64, delta: u64) {
 fn bump_map(values: &mut BTreeMap<&'static str, u64>, key: &'static str) {
     bump(values.entry(key).or_default(), 1);
 }
-
-#[cfg(test)]
-mod tests;

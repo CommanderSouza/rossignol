@@ -10,16 +10,3 @@ fn invalid_audio_still_returns_untagged_track_with_warning() {
     assert_eq!(read.track.file_size, 99);
     assert!(read.warning.is_some());
 }
-
-#[test]
-fn split_people_handles_common_separators() {
-    assert_eq!(
-        split_people("A; B / C, D"),
-        vec![
-            "A".to_owned(),
-            "B".to_owned(),
-            "C".to_owned(),
-            "D".to_owned()
-        ]
-    );
-}

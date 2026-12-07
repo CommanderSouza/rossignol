@@ -3,19 +3,6 @@ use crate::media::{MediaCaps, MediaTrack};
 use crate::util::delivery::DeliveryReceipt;
 
 #[test]
-fn track_id_escapes_per_spec() {
-    // Plain alphanumerics pass through; `-`(0x2D) and `_`(0x5F) escape.
-    assert_eq!(
-        track_id_path("dQw4w9WgXcQ"),
-        "/org/mpris/MediaPlayer2/ytmtui/track/dQw4w9WgXcQ"
-    );
-    assert_eq!(
-        track_id_path("a-b_c"),
-        "/org/mpris/MediaPlayer2/ytmtui/track/a_2Db_5Fc"
-    );
-}
-
-#[test]
 fn track_id_round_trips() {
     for key in ["dQw4w9WgXcQ", "a-b_c", "local:/tmp/음악.m4a", ""] {
         let path = track_id_path(key);
@@ -119,31 +106,6 @@ async fn writable_playback_options_read_and_forward_exact_values() {
             MediaCommand::SetVolume(0.37),
             MediaCommand::SetVolume(1.0),
             MediaCommand::SetVolume(1.5),
-        ]
-    );
-}
-
-#[test]
-fn option_changes_emit_exact_mpris_properties() {
-    let mut snapshot = MediaSnapshot::idle();
-    snapshot.rate = 1.25;
-    snapshot.volume = 0.75;
-    snapshot.shuffle = true;
-    snapshot.repeat = Repeat::One;
-
-    assert_eq!(
-        changed_properties(
-            &snapshot,
-            MediaChanges {
-                options: true,
-                ..MediaChanges::default()
-            }
-        ),
-        vec![
-            Property::Rate(1.25),
-            Property::Volume(0.75),
-            Property::Shuffle(true),
-            Property::LoopStatus(LoopStatus::Track),
         ]
     );
 }

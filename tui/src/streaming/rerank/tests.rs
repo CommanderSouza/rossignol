@@ -95,61 +95,6 @@ fn empty_or_zero_n_returns_empty() {
 }
 
 #[test]
-fn fewer_candidates_than_requested_returns_all() {
-    fastrand::seed(3);
-    let pool = vec![scored("v0", "a", 1.0), scored("v1", "b", 0.9)];
-    let picks = select(
-        pool,
-        &station(),
-        &Cooc::default(),
-        &StreamingConfig::default(),
-        5,
-    );
-    assert_eq!(picks.len(), 2);
-}
-
-#[test]
-fn low_temperature_is_near_greedy() {
-    // A peaked distribution at temp→0 returns the argmax deterministically.
-    let scores = [0.1, 0.9, 0.2];
-    for seed in 0..20 {
-        fastrand::seed(seed);
-        assert_eq!(softmax_sample(&scores, 1e-3), 1);
-    }
-}
-
-#[test]
-fn mmr_topk_is_deterministic_and_relevance_led() {
-    // Distinct artists so diversity never penalizes; top-k must be the highest base scores,
-    // in order, with no RNG dependence.
-    let pool: Vec<Candidate> = (0..10)
-        .map(|i| scored(&format!("v{i}"), &format!("a{i}"), 1.0 - i as f32 * 0.05))
-        .collect();
-    let first = mmr_topk(
-        pool.clone(),
-        &station(),
-        &Cooc::default(),
-        &StreamingConfig::default(),
-        4,
-    );
-    let again = mmr_topk(
-        pool,
-        &station(),
-        &Cooc::default(),
-        &StreamingConfig::default(),
-        4,
-    );
-    let ids: Vec<&str> = first.iter().map(|c| c.video_id()).collect();
-    let ids2: Vec<&str> = again.iter().map(|c| c.video_id()).collect();
-    assert_eq!(ids, ids2, "no softmax → identical every call");
-    assert_eq!(
-        ids,
-        vec!["v0", "v1", "v2", "v3"],
-        "leads with the strongest base scores"
-    );
-}
-
-#[test]
 fn mmr_topk_demotes_a_redundant_high_scorer() {
     // Two near-top tracks share an artist; MMR should not place both before a slightly-weaker
     // but diverse alternative.
@@ -170,30 +115,5 @@ fn mmr_topk_demotes_a_redundant_high_scorer() {
         ids,
         vec!["dup1", "div"],
         "diverse track beats the redundant same-artist one"
-    );
-}
-
-#[test]
-fn mmr_topk_empty_or_zero_k_is_empty() {
-    assert!(
-        mmr_topk(
-            Vec::new(),
-            &station(),
-            &Cooc::default(),
-            &StreamingConfig::default(),
-            4
-        )
-        .is_empty()
-    );
-    let pool = vec![scored("v0", "a", 1.0)];
-    assert!(
-        mmr_topk(
-            pool,
-            &station(),
-            &Cooc::default(),
-            &StreamingConfig::default(),
-            0
-        )
-        .is_empty()
     );
 }

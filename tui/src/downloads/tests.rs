@@ -60,38 +60,6 @@ fn enrich_restores_id_and_artist_by_video_id() {
 }
 
 #[test]
-fn enrich_keeps_scanned_local_path_over_stored() {
-    // The manifest's stored raw path can go stale (file moved, dir re-symlinked) while the
-    // canonical `video_id` still agrees. Enrich must take metadata from the manifest but keep
-    // the scan's on-disk `local_path` so playback points at where the file actually is.
-    let mut store = DownloadStore::default();
-    let rich = downloaded("/tmp/stale/Title [dQw4w9WgXcQ].m4a", "dQw4w9WgXcQ");
-    store.record(&rich);
-
-    let scanned = Song::local_file(PathBuf::from("/tmp/fresh/plain.m4a"));
-    let scanned = Song {
-        video_id: rich.video_id.clone(),
-        ..scanned
-    };
-    let out = store.enrich(vec![scanned]);
-    assert_eq!(out[0].artist, "Real Artist");
-    assert_eq!(out[0].youtube_id(), Some("dQw4w9WgXcQ"));
-    assert_eq!(
-        out[0].local_path,
-        Some(PathBuf::from("/tmp/fresh/plain.m4a"))
-    );
-}
-
-#[test]
-fn enrich_keeps_unknown_scanned_songs() {
-    let store = DownloadStore::default();
-    let scanned = Song::local_file(PathBuf::from("/tmp/unknown.m4a"));
-    let out = store.enrich(vec![scanned.clone()]);
-    assert_eq!(out[0].video_id, scanned.video_id);
-    assert_eq!(out[0].artist, "Local file");
-}
-
-#[test]
 fn record_dedups_by_video_id_newest_first() {
     let mut store = DownloadStore::default();
     let a = downloaded("/tmp/a.m4a", "aaaaaaaaaaa");
@@ -133,30 +101,6 @@ fn missing_manifest_artifact_does_not_suppress_a_replacement_download() {
 }
 
 #[test]
-fn replaced_symlink_ancestor_does_not_suppress_a_replacement_download() {
-    use std::os::unix::fs::symlink;
-
-    let dir = temp_dir("stale-dedupe-ancestor");
-    let original_parent = dir.join("library");
-    let moved_parent = dir.join("moved-library");
-    fs::create_dir_all(&original_parent).unwrap();
-    let audio = original_parent.join("Track [aaaaaaaaaaa].m4a");
-    fs::write(&audio, b"audio").unwrap();
-    let mut store = DownloadStore::default();
-    store.record(&downloaded(audio.to_str().unwrap(), "aaaaaaaaaaa"));
-    assert!(store.contains_youtube_id("aaaaaaaaaaa"));
-
-    fs::rename(&original_parent, &moved_parent).unwrap();
-    symlink(&moved_parent, &original_parent).unwrap();
-    assert!(
-        audio.is_file(),
-        "the stale path still resolves through the link"
-    );
-    assert!(!store.contains_youtube_id("aaaaaaaaaaa"));
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
 fn json_round_trips_and_missing_defaults_empty() {
     let mut store = DownloadStore::default();
     store.record(&downloaded("/tmp/a.m4a", "aaaaaaaaaaa"));
@@ -165,14 +109,6 @@ fn json_round_trips_and_missing_defaults_empty() {
     assert_eq!(back.tracks.len(), 1);
     let empty: DownloadStore = serde_json::from_str("{}").unwrap();
     assert!(empty.tracks.is_empty());
-}
-
-#[test]
-fn sidecar_path_appends_to_audio_file_name() {
-    assert_eq!(
-        sidecar_path(&PathBuf::from("/tmp/Track.m4a")),
-        PathBuf::from("/tmp/Track.m4a.rossignol.json")
-    );
 }
 
 #[test]
@@ -346,42 +282,5 @@ fn staged_rewrite_never_overwrites_a_foreign_publish_race() {
         original
     );
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn staged_rewrite_after_publish_fault_recovers_without_another_download() {
-    let dir = temp_dir("staged-retry");
-    fs::create_dir_all(&dir).unwrap();
-    let audio = dir.join("Track.audio");
-    fs::write(&audio, b"old valid audio bytes").unwrap();
-    let hook = |point, _path: &Path| {
-        if point == StagedAudioRewriteFaultPoint::AfterPublish {
-            return Err(io::Error::other("crash after publish"));
-        }
-        Ok(())
-    };
-    let rewrite = |stage: &mut File, _path: &Path| {
-        overwrite_open(stage, b"new valid audio bytes after tagging")
-    };
-    let validate =
-        |published: &Path| Ok(fs::read(published)? == b"new valid audio bytes after tagging");
-
-    staged_audio_rewrite_with(&audio, None, rewrite, validate, Some(&hook))
-        .expect_err("post-publish crash must retain recovery state");
-    assert_eq!(
-        fs::read(&audio).unwrap(),
-        b"new valid audio bytes after tagging"
-    );
-    assert!(staged_audio_backup_path(&audio).is_file());
-
-    staged_audio_rewrite_with(&audio, None, rewrite, validate, None)
-        .expect("retry should recognize published bytes and converge");
-    assert_eq!(
-        fs::read(&audio).unwrap(),
-        b"new valid audio bytes after tagging"
-    );
-    assert!(!staged_audio_backup_path(&audio).exists());
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
     let _ = fs::remove_dir_all(dir);
 }

@@ -31,11 +31,9 @@ use crate::util::delivery::DeliveryError;
 use delivery_reporting::{ActorRejectionRecovery, recover_actor_rejection, report_actor_delivery};
 use event_policy::app_msg_policy;
 #[cfg(test)]
-use event_policy::player_msg_policy as app_player_msg_policy;
-#[cfg(test)]
 use player_delivery::{
-    PENDING_PLAYER_CMDS_MAX, PENDING_PLAYER_INTENTS_MAX, PlayerRestartDecision,
-    admit_player_intent, reject_pending_player_intents, settle_player_intent,
+    PENDING_PLAYER_CMDS_MAX, PlayerRestartDecision, admit_player_intent,
+    reject_pending_player_intents, settle_player_intent,
 };
 use player_delivery::{PendingPlayerIntents, RuntimePlayerLifecycle};
 use task_set::RuntimeTaskSet;

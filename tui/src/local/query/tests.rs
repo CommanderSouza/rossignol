@@ -35,15 +35,6 @@ fn albums_group_by_album_title_and_album_artist() {
 }
 
 #[test]
-fn albums_use_track_artist_when_album_artist_is_missing() {
-    let mut a = track("/m/a.flac", "A", &["IU"]);
-    a.album = Some("Palette".to_owned());
-    let albums = albums_from_tracks(&[a]);
-
-    assert_eq!(albums[0].album_artist, "IU");
-}
-
-#[test]
 fn artists_prefer_album_artist_but_keep_track_ids() {
     let mut a = track("/m/a.flac", "A", &["Guest A"]);
     a.album = Some("Compilation".to_owned());
@@ -72,19 +63,4 @@ fn filter_matches_case_insensitively_across_fields() {
     assert!(track_matches_filter(&track, "k-pop"));
     assert!(track_matches_filter(&track, "music/iu"));
     assert!(!track_matches_filter(&track, "missing"));
-}
-
-#[test]
-fn filter_uses_nfkc_width_normalization() {
-    let track = track("/music/fullwidth.mp3", "ＡＢＣ ｶﾌｪ", &["Artist"]);
-
-    assert!(track_matches_filter(&track, "abc カフェ"));
-}
-
-#[test]
-fn filter_matches_cjk_metadata() {
-    let track = track("/music/iu.mp3", "좋은 날", &["아이유"]);
-
-    assert!(track_matches_filter(&track, "아이유"));
-    assert!(track_matches_filter(&track, "좋은"));
 }

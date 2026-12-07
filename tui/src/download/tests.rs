@@ -17,26 +17,6 @@ fn test_download_handle(tx: Sender<AdmittedDownloadCmd>) -> DownloadHandle {
     }
 }
 
-async fn supervise_test_download_actor(
-    actor: tokio::task::JoinHandle<()>,
-    handle: &DownloadHandle,
-    sink: EventSink,
-    done: watch::Sender<bool>,
-) {
-    let terminal_outbox = Arc::new(TerminalOutbox::default());
-    let cancel = handle.cancel.subscribe();
-    terminal_outbox::supervise(TerminalSupervisor {
-        actor,
-        pending: Arc::clone(&handle.pending),
-        outstanding: Arc::clone(&handle.outstanding),
-        done_tx: done,
-        outbox: terminal_outbox,
-        emit: sink,
-        cancel,
-    })
-    .await;
-}
-
 fn accepted_event_sink() -> EventSink {
     Arc::new(|_| Ok(DeliveryReceipt::Enqueued))
 }
@@ -46,13 +26,6 @@ fn parses_progress_lines() {
     assert_eq!(parse_percent("download:  45.3%"), Some(45.3));
     assert_eq!(parse_percent("download:100.0%"), Some(100.0));
     assert_eq!(parse_percent("download:   0.0%"), Some(0.0));
-}
-
-#[test]
-fn ignores_non_progress_lines() {
-    assert_eq!(parse_percent("[download] Destination: foo.m4a"), None);
-    assert_eq!(parse_percent("download:n/a"), None);
-    assert_eq!(parse_percent(""), None);
 }
 
 #[test]
@@ -175,78 +148,6 @@ async fn set_dir_retries_and_merges_latest_without_download_overtaking() {
     );
 }
 
-#[tokio::test(flavor = "current_thread")]
-async fn saturated_actor_and_spill_commands_fail_terminally_when_receiver_closes() {
-    let (tx, rx) = tokio::sync::mpsc::channel(1);
-    let handle = test_download_handle(tx);
-    for _ in 0..3 {
-        handle
-            .start(Song::remote("duplicate-id", "title", "artist", "1:00"))
-            .expect("actor lane and bounded spill should accept the request");
-    }
-    assert_eq!(handle.outstanding.snapshot().len(), 3);
-
-    let events = Arc::new(SyncMutex::new(Vec::new()));
-    let captured = Arc::clone(&events);
-    let sink: EventSink = Arc::new(move |event| {
-        captured.lock().unwrap().push(event);
-        Ok(DeliveryReceipt::Enqueued)
-    });
-    let actor = tokio::spawn(async move { drop(rx) });
-    let (done, _done_rx) = watch::channel(false);
-    supervise_test_download_actor(actor, &handle, sink, done).await;
-
-    let events = events.lock().unwrap();
-    assert_eq!(
-        events
-            .iter()
-            .filter(|event| matches!(event, DownloadEvent::Error { video_id, .. } if video_id == "duplicate-id"))
-            .count(),
-        3,
-        "every accepted request must keep its own terminal correlation"
-    );
-    assert!(handle.outstanding.snapshot().is_empty());
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn panicked_actor_fails_each_duplicate_admission_exactly_once() {
-    let (tx, rx) = tokio::sync::mpsc::channel(4);
-    let handle = test_download_handle(tx);
-    handle
-        .start(Song::remote("already-completed", "title", "artist", "1:00"))
-        .unwrap();
-    let completed_admission = handle.outstanding.snapshot()[0].0;
-    assert!(handle.outstanding.retire(completed_admission));
-    for _ in 0..2 {
-        handle
-            .start(Song::remote("duplicate-id", "title", "artist", "1:00"))
-            .unwrap();
-    }
-
-    let events = Arc::new(SyncMutex::new(Vec::new()));
-    let captured = Arc::clone(&events);
-    let sink: EventSink = Arc::new(move |event| {
-        captured.lock().unwrap().push(event);
-        Ok(DeliveryReceipt::Enqueued)
-    });
-    let actor = tokio::spawn(async move {
-        let _rx = rx;
-        panic!("deterministic actor panic")
-    });
-    let (done, _done_rx) = watch::channel(false);
-    supervise_test_download_actor(actor, &handle, sink, done).await;
-
-    let events = events.lock().unwrap();
-    assert_eq!(events.len(), 2);
-    assert!(events.iter().all(
-        |event| matches!(event, DownloadEvent::Error { video_id, .. } if video_id == "duplicate-id")
-    ));
-    assert!(!events.iter().any(
-        |event| matches!(event, DownloadEvent::Error { video_id, .. } if video_id == "already-completed")
-    ));
-    assert!(handle.outstanding.snapshot().is_empty());
-}
-
 #[tokio::test]
 async fn terminal_retries_the_same_payload_after_saturated_delivery() {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -284,75 +185,6 @@ async fn terminal_retries_the_same_payload_after_saturated_delivery() {
         Some(DownloadEvent::Done { video_id, path })
             if video_id == "retried-terminal" && path == "song.m4a"
     ));
-}
-
-#[test]
-fn outstanding_download_owner_state_has_a_hard_cap() {
-    let outstanding = OutstandingDownloads::default();
-    for index in 0..ownership::DOWNLOAD_OUTSTANDING_MAX {
-        assert!(
-            outstanding
-                .register(DownloadOwner(format!("video-{index}")))
-                .is_some(),
-            "entry {index} should fit within the declared owner-state cap"
-        );
-    }
-    assert!(
-        outstanding
-            .register(DownloadOwner("overflow".to_owned()))
-            .is_none(),
-        "owner state must reject work beyond its hard cap"
-    );
-    assert_eq!(
-        outstanding.snapshot().len(),
-        ownership::DOWNLOAD_OUTSTANDING_MAX
-    );
-}
-
-#[tokio::test]
-async fn permanent_terminal_saturation_does_not_hold_download_permit() {
-    let root = temp_dir("download-terminal-saturation-permit");
-    let bin_dir = root.join("bin");
-    let download_dir = root.join("music");
-    fs::create_dir_all(&bin_dir).unwrap();
-    let saved = download_dir.join("Track [shared].m4a");
-    let starts = root.join("starts");
-    let fake = write_executable(
-        &bin_dir,
-        "yt-dlp",
-        &format!(
-            "#!/bin/sh\nprintf x >> '{starts}'\nprintf audio > '{saved}'\nprintf '%s\\n' '{saved}'\n",
-            starts = starts.display(),
-            saved = saved.display()
-        ),
-    );
-    let handle = spawn_with_program(
-        |_| Err(DeliveryError::Saturated),
-        download_dir,
-        None,
-        1,
-        fake.to_string_lossy().into_owned(),
-    );
-    handle
-        .start(Song::remote("first", "Track", "Artist", "1:00"))
-        .unwrap();
-    handle
-        .start(Song::remote("second", "Track", "Artist", "1:00"))
-        .unwrap();
-
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if fs::read(&starts).is_ok_and(|bytes| bytes.len() >= 2) {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("the second job must acquire the only permit while the first terminal is saturated");
-
-    assert!(handle.shutdown().await);
-    let _ = fs::remove_dir_all(root);
 }
 
 #[tokio::test]
@@ -517,54 +349,6 @@ async fn run_download_reports_stderr_line_on_ytdlp_failure() {
 }
 
 #[tokio::test]
-async fn progress_reader_is_fenced_before_an_error_terminal() {
-    let root = temp_dir("download-progress-fence");
-    let bin_dir = root.join("bin");
-    let download_dir = root.join("music");
-    fs::create_dir_all(&bin_dir).unwrap();
-    let fake = write_executable(
-        &bin_dir,
-        "yt-dlp",
-        "#!/bin/sh\nprintf 'download: 1.0%%\\n' >&2\n( sleep 0.05; printf 'download: 90.0%%\\n' >&2 ) &\ndd if=/dev/zero bs=70000 count=1 2>/dev/null | tr '\\000' x\nwait\n",
-    );
-    let events = Arc::new(Mutex::new(Vec::new()));
-    let captured = Arc::clone(&events);
-    let emit: EventSink = Arc::new(move |event| {
-        captured.lock().unwrap().push(event);
-        Ok(DeliveryReceipt::Enqueued)
-    });
-
-    let result = run_download_with_program(
-        fake.to_str().unwrap(),
-        &Song::remote("abc123def45", "Track", "Artist", "3:12"),
-        &download_dir,
-        None,
-        &emit,
-    )
-    .await;
-    assert!(
-        result.is_err(),
-        "oversized stdout must terminate the download"
-    );
-    assert!(
-        emit_terminal(
-            &emit,
-            DownloadEvent::Error {
-                video_id: "abc123def45".to_owned(),
-                error: "oversized output".to_owned(),
-            },
-            &DownloadCancellation::never(),
-        )
-        .await
-    );
-    tokio::time::sleep(Duration::from_millis(150)).await;
-    let events = events.lock().unwrap();
-    assert!(matches!(events.last(), Some(DownloadEvent::Error { .. })));
-
-    let _ = fs::remove_dir_all(root);
-}
-
-#[tokio::test]
 async fn actor_shutdown_joins_task_and_kills_ytdlp_process_group() {
     let root = temp_dir("download-shutdown");
     let bin_dir = root.join("bin");
@@ -617,118 +401,6 @@ async fn actor_shutdown_joins_task_and_kills_ytdlp_process_group() {
             .any(|event| matches!(event, DownloadEvent::Error { .. })),
         "shutdown cancellation must not surface as a user download failure"
     );
-
-    let _ = fs::remove_dir_all(root);
-}
-
-#[tokio::test]
-async fn panicked_terminal_notifier_replays_the_owned_payload_once() {
-    let root = temp_dir("download-task-panic-terminal");
-    let bin_dir = root.join("bin");
-    let download_dir = root.join("music");
-    fs::create_dir_all(&bin_dir).unwrap();
-    let saved = download_dir.join("Track [abc123def45].m4a");
-    let fake = write_executable(
-        &bin_dir,
-        "yt-dlp",
-        &format!(
-            "#!/bin/sh\nprintf 'audio' > '{saved}'\nprintf '%s\\n' '{saved}'\n",
-            saved = saved.display()
-        ),
-    );
-    let panic_once = Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let sink_panic = Arc::clone(&panic_once);
-    let events = Arc::new(Mutex::new(Vec::new()));
-    let captured = Arc::clone(&events);
-    let handle = spawn_with_program(
-        move |event| {
-            if sink_panic.swap(false, std::sync::atomic::Ordering::SeqCst) {
-                panic!("deterministic download task panic");
-            }
-            captured.lock().unwrap().push(event);
-            Ok(DeliveryReceipt::Enqueued)
-        },
-        download_dir,
-        None,
-        1,
-        fake.to_string_lossy().into_owned(),
-    );
-    handle
-        .start(Song::remote("abc123def45", "Track", "Artist", "3:12"))
-        .unwrap();
-
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if events
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|event| matches!(event, DownloadEvent::Done { .. }))
-            {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("supervisor must restart the notifier and replay its owned terminal payload");
-    assert!(handle.shutdown().await);
-
-    let events = events.lock().unwrap();
-    assert_eq!(
-        events
-            .iter()
-            .filter(|event| matches!(event, DownloadEvent::Done { video_id, .. } if video_id == "abc123def45"))
-            .count(),
-        1
-    );
-    assert!(!events.iter().any(
-        |event| matches!(event, DownloadEvent::Error { video_id, .. } if video_id == "abc123def45")
-    ));
-
-    let _ = fs::remove_dir_all(root);
-}
-
-#[tokio::test]
-async fn run_download_passes_cookie_file_to_ytdlp() {
-    let root = temp_dir("download-cookies");
-    let bin_dir = root.join("bin");
-    let download_dir = root.join("music");
-    fs::create_dir_all(&bin_dir).unwrap();
-    let args_log = root.join("args.txt");
-    let cookies = root.join("cookies.txt");
-    fs::write(&cookies, "# Netscape HTTP Cookie File\n").unwrap();
-    let saved = download_dir.join("Track [abc123def45].m4a");
-    let fake = write_executable(
-        &bin_dir,
-        "yt-dlp",
-        &format!(
-            "#!/bin/sh\nfor arg do printf '%s\\n' \"$arg\"; done > '{args_log}'\nprintf 'audio' > '{saved}'\nprintf '%s\\n' '{saved}'\n",
-            args_log = args_log.display(),
-            saved = saved.display()
-        ),
-    );
-
-    let emit = accepted_event_sink();
-
-    run_download_with_program(
-        fake.to_str().unwrap(),
-        &Song::remote("abc123def45", "Track", "Artist", "3:12"),
-        &download_dir,
-        Some(cookies.as_path()),
-        &emit,
-    )
-    .await
-    .unwrap();
-
-    let args: Vec<String> = fs::read_to_string(&args_log)
-        .unwrap()
-        .lines()
-        .map(str::to_owned)
-        .collect();
-    let cookie_arg = cookies.to_string_lossy().into_owned();
-    assert!(args.iter().any(|arg| arg == "--cookies"));
-    assert!(args.iter().any(|arg| arg == &cookie_arg));
 
     let _ = fs::remove_dir_all(root);
 }

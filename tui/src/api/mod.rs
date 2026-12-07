@@ -37,8 +37,6 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{self, Receiver};
 
 #[cfg(test)]
-use crate::playback_target::MAX_PLAYABLE_URL_BYTES;
-#[cfg(test)]
 use crate::search_source::{SearchConfig, SearchSource};
 #[cfg(test)]
 use crate::streaming::{StreamingConfig, StreamingMode};
@@ -47,8 +45,6 @@ use crate::streaming::{StreamingConfig, StreamingMode};
 use actor::{STREAMING_YTDLP_CACHE_MAX, enforce_streaming_cache_cap};
 #[cfg(test)]
 use domain::is_forbidden_metadata_char;
-#[cfg(test)]
-use protocol::ApiLane;
 
 #[cfg(test)]
 mod tests;

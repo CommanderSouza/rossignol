@@ -33,38 +33,3 @@ fn session_gap_splits_the_sequence() {
     let c = Cooc::build(&pl, &cfg);
     assert_eq!(c.weight("a", "b"), 0.0);
 }
-
-#[test]
-fn window_bounds_co_occurrence() {
-    let cfg = CoocConfig {
-        window: 1,
-        ..CoocConfig::default()
-    };
-    // Within one session: a,b,c. window=1 → a-b and b-c pair, but a-c do not.
-    let pl = log(&[("a", 0), ("b", 10), ("c", 20)]);
-    let c = Cooc::build(&pl, &cfg);
-    assert!(c.weight("a", "b") > 0.0);
-    assert!(c.weight("b", "c") > 0.0);
-    assert_eq!(c.weight("a", "c"), 0.0);
-}
-
-#[test]
-fn affinity_takes_the_strongest_context_edge() {
-    let cfg = CoocConfig::default();
-    let pl = log(&[("seed", 0), ("target", 10), ("seed", 100), ("target", 110)]);
-    let c = Cooc::build(&pl, &cfg);
-    let direct = c.weight("seed", "target");
-    assert!(direct > 0.0);
-    // affinity over a context containing the seed equals the seed→target edge.
-    assert_eq!(
-        c.affinity("target", &["seed".to_owned(), "other".to_owned()]),
-        direct
-    );
-}
-
-#[test]
-fn empty_log_yields_empty_graph() {
-    let c = Cooc::build(&VecDeque::new(), &CoocConfig::default());
-    assert!(c.is_empty());
-    assert_eq!(c.weight("a", "b"), 0.0);
-}

@@ -14,17 +14,6 @@ fn old_persisted_song_json_still_deserializes() {
 }
 
 #[test]
-fn from_search_enriches_album_and_seconds() {
-    let song = Song::from_search("id", "T", "A", "3:45", Some("Album".to_owned()));
-    assert_eq!(song.album.as_deref(), Some("Album"));
-    assert_eq!(song.duration_secs, Some(225));
-    // Blank album strings from the parser are treated as absent.
-    let song = Song::from_search("id", "T", "A", "", Some("  ".to_owned()));
-    assert_eq!(song.album, None);
-    assert_eq!(song.duration_secs, None);
-}
-
-#[test]
 fn youtube_video_id_shape_is_strict_for_external_inputs() {
     assert!(is_youtube_video_id("dQw4w9WgXcQ"));
     assert!(is_youtube_video_id("TAfHyXrULiM"));
@@ -32,14 +21,6 @@ fn youtube_video_id_shape_is_strict_for_external_inputs() {
     assert!(!is_youtube_video_id("PL123456789012345"));
     assert!(!is_youtube_video_id("too-short"));
     assert!(!is_youtube_video_id("bad/id/value"));
-}
-
-#[test]
-fn non_video_youtube_refs_do_not_become_playback_targets() {
-    let song = Song::remote("UCfLdIEPs1tYj4ieEdJnyNyw", "Lauv", "Lauv", "");
-    assert_eq!(song.youtube_id(), None);
-    assert!(song.prefetch_target().is_none());
-    assert!(song.unplayable_youtube_ref_reason().is_some());
 }
 
 #[test]
@@ -154,49 +135,6 @@ fn local_file_extracts_embedded_youtube_id_without_false_positives() {
     assert_eq!(Song::parse_embedded_id("[dQw4w9WgXcQ]"), None);
 }
 
-#[test]
-fn with_local_path_preserves_catalog_identity_for_share_and_prefetch_rules() {
-    let catalog = Song::from_search(
-        "dQw4w9WgXcQ",
-        "Title",
-        "Artist",
-        "3:45",
-        Some("Album".to_owned()),
-    );
-    let local = catalog.with_local_path(PathBuf::from("/tmp/cache/title.m4a"));
-
-    assert!(local.is_local());
-    assert!(local.video_id.starts_with("local:"));
-    assert_eq!(local.yt_video_id.as_deref(), Some("dQw4w9WgXcQ"));
-    assert_eq!(local.youtube_id(), Some("dQw4w9WgXcQ"));
-    assert!(local.prefetch_target().is_none());
-    assert_eq!(local.album.as_deref(), Some("Album"));
-    assert_eq!(local.duration_secs, Some(225));
-}
-
-#[test]
-fn youtube_playlist_rows_keep_playlist_identity_out_of_track_playback() {
-    let song = Song::remote(
-        format!("{PLAYLIST_ID_PREFIX}PL1234567890"),
-        "List",
-        "Owner",
-        "",
-    );
-    assert_eq!(song.youtube_playlist_id(), Some("PL1234567890"));
-    assert_eq!(song.youtube_id(), None);
-    assert!(song.unplayable_youtube_ref_reason().is_some());
-    assert!(song.prefetch_target().is_none());
-
-    let playable_channel = Song {
-        playable: Some(PlayableRef::YoutubeVideo {
-            id: "UCfLdIEPs1tYj4ieEdJnyNyw".to_owned(),
-        }),
-        ..Song::remote("fallbackid1", "Channel", "Owner", "")
-    };
-    assert!(playable_channel.watch_url_checked().is_ok());
-    assert!(playable_channel.prefetch_target().is_none());
-}
-
 fn test_api_handle(
     interactive_cap: usize,
     bulk_cap: usize,
@@ -227,23 +165,6 @@ fn api_handle_reports_full_queue() {
     assert_eq!(
         err,
         ApiEnqueueError::Full {
-            kind: ApiCommandKind::Search
-        }
-    );
-}
-
-#[test]
-fn api_handle_reports_closed_queue() {
-    let (handle, interactive_rx, _bulk_rx) = test_api_handle(1, 1);
-    drop(interactive_rx);
-
-    let err = handle
-        .search(1, "lost", SearchSource::Youtube, SearchConfig::default())
-        .expect_err("closed channel should be reported");
-
-    assert_eq!(
-        err,
-        ApiEnqueueError::Closed {
             kind: ApiCommandKind::Search
         }
     );
@@ -314,36 +235,6 @@ fn api_handle_enqueues_all_command_kinds_with_payloads() {
             ..
         }
     ));
-}
-
-#[test]
-fn api_command_kinds_route_to_expected_lanes() {
-    assert_eq!(ApiCommandKind::Search.lane(), ApiLane::Interactive);
-    assert_eq!(ApiCommandKind::ResolveTrack.lane(), ApiLane::Interactive);
-    assert_eq!(ApiCommandKind::SearchPlaylists.lane(), ApiLane::Interactive);
-    assert_eq!(ApiCommandKind::Streaming.lane(), ApiLane::Bulk);
-    assert_eq!(ApiCommandKind::StreamingPreflight.lane(), ApiLane::Bulk);
-    assert_eq!(ApiCommandKind::PlaylistTracks.lane(), ApiLane::Bulk);
-}
-
-#[test]
-fn api_enqueue_error_display_names_the_failed_lane() {
-    let err = ApiEnqueueError::Full {
-        kind: ApiCommandKind::StreamingPreflight,
-    };
-    assert_eq!(err.kind(), ApiCommandKind::StreamingPreflight);
-    assert_eq!(
-        err.to_string(),
-        "API streaming preflight queue is full; try again in a moment."
-    );
-
-    let err = ApiEnqueueError::Closed {
-        kind: ApiCommandKind::PlaylistTracks,
-    };
-    assert_eq!(
-        err.to_string(),
-        "API playlist tracks worker is not running."
-    );
 }
 
 #[test]

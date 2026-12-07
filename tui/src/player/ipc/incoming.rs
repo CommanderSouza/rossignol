@@ -96,16 +96,6 @@ fn finish_load_validation(
     }
 }
 
-#[cfg(test)]
-fn install_resume_telemetry(
-    state: &mut DispatchState,
-    file_generation: u64,
-    request: &super::recovery::LoadWithResume,
-) {
-    state.last_confirmed_time = request.position_secs;
-    state.resume.install_telemetry(file_generation, request);
-}
-
 fn cancel_resume_post_load_if_superseded(state: &mut DispatchState, command: &PlayerCmd) {
     if !supersedes_pending_resume(command) {
         return;

@@ -25,9 +25,7 @@ mod catalog;
 mod search_fallback;
 mod video_metadata;
 #[cfg(test)]
-use artist::artist_row_parts;
-#[cfg(test)]
-use video_metadata::{YtdlpAudioSummary, YtdlpVideoMeta, json_bool, parse_ytdlp_video_meta};
+use video_metadata::{YtdlpVideoMeta, parse_ytdlp_video_meta};
 use video_metadata::{enrich_video_meta, reject_enriched};
 
 /// How many results a search returns, for both backends. The anonymous yt-dlp path asks

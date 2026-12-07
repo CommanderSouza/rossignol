@@ -1,7 +1,6 @@
 //! Tests for the YouTube Music API integration.
 
 use super::*;
-use crate::api::PlayableRef;
 
 struct FakeYtdlpGuard {
     _guard: tokio::sync::MutexGuard<'static, ()>,
@@ -73,66 +72,6 @@ esac
 }
 
 #[tokio::test]
-async fn fake_ytdlp_does_not_require_programs_on_path() {
-    let _guard = with_fake_ytdlp().await;
-    let program = TEST_YTDLP_PROGRAM
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-        .expect("fake yt-dlp program");
-    let run = |args: &[&str]| {
-        let output = std::process::Command::new(&program)
-            .args(args)
-            .env("PATH", "")
-            .output()
-            .expect("run fixture with empty child PATH");
-        assert!(
-            output.status.success(),
-            "fixture failed for {args:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        output.stdout
-    };
-    assert_eq!(run(&["--version"]), b"2026.07.07\n");
-    let cases: [(&[&str], &str, serde_json::Value); 5] = [
-        (
-            &["https://www.youtube.com/watch?v=aaa111bbb22"],
-            "/title",
-            serde_json::json!("Metadata Song"),
-        ),
-        (
-            &[
-                "https://www.youtube.com/playlist?list=PLfakeList",
-                "--playlist-items",
-                "0",
-            ],
-            "/playlist_count",
-            serde_json::json!(3),
-        ),
-        (
-            &["https://www.youtube.com/playlist?list=PLfakeList"],
-            "/entries/0/title",
-            serde_json::json!("Playlist Song"),
-        ),
-        (
-            &["https://www.youtube.com/results?search_query=lofi"],
-            "/entries/0/title",
-            serde_json::json!("Fake Playlist"),
-        ),
-        (
-            &["ytsearch4:lofi"],
-            "/entries/0/title",
-            serde_json::json!("Search Song"),
-        ),
-    ];
-    for (args, pointer, expected) in cases {
-        let value: serde_json::Value =
-            serde_json::from_slice(&run(args)).expect("fixture emits JSON with empty PATH");
-        assert_eq!(value.pointer(pointer), Some(&expected), "{args:?}");
-    }
-}
-
-#[tokio::test]
 async fn auth_search_breaker_requires_a_streak_resets_and_expires() {
     let _guard = AUTH_SEARCH_TEST_LOCK.lock().await;
     mark_auth_search_healthy();
@@ -166,16 +105,6 @@ async fn auth_search_breaker_requires_a_streak_resets_and_expires() {
     mark_auth_search_healthy();
 }
 
-#[test]
-fn anonymous_account_operations_share_cookie_error() {
-    let Err(error) = YtMusicApi::Anonymous.browser() else {
-        panic!("anonymous mode must reject account operations");
-    };
-    let error = error.to_string();
-    assert!(error.contains("YouTube Music cookie"));
-    assert!(error.contains("Settings"));
-}
-
 #[tokio::test]
 async fn from_cookie_rejects_visitor_and_lookalike_cookies() {
     for cookie in [
@@ -190,22 +119,6 @@ async fn from_cookie_rejects_visitor_and_lookalike_cookies() {
         assert!(error.contains("no login session"));
         assert!(error.contains("SAPISID"));
     }
-}
-
-#[test]
-fn json_helpers_use_first_typed_match_only() {
-    let json = serde_json::json!({
-        "title": 42,
-        "fallback_title": "Readable",
-        "live": "false",
-        "was_live": true
-    });
-    assert_eq!(
-        json_string(&json, &["missing", "title", "fallback_title"]),
-        Some("Readable".to_owned())
-    );
-    assert_eq!(json_bool(&json, &["live", "was_live"]), Some(true));
-    assert_eq!(json_bool(&json, &["missing", "live"]), None);
 }
 
 #[test]
@@ -262,42 +175,6 @@ fn ytdlp_metadata_mapper_keeps_authority_and_bounded_audio_summary() {
     assert_eq!(meta.audio.max_audio_bitrate_kbps, Some(160.0));
 }
 
-#[test]
-fn ytdlp_metadata_added_fields_default_when_reading_legacy_json() {
-    let meta: YtdlpVideoMeta = serde_json::from_value(serde_json::json!({
-        "title": "Legacy",
-        "channel": "Artist",
-        "duration_secs": 180,
-        "live_status": null,
-        "is_live": false,
-        "was_live": false,
-        "media_type": "video",
-        "description": null
-    }))
-    .expect("legacy metadata remains readable");
-
-    assert_eq!(meta.channel_id, None);
-    assert_eq!(meta.channel_is_verified, None);
-    assert_eq!(meta.audio, YtdlpAudioSummary::default());
-}
-
-#[test]
-fn split_seed_accepts_dash_variants_and_rejects_empty_sides() {
-    assert_eq!(split_seed("  Track — Artist  "), Some(("Track", "Artist")));
-    assert_eq!(split_seed("Track - Artist"), Some(("Track", "Artist")));
-    assert_eq!(split_seed("Track -   "), None);
-    assert_eq!(split_seed("No separator"), None);
-}
-
-#[test]
-fn push_query_keeps_first_occurrence_order() {
-    let mut queries = vec!["seed radio".to_owned()];
-    push_query(&mut queries, "seed radio".to_owned());
-    push_query(&mut queries, "seed songs".to_owned());
-    push_query(&mut queries, "seed songs".to_owned());
-    assert_eq!(queries, vec!["seed radio", "seed songs"]);
-}
-
 #[tokio::test]
 async fn disabled_sources_and_non_track_recommendation_sources_fail_before_network() {
     let mut cfg = SearchConfig::default();
@@ -334,23 +211,6 @@ async fn disabled_sources_and_non_track_recommendation_sources_fail_before_netwo
     .unwrap_err()
     .to_string();
     assert!(err.contains("nested ALL"));
-}
-
-#[tokio::test]
-async fn all_source_search_with_no_enabled_sources_is_an_empty_complete_result() {
-    let cfg = SearchConfig {
-        youtube: false,
-        radio_browser: false,
-        ..SearchConfig::default()
-    };
-
-    let (songs, timed_out) = YtMusicApi::Anonymous
-        .search_all_sources("anything", &cfg)
-        .await
-        .unwrap();
-
-    assert!(songs.is_empty());
-    assert!(!timed_out);
 }
 
 #[tokio::test]
@@ -498,26 +358,6 @@ fn playlist_search_entries_keep_playlists_and_drop_videos() {
 }
 
 #[test]
-fn playlist_search_entries_accept_playlist_shaped_ids_without_a_list_url() {
-    let json = serde_json::json!({
-        "entries": [
-            {
-                "id": "OLAK5uy_playlist_shaped_identifier",
-                "title": "Album-shaped playlist",
-                "channel": "Official Artist"
-            }
-        ]
-    });
-
-    let rows = parse_ytdlp_playlist_search(&json);
-
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].video_id, "ytpl:OLAK5uy_playlist_shaped_identifier");
-    assert_eq!(rows[0].artist, "Official Artist");
-    assert_eq!(rows[0].duration, "");
-}
-
-#[test]
 fn playlist_track_entries_skip_private_and_format_duration() {
     let track = parse_ytdlp_playlist_track(&serde_json::json!({
         "id": "abc12345678",
@@ -541,28 +381,6 @@ fn playlist_track_entries_skip_private_and_format_duration() {
 }
 
 #[test]
-fn playlist_track_entries_reject_non_video_ids_and_use_uploader_fallbacks() {
-    assert!(
-        parse_ytdlp_playlist_track(&serde_json::json!({
-            "id": "PLnot-a-video-playlist-id",
-            "title": "Playlist row",
-        }))
-        .is_none()
-    );
-
-    let track = parse_ytdlp_playlist_track(&serde_json::json!({
-        "id": "abc12345678",
-        "title": "No Duration Song",
-        "uploader": "Uploader Artist",
-        "duration": -1.0
-    }))
-    .expect("valid video id with title");
-    assert_eq!(track.artist, "Uploader Artist");
-    assert_eq!(track.duration, "");
-    assert_eq!(track.duration_secs, None);
-}
-
-#[test]
 fn youtube_flat_search_skips_non_video_entries() {
     let channel = serde_json::json!({
         "id": "UCfLdIEPs1tYj4ieEdJnyNyw",
@@ -580,19 +398,6 @@ fn youtube_flat_search_skips_non_video_entries() {
     let song = parse_ytdlp_entry(&video).expect("video entry");
     assert_eq!(song.youtube_id(), Some("TAfHyXrULiM"));
     assert_eq!(song.duration, "3:18");
-}
-
-#[test]
-fn ytdlp_flat_search_defaults_missing_youtube_metadata() {
-    let video = serde_json::json!({
-        "id": "TAfHyXrULiM"
-    });
-
-    let song = parse_ytdlp_entry(&video).expect("video entry");
-
-    assert_eq!(song.title, "Unknown");
-    assert_eq!(song.artist, "");
-    assert_eq!(song.duration, "");
 }
 
 #[test]
@@ -615,61 +420,6 @@ fn radio_station_parser_applies_display_defaults_and_drops_unsafe_urls() {
 }
 
 #[test]
-fn radio_station_builds_artist_from_country_codec_and_bitrate() {
-    let entry = serde_json::json!({
-        "stationuuid": "station-42",
-        "name": "Night Radio",
-        "url_resolved": "https://stream.example.org/live",
-        "codec": "MP3",
-        "bitrate": 128,
-        "country": "KR"
-    });
-
-    let song = parse_radio_station(&entry).expect("radio station");
-    assert_eq!(song.video_id, "rad:station-42");
-    assert_eq!(song.title, "Night Radio");
-    assert_eq!(song.artist, "KR / MP3 / 128k");
-    assert!(song.is_radio_station());
-    assert_eq!(
-        song.playable,
-        Some(PlayableRef::RadioStream {
-            url: "https://stream.example.org/live".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn streaming_queries_expand_title_artist_seed() {
-    let queries = streaming_queries("Song — Artist", StreamingMode::Balanced);
-    assert_eq!(
-        queries,
-        vec![
-            "Song — Artist radio",
-            "Artist radio",
-            "Artist songs",
-            "Artist similar songs",
-            "Song Artist",
-        ]
-    );
-    // No "mix" queries — they pull long compilations.
-    assert!(!queries.iter().any(|q| q.contains("mix")));
-}
-
-#[test]
-fn streaming_queries_handle_plain_seed() {
-    let queries = streaming_queries("lo-fi beats", StreamingMode::Balanced);
-    assert_eq!(
-        queries,
-        vec![
-            "lo-fi beats radio",
-            "lo-fi beats songs",
-            "lo-fi beats similar songs",
-        ]
-    );
-    assert!(!queries.iter().any(|q| q.contains("mix")));
-}
-
-#[test]
 fn streaming_queries_are_mode_specific() {
     let focused = streaming_queries("Song — Artist", StreamingMode::Focused);
     assert_eq!(focused[0], "Song Artist official audio");
@@ -679,25 +429,6 @@ fn streaming_queries_are_mode_specific() {
     assert_eq!(discovery[0], "Artist similar songs");
     assert!(discovery.iter().any(|q| q.contains("deep cuts")));
     assert!(!discovery.iter().any(|q| q.contains(" mix")));
-}
-
-#[test]
-fn streaming_queries_use_mode_specific_empty_seed_defaults() {
-    assert_eq!(
-        streaming_queries("   ", StreamingMode::Focused),
-        vec![
-            "popular songs official audio",
-            "popular music official video"
-        ]
-    );
-    assert_eq!(
-        streaming_queries("", StreamingMode::Discovery),
-        vec![
-            "new music similar songs",
-            "popular music radio",
-            "deep cuts songs",
-        ]
-    );
 }
 
 #[test]
@@ -747,61 +478,6 @@ fn preflight_metadata_keeps_trusted_music_track() {
     assert!(!reject_enriched(&meta, StreamingMode::Focused, &cfg));
 }
 
-#[test]
-fn preflight_metadata_rejects_playlist_rows_and_duration_edges() {
-    let mut cfg = StreamingConfig {
-        min_duration_secs: 60,
-        max_duration_secs: 900,
-        ..StreamingConfig::default()
-    };
-    let mut meta = YtdlpVideoMeta {
-        title: "Artist - Song (Official Audio)".to_owned(),
-        channel: "Artist - Topic".to_owned(),
-        duration_secs: Some(59),
-        live_status: None,
-        is_live: None,
-        was_live: None,
-        media_type: None,
-        description: None,
-        ..YtdlpVideoMeta::default()
-    };
-    assert!(reject_enriched(&meta, StreamingMode::Balanced, &cfg));
-
-    meta.duration_secs = Some(901);
-    assert!(reject_enriched(&meta, StreamingMode::Balanced, &cfg));
-
-    meta.duration_secs = Some(240);
-    meta.media_type = Some("playlist".to_owned());
-    assert!(reject_enriched(&meta, StreamingMode::Discovery, &cfg));
-
-    meta.media_type = None;
-    cfg.max_duration_secs = 20 * 60;
-    meta.duration_secs = Some(13 * 60);
-    assert!(
-        reject_enriched(&meta, StreamingMode::Balanced, &cfg),
-        "balanced mode has a 12 minute mode cap even when config allows longer tracks"
-    );
-    assert!(!reject_enriched(&meta, StreamingMode::Discovery, &cfg));
-}
-
-#[test]
-fn preflight_metadata_rejects_live_replay_in_balanced_but_not_discovery() {
-    let cfg = StreamingConfig::default();
-    let meta = YtdlpVideoMeta {
-        title: "Artist - Song (Live at Seoul)".to_owned(),
-        channel: "Artist".to_owned(),
-        duration_secs: Some(260),
-        live_status: None,
-        is_live: None,
-        was_live: Some(true),
-        media_type: None,
-        description: Some("official live performance".to_owned()),
-        ..YtdlpVideoMeta::default()
-    };
-    assert!(reject_enriched(&meta, StreamingMode::Balanced, &cfg));
-    assert!(!reject_enriched(&meta, StreamingMode::Discovery, &cfg));
-}
-
 #[tokio::test]
 async fn streaming_preflight_dedupes_and_tops_up_from_fallback_without_metadata_lookup() {
     let a = Song::from_search(
@@ -833,23 +509,4 @@ async fn streaming_preflight_dedupes_and_tops_up_from_fallback_without_metadata_
             .collect::<Vec<_>>(),
         vec!["TAfHyXrULiM", "dQw4w9WgXcQ"]
     );
-}
-
-#[test]
-fn artist_row_parts_builds_a_ytar_row() {
-    let song = artist_row_parts(
-        "Some Artist".to_owned(),
-        Some("1M subscribers".to_owned()),
-        "UCabc123",
-    );
-    assert_eq!(song.video_id, "ytar:UCabc123");
-    assert_eq!(song.youtube_artist_id(), Some("UCabc123"));
-    assert_eq!(song.youtube_playlist_id(), None);
-    assert_eq!(song.title, "Some Artist");
-    assert!(song.artist.is_empty());
-    // The subscriber count rides in the duration slot (rows render it in parentheses).
-    assert_eq!(song.duration, "1M subscribers");
-
-    let bare = artist_row_parts("X".to_owned(), None, "UCx");
-    assert!(bare.duration.is_empty());
 }

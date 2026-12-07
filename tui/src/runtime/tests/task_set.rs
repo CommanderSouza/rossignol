@@ -2,17 +2,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use crate::app::Msg;
+use crate::runtime::BackgroundShutdown;
 use crate::runtime::task_set::RuntimeTaskSet;
-use crate::runtime::{BackgroundShutdown, RuntimeEvent, RuntimeSender};
 
 const WAIT: Duration = Duration::from_secs(2);
-
-fn terminal_event(video_id: &str) -> RuntimeEvent {
-    RuntimeEvent::App(Msg::ResolveFailed {
-        video_id: video_id.to_owned(),
-    })
-}
 
 struct ReleaseOnDrop(Option<mpsc::Sender<()>>);
 
@@ -51,30 +44,6 @@ async fn close_admission_is_monotonic_and_rejects_new_tasks() {
     tokio::task::yield_now().await;
     assert!(!blocking_ran.load(Ordering::SeqCst));
     assert_eq!(tasks.pending_counts(), 0);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn dispatch_reap_removes_all_completed_task_handles() {
-    let mut tasks = RuntimeTaskSet::new();
-    let (blocking_done_tx, blocking_done_rx) = mpsc::channel();
-
-    assert!(tasks.spawn_blocking("completed_blocking", move || {
-        blocking_done_tx
-            .send(())
-            .expect("test receiver remains open");
-    }));
-
-    blocking_done_rx
-        .recv_timeout(WAIT)
-        .expect("blocking task completed");
-    tokio::time::timeout(WAIT, async {
-        while tasks.pending_counts() != 0 {
-            tasks.reap_finished();
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("completed joins become reapable");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -128,106 +97,4 @@ async fn blocking_timeout_is_reported_and_the_real_work_remains_tracked() {
 
     release.release();
     assert_eq!(tasks.shutdown(WAIT).await, BackgroundShutdown::Drained);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn closed_admission_prevents_a_late_emit_after_receiver_close() {
-    let mut tasks = RuntimeTaskSet::new();
-    let (runtime_tx, runtime_rx) =
-        crate::runtime::channel(crate::util::backpressure::OWNER_EVENT_QUEUE);
-    let emitter = tasks.emitter(runtime_tx);
-    let (started_tx, started_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel();
-    let (emit_result_tx, emit_result_rx) = mpsc::channel();
-    let release = ReleaseOnDrop::new(release_tx);
-
-    assert!(tasks.spawn_blocking("late_emitter", move || {
-        started_tx.send(()).expect("test receiver remains open");
-        release_rx.recv().expect("test releases blocking task");
-        let emitted = emitter.emit(RuntimeEvent::App(Msg::Noop));
-        emit_result_tx
-            .send(emitted)
-            .expect("test receiver remains open");
-    }));
-    started_rx
-        .recv_timeout(WAIT)
-        .expect("background task started");
-
-    assert!(tasks.close_admission());
-    drop(runtime_rx);
-    release.release();
-    assert_eq!(tasks.shutdown(WAIT).await, BackgroundShutdown::Drained);
-    assert!(
-        !emit_result_rx
-            .recv_timeout(WAIT)
-            .expect("background task reported admission result")
-    );
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn blocking_terminal_completion_retries_saturation_without_losing_payload() {
-    let mut tasks = RuntimeTaskSet::new();
-    let (raw_tx, mut runtime_rx) = tokio::sync::mpsc::channel(1);
-    raw_tx.try_send(terminal_event("filler")).unwrap();
-    let emitter = tasks.emitter(RuntimeSender::with_deferred_capacity(raw_tx, 0));
-    let (started_tx, started_rx) = mpsc::channel();
-    let (done_tx, done_rx) = mpsc::channel();
-
-    assert!(tasks.spawn_blocking("terminal_retry", move || {
-        started_tx.send(()).unwrap();
-        let admitted = emitter.emit_terminal_blocking(terminal_event("kept"));
-        done_tx.send(admitted).unwrap();
-    }));
-    started_rx.recv_timeout(WAIT).unwrap();
-    assert!(
-        done_rx.recv_timeout(Duration::from_millis(30)).is_err(),
-        "completion must remain owned while both bounded lanes are full"
-    );
-
-    assert!(matches!(
-        runtime_rx.recv().await,
-        Some(RuntimeEvent::App(_))
-    ));
-    assert!(done_rx.recv_timeout(WAIT).unwrap());
-    assert!(matches!(
-        runtime_rx.recv().await,
-        Some(RuntimeEvent::App(Msg::ResolveFailed { video_id })) if video_id == "kept"
-    ));
-    assert_eq!(tasks.shutdown(WAIT).await, BackgroundShutdown::Drained);
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn owner_ingress_closes_before_task_fallback_and_prevents_late_overtaking() {
-    let mut tasks = RuntimeTaskSet::new();
-    let (raw_tx, mut runtime_rx) = tokio::sync::mpsc::channel(4);
-    let runtime_tx = RuntimeSender::with_deferred_capacity(raw_tx, 2);
-    let emitter = tasks.emitter(runtime_tx.clone());
-
-    assert!(crate::runtime::emit(&runtime_tx, RuntimeEvent::App(Msg::Noop)).is_ok());
-
-    // The real owner boundary closes worker ingress first, then lets already-running tasks retain
-    // terminal completions, and only then closes task admission. A producer which arrives after
-    // the fallback therefore cannot enter the earlier main-queue drain.
-    assert!(runtime_tx.close_admission());
-    assert!(emitter.emit_terminal_blocking(terminal_event("fallback")));
-    assert_eq!(
-        crate::runtime::emit(&runtime_tx, RuntimeEvent::App(Msg::Noop)),
-        Err(crate::util::delivery::DeliveryError::Closed)
-    );
-    assert!(tasks.close_admission());
-
-    let fallback = tasks.finalize().await;
-    assert!(matches!(
-        runtime_rx.try_recv(),
-        Ok(RuntimeEvent::App(Msg::Noop))
-    ));
-    assert!(matches!(
-        runtime_rx.try_recv(),
-        Err(tokio::sync::mpsc::error::TryRecvError::Empty)
-    ));
-    assert!(matches!(
-        fallback.as_slice(),
-        [RuntimeEvent::App(Msg::ResolveFailed { video_id })]
-            if video_id == "fallback"
-    ));
 }

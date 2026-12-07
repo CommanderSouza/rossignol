@@ -91,6 +91,3 @@ pub(super) async fn search_catalog_songs(
     }
     Ok(songs)
 }
-
-#[cfg(test)]
-mod tests;

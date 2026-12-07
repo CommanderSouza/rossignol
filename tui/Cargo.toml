@@ -110,7 +110,6 @@ rustix = { version = "1", default-features = false, features = ["event", "fs", "
 mpris-server = { version = "0.10", features = ["tokio"] }
 
 [dev-dependencies]
-tokio = { version = "1.52.3", features = ["test-util"] }
 rustix = { version = "1", default-features = false, features = ["pty"] }
 
 # Local forks travel with the repo so `cargo install --path .` and CI need no external fork.

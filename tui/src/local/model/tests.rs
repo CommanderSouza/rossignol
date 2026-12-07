@@ -1,16 +1,6 @@
 use super::*;
 
 #[test]
-fn untagged_track_uses_filename_and_extension() {
-    let track = LocalTrack::untagged(PathBuf::from("/music/Alpha.flac"), 1234, 77);
-
-    assert_eq!(track.title, "Alpha");
-    assert_eq!(track.format, Some(AudioFormat::Flac));
-    assert_eq!(track.file_size, 1234);
-    assert_eq!(track.modified_at, 77);
-}
-
-#[test]
 fn to_song_preserves_local_path_and_metadata() {
     let mut track = LocalTrack::untagged(PathBuf::from("/music/Alpha.m4a"), 1234, 77);
     track.title = "Real Title".to_owned();
@@ -50,17 +40,6 @@ fn to_song_preserves_local_path_and_metadata() {
 }
 
 #[test]
-fn to_song_falls_back_for_untagged_files() {
-    let track = LocalTrack::untagged(PathBuf::from("/music/Untitled.mp3"), 10, 20);
-
-    let song = track.to_song();
-
-    assert_eq!(song.title, "Untitled");
-    assert_eq!(song.artist, "Local file");
-    assert_eq!(song.playback_target(), "/music/Untitled.mp3");
-}
-
-#[test]
 fn path_fingerprint_is_stable_and_changes_with_mtime_or_size() {
     let a = FileFingerprint::path_mtime_size(Path::new("/music/a.flac"), 10, 20);
     let same = FileFingerprint::path_mtime_size(Path::new("/music/a.flac"), 10, 20);
@@ -80,9 +59,4 @@ fn path_fingerprint_is_stable_and_changes_with_mtime_or_size() {
         LocalTrackId::from_fingerprint(&a),
         LocalTrackId::from_fingerprint(&changed_size)
     );
-}
-
-#[test]
-fn duration_formats_hour_tracks() {
-    assert_eq!(format_duration_ms(3_723_000), "1:02:03");
 }

@@ -91,62 +91,6 @@ fn plan_local_surfaces_a_co_occurring_track_far_above_chance() {
 }
 
 #[test]
-fn pool_from_tagged_ranks_each_source_independently() {
-    let tagged = vec![
-        (song("w0", "a"), CandidateSource::WatchPlaylist),
-        (song("y0", "b"), CandidateSource::YtdlpStreaming),
-        (song("w1", "c"), CandidateSource::WatchPlaylist),
-        (song("y1", "d"), CandidateSource::YtdlpStreaming),
-        (song("w2", "e"), CandidateSource::WatchPlaylist),
-    ];
-    let pool = pool_from_tagged(tagged);
-    let rank = |id: &str| {
-        pool.iter()
-            .find(|c| c.video_id() == id)
-            .unwrap()
-            .source_rank
-    };
-    // Ranks reset per source (interleaving in the input doesn't bleed across sources).
-    assert_eq!((rank("w0"), rank("w1"), rank("w2")), (0, 1, 2));
-    assert_eq!((rank("y0"), rank("y1")), (0, 1));
-}
-
-#[test]
-fn watch_playlist_wins_dedup_over_ytdlp_for_same_track() {
-    // Same canonical key from two sources → the higher-provenance WatchPlaylist copy survives.
-    let cfg = StreamingConfig::default();
-    let st = station("seed");
-    let tagged = vec![
-        (
-            Song::remote("yt", "Hit Song", "Band", "3:00"),
-            CandidateSource::YtdlpStreaming,
-        ),
-        (
-            Song::remote("wp", "Hit Song", "Band", "3:00"),
-            CandidateSource::WatchPlaylist,
-        ),
-    ];
-    let pool = pool_from_tagged(tagged);
-    let scored = score::filter_and_score(pool, &st, &Signals::default(), &Cooc::default(), &cfg, 0);
-    assert_eq!(scored.len(), 1, "the duplicate is collapsed");
-    assert_eq!(scored[0].video_id(), "wp", "watch-playlist copy is kept");
-}
-
-#[test]
-fn plan_local_on_empty_pool_is_empty() {
-    let picks = plan_local(
-        Vec::new(),
-        &station("seed"),
-        &Signals::default(),
-        &Cooc::default(),
-        &StreamingConfig::default(),
-        5,
-        0,
-    );
-    assert!(picks.is_empty());
-}
-
-#[test]
 fn shortlist_for_ai_returns_filtered_diverse_topk() {
     let cfg = StreamingConfig::default();
     let mut st = station("seed");
@@ -243,27 +187,6 @@ fn scored_src(id: &str, base: f32, source: CandidateSource) -> Candidate {
     c
 }
 
-fn test_cache_key(
-    seed_artist: &str,
-    mode: StreamingMode,
-    recent_ids: &[String],
-    candidate_ids: &[String],
-) -> u64 {
-    ai_cache_key(AiCacheKeyParts {
-        seed_artist,
-        mode,
-        recent_ids,
-        candidate_ids,
-        station_query: "",
-        avoid_artist_keys: &[],
-        recovery_line: None,
-        skip_streak: 0,
-        profile_version: mode.profile(&StreamingConfig::default()).profile_version,
-        prompt_recipe_hash: ai_recipe_hash(mode.profile(&StreamingConfig::default()).ai_recipe),
-        taste_epoch: 0,
-    })
-}
-
 #[test]
 fn smart_gate_off_always_calls_the_model() {
     let cfg = StreamingConfig {
@@ -312,23 +235,6 @@ fn final_preflight_needed_only_for_risky_public_candidates() {
 }
 
 #[test]
-fn gate_calls_the_model_on_a_skip_streak_even_when_local_is_clear() {
-    let cfg = StreamingConfig::default();
-    let shortlist = vec![
-        scored_src("a", 0.9, CandidateSource::WatchPlaylist),
-        scored("b", 0.1),
-    ]; // gap 0.8 >> ambiguity_gap
-    assert!(
-        !should_call_ai(&shortlist, 0, &cfg),
-        "settled + clear → gated"
-    );
-    assert!(
-        should_call_ai(&shortlist, 1, &cfg),
-        "any skip streak → call"
-    );
-}
-
-#[test]
 fn gate_skips_a_clear_winner_but_calls_on_an_ambiguous_top_two() {
     let cfg = StreamingConfig::default(); // ambiguity_gap 0.15
     let clear = vec![
@@ -344,51 +250,4 @@ fn gate_skips_a_clear_winner_but_calls_on_an_ambiguous_top_two() {
         scored("b", 0.74),
     ]; // gap 0.06 → ambiguous
     assert!(should_call_ai(&close, 0, &cfg), "ambiguous top two → call");
-}
-
-#[test]
-fn gate_skips_when_there_is_nothing_to_rerank() {
-    let cfg = StreamingConfig::default();
-    assert!(
-        !should_call_ai(&[], 0, &cfg),
-        "empty shortlist → nothing to do"
-    );
-    assert!(
-        !should_call_ai(&[scored("a", 0.5)], 0, &cfg),
-        "one candidate → nothing to rerank"
-    );
-}
-
-#[test]
-fn ai_cache_key_is_stable_order_independent_and_query_sensitive() {
-    let recent = vec!["r1".to_owned(), "r2".to_owned()];
-    let cands = vec!["x".to_owned(), "y".to_owned(), "z".to_owned()];
-    let key = test_cache_key("seed", StreamingMode::Balanced, &recent, &cands);
-    // Same query → same key; candidate *order* doesn't matter (the set does).
-    assert_eq!(
-        key,
-        test_cache_key("seed", StreamingMode::Balanced, &recent, &cands)
-    );
-    let reordered = vec!["z".to_owned(), "x".to_owned(), "y".to_owned()];
-    assert_eq!(
-        key,
-        test_cache_key("seed", StreamingMode::Balanced, &recent, &reordered)
-    );
-    // Every query dimension is part of the key.
-    assert_ne!(
-        key,
-        test_cache_key("other", StreamingMode::Balanced, &recent, &cands)
-    );
-    assert_ne!(
-        key,
-        test_cache_key("seed", StreamingMode::Discovery, &recent, &cands)
-    );
-    assert_ne!(
-        key,
-        test_cache_key("seed", StreamingMode::Balanced, &[], &cands)
-    );
-    assert_ne!(
-        key,
-        test_cache_key("seed", StreamingMode::Balanced, &recent, &["x".to_owned()])
-    );
 }

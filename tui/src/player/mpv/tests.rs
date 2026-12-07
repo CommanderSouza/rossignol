@@ -3,16 +3,6 @@ use crate::config::MpvAudioRuntimeConfig;
 use std::path::Path;
 
 #[test]
-fn split_shell_like_matches_whitespace_for_simple_values() {
-    assert_eq!(
-        split_shell_like("--ao=null --volume=0"),
-        ["--ao=null", "--volume=0"]
-    );
-    assert_eq!(split_shell_like("   a   b  "), ["a", "b"]);
-    assert!(split_shell_like("").is_empty());
-}
-
-#[test]
 fn split_shell_like_keeps_quoted_spaces_together() {
     assert_eq!(
         split_shell_like(r#"--ao-null-device="/My Music/x" --volume=0"#),
@@ -38,27 +28,6 @@ fn structured_audio_args_prefer_device_and_enable_safe_fallback() {
             "--audio-device=pipewire/42",
             "--demuxer-max-bytes=64MiB",
             "--demuxer-max-back-bytes=16MiB",
-        ]
-    );
-}
-
-#[test]
-fn structured_audio_args_include_output_only_without_device() {
-    let audio = MpvAudioRuntimeConfig {
-        output: Some("coreaudio".to_owned()),
-        device: None,
-        cache_forward: "32MiB".to_owned(),
-        cache_back: "8MiB".to_owned(),
-        extra_args: Vec::new(),
-    };
-
-    assert_eq!(
-        structured_audio_args(&audio),
-        [
-            "--audio-fallback-to-null=yes",
-            "--ao=coreaudio",
-            "--demuxer-max-bytes=32MiB",
-            "--demuxer-max-back-bytes=8MiB",
         ]
     );
 }

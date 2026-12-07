@@ -95,25 +95,6 @@ impl OutstandingDownloads {
         DownloadRegistration::Registered(admission_id)
     }
 
-    /// Register before queue admission so even an immediately completed actor command is owned.
-    #[cfg(test)]
-    pub(super) fn register(&self, owner: DownloadOwner) -> Option<DownloadAdmissionId> {
-        let mut state = self.lock();
-        if state.downloads.len() >= DOWNLOAD_OUTSTANDING_MAX {
-            return None;
-        }
-        let admission_id = state.next_id;
-        state.next_id = state
-            .next_id
-            .checked_add(1)
-            .expect("download admission id exhausted");
-        let previous = state
-            .downloads
-            .insert(admission_id, OwnedDownload::Running(owner));
-        debug_assert!(previous.is_none());
-        Some(admission_id)
-    }
-
     /// Retire only after the corresponding terminal event has been accepted by its owner.
     pub(super) fn retire(&self, admission_id: DownloadAdmissionId) -> bool {
         self.lock().downloads.remove(&admission_id).is_some()

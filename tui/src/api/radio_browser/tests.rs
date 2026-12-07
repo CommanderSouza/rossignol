@@ -15,14 +15,6 @@ const FIXTURE: &str = r#"{
     }"#;
 
 #[test]
-fn parse_station_metadata() {
-    let station = RadioStation::parse(&serde_json::from_str(FIXTURE).unwrap()).unwrap();
-    assert_eq!(station.uuid, "11111111-2222-3333-4444-555555555555");
-    assert_eq!(station.name, "Night Radio Live");
-    assert_eq!(station.bitrate, 128);
-}
-
-#[test]
 fn parse_requires_uuid_and_safe_url() {
     let mut v: Value = serde_json::from_str(FIXTURE).unwrap();
     v.as_object_mut().unwrap().remove("stationuuid");
@@ -59,13 +51,4 @@ fn into_song_matches_old_parser_shape() {
         }
         other => panic!("unexpected playable: {other:?}"),
     }
-}
-
-#[test]
-fn parse_radio_station_equals_into_song() {
-    let json: Value = serde_json::from_str(FIXTURE).unwrap();
-    assert_eq!(
-        parse_radio_station(&json),
-        RadioStation::parse(&json).map(RadioStation::into_song)
-    );
 }

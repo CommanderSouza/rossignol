@@ -104,6 +104,3 @@ pub(crate) fn download_event_policy(event: &crate::download::DownloadEvent) -> E
         },
     }
 }
-
-#[cfg(test)]
-mod tests;

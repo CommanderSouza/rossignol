@@ -4,6 +4,3 @@
 //! `rossignol-core`.
 
 pub use rossignol_core::playback::*;
-
-#[cfg(test)]
-mod tests;

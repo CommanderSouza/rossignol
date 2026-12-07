@@ -239,16 +239,6 @@ impl LatestMediaReceiver {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
         }
     }
-
-    #[cfg(test)]
-    fn pending_shape(&self) -> PendingShape {
-        let pending = self.inner.lock();
-        PendingShape {
-            events: pending.events.len(),
-            progress: pending.progress.is_some(),
-            wake_pending: pending.wake_pending,
-        }
-    }
 }
 
 impl Drop for LatestMediaReceiver {
@@ -297,14 +287,6 @@ fn merge_changes(into: &mut MediaChanges, update: MediaChanges) {
     into.options |= update.options;
     into.caps |= update.caps;
     into.feedback |= update.feedback;
-}
-
-#[cfg(test)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct PendingShape {
-    events: usize,
-    progress: bool,
-    wake_pending: bool,
 }
 
 #[cfg(test)]

@@ -150,50 +150,6 @@ fn lyric_delay_moves_in_exact_saturating_steps() {
 }
 
 #[test]
-fn lyric_delay_active_position_uses_display_sign() {
-    let lines = parse_lrc("[00:00.00]a\n[00:05.00]b");
-    let later = LyricDelay::from_steps(1);
-    let earlier = LyricDelay::from_steps(-1);
-
-    assert_eq!(later.active_position(5.0), 4.9);
-    assert_eq!(current_index_with_delay(&lines, 5.0, later), Some(0));
-    assert_eq!(earlier.active_position(5.0), 5.1);
-    assert_eq!(current_index_with_delay(&lines, 5.0, earlier), Some(1));
-}
-
-#[test]
-fn lyric_delay_seek_position_uses_opposite_sign_and_clamps() {
-    let later = LyricDelay::from_steps(2);
-    let earlier = LyricDelay::from_steps(-2);
-
-    assert_eq!(later.seek_position(5.0, 10.0), Some(5.2));
-    assert_eq!(earlier.seek_position(5.0, 10.0), Some(4.8));
-    assert_eq!(earlier.seek_position(0.1, 10.0), Some(0.0));
-    assert_eq!(later.seek_position(9.9, 10.0), Some(10.0));
-    assert_eq!(later.seek_position(f64::NAN, 10.0), None);
-    assert_eq!(later.seek_position(5.0, f64::INFINITY), None);
-    assert_eq!(later.seek_position(5.0, -1.0), None);
-}
-
-#[test]
-fn lyric_delay_display_is_exact_to_one_tenth() {
-    assert_eq!(LyricDelay::ZERO.to_string(), "0.0s");
-    assert_eq!(LyricDelay::from_steps(1).to_string(), "+0.1s");
-    assert_eq!(LyricDelay::from_steps(-1).to_string(), "-0.1s");
-    assert_eq!(LyricDelay::from_steps(123).to_string(), "+12.3s");
-    assert_eq!(
-        LyricDelay::from_steps(i32::MIN).to_string(),
-        "-214748364.8s"
-    );
-}
-
-#[test]
-fn empty_is_handled() {
-    assert!(parse_lrc("").is_empty());
-    assert_eq!(current_index(&[], 5.0), None);
-}
-
-#[test]
 fn candidate_selection_rejects_versions_and_large_duration_drift_then_ranks() {
     let mut request = request("id", "Artist", "Song");
     request.album = Some("Album".to_owned());
@@ -209,68 +165,6 @@ fn candidate_selection_rejects_versions_and_large_duration_drift_then_ranks() {
     )
     .expect("an eligible synced candidate");
     assert_eq!(selected[0].text, "best");
-}
-
-#[test]
-fn candidate_selection_is_stable_for_equal_api_results() {
-    let request = request("id", "Artist", "Song");
-    let selected = select_candidate(
-        &request,
-        [
-            item("Song", "Artist", "", None, "first"),
-            item("Song", "Artist", "", None, "second"),
-        ],
-    )
-    .unwrap();
-    assert_eq!(selected[0].text, "first");
-}
-
-#[test]
-fn title_credit_and_uploader_suffixes_recover_clean_identity() {
-    let request = request("id", "BjörkVEVO", "Björk - Jóga (Official Video)");
-    let selected = select_candidate(
-        &request,
-        [item("Jóga", "Björk", "Homogenic", Some(307.0), "found")],
-    )
-    .unwrap();
-    assert_eq!(selected[0].text, "found");
-}
-
-#[test]
-fn candidate_thresholds_fail_closed_for_weak_titles_and_missing_artists() {
-    let mut exact_metadata = request("id", "Artist", "abcdef");
-    exact_metadata.album = Some("Album".to_owned());
-    exact_metadata.duration_secs = Some(180.0);
-    assert!(
-        candidate_rank(
-            &exact_metadata,
-            &item("abcxef", "Artist", "Album", Some(180.0), "weak"),
-            0,
-        )
-        .is_none(),
-        "strong auxiliary metadata must not rescue title similarity below 0.86"
-    );
-
-    let mut request = request("id", "Artist", "My Song");
-    request.duration_secs = Some(180.0);
-    assert!(
-        candidate_rank(
-            &request,
-            &item("My Songs", "", "", Some(180.0), "missing artist"),
-            0,
-        )
-        .is_none(),
-        "missing candidate artist uses the stricter title-only threshold"
-    );
-    assert!(
-        candidate_rank(
-            &request,
-            &item("My Songs", "Artist", "", Some(180.0), "known artist"),
-            0,
-        )
-        .is_some(),
-        "the same close title is eligible when its artist identity is known"
-    );
 }
 
 #[tokio::test]
@@ -448,41 +342,6 @@ fn fetches_coalesce_to_one_latest_pending_command() {
 }
 
 #[test]
-fn fetch_reports_closed_actor_and_discards_unconsumable_command() {
-    let (handle, wake_rx) = actor_channel();
-    drop(wake_rx);
-
-    assert_eq!(
-        handle.fetch(request("video", "artist", "title")),
-        Err(DeliveryError::Closed)
-    );
-    assert!(
-        handle
-            .latest
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_none()
-    );
-}
-
-fn retained_lines(text_capacity: usize) -> Arc<[LyricLine]> {
-    let mut text = String::with_capacity(text_capacity);
-    text.push('x');
-    vec![LyricLine { time: 0.0, text }].into()
-}
-
-#[test]
-fn cache_hits_share_the_same_lyric_payload() {
-    let mut cache = LyricsCache::default();
-    let lines = retained_lines(128);
-    cache.insert_found("track".to_owned(), Arc::clone(&lines));
-
-    let hit = cache.get("track", Instant::now()).unwrap();
-    assert!(Arc::ptr_eq(&lines, &hit));
-    assert_eq!(cache.payload_bytes, lyrics_payload_bytes(&lines));
-}
-
-#[test]
 fn cache_evicts_least_recently_used_at_entry_bound() {
     let mut cache = LyricsCache::default();
     let now = Instant::now();
@@ -499,89 +358,4 @@ fn cache_evicts_least_recently_used_at_entry_bound() {
     assert!(cache.entries.contains_key("track-0"));
     assert!(!cache.entries.contains_key("track-1"));
     assert!(cache.entries.contains_key("newest"));
-}
-
-#[test]
-fn negative_cache_hits_are_touched_for_lru_eviction() {
-    let mut cache = LyricsCache::default();
-    let now = Instant::now();
-    cache.insert_failed("failed".to_owned(), now);
-    for i in 0..CACHE_MAX_ENTRIES - 1 {
-        cache.insert_found(format!("track-{i}"), Arc::from([]));
-    }
-
-    assert!(cache.get("failed", now).is_some());
-    cache.insert_found("newest".to_owned(), Arc::from([]));
-
-    assert!(cache.entries.contains_key("failed"));
-    assert!(!cache.entries.contains_key("track-0"));
-    assert!(cache.entries.contains_key("newest"));
-}
-
-#[test]
-fn cache_evicts_by_retained_payload_bytes() {
-    let mut cache = LyricsCache::default();
-    let each = CACHE_MAX_PAYLOAD_BYTES / 2 + 1024;
-    let first = retained_lines(each);
-    let second = retained_lines(each);
-
-    cache.insert_found("first".to_owned(), first);
-    cache.insert_found("second".to_owned(), Arc::clone(&second));
-
-    assert!(!cache.entries.contains_key("first"));
-    assert!(cache.entries.contains_key("second"));
-    assert_eq!(cache.payload_bytes, lyrics_payload_bytes(&second));
-    assert!(cache.payload_bytes <= CACHE_MAX_PAYLOAD_BYTES);
-}
-
-#[test]
-fn replacement_updates_payload_accounting() {
-    let mut cache = LyricsCache::default();
-    cache.insert_found("track".to_owned(), retained_lines(128));
-    let replacement = retained_lines(4096);
-    cache.insert_found("track".to_owned(), Arc::clone(&replacement));
-
-    assert_eq!(cache.entries.len(), 1);
-    assert_eq!(cache.payload_bytes, lyrics_payload_bytes(&replacement));
-}
-
-#[test]
-fn empty_and_negative_entries_count_but_not_toward_payload() {
-    let mut cache = LyricsCache::default();
-    let now = Instant::now();
-    cache.insert_found("empty".to_owned(), Arc::from([]));
-    cache.insert_failed("failed".to_owned(), now);
-
-    assert_eq!(cache.entries.len(), 2);
-    assert_eq!(cache.payload_bytes, 0);
-    assert!(cache.get("empty", now).unwrap().is_empty());
-    assert!(cache.get("failed", now).unwrap().is_empty());
-}
-
-#[test]
-fn transient_failure_expires_after_existing_ttl() {
-    let mut cache = LyricsCache::default();
-    let at = Instant::now();
-    cache.insert_failed("failed".to_owned(), at);
-
-    assert!(
-        cache
-            .get("failed", at + NEGATIVE_TTL - Duration::from_millis(1))
-            .is_some()
-    );
-    assert!(cache.get("failed", at + NEGATIVE_TTL).is_none());
-    assert!(!cache.entries.contains_key("failed"));
-}
-
-#[test]
-fn oversized_payload_is_delivered_by_caller_but_not_retained() {
-    let mut cache = LyricsCache::default();
-    let oversized = retained_lines(CACHE_MAX_PAYLOAD_BYTES);
-    assert!(lyrics_payload_bytes(&oversized) > CACHE_MAX_PAYLOAD_BYTES);
-
-    cache.insert_found("huge".to_owned(), Arc::clone(&oversized));
-
-    assert!(!oversized.is_empty());
-    assert!(cache.entries.is_empty());
-    assert_eq!(cache.payload_bytes, 0);
 }

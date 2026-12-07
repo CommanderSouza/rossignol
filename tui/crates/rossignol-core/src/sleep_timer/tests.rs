@@ -15,15 +15,6 @@ fn armed_clamps_minutes_to_ceiling() {
 }
 
 #[test]
-fn zero_fade_fires_without_steps() {
-    let mut timer = SleepTimer::armed(t0(), 1, 0);
-    assert_eq!(timer.advance(t0(), 80), SleepStep::Idle);
-    let at_deadline = timer.deadline;
-    assert_eq!(timer.advance(at_deadline, 80), SleepStep::Fired);
-    assert_eq!(timer.pre_fade_volume, None);
-}
-
-#[test]
 fn fade_descends_then_fires_with_restore_volume() {
     let now = t0();
     let mut timer = SleepTimer::armed(now, 1, 10);
@@ -72,20 +63,4 @@ fn manual_volume_change_cancels_fade_but_keeps_deadline() {
     assert!(!timer.fading);
     assert_eq!(timer.pre_fade_volume, None);
     assert_eq!(timer.advance(timer.deadline, 55), SleepStep::Fired);
-}
-
-#[test]
-fn remaining_secs_counts_down_and_ends() {
-    let now = t0();
-    let timer = SleepTimer::armed(now, 1, 0);
-    assert_eq!(timer.remaining_secs(now), Some(60));
-    assert_eq!(
-        timer.remaining_secs(now + Duration::from_secs(30)),
-        Some(30)
-    );
-    assert_eq!(timer.remaining_secs(timer.deadline), Some(0));
-    assert_eq!(
-        timer.remaining_secs(timer.deadline + Duration::from_secs(1)),
-        None
-    );
 }

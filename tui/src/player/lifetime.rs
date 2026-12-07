@@ -454,30 +454,6 @@ where
     }
 }
 
-/// Atomically take the recorded pid (leaving 0), so we kill it at most once.
-#[cfg(test)]
-fn take_mpv_pid() -> Option<u32> {
-    for entry in &MEDIA_PIDS {
-        if entry
-            .state
-            .compare_exchange(
-                SLOT_LIVE,
-                SLOT_OWNER_CLEANUP,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            )
-            .is_ok()
-        {
-            let packed = entry.packed.swap(0, Ordering::SeqCst);
-            entry.state.store(SLOT_FREE, Ordering::SeqCst);
-            if packed != 0 {
-                return Some(unpack_mpv_pid(packed));
-            }
-        }
-    }
-    None
-}
-
 /// Kill the recorded mpv immediately, if any. Safe to call repeatedly.
 pub fn kill_mpv_now() {
     MEDIA_SHUTDOWN.store(true, Ordering::SeqCst);

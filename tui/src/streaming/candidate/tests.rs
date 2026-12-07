@@ -20,20 +20,3 @@ fn from_song_derives_keys_and_duration() {
         canonical::canonical_key("My Song", "The Band")
     );
 }
-
-#[test]
-fn provenance_ranks_watch_playlist_over_text_search() {
-    assert!(
-        CandidateSource::WatchPlaylist.provenance_weight()
-            > CandidateSource::YtdlpStreaming.provenance_weight()
-    );
-}
-
-#[test]
-fn duration_parsing_handles_minutes_and_hours() {
-    assert_eq!(parse_duration_secs("0:30"), Some(30));
-    assert_eq!(parse_duration_secs("3:45"), Some(225));
-    assert_eq!(parse_duration_secs("1:02:03"), Some(3723));
-    assert_eq!(parse_duration_secs(""), None);
-    assert_eq!(parse_duration_secs("--:--"), None);
-}

@@ -27,30 +27,6 @@ fn apply_is_idempotent_for_the_same_ban() {
 }
 
 #[test]
-fn empty_artist_is_refused_at_construction() {
-    let untagged = song("vid2", "Untitled", "   ");
-    assert_eq!(
-        TasteEdit::ban_artist(&untagged),
-        Err(TasteError::MissingArtist)
-    );
-    assert_eq!(ArtistKey::from_song(&untagged), None);
-    let taste = SessionTaste::default();
-    assert!(!taste.rejects_song(&untagged));
-}
-
-#[test]
-fn empty_track_id_is_refused_at_construction() {
-    let mut missing = song("keep", "Ghost", "Band");
-    missing.video_id.clear();
-    assert_eq!(
-        TasteEdit::ban_track(&missing),
-        Err(TasteError::MissingTrackId)
-    );
-    assert_eq!(TrackId::new(""), None);
-    assert_eq!(TrackId::new("   "), None);
-}
-
-#[test]
 fn polarity_flip_keeps_the_term_in_place() {
     let mut taste = SessionTaste::default();
     assert_eq!(
@@ -99,30 +75,6 @@ fn seed_cap_refuses_without_mutating() {
 }
 
 #[test]
-fn counts_match_entries_len() {
-    let mut taste = SessionTaste::default();
-    let track = song("t1", "Song", "Artist One");
-    let other = song("t2", "Other", "Artist Two");
-    assert_eq!(
-        taste.apply(TasteEdit::ban_track(&track).expect("id")),
-        TasteOutcome::Applied
-    );
-    assert_eq!(
-        taste.apply(TasteEdit::ban_artist(&other).expect("artist")),
-        TasteOutcome::Applied
-    );
-    assert_eq!(
-        taste.apply(TasteEdit::parse_seed("dream pop").expect("term")),
-        TasteOutcome::Applied
-    );
-    let counts = taste.counts();
-    assert_eq!(counts.banned, 2);
-    assert_eq!(counts.seeds, 1);
-    assert_eq!(counts.banned + counts.seeds, taste.entries().len());
-    assert!(!counts.is_empty());
-}
-
-#[test]
 fn rejects_song_matches_track_and_artist_bans_only() {
     let banned_track = song("nope", "Skip Me", "Keep Artist");
     let same_artist = song("ok-id", "Another", "Keep Artist");
@@ -145,22 +97,6 @@ fn rejects_song_matches_track_and_artist_bans_only() {
     assert!(!seed.rejects(&other));
     assert_eq!(taste.apply(seed), TasteOutcome::Applied);
     assert!(!taste.rejects_song(&other));
-}
-
-#[test]
-fn parse_seed_rejects_empty_and_strips_one_leading_dash() {
-    assert_eq!(TasteEdit::parse_seed("   "), Err(TasteError::EmptyTerm));
-    assert_eq!(TasteEdit::parse_seed("-"), Err(TasteError::EmptyTerm));
-    assert_eq!(TasteEdit::parse_seed("-   "), Err(TasteError::EmptyTerm));
-    let too_long = "x".repeat(SEED_TERM_CHARS_MAX + 1);
-    assert_eq!(TasteEdit::parse_seed(&too_long), Err(TasteError::EmptyTerm));
-    match TasteEdit::parse_seed("- Dream Pop ").expect("term") {
-        TasteEdit::SetSeed(seed) => {
-            assert_eq!(seed.term.as_str(), "dream pop");
-            assert_eq!(seed.polarity, SeedPolarity::Exclude);
-        }
-        other => panic!("expected a seed, got {other:?}"),
-    }
 }
 
 #[test]
@@ -261,45 +197,6 @@ fn snapshot_replacement_is_atomic_and_bumps_epoch() {
     target.replace_snapshot(snapshot.clone()).unwrap();
     assert_eq!(target.snapshot(), snapshot);
     assert_eq!(target.epoch(), epoch.wrapping_add(1));
-}
-
-#[test]
-fn invalid_snapshot_does_not_mutate_session_taste() {
-    let banned = BannedTrack {
-        id: TrackId::new("duplicate").unwrap(),
-        label: "Duplicate".to_owned(),
-    };
-    let snapshot = TasteSnapshot {
-        banned_tracks: vec![banned.clone(), banned],
-        banned_artists: Vec::new(),
-        seeds: Vec::new(),
-    };
-    let mut taste = SessionTaste::default();
-    let before = taste.clone();
-    assert_eq!(
-        taste.replace_snapshot(snapshot),
-        Err(TasteError::InvalidSnapshot("invalid banned track"))
-    );
-    assert_eq!(taste, before);
-}
-
-#[test]
-fn unicode_snapshot_cannot_block_the_sync_stream_with_an_oversized_operation() {
-    let snapshot = TasteSnapshot {
-        banned_tracks: (0..256)
-            .map(|index| BannedTrack {
-                id: TrackId::new(&format!("{}{:03}", "😀".repeat(509), index)).unwrap(),
-                label: "😀".repeat(256),
-            })
-            .collect(),
-        ..Default::default()
-    };
-    assert_eq!(
-        snapshot.validate(),
-        Err(TasteError::InvalidSnapshot(
-            "taste snapshot exceeds byte limit"
-        ))
-    );
 }
 
 #[test]

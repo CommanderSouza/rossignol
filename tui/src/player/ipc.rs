@@ -37,7 +37,7 @@ use audio_output::{
     Selection as PendingAudioDeviceSelection, SelectionPhase as AudioDeviceSelectionPhase,
     fail_pending_commands, remember_refresh as remember_pending_audio_device_refresh,
     remember_selection as remember_pending_audio_device_selection,
-    selection_command as audio_device_selection_command, timeout as timeout_audio_device_selection,
+    timeout as timeout_audio_device_selection,
 };
 
 /// Upper bound on a single mpv IPC line. mpv's JSON events are well under a kilobyte; the

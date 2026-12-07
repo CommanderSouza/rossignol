@@ -233,18 +233,6 @@ pub fn emit_callback_result(tx: &RuntimeSender, event: RuntimeEvent) -> Delivery
     tx.ingress.emit_callback_blocking(event)
 }
 
-/// Retain a callback-owned terminal event until owner admission or retirement of the platform
-/// producer generation. Unlike closing the runtime receiver, generation cancellation is safe for
-/// a live Settings toggle because unrelated producers and the owner loop stay open.
-#[cfg(test)]
-pub(crate) fn emit_callback_result_until(
-    tx: &RuntimeSender,
-    event: RuntimeEvent,
-    cancellation: &crate::util::delivery::CallbackCancellation,
-) -> DeliveryResult {
-    tx.ingress.emit_callback_blocking_until(event, cancellation)
-}
-
 /// Deliver from a callback which cannot return an owned saturation rejection. Terminal events
 /// retain bounded producer-side ownership until admitted; coalesced/busy policies stay nonblocking.
 pub fn emit_callback_observed(tx: &RuntimeSender, event: RuntimeEvent) {

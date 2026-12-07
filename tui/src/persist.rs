@@ -25,29 +25,17 @@ use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc, oneshot};
 
-#[path = "persist/durable.rs"]
 mod durable;
-#[path = "persist/handle.rs"]
 mod handle;
-#[path = "persist/locking.rs"]
 mod locking;
-#[path = "persist/ordered_fallback.rs"]
 mod ordered_fallback;
-#[path = "persist/owned_snapshot.rs"]
 mod owned_snapshot;
-#[path = "persist/panic_hook.rs"]
 mod panic_hook;
-#[path = "persist/panic_ownership.rs"]
 mod panic_ownership;
-#[path = "persist/panic_shadow.rs"]
 mod panic_shadow;
-#[path = "persist/recovery.rs"]
 mod recovery;
-#[path = "persist/snapshot_state.rs"]
 mod snapshot_state;
-#[path = "persist/startup.rs"]
 mod startup;
-#[path = "persist/writer_lease.rs"]
 mod writer_lease;
 #[cfg(test)]
 use durable::allocate_process_epoch_at;
@@ -1350,5 +1338,4 @@ async fn write_stores_with_inflight_tracking(
 }
 
 #[cfg(test)]
-#[path = "persist/tests.rs"]
 mod tests;

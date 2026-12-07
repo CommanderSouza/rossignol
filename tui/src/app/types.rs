@@ -5,13 +5,10 @@
 
 use super::*;
 
-#[path = "types/library.rs"]
 mod library;
 pub use library::LibraryTab;
-#[path = "types/scroll_surface.rs"]
 mod scroll_surface;
 pub use scroll_surface::ScrollSurface;
-#[path = "types/mouse_target.rs"]
 mod mouse_target;
 pub use mouse_target::{MouseButtonRegion, MouseTarget};
 

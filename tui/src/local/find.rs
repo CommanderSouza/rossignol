@@ -74,7 +74,6 @@ impl LocalFindSort {
 }
 
 mod query;
-#[path = "find/search.rs"]
 mod search;
 use query::normalize_text;
 pub use query::{
@@ -1143,5 +1142,4 @@ fn track_documents_share_normalized_sort_keys_with_track_data() {
 }
 
 #[cfg(test)]
-#[path = "find/tests.rs"]
 mod tests;

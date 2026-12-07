@@ -66,5 +66,4 @@ pub(super) async fn flush_owner_persistence(
 }
 
 #[cfg(test)]
-#[path = "runner/ordered_fallback_tests.rs"]
 mod ordered_fallback_tests;

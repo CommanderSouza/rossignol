@@ -205,6 +205,5 @@ pub(super) enum SnapshotAdmission {
     Sealed,
 }
 
-#[path = "snapshot_state/pending_queue.rs"]
 mod pending_queue;
 pub(super) use pending_queue::{JournalCompletion, PendingQueue};

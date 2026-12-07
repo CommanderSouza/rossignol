@@ -4,19 +4,12 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-#[path = "tests/handle.rs"]
 mod handle;
-#[path = "tests/panic_shadow_seal.rs"]
 mod panic_shadow_seal;
-#[path = "tests/personal_state.rs"]
 mod personal_state;
-#[path = "tests/protocol_model.rs"]
 mod protocol_model;
-#[path = "tests/races.rs"]
 mod races;
-#[path = "tests/removal.rs"]
 mod removal;
-#[path = "tests/write_queue.rs"]
 mod write_queue;
 
 fn temp_dir(name: &str) -> PathBuf {

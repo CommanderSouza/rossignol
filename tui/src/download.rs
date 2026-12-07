@@ -1025,5 +1025,4 @@ fn parse_percent(line: &str) -> Option<f64> {
 }
 
 #[cfg(test)]
-#[path = "download/tests.rs"]
 mod tests;

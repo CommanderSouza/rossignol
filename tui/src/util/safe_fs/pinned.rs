@@ -376,5 +376,4 @@ mod platform {
 }
 
 #[cfg(test)]
-#[path = "pinned/tests.rs"]
 mod tests;

@@ -1323,5 +1323,4 @@ fn format_duration(ms: u64) -> String {
 }
 
 #[cfg(test)]
-#[path = "local_find_tests.rs"]
 mod tests;

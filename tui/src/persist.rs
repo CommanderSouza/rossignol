@@ -37,8 +37,6 @@ mod recovery;
 mod snapshot_state;
 mod startup;
 mod writer_lease;
-#[cfg(test)]
-use durable::allocate_process_epoch_at;
 use durable::{AcceptedJournalOrder, JournalGeneration, JournalOrder, JournalOrderSource};
 #[cfg(test)]
 pub(crate) use locking::with_intent_lock_contention_observer;
@@ -609,14 +607,6 @@ fn ensure_sidecar_artifact_capacity(path: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-fn append_journal_record(path: &Path, record: &serde_json::Value) -> std::io::Result<()> {
-    let Some(journal_path) = intent_journal_path(path) else {
-        return Ok(());
-    };
-    crate::util::safe_fs::append_private_jsonl_durable(&journal_path, &record.to_string())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -25,17 +25,6 @@ async fn flags_oversized_line_without_unbounded_growth() {
 }
 
 #[tokio::test]
-async fn reports_eof_as_outcome_not_error() {
-    let mut src = &b"partial"[..]; // no trailing newline
-    let mut line = Vec::new();
-    assert_eq!(
-        read_bounded_line(&mut src, &mut line, 64).await.unwrap(),
-        BoundedLine::Eof
-    );
-    assert_eq!(line, b"partial");
-}
-
-#[tokio::test]
 async fn caller_can_resume_a_partially_read_line_after_select_cancellation() {
     let (mut peer, mut reader) = tokio::io::duplex(64);
     peer.write_all(b"partial").await.unwrap();

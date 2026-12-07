@@ -15,8 +15,6 @@ pub use recovery_backups::{
     backup_too_large_secret, backup_unreadable_secret, enforce_secret_backup_retention,
     recovery_backups,
 };
-#[cfg(test)]
-use recovery_backups::{backup_by_copy, backup_path};
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -187,18 +185,6 @@ fn reject_symlink(path: &Path) -> io::Result<()> {
             format!("refusing symlink path {}", path.display()),
         )),
         Ok(_) | Err(_) => Ok(()),
-    }
-}
-
-#[cfg(test)]
-fn validate_windows_change_time(change_time: i64) -> io::Result<i64> {
-    if change_time > 0 {
-        Ok(change_time)
-    } else {
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "filesystem did not provide a usable change time",
-        ))
     }
 }
 

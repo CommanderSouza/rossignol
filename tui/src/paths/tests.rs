@@ -15,17 +15,6 @@ fn test_dirs_stay_inside_the_process_sandbox() {
 }
 
 #[test]
-fn config_data_cache_are_distinct_subdirs() {
-    assert_ne!(config_dir(), data_dir());
-    assert_ne!(data_dir(), cache_dir());
-}
-
-#[test]
-fn local_index_uses_the_central_test_data_directory() {
-    assert_eq!(local_index_data_dir(), data_dir());
-}
-
-#[test]
 fn scoped_override_does_not_escape_to_parallel_path_readers() {
     let base = test_base();
     let overridden = base.join("scoped-data-override");

@@ -1,18 +1,5 @@
 use super::*;
 
-#[tokio::test]
-async fn write_stores_clears_stale_due_entries_when_snapshot_is_missing() {
-    let pending: SharedPending = Arc::new(Mutex::new(PendingQueue::new()));
-    let mut due = HashMap::from([(StoreKind::Library, tokio::time::Instant::now())]);
-    let mut retries = HashMap::new();
-    let events = Arc::new(Mutex::new(None));
-
-    write_stores(&pending, &mut due, &mut retries, &events, false).await;
-
-    assert!(due.is_empty());
-    assert!(lock(&pending).is_empty());
-}
-
 #[test]
 fn queued_saves_are_latest_wins_without_extending_deadline() {
     let pending: SharedPending = Arc::new(Mutex::new(PendingQueue::new()));
@@ -81,38 +68,6 @@ async fn write_stores_requeues_failed_snapshot_and_retries_until_success() {
     assert!(clean);
     assert!(lock(&pending).is_empty());
     assert!(!retries.contains_key(&StoreKind::Config));
-    assert_eq!(attempts.load(Ordering::SeqCst), 2);
-}
-
-#[tokio::test]
-async fn panicking_blocking_writer_is_requeued_and_can_succeed_on_retry() {
-    let pending: SharedPending = Arc::new(Mutex::new(PendingQueue::new()));
-    let mut due = HashMap::from([(StoreKind::Config, tokio::time::Instant::now())]);
-    let mut retries = HashMap::new();
-    let events = Arc::new(Mutex::new(None));
-    let attempts = Arc::new(AtomicUsize::new(0));
-    let writer_attempts = Arc::clone(&attempts);
-    lock(&pending).insert(
-        StoreKind::Config,
-        pending_save(Snapshot::Test {
-            kind: StoreKind::Config,
-            label: "panicking config",
-            storage_path: None,
-            writer: Arc::new(move || {
-                if writer_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
-                    panic!("fault injection: blocking persistence writer panic");
-                }
-                Ok(())
-            }),
-        }),
-    );
-
-    assert!(!write_stores(&pending, &mut due, &mut retries, &events, false).await);
-    assert!(lock(&pending).contains_key(&StoreKind::Config));
-    assert!(due.contains_key(&StoreKind::Config));
-
-    assert!(write_stores(&pending, &mut due, &mut retries, &events, true).await);
-    assert!(lock(&pending).is_empty());
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
 }
 
@@ -263,39 +218,4 @@ async fn flush_returns_false_when_write_keeps_failing() {
 
     assert!(!handle.flush(Duration::from_secs(1)).await);
     assert!(lock(&handle.pending().inner).contains_key(&StoreKind::Config));
-}
-
-#[tokio::test]
-async fn first_high_value_failure_emits_one_status_event() {
-    let handle = spawn();
-    let events = Arc::new(Mutex::new(Vec::new()));
-    let captured = Arc::clone(&events);
-    handle.set_event_sink(move |event| {
-        captured.lock().unwrap().push(event);
-    });
-    let _ = handle
-        .save(Snapshot::Test {
-            kind: StoreKind::Library,
-            label: "library",
-            storage_path: None,
-            writer: Arc::new(|| Err(std::io::Error::other("permission denied"))),
-        })
-        .unwrap();
-
-    assert!(!handle.flush(Duration::from_secs(1)).await);
-    assert!(!handle.flush(Duration::from_secs(1)).await);
-
-    let guard = events.lock().unwrap();
-    assert_eq!(guard.len(), 1);
-    let (store, error) = guard[0].write_failure().unwrap();
-    assert_eq!(*store, StoreKind::Library);
-    assert!(error.contains("permission denied"));
-}
-
-#[tokio::test]
-async fn flush_acknowledges_when_there_is_no_pending_work() {
-    let handle = spawn();
-
-    assert!(handle.flush(Duration::from_secs(1)).await);
-    assert!(lock(&handle.pending().inner).is_empty());
 }

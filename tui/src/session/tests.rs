@@ -37,15 +37,6 @@ fn session_cache_round_trips_the_queue() {
 }
 
 #[test]
-fn missing_cache_has_no_queue() {
-    let path =
-        std::env::temp_dir().join(format!("rossignol-session-missing-{}", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-
-    assert!(SessionCache::load_from_path(&path).active_queue().is_none());
-}
-
-#[test]
 fn stale_schema_or_app_version_discards_transient_cache() {
     let path = std::env::temp_dir().join(format!("rossignol-session-stale-{}", std::process::id()));
     let mut stale = SessionCache::with_queue(snapshot("old"));

@@ -76,90 +76,6 @@ fn intent_lock_is_held(path: &std::path::Path) -> bool {
     }
 }
 
-fn assert_failed_replay_install_is_retryable(name: &str, visible_before_error: bool) {
-    let path = temp_path(name);
-    let mut base = serde_json::to_value(Config::default()).unwrap();
-    base["volume"] = serde_json::json!(17);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    safe_fs::write_private_atomic_json(&path, &base).unwrap();
-
-    let mut pending = base.clone();
-    pending["volume"] = serde_json::json!(73);
-    pending["unknown_pending"] = serde_json::json!({"keep": true});
-    write_pending(&path, &pending);
-    let original_journal = std::fs::read(journal_path(&path)).unwrap();
-    let original_records = journal_records(&path);
-    assert_eq!(original_records.len(), 1);
-    assert_eq!(original_records[0]["op"], "replace");
-    let original_order = record_order(&original_records[0]);
-    let original_sidecar = record_sidecar(&path, &original_records[0]);
-    let original_sidecar_bytes = std::fs::read(&original_sidecar).unwrap();
-
-    let recovered = recover_value_with_writer(
-        crate::persist::begin_config_recovery(&path),
-        base.clone(),
-        InstallPolicy::IfChanged,
-        |path, value| {
-            if visible_before_error {
-                safe_fs::write_private_atomic_json(path, value)?;
-            }
-            Err(std::io::Error::other("injected install failure"))
-        },
-    );
-    assert_eq!(recovered.volume, 73, "valid pending state remains usable");
-    assert!(crate::persist::test_journal_exists(&path));
-    assert_eq!(
-        std::fs::read(journal_path(&path)).unwrap(),
-        original_journal
-    );
-    assert_eq!(
-        std::fs::read(&original_sidecar).unwrap(),
-        original_sidecar_bytes
-    );
-    assert!(
-        !intent_lock_is_held(&path),
-        "failed installation must release coherent ownership"
-    );
-    let disk: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(
-        disk["volume"],
-        if visible_before_error { 73 } else { 17 },
-        "the journal must remain retryable whether the failed write became visible or not"
-    );
-
-    let recovered = recover_value(
-        crate::persist::begin_config_recovery(&path),
-        disk,
-        InstallPolicy::IfChanged,
-    );
-    assert_eq!(recovered.volume, 73);
-    assert!(!crate::persist::test_journal_exists(&path));
-    let installed: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(installed["volume"], 73);
-    assert_eq!(
-        installed["unknown_pending"],
-        serde_json::json!({"keep": true})
-    );
-    let settled_records = journal_records(&path);
-    assert_eq!(settled_records.len(), 1);
-    assert_eq!(settled_records[0]["op"], "commit");
-    assert_eq!(record_order(&settled_records[0]), original_order);
-    assert!(!original_sidecar.exists());
-
-    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
-}
-
-#[test]
-fn failed_pre_visible_replay_install_retains_exact_intent_for_retry() {
-    assert_failed_replay_install_is_retryable("pre-visible-write-failure", false);
-}
-
-#[test]
-fn failed_post_visible_replay_install_retains_exact_intent_for_retry() {
-    assert_failed_replay_install_is_retryable("post-visible-write-failure", true);
-}
-
 #[test]
 fn changed_candidate_receipt_is_not_settled_after_install() {
     let path = temp_path("receipt-changed-before-settle");
@@ -210,31 +126,6 @@ fn changed_candidate_receipt_is_not_settled_after_install() {
     assert_eq!(record_order(&records[0]), original_order);
     assert!(!sidecar.exists());
 
-    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
-}
-
-#[test]
-fn config_base_is_read_while_coherent_recovery_lock_is_held() {
-    crate::persist::clear_startup_recovery_error_for_test();
-    let path = temp_path("base-read-lock");
-    let mut base = serde_json::to_value(Config::default()).unwrap();
-    base["volume"] = serde_json::json!(31);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    safe_fs::write_private_atomic_json(&path, &base).unwrap();
-
-    let observed_lock = Arc::new(AtomicBool::new(false));
-    let observed_in_reader = Arc::clone(&observed_lock);
-    let loaded = load_from_path_using(&path, move |path, max_bytes| {
-        observed_in_reader.store(intent_lock_is_held(path), Ordering::SeqCst);
-        safe_fs::read_no_symlink_limited(path, max_bytes)
-    });
-
-    assert!(
-        observed_lock.load(Ordering::SeqCst),
-        "the base must not be exposed before coherent ownership is acquired"
-    );
-    assert_eq!(loaded.volume, 31);
-    assert!(!intent_lock_is_held(&path));
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 

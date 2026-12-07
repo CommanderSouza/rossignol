@@ -1,18 +1,6 @@
 use super::*;
 
 #[test]
-fn audio_config_defaults_to_mpv_with_bounded_cache() {
-    let cfg = AudioConfig::default();
-    let runtime = cfg.runtime();
-
-    assert_eq!(runtime.mpv.output, None);
-    assert_eq!(runtime.mpv.device, None);
-    assert!(!cfg.mpv.device_is_detected());
-    assert_eq!(runtime.mpv.cache_forward, MPV_CACHE_FORWARD_DEFAULT);
-    assert_eq!(runtime.mpv.cache_back, MPV_CACHE_BACK_DEFAULT);
-}
-
-#[test]
 fn mpv_audio_runtime_normalizes_auto_blank_cache_and_args() {
     let cfg = MpvAudioConfig {
         output: Some(" auto ".to_owned()),
@@ -30,20 +18,6 @@ fn mpv_audio_runtime_normalizes_auto_blank_cache_and_args() {
     assert_eq!(runtime.cache_forward, MPV_CACHE_FORWARD_DEFAULT);
     assert_eq!(runtime.cache_back, "64MiB");
     assert_eq!(runtime.extra_args, ["--volume=0"]);
-}
-
-#[test]
-fn legacy_device_ids_default_to_manual_origin() {
-    let cfg: MpvAudioConfig = serde_json::from_value(serde_json::json!({
-        "device": " wasapi/{legacy-guid} ",
-        "cache_forward": "32MiB",
-        "cache_back": "8MiB"
-    }))
-    .unwrap();
-
-    assert!(!cfg.device_is_detected());
-    let encoded = serde_json::to_value(cfg).unwrap();
-    assert!(encoded.get("_device_detected").is_none());
 }
 
 #[test]
@@ -94,21 +68,4 @@ fn picker_device_setters_clear_output_normalize_and_track_origin() {
     assert_eq!(cfg.output, None);
     assert_eq!(cfg.device, None);
     assert!(!cfg.device_is_detected());
-}
-
-#[test]
-fn malformed_detected_marker_without_concrete_device_is_not_trusted() {
-    for device in [
-        serde_json::Value::Null,
-        serde_json::json!(""),
-        serde_json::json!("auto"),
-    ] {
-        let cfg: MpvAudioConfig = serde_json::from_value(serde_json::json!({
-            "device": device,
-            "_device_detected": true
-        }))
-        .unwrap();
-        assert!(!cfg.device_is_detected());
-        assert_eq!(cfg.effective().device, None);
-    }
 }

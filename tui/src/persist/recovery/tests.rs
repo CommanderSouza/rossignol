@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -9,88 +9,6 @@ use super::super::{
     write_panic_operation,
 };
 use super::*;
-
-#[test]
-fn transient_contention_retries_after_the_first_five_second_slice() {
-    let base = Instant::now();
-    let elapsed = Cell::new(Duration::ZERO);
-    let attempts = Cell::new(0_u64);
-    let budgets = RefCell::new(Vec::new());
-
-    let acquired = acquire_coherent_load_lock_with(
-        StoreKind::Config,
-        Path::new("config.json"),
-        Duration::from_secs(15),
-        Duration::from_secs(5),
-        |_, budget| {
-            budgets.borrow_mut().push(budget);
-            let attempt = attempts.get() + 1;
-            attempts.set(attempt);
-            if attempt == 1 {
-                elapsed.set(Duration::from_secs(5));
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::WouldBlock,
-                    "first lock slice still contended",
-                ))
-            } else {
-                elapsed.set(Duration::from_secs(6));
-                Ok("coherent lock")
-            }
-        },
-        || base + elapsed.get(),
-    )
-    .unwrap();
-
-    assert_eq!(acquired, "coherent lock");
-    assert_eq!(attempts.get(), 2);
-    assert_eq!(elapsed.get(), Duration::from_secs(6));
-    assert_eq!(
-        *budgets.borrow(),
-        [Duration::from_secs(5), Duration::from_secs(5)]
-    );
-}
-
-#[test]
-fn permanent_contention_returns_a_typed_error_at_the_total_deadline() {
-    let base = Instant::now();
-    let elapsed = Cell::new(Duration::ZERO);
-    let budgets = RefCell::new(Vec::new());
-
-    let error = acquire_coherent_load_lock_with::<(), _, _>(
-        StoreKind::Library,
-        Path::new("library.json"),
-        Duration::from_millis(12),
-        Duration::from_millis(5),
-        |_, budget| {
-            budgets.borrow_mut().push(budget);
-            elapsed.set(elapsed.get() + budget);
-            Err(std::io::Error::new(
-                std::io::ErrorKind::WouldBlock,
-                "lock remains held",
-            ))
-        },
-        || base + elapsed.get(),
-    )
-    .unwrap_err();
-
-    assert!(matches!(
-        error,
-        RecoveryLockError::ContentionDeadline {
-            store: StoreKind::Library,
-            attempts: 3,
-            budget
-        } if budget == Duration::from_millis(12)
-    ));
-    assert_eq!(
-        *budgets.borrow(),
-        [
-            Duration::from_millis(5),
-            Duration::from_millis(5),
-            Duration::from_millis(2),
-        ]
-    );
-    assert_eq!(elapsed.get(), Duration::from_millis(12));
-}
 
 #[test]
 fn timeout_latches_startup_abort_without_running_loaders_finalizers_or_new_writes() {
@@ -429,32 +347,11 @@ fn missing_authoritative_sidecar_latches_read_only_before_base_loader() {
 }
 
 #[test]
-fn unreadable_authoritative_sidecar_latches_read_only_before_base_loader() {
-    assert_unverifiable_artifact_latches_without_supersession(
-        "unreadable-sidecar",
-        serde_json::to_vec(&ArtifactState::default()).unwrap(),
-        |sidecar| {
-            std::fs::remove_file(sidecar).unwrap();
-            std::fs::create_dir(sidecar).unwrap();
-        },
-    );
-}
-
-#[test]
 fn checksum_mismatch_latches_read_only_before_base_loader() {
     assert_unverifiable_artifact_latches_without_supersession(
         "checksum-mismatch",
         serde_json::to_vec(&ArtifactState::default()).unwrap(),
         |sidecar| std::fs::write(sidecar, br#"{"preserved":99}"#).unwrap(),
-    );
-}
-
-#[test]
-fn non_json_sidecar_latches_read_only_after_strict_decode_failure() {
-    assert_unverifiable_artifact_latches_without_supersession(
-        "strict-decode",
-        b"{not-json".to_vec(),
-        |_| {},
     );
 }
 

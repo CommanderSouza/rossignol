@@ -732,11 +732,6 @@ impl<E: Send + 'static> DeferredQueue<E> {
         }
     }
 
-    #[cfg(test)]
-    fn fail_next_drainer_spawn(&self) {
-        self.fail_next_drainer_spawn.store(true, Ordering::SeqCst);
-    }
-
     fn mark_closed(&self) {
         let mut state = self
             .state

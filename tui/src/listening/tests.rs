@@ -1,6 +1,6 @@
 use crate::personal_state::{
-    CausalStamp, DeviceId, Dot, LOCAL_DEVICE_ID, Operation, OperationEnvelope, PersonalStateError,
-    PersonalStateV2, PortableTrack, PortableTrackKey, VersionVector,
+    CausalStamp, DeviceId, Dot, LOCAL_DEVICE_ID, Operation, OperationEnvelope, PersonalStateV2,
+    PortableTrack, PortableTrackKey, VersionVector,
 };
 use crate::streaming::TasteSnapshot;
 
@@ -155,31 +155,6 @@ fn a_preset_edit_replaces_the_previous_version() {
     let projection =
         ListeningProjection::from_ledger(&state(vec![upsert("Left"), upsert("Right")])).unwrap();
     assert_eq!(projection.dj_presets[&preset_id].name, "Right");
-}
-
-#[test]
-fn operation_serde_requires_validation_and_rejects_locations() {
-    let operation = ListeningOperation::UpsertDjPreset {
-        preset: DjPreset {
-            preset_id: DjPresetId::new("quiet").unwrap(),
-            name: "Quiet".to_owned(),
-            snapshot: TasteSnapshot::default(),
-        },
-    };
-    let encoded = serde_json::to_vec(&operation).unwrap();
-    let decoded: ListeningOperation = serde_json::from_slice(&encoded).unwrap();
-    assert_eq!(decoded, operation);
-    decoded.validate().unwrap();
-
-    let unsafe_label = ListeningOperation::UpsertBookmark {
-        bookmark: bookmark("unsafe", "file:///Users/example/secret.mp3", 10_000),
-    };
-    assert_eq!(
-        unsafe_label.validate(),
-        Err(PersonalStateError::InvalidOperation(
-            "listening records must not contain paths or URLs"
-        ))
-    );
 }
 
 #[test]

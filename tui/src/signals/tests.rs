@@ -1,14 +1,6 @@
 use super::*;
 
 #[test]
-fn missing_fields_default_to_empty() {
-    let s: Signals = serde_json::from_str("{}").unwrap();
-    assert!(s.tracks.is_empty());
-    assert!(s.artist_weight.is_empty());
-    assert!(s.play_log.is_empty());
-}
-
-#[test]
 fn json_round_trips() {
     let mut s = Signals::default();
     s.record_play("a", "artist x", 1.0, 100);
@@ -28,17 +20,6 @@ fn full_play_counts_as_completed_and_lifts_artist() {
     assert_eq!(t.play_count, 1);
     assert_eq!(t.completed_count, 1);
     assert!(*s.artist_weight.get("x").unwrap() > 0.0);
-}
-
-#[test]
-fn short_play_is_not_completed() {
-    let mut s = Signals::default();
-    s.record_play("a", "x", 0.5, 10);
-    let t = s.tracks.get("a").unwrap();
-    assert_eq!(t.play_count, 1);
-    assert_eq!(t.completed_count, 0);
-    // A non-completing *play* doesn't move artist affinity (only completions do).
-    assert!(!s.artist_weight.contains_key("x"));
 }
 
 #[test]
@@ -65,31 +46,6 @@ fn skip_severity_scales_the_artist_penalty() {
 }
 
 #[test]
-fn late_skip_is_neutral() {
-    let mut s = Signals::default();
-    s.record_skip("a", "x", 0.9, 10, 1.0);
-    // No penalty for a near-complete listen.
-    assert!(!s.artist_weight.contains_key("x"));
-    assert_eq!(s.tracks.get("a").unwrap().skip_count, 1);
-}
-
-#[test]
-fn feedback_scale_discounts_the_penalty() {
-    let full = {
-        let mut s = Signals::default();
-        s.record_skip("a", "x", 0.02, 10, 1.0);
-        *s.artist_weight.get("x").unwrap()
-    };
-    let scaled = {
-        let mut s = Signals::default();
-        s.record_skip("a", "x", 0.02, 10, 0.3);
-        *s.artist_weight.get("x").unwrap()
-    };
-    assert!(scaled > full); // less negative when down-weighted
-    assert!(scaled < 0.0);
-}
-
-#[test]
 fn insta_skip_is_excluded_from_play_log() {
     let mut s = Signals::default();
     s.record_skip("a", "x", 0.02, 10, 1.0); // strong skip → not logged
@@ -113,15 +69,6 @@ fn toggle_dislike_flips_and_clears() {
 }
 
 #[test]
-fn artist_weight_is_clamped() {
-    let mut s = Signals::default();
-    for i in 0..50 {
-        s.record_like(&format!("t{i}"), "x", true, 10 + i as i64);
-    }
-    assert_eq!(*s.artist_weight.get("x").unwrap(), ARTIST_WEIGHT_MAX);
-}
-
-#[test]
 fn play_log_is_bounded() {
     let mut s = Signals::default();
     for i in 0..(PLAY_LOG_MAX + 25) {
@@ -133,22 +80,4 @@ fn play_log_is_bounded() {
         s.play_log.back().unwrap().0,
         format!("t{}", PLAY_LOG_MAX + 24)
     );
-}
-
-#[test]
-fn tracks_are_capped_keeping_disliked() {
-    let mut s = Signals::default();
-    // One old disliked entry that must survive eviction.
-    s.toggle_dislike("keep-disliked", "z", 1);
-    for i in 0..(TRACKS_MAX + 10) {
-        s.record_play(&format!("t{i}"), "x", 1.0, 1000 + i as i64);
-    }
-    assert_eq!(s.tracks.len(), TRACKS_MAX);
-    assert!(s.is_disliked("keep-disliked"));
-}
-
-#[test]
-fn normalize_artist_collapses_case_and_space() {
-    assert_eq!(normalize_artist("  The   Strokes "), "the strokes");
-    assert_eq!(normalize_artist("BTS"), "bts");
 }

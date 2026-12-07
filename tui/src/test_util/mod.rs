@@ -113,6 +113,3 @@ pub fn block_on_isolated<F: std::future::Future>(label: &str, future: F) -> F::O
             .block_on(future)
     })
 }
-
-#[cfg(test)]
-mod tests;

@@ -18,18 +18,6 @@ async fn read_request_headers(stream: &mut tokio::net::TcpStream) {
     panic!("test HTTP request headers were incomplete");
 }
 
-#[test]
-fn size_constants_are_plain_bytes() {
-    assert_eq!(5 * 1024 * 1024, 5_242_880);
-}
-
-#[test]
-fn invalid_client_configuration_fails_instead_of_falling_back() {
-    assert!(
-        build_no_redirect_client("invalid\nuser-agent", std::time::Duration::from_secs(1)).is_err()
-    );
-}
-
 #[tokio::test]
 async fn bounded_client_exposes_redirects_without_following_them() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

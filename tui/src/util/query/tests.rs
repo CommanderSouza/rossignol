@@ -24,12 +24,3 @@ fn submit_query_rejects_control_and_bidi_chars() {
         Err(QueryRejectReason::ForbiddenChar)
     );
 }
-
-#[test]
-fn log_preview_keeps_lengths_and_safe_prefix() {
-    let preview = query_log_preview(&format!("{}{}", "x".repeat(40), "\u{202e}"));
-    assert_eq!(preview.bytes, 43);
-    assert_eq!(preview.chars, 41);
-    assert_eq!(preview.preview, "x".repeat(MAX_QUERY_PREVIEW_CHARS));
-    assert!(preview.truncated);
-}

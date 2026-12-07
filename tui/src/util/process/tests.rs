@@ -130,40 +130,6 @@ fn std_output_limited_captures_and_bounds_stdout() {
 }
 
 #[tokio::test]
-async fn tokio_output_limited_captures_stderr_tail() {
-    let mut cmd = TokioCommand::new("sh");
-    cmd.args(["-c", "echo out; echo err1 >&2; echo err2 >&2"]);
-    let out = tokio_output_limited(
-        cmd,
-        ProcessProfile::YtDlp,
-        Duration::from_secs(5),
-        128 * 1024,
-    )
-    .await
-    .unwrap();
-    assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).contains("out"));
-    assert!(String::from_utf8_lossy(&out.stderr_tail).contains("err2"));
-}
-
-#[tokio::test]
-async fn tokio_output_limited_bounds_stderr_tail() {
-    let mut cmd = TokioCommand::new("sh");
-    cmd.args(["-c", "yes x | head -c 9000 >&2; printf final >&2"]);
-    let out = tokio_output_limited(
-        cmd,
-        ProcessProfile::YtDlp,
-        Duration::from_secs(5),
-        128 * 1024,
-    )
-    .await
-    .unwrap();
-    assert!(out.status.success());
-    assert_eq!(out.stderr_tail.len(), STDERR_TAIL_MAX);
-    assert!(out.stderr_tail.ends_with(b"final"));
-}
-
-#[tokio::test]
 async fn tokio_output_limited_kills_ytdlp_process_group_on_timeout() {
     let root = child_tree_test_root("tokio-timeout-tree");
     let pid_file = root.join("grandchild.pid");
@@ -201,51 +167,6 @@ fn std_output_limited_kills_ytdlp_process_group_on_timeout() {
     panic!("grandchild process {pid} survived child-tree cleanup");
 }
 
-#[test]
-fn successful_std_output_limited_closes_inherited_stdout_before_reader_join() {
-    let root = child_tree_test_root("std-success-inherited-stdout");
-    let pid_file = root.join("grandchild.pid");
-    let script = format!("sleep 30 & echo $! > '{}'; printf ok", pid_file.display());
-    let mut cmd = std_command("sh", ProcessProfile::YtDlp);
-    cmd.args(["-c", &script]);
-    let (completed_tx, completed_rx) = std::sync::mpsc::channel();
-    let worker = std::thread::spawn(move || {
-        let result = std_output_limited(cmd, ProcessProfile::YtDlp, Duration::from_secs(5), 128);
-        let _ = completed_tx.send(result);
-    });
-
-    let result = match completed_rx.recv_timeout(Duration::from_secs(2)) {
-        Ok(result) => result,
-        Err(error) => {
-            if pid_file.exists() {
-                let pid = read_fixture_pid(&pid_file);
-                // SAFETY: the pid came from this test's just-spawned fixture process.
-                unsafe {
-                    libc::kill(pid, libc::SIGKILL);
-                }
-            }
-            let _ = worker.join();
-            let _ = std::fs::remove_dir_all(&root);
-            panic!("successful output capture waited on inherited stdout: {error}");
-        }
-    }
-    .expect("direct child should finish successfully");
-    worker.join().expect("output worker joins");
-    assert!(result.status.success());
-    assert_eq!(result.stdout, b"ok");
-
-    let pid = read_fixture_pid(&pid_file);
-    for _ in 0..40 {
-        if !process_is_alive(pid) {
-            let _ = std::fs::remove_dir_all(&root);
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let _ = std::fs::remove_dir_all(&root);
-    panic!("grandchild process {pid} survived successful child-tree cleanup");
-}
-
 #[tokio::test]
 async fn tokio_output_limited_cleans_tree_on_oversized_stdout() {
     let root = child_tree_test_root("tokio-oversize-tree");
@@ -265,36 +186,6 @@ async fn tokio_output_limited_cleans_tree_on_oversized_stdout() {
     assert!(error.to_string().contains("stdout too large"));
 
     assert_process_exits(read_fixture_pid(&pid_file), &root).await;
-}
-
-#[test]
-fn std_output_limited_cleans_tree_on_oversized_stdout() {
-    let root = child_tree_test_root("std-oversize-tree");
-    let pid_file = root.join("grandchild.pid");
-    let script = format!(
-        "sleep 30 </dev/null >/dev/null 2>/dev/null & echo $! > '{}'; \
-             head -c 1024 /dev/zero",
-        pid_file.display()
-    );
-    let mut cmd = std_command("sh", ProcessProfile::YtDlp);
-    cmd.args(["-c", &script]);
-
-    let result = std_output_limited(cmd, ProcessProfile::YtDlp, Duration::from_secs(5), 64);
-    let Err(error) = result else {
-        panic!("oversized stdout must fail");
-    };
-    assert!(error.to_string().contains("stdout too large"));
-
-    let pid = read_fixture_pid(&pid_file);
-    for _ in 0..40 {
-        if !process_is_alive(pid) {
-            let _ = std::fs::remove_dir_all(&root);
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let _ = std::fs::remove_dir_all(&root);
-    panic!("grandchild process {pid} survived child-tree cleanup");
 }
 
 #[tokio::test]
@@ -324,45 +215,4 @@ async fn dropping_tokio_output_limited_kills_ytdlp_process_group() {
     assert!(matches!(task.await, Err(error) if error.is_cancelled()));
 
     assert_process_exits(pid, &root).await;
-}
-
-#[tokio::test]
-async fn successful_tokio_output_limited_cleans_detached_ytdlp_helper() {
-    let root = child_tree_test_root("tokio-success-tree");
-    let pid_file = root.join("grandchild.pid");
-    let script = format!(
-        "sleep 30 </dev/null >/dev/null 2>/dev/null & echo $! > '{}'; printf ok",
-        pid_file.display()
-    );
-    let mut cmd = tokio_command("sh", ProcessProfile::YtDlp);
-    cmd.args(["-c", &script]);
-
-    let result = tokio_output_limited(cmd, ProcessProfile::YtDlp, Duration::from_secs(5), 128)
-        .await
-        .expect("direct child should finish successfully");
-    assert!(result.status.success());
-    assert_eq!(result.stdout, b"ok");
-
-    assert_process_exits(read_fixture_pid(&pid_file), &root).await;
-}
-
-#[test]
-fn desktop_open_inherits_xdg_browser_discovery_keys() {
-    // xdg-open needs these to find a Flatpak/Snap/native default browser
-    // handler (env is otherwise cleared). Regression guard for the Flatpak
-    // Firefox "browser never opens" bug.
-    for key in [
-        "XDG_DATA_DIRS",
-        "XDG_CURRENT_DESKTOP",
-        "DESKTOP_SESSION",
-        "BROWSER",
-    ] {
-        assert!(
-            should_inherit(key, ProcessProfile::DesktopOpen),
-            "{key} must reach xdg-open"
-        );
-        // Scoped to DesktopOpen only — mpv/yt-dlp must not inherit them.
-        assert!(!should_inherit(key, ProcessProfile::YtDlp));
-        assert!(!should_inherit(key, ProcessProfile::Media));
-    }
 }

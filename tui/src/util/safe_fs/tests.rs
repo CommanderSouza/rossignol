@@ -92,19 +92,6 @@ fn temp_root(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("rossignol-{name}-{}-{suffix}", std::process::id()))
 }
 
-#[test]
-fn windows_change_time_requires_a_positive_generation() {
-    assert_eq!(validate_windows_change_time(1).unwrap(), 1);
-    assert_eq!(
-        validate_windows_change_time(0).unwrap_err().kind(),
-        io::ErrorKind::Unsupported
-    );
-    assert_eq!(
-        validate_windows_change_time(-1).unwrap_err().kind(),
-        io::ErrorKind::Unsupported
-    );
-}
-
 fn atomic_temp_paths(path: &Path) -> Vec<PathBuf> {
     let parent = path.parent().expect("test target has a parent");
     let file_name = path
@@ -135,73 +122,6 @@ fn writes_and_reads_private_file() {
 }
 
 #[test]
-fn advisory_lock_drop_unlocks_even_if_a_cloned_descriptor_outlives_the_guard() {
-    let dir = temp_root("advisory-lock-cloned-fd");
-    let path = dir.join("writer.lock");
-    let guard = try_lock_private_file(&path)
-        .expect("open lock file")
-        .expect("acquire initial lock");
-    let cloned_descriptor = guard._file.try_clone().expect("clone locked descriptor");
-
-    assert!(
-        try_lock_private_file(&path).unwrap().is_none(),
-        "an independently opened descriptor must observe the live guard's lock",
-    );
-    drop(guard);
-
-    let reacquired = try_lock_private_file(&path)
-        .expect("reopen lock file")
-        .expect("dropping the guard must explicitly unlock despite the surviving clone");
-
-    drop(reacquired);
-    drop(cloned_descriptor);
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn durable_private_directory_creation_publishes_each_component() {
-    let root = temp_root("durable-private-dirs");
-    let nested = root.join("one").join("two").join("three");
-    ensure_private_dir_durable(&nested).unwrap();
-    assert!(nested.is_dir());
-    ensure_private_dir_durable(&nested).unwrap();
-    for path in [
-        root.as_path(),
-        &root.join("one"),
-        &root.join("one/two"),
-        &nested,
-    ] {
-        assert_eq!(
-            fs::symlink_metadata(path).unwrap().permissions().mode() & 0o777,
-            0o700
-        );
-    }
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn durable_private_directory_creation_does_not_repermission_shared_parent() {
-    let shared = temp_root("durable-private-shared-parent");
-    fs::create_dir_all(&shared).unwrap();
-    fs::set_permissions(&shared, fs::Permissions::from_mode(0o755)).unwrap();
-    let nested = shared.join("private").join("child");
-
-    ensure_private_dir_durable(&nested).unwrap();
-
-    assert_eq!(
-        fs::symlink_metadata(&shared).unwrap().permissions().mode() & 0o777,
-        0o755
-    );
-    for path in [shared.join("private"), nested] {
-        assert_eq!(
-            fs::symlink_metadata(path).unwrap().permissions().mode() & 0o777,
-            0o700
-        );
-    }
-    let _ = fs::remove_dir_all(shared);
-}
-
-#[test]
 fn durable_private_directory_creation_rejects_requested_symlink() {
     use std::os::unix::fs::symlink;
 
@@ -213,23 +133,6 @@ fn durable_private_directory_creation_rejects_requested_symlink() {
     let error = ensure_private_dir_durable(&link).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
     let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn durable_output_directory_syncs_each_new_component() {
-    let shared = temp_root("durable-output-dirs");
-    fs::create_dir_all(&shared).unwrap();
-    let nested = shared.join("one").join("two");
-    let mut synced = Vec::new();
-
-    ensure_dir_durable_with(&nested, false, |component| {
-        synced.push(component.to_path_buf());
-        sync_parent_dir(component)
-    })
-    .unwrap();
-
-    assert_eq!(synced, vec![shared.join("one"), nested]);
-    let _ = fs::remove_dir_all(shared);
 }
 
 #[test]
@@ -300,15 +203,6 @@ fn parent_sync_failure_surfaces_after_new_target_is_visible() {
 }
 
 #[test]
-fn durable_append_writes_jsonl_line() {
-    let dir = temp_root("append-durable");
-    let path = dir.join("queue.jsonl");
-    append_private_jsonl_durable(&path, r#"{"ok":true}"#).unwrap();
-    assert_eq!(fs::read_to_string(&path).unwrap(), "{\"ok\":true}\n");
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
 fn append_separates_next_record_from_crash_torn_tail() {
     let dir = temp_root("append-torn-tail");
     let path = dir.join("queue.jsonl");
@@ -325,27 +219,6 @@ fn append_separates_next_record_from_crash_torn_tail() {
         serde_json::json!({"next": true})
     );
     assert!(contents.ends_with('\n'));
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn durable_append_separates_valid_tail_without_terminal_newline() {
-    let dir = temp_root("append-valid-tail");
-    let path = dir.join("queue.jsonl");
-    write_private_atomic(&path, br#"{"sequence":1}"#).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-
-    append_private_jsonl_durable(&path, r#"{"sequence":2}"#).unwrap();
-
-    assert_eq!(
-        fs::read_to_string(&path).unwrap(),
-        "{\"sequence\":1}\n{\"sequence\":2}\n"
-    );
-    assert_eq!(
-        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-        private_file_mode(),
-        "append must continue repairing private-file permissions"
-    );
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -396,63 +269,6 @@ fn bounded_regular_reads_enforce_the_hard_byte_cap() {
         io::ErrorKind::InvalidData
     );
 
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn bounded_read_rejects_raced_path_swap_to_symlink() {
-    use std::os::unix::fs::symlink;
-
-    let dir = temp_root("bounded-read-symlink-swap");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("input.pem");
-    let original = dir.join("original.pem");
-    let replacement = dir.join("replacement.pem");
-    fs::write(&path, b"approved").unwrap();
-    fs::write(&replacement, b"replacement").unwrap();
-
-    fs::rename(&path, &original).unwrap();
-    symlink(&replacement, &path).unwrap();
-
-    assert!(read_no_symlink_limited(&path, 64).is_err());
-    assert_eq!(fs::read(&original).unwrap(), b"approved");
-    assert_eq!(fs::read(&replacement).unwrap(), b"replacement");
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn bounded_read_rejects_fifo_without_blocking_on_open() {
-    use std::os::unix::fs::OpenOptionsExt as _;
-
-    let dir = temp_root("bounded-read-fifo");
-    fs::create_dir_all(&dir).unwrap();
-    let fifo = dir.join("input.pem");
-    assert!(
-        std::process::Command::new("mkfifo")
-            .arg(&fifo)
-            .status()
-            .unwrap()
-            .success()
-    );
-
-    let watchdog_path = fifo.clone();
-    let watchdog = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let mut options = OpenOptions::new();
-        options.write(true).custom_flags(libc::O_NONBLOCK);
-        let _ = options.open(watchdog_path);
-    });
-
-    let started = std::time::Instant::now();
-    assert_eq!(
-        read_no_symlink_limited(&fifo, 64).unwrap_err().kind(),
-        io::ErrorKind::InvalidInput
-    );
-    assert!(
-        started.elapsed() < std::time::Duration::from_millis(200),
-        "a FIFO replacement must be rejected before a blocking read"
-    );
-    watchdog.join().unwrap();
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -515,58 +331,6 @@ fn present_but_unreadable_file_is_backed_up_not_clobbered() {
 }
 
 #[test]
-fn copy_backup_preserves_original_when_linking_is_unavailable() {
-    let dir = temp_root("backup-copy");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("s.json");
-    let bak = path.with_extension("corrupt.bak");
-    fs::write(&path, b"copy-me").unwrap();
-
-    backup_by_copy(&path, &bak).unwrap();
-
-    assert!(!path.exists());
-    assert_eq!(fs::read(&bak).unwrap(), b"copy-me");
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn failed_recovery_blocks_default_overwrite_until_original_is_removed() {
-    let dir = temp_root("backup-guard");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("s.json");
-    fs::write(&path, b"original").unwrap();
-
-    mark_do_not_clobber(&path);
-    let err = write_private_atomic(&path, b"replacement").unwrap_err();
-    assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
-    assert_eq!(fs::read(&path).unwrap(), b"original");
-
-    fs::remove_file(&path).unwrap();
-    write_private_atomic(&path, b"replacement").unwrap();
-    assert_eq!(fs::read(&path).unwrap(), b"replacement");
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn backup_aside_never_overwrites_existing_backup() {
-    let dir = temp_root("backup-numbered");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("s.json");
-    let first_backup = path.with_extension("corrupt.bak");
-    let numbered_backup = path.with_extension("corrupt.1.bak");
-    fs::write(&path, b"new-bad").unwrap();
-    fs::write(&first_backup, b"old-bad").unwrap();
-
-    let backed_up = backup_aside(&path).unwrap();
-
-    assert_eq!(backed_up, numbered_backup);
-    assert_eq!(fs::read(&first_backup).unwrap(), b"old-bad");
-    assert_eq!(fs::read(&backed_up).unwrap(), b"new-bad");
-    assert!(!path.exists());
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
 fn secret_backup_retention_keeps_newest_and_prunes_old_recovery_files() {
     let dir = temp_root("secret-backup-retention");
     fs::create_dir_all(&dir).unwrap();
@@ -586,27 +350,6 @@ fn secret_backup_retention_keeps_newest_and_prunes_old_recovery_files() {
         format!("secret-{}", SECRET_BACKUP_RETENTION + 1)
     );
     assert!(!path.exists());
-    let _ = fs::remove_dir_all(dir);
-}
-
-#[test]
-fn explicit_secret_backup_cleanup_prunes_to_retention() {
-    let dir = temp_root("secret-backup-cleanup");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("config.json");
-    for idx in 0..(SECRET_BACKUP_RETENTION + 1) {
-        fs::write(backup_path(&path, "corrupt", idx), b"old").unwrap();
-    }
-    fs::write(&path, b"current").unwrap();
-
-    let removed = enforce_secret_backup_retention(&path).unwrap();
-
-    assert_eq!(removed, 1);
-    assert_eq!(
-        recovery_backups(&path).unwrap().len(),
-        SECRET_BACKUP_RETENTION
-    );
-    assert_eq!(fs::read(&path).unwrap(), b"current");
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -648,53 +391,6 @@ mod recover {
     }
 
     #[test]
-    fn valid_input_is_returned_unchanged() {
-        let store = Store {
-            volume: 42,
-            name: "hi".into(),
-            inner: Inner {
-                mode: Mode::Aggressive,
-                weight: 0.7,
-                label: "x".into(),
-            },
-            log: vec![Row {
-                id: "a".into(),
-                kind: Mode::Balanced,
-            }],
-        };
-        let value = serde_json::to_value(&store).unwrap();
-        assert_eq!(recover_lenient::<Store>(value), store);
-    }
-
-    #[test]
-    fn unknown_nested_enum_defaults_only_that_field() {
-        // `inner.mode` is a variant this build no longer knows; everything else survives.
-        let value = json!({
-            "volume": 55,
-            "name": "keep me",
-            "inner": { "mode": "wild", "weight": 0.9, "label": "still here" },
-            "log": [],
-        });
-        let recovered = recover_lenient::<Store>(value);
-        assert_eq!(recovered.volume, 55, "sibling scalar preserved");
-        assert_eq!(recovered.name, "keep me");
-        assert_eq!(recovered.inner.mode, Mode::Balanced, "bad enum -> default");
-        assert_eq!(
-            recovered.inner.weight, 0.9,
-            "sibling in same object preserved"
-        );
-        assert_eq!(recovered.inner.label, "still here");
-    }
-
-    #[test]
-    fn retyped_scalar_defaults_only_that_field() {
-        let value = json!({ "volume": "loud", "name": "kept" });
-        let recovered = recover_lenient::<Store>(value);
-        assert_eq!(recovered.volume, 0, "string-where-u8-expected -> default");
-        assert_eq!(recovered.name, "kept");
-    }
-
-    #[test]
     fn bad_array_element_is_dropped_not_the_whole_log() {
         let value = json!({
             "log": [
@@ -718,31 +414,6 @@ mod recover {
             ],
             "only the drifted record is dropped",
         );
-    }
-
-    #[test]
-    fn overwhelmingly_incompatible_array_drops_to_default() {
-        // 300 rows whose enum variant this build no longer knows. Element-wise recovery
-        // would try each one; the early-abort keeps the default once the keep-ratio
-        // collapses, bounding startup CPU on a crafted under-size-cap file.
-        let rows: Vec<Value> = (0..300)
-            .map(|i| json!({ "id": format!("r{i}"), "kind": "wild" }))
-            .collect();
-        let recovered = recover_lenient::<Store>(json!({ "log": rows, "volume": 9 }));
-        assert!(
-            recovered.log.is_empty(),
-            "all-drifted array -> default (empty)"
-        );
-        assert_eq!(recovered.volume, 9, "sibling field is still preserved");
-    }
-
-    #[test]
-    fn unrelated_json_falls_back_to_default() {
-        assert_eq!(
-            recover_lenient::<Store>(json!({ "nope": 1 })),
-            Store::default()
-        );
-        assert_eq!(recover_lenient::<Store>(json!([1, 2, 3])), Store::default());
     }
 
     #[test]

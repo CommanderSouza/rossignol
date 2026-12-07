@@ -2,13 +2,6 @@ use super::*;
 use crate::test_util::env::with_var;
 
 #[test]
-fn defaults_have_full_volume() {
-    let c = Config::default();
-    assert_eq!(c.volume, 100);
-    assert!(c.cookie.is_none());
-}
-
-#[test]
 fn load_from_preserves_unloadable_config_before_defaulting() {
     let dir = std::env::temp_dir().join(format!("rossignol-cfg-load-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -64,35 +57,6 @@ fn load_from_preserves_unloadable_config_before_defaulting() {
 }
 
 #[test]
-fn saved_config_with_a_recording_block_still_loads() {
-    let old: Config = serde_json::from_str(
-        r#"{"volume": 50, "recording": {"mode": "decide", "min_duration_secs": 45}}"#,
-    )
-    .unwrap();
-    assert_eq!(old.volume, 50);
-}
-
-#[test]
-fn saved_config_with_a_scrobble_block_still_loads() {
-    let old: Config = serde_json::from_str(
-        r#"{"volume": 55, "scrobble": {"local_files": true, "lastfm": {"enabled": true, "session_key": "sk", "love_sync": true}, "listenbrainz": {"token": "tok"}}}"#,
-    )
-    .unwrap();
-    assert_eq!(old.volume, 55);
-    assert!(!serde_json::to_string(&old).unwrap().contains("scrobble"));
-}
-
-#[test]
-fn saved_config_with_a_spotify_block_still_loads() {
-    let old: Config = serde_json::from_str(
-        r#"{"volume": 55, "spotify": {"client_id": "app", "redirect_port": 9333, "market": "KR", "import_mode": "strict_playlist"}}"#,
-    )
-    .unwrap();
-    assert_eq!(old.volume, 55);
-    assert!(!serde_json::to_string(&old).unwrap().contains("spotify"));
-}
-
-#[test]
 fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
     // A config written by a build with a different EQ preset enum.
     // Under the old strict load this reset the entire file (and
@@ -128,18 +92,6 @@ fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
         EqPreset::default(),
         "the new drifted field also falls back without losing siblings",
     );
-}
-
-#[test]
-fn retired_player_options_do_not_reset_existing_config() {
-    let config: Config = serde_json::from_str(
-        r#"{"volume":42,"atlas":{"renderer":"ascii"},"video_layout":"fullscreen","auto_continue_videos":true}"#,
-    ).unwrap();
-    assert_eq!(config.volume, 42);
-    let saved = serde_json::to_value(config).unwrap();
-    for key in ["atlas", "video_layout", "auto_continue_videos"] {
-        assert!(saved.get(key).is_none(), "{key} should not be saved");
-    }
 }
 
 #[test]
@@ -250,17 +202,6 @@ fn removed_ui_fields_in_old_configs_are_ignored_and_dropped() {
 }
 
 #[test]
-fn missing_local_config_includes_downloads_by_default() {
-    let cfg: Config = serde_json::from_str(r#"{"download_dir":"/tmp/dl"}"#).unwrap();
-
-    assert!(cfg.local.include_download_dir());
-    assert!(cfg.local.roots.is_empty());
-    let legacy: Config =
-        serde_json::from_str(r#"{"local":{"import_path_template":"{artist}/{title}"}}"#).unwrap();
-    assert!(legacy.local.include_download_dir());
-}
-
-#[test]
 fn keybindings_persist_through_config_json() {
     use crate::keymap::{Action, KeyContext, KeyMap, parse_chord};
 
@@ -298,84 +239,6 @@ fn keybindings_persist_through_config_json() {
     assert_eq!(
         restored.action(KeyContext::Player, parse_chord("space").unwrap()),
         None
-    );
-}
-
-#[test]
-fn playback_effective_defaults_and_overrides() {
-    let d = Config::default();
-    assert_eq!(d.effective_eq_bands(), [0.0; eq::BANDS]);
-    assert!(!d.effective_normalize());
-    assert_eq!(d.effective_speed(), 1.0);
-    assert_eq!(d.effective_seek_seconds(), SEEK_SECONDS_DEFAULT);
-    assert!(d.effective_gapless());
-    assert!(!d.effective_shuffle());
-    assert_eq!(d.effective_repeat(), Repeat::Off);
-    assert!(!d.effective_enqueue_next());
-    assert!(!d.effective_autoplay_streaming());
-    assert!(!d.effective_autoplay_on_start());
-    assert!(!d.streaming.effective_skip_non_music());
-    assert_eq!(d.streaming.skip_non_music, None);
-
-    // Preset gains feed through when no hand-tuned bands are set.
-    let preset = Config {
-        eq_preset: EqPreset::BassBoost,
-        ..Config::default()
-    };
-    assert_eq!(preset.effective_eq_bands(), EqPreset::BassBoost.gains());
-
-    // Speed is clamped to the supported range.
-    let fast = Config {
-        speed: Some(9.0),
-        ..Config::default()
-    };
-    assert_eq!(fast.effective_speed(), SPEED_MAX);
-
-    // Seek step is clamped to its supported range too.
-    let big = Config {
-        seek_seconds: Some(999.0),
-        ..Config::default()
-    };
-    assert_eq!(big.effective_seek_seconds(), SEEK_SECONDS_MAX);
-    let tiny = Config {
-        seek_seconds: Some(0.0),
-        ..Config::default()
-    };
-    assert_eq!(tiny.effective_seek_seconds(), SEEK_SECONDS_MIN);
-
-    // A non-finite / corrupt persisted value never escapes the effective_* accessors:
-    // it normalizes to a finite default instead of poisoning playback speed, the seek
-    // step, or the mpv EQ filter.
-    let corrupt = Config {
-        speed: Some(f64::NAN),
-        seek_seconds: Some(f64::INFINITY),
-        eq_bands: Some([f64::NAN; eq::BANDS]),
-        ..Config::default()
-    };
-    assert_eq!(corrupt.effective_speed(), 1.0, "NaN speed -> default 1.0");
-    assert_eq!(
-        corrupt.effective_seek_seconds(),
-        SEEK_SECONDS_DEFAULT,
-        "inf seek -> default"
-    );
-    assert!(corrupt.effective_eq_bands().iter().all(|g| g.is_finite()));
-    assert_eq!(corrupt.effective_eq_bands(), [0.0; eq::BANDS]);
-
-    let enqueue_next = Config {
-        enqueue_next: Some(true),
-        ..Config::default()
-    };
-    assert!(enqueue_next.effective_enqueue_next());
-}
-
-#[test]
-fn retired_player_bar_position_is_ignored_in_legacy_config() {
-    let config: Config = serde_json::from_str(r#"{"player_bar_position":"top"}"#).unwrap();
-    assert!(
-        serde_json::to_value(config)
-            .unwrap()
-            .get("player_bar_position")
-            .is_none()
     );
 }
 

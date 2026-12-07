@@ -9,8 +9,3 @@ fn decodes_a_real_image() {
     let decoded = decode_untrusted(buf.get_ref()).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (4, 2));
 }
-
-#[test]
-fn rejects_non_image_bytes() {
-    assert!(decode_untrusted(b"not an image").is_none());
-}

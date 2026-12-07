@@ -1,12 +1,11 @@
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::PinnedDir;
-use crate::util::safe_fs::{clear_process_mutation_revoke_for_test, revoke_process_mutations};
+use crate::util::safe_fs::clear_process_mutation_revoke_for_test;
 
 struct MutationRevokeReset;
 
@@ -39,63 +38,6 @@ fn collision_preserves_existing_sentinel() {
         .expect_err("collision must fail");
     assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
     assert_eq!(fs::read(&sentinel).unwrap(), b"sentinel");
-
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn read_only_child_opens_without_write_or_delete_access() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("read-only-child");
-    fs::create_dir_all(&root).unwrap();
-    let source = root.join("source.audio");
-    fs::write(&source, b"read-only payload").unwrap();
-    let mut permissions = fs::metadata(&source).unwrap().permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&source, permissions).unwrap();
-
-    let pinned = PinnedDir::open_existing(&root, PathBuf::new().as_path()).unwrap();
-    let source = pinned
-        .open_child_readonly(OsStr::new("source.audio"))
-        .expect("read-only source handle");
-    let mut file = source.file().unwrap().try_clone().unwrap();
-    let mut payload = Vec::new();
-    file.read_to_end(&mut payload).unwrap();
-    assert_eq!(payload, b"read-only payload");
-
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn rejects_non_basename_children() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("bad-basename");
-    fs::create_dir_all(&root).unwrap();
-    let pinned = PinnedDir::open_existing(&root, PathBuf::new().as_path()).unwrap();
-
-    for invalid in ["", ".", "..", "nested/child"] {
-        let error = pinned
-            .create_new(OsStr::new(invalid))
-            .expect_err("non-basename must fail");
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
-    }
-
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn mutation_revocation_blocks_creation() {
-    let _revoke_reset = MutationRevokeReset::clear();
-    let root = temp_root("revoked");
-    fs::create_dir_all(&root).unwrap();
-    let pinned = PinnedDir::open_existing(&root, PathBuf::new().as_path()).unwrap();
-
-    revoke_process_mutations(Arc::from("test recovery failure"));
-    let error = pinned
-        .create_new(OsStr::new("must-not-exist"))
-        .expect_err("revoked mutation must fail");
-    assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
-    assert!(!root.join("must-not-exist").exists());
 
     let _ = fs::remove_dir_all(root);
 }

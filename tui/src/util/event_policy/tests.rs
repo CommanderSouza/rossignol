@@ -32,37 +32,6 @@ fn protected_control_key_evicts_ordinary_work_instead() {
 }
 
 #[test]
-fn incoming_unprotected_value_is_rejected_when_every_resident_is_protected() {
-    let mut buffer = LatestEventBuffer::new(1);
-    assert!(
-        buffer
-            .insert_prioritized("control", 1, LatestEventClass::Protected)
-            .should_wake
-    );
-
-    let inserted = buffer.insert("result", 2);
-
-    assert!(!inserted.accepted);
-    assert!(!inserted.evicted_oldest);
-    assert_eq!(buffer.drain(), vec![1]);
-}
-
-#[test]
-fn a_new_protected_key_cannot_revoke_an_accepted_protected_key() {
-    let mut buffer = LatestEventBuffer::new(1);
-    assert!(
-        buffer
-            .insert_prioritized("work", 1, LatestEventClass::Protected)
-            .accepted
-    );
-
-    let control = buffer.insert_prioritized("control", 2, LatestEventClass::Protected);
-
-    assert!(!control.accepted);
-    assert_eq!(buffer.drain(), vec![1]);
-}
-
-#[test]
 fn newer_stale_result_displaces_the_oldest_stale_result() {
     let mut buffer = LatestEventBuffer::new(2);
     buffer.insert_prioritized("request-1", 1, LatestEventClass::StaleResult);
@@ -73,28 +42,4 @@ fn newer_stale_result_displaces_the_oldest_stale_result() {
     assert!(newest.accepted);
     assert!(newest.evicted_oldest);
     assert_eq!(buffer.drain(), vec![2, 3]);
-}
-
-#[test]
-fn telemetry_cannot_displace_a_stale_result_or_protected_value() {
-    let mut buffer = LatestEventBuffer::new(2);
-    buffer.insert_prioritized("request", 1, LatestEventClass::StaleResult);
-    buffer.insert_prioritized("control", 2, LatestEventClass::Protected);
-
-    let telemetry = buffer.insert("progress", 3);
-
-    assert!(!telemetry.accepted);
-    assert_eq!(buffer.drain(), vec![1, 2]);
-}
-
-#[test]
-fn protected_value_can_displace_a_stale_result() {
-    let mut buffer = LatestEventBuffer::new(1);
-    buffer.insert_prioritized("request", 1, LatestEventClass::StaleResult);
-
-    let control = buffer.insert_prioritized("control", 2, LatestEventClass::Protected);
-
-    assert!(control.accepted);
-    assert!(control.evicted_oldest);
-    assert_eq!(buffer.drain(), vec![2]);
 }

@@ -63,7 +63,7 @@ impl OwnerTeardown for LiveOwnerTeardown<'_> {
     }
 
     fn deactivate_media(&mut self) {
-        let _ = self.media.set_enabled(false);
+        self.media.retire();
     }
 
     fn close_ingress(&mut self) {

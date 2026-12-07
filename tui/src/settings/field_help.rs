@@ -27,9 +27,7 @@ impl Field {
             }
             Field::Speed => "How fast tracks play. 1.0x is normal speed.",
             Field::SeekInterval => "How far one seek key jumps.",
-            Field::MouseWheelVolume => "Scroll over the volume control to change volume.",
             Field::Gapless => "No silence between tracks. Applies after a restart.",
-            Field::MediaControls => "Show playback in the OS media panel and accept media keys.",
             Field::SkipNonMusic => {
                 "Uses SponsorBlock data to skip talk and other non-music parts of YouTube tracks. Sends the first 4 characters of a hash of the video ID to sponsor.ajay.app. Off by default. Applies from the next track."
             }

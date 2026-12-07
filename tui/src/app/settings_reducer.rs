@@ -7,14 +7,12 @@ mod persist_text;
 
 fn draft_toggle_flag(field: Field, draft: &mut SettingsDraft) -> Option<&mut bool> {
     Some(match field {
-        Field::MediaControls => &mut draft.media_controls,
         Field::SkipNonMusic => &mut draft.skip_non_music,
         Field::LocalIncludeDownloadDir => &mut draft.local_include_download_dir,
         Field::LocalMusicRootRecursive => &mut draft.local_music_root_recursive,
         Field::AutoplayOnStart => &mut draft.autoplay_on_start,
         Field::EnqueueNext => &mut draft.enqueue_next,
         Field::Gapless => &mut draft.gapless,
-        Field::MouseWheelVolume => &mut draft.mouse_wheel_volume,
         Field::AiEnabled => &mut draft.ai_enabled,
         _ => return None,
     })
@@ -104,9 +102,7 @@ impl App {
             enqueue_next: self.config.effective_enqueue_next(),
             speed: self.playback.speed,
             seek_seconds: self.audio.seek_seconds,
-            mouse_wheel_volume: self.config.effective_mouse_wheel_volume(),
             gapless: self.config.effective_gapless(),
-            media_controls: self.config.effective_media_controls(),
             skip_non_music: self.config.streaming.effective_skip_non_music(),
             audio_mpv_output: self.config.audio.mpv.output.clone().unwrap_or_default(),
             audio_mpv_device: self.config.audio.mpv.device.clone().unwrap_or_default(),
@@ -307,14 +303,12 @@ impl App {
         };
         self.dirty = true;
         match field {
-            Field::MediaControls
-            | Field::SkipNonMusic
+            Field::SkipNonMusic
             | Field::LocalIncludeDownloadDir
             | Field::LocalMusicRootRecursive
             | Field::AutoplayOnStart
             | Field::EnqueueNext
             | Field::Gapless
-            | Field::MouseWheelVolume
             | Field::AiEnabled => {
                 let s = self.settings_mut();
                 let flag = draft_toggle_flag(field, &mut s.draft)

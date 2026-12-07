@@ -104,9 +104,7 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         draft.autoplay_on_start = false;
         draft.enqueue_next = true;
         draft.seek_seconds = 10.0;
-        draft.mouse_wheel_volume = true;
         draft.gapless = true;
-        draft.media_controls = true;
         draft.ai_enabled = true;
         draft.autoplay_streaming = false;
         draft.streaming_mode = crate::streaming::StreamingMode::Balanced;
@@ -119,12 +117,8 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
 
     change_stored!(SettingsTab::Playback, Field::SeekInterval);
     assert_eq!(app.settings.as_ref().unwrap().draft.seek_seconds, 11.0);
-    change_stored!(SettingsTab::Playback, Field::MouseWheelVolume);
-    assert!(!app.settings.as_ref().unwrap().draft.mouse_wheel_volume);
     change_stored!(SettingsTab::Playback, Field::Gapless);
     assert!(!app.settings.as_ref().unwrap().draft.gapless);
-    change_stored!(SettingsTab::Playback, Field::MediaControls);
-    assert!(!app.settings.as_ref().unwrap().draft.media_controls);
 
     change_stored!(SettingsTab::Ai, Field::AiEnabled);
     assert!(!app.settings.as_ref().unwrap().draft.ai_enabled);

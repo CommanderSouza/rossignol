@@ -17,9 +17,7 @@ impl SettingsDraft {
             }
             Field::Speed
             | Field::SeekInterval
-            | Field::MouseWheelVolume
             | Field::Gapless
-            | Field::MediaControls
             | Field::AutoplayStreaming
             | Field::SkipNonMusic
             | Field::AudioOutput
@@ -93,9 +91,7 @@ impl SettingsDraft {
         match field {
             Field::Speed => format!("{:.1}x", self.speed),
             Field::SeekInterval => format!("{:.0}s", self.seek_seconds),
-            Field::MouseWheelVolume => toggle_str(self.mouse_wheel_volume),
             Field::Gapless => toggle_str(self.gapless),
-            Field::MediaControls => toggle_str(self.media_controls),
             Field::AutoplayStreaming => toggle_str(self.autoplay_streaming),
             Field::SkipNonMusic => toggle_str(self.skip_non_music),
             Field::AudioOutput => audio_optional_display(&self.audio_mpv_device),

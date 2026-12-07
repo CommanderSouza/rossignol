@@ -606,7 +606,6 @@ pub async fn run(
     let media_cmd_tx = worker_tx.clone();
     let media_art_tx = worker_tx.clone();
     let mut media = media::MediaSession::new_cancellable(
-        cfg.effective_media_controls(),
         move |cmd, callback_cancellation| {
             let event = RuntimeEvent::App(Msg::Media(cmd));
             if callback_cancellation.is_cancelled() {
@@ -927,14 +926,8 @@ pub async fn run(
             draw_or_break!('owner);
         }
 
-        // Only a turn that can mutate projected state may toggle/rebuild OS metadata.
-        // Reconcile the live setting on every owner turn. The common progress path is a borrowed
-        // boolean comparison, while a re-enable must force one full current snapshot.
-        let media_enabled = app.config.effective_media_controls();
-        let media_enabled_changed = media.set_enabled(media_enabled);
-        let media_enable_publish_due = media_enabled_changed && media_enabled;
         let media_changed = media_before.is_some_and(|before| before != app.media_fingerprint());
-        let publish_due = media_changed || media_enable_publish_due || media.publish_due();
+        let publish_due = media_changed || media.publish_due();
         if publish_due {
             media.publish(app.media_snapshot());
         }

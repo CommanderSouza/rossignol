@@ -347,31 +347,6 @@ fn wheel_over_volume_cluster_adjusts_volume_when_enabled() {
 }
 
 #[test]
-fn wheel_volume_setting_can_disable_volume_scroll() {
-    let mut app = app_playing(1, 0);
-    app.config.mouse_wheel_volume = Some(false);
-    app.playback.volume = 40;
-    app.register_mouse_button(
-        Rect {
-            x: 20,
-            y: 4,
-            width: 16,
-            height: 1,
-        },
-        MouseTarget::VolumeArea,
-    );
-
-    let cmds = app.update(Msg::MouseScroll {
-        up: true,
-        col: 25,
-        row: 4,
-        ctrl: false,
-    });
-    assert!(cmds.is_empty());
-    assert_eq!(app.playback.volume, 40);
-}
-
-#[test]
 fn click_next_button_loads_next_track() {
     let mut app = app_playing(3, 0);
     app.register_mouse_button(

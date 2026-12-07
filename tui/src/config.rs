@@ -112,8 +112,6 @@ pub struct Config {
     pub speed: Option<f64>,
     /// Seek step in seconds for the seek-back/-forward keys. `None` → 10s.
     pub seek_seconds: Option<f64>,
-    /// Adjust volume with the mouse wheel over the player volume cluster. `None` → on.
-    pub mouse_wheel_volume: Option<bool>,
     /// Text zoom level in percent (one of 100/125/150/175/200/250/300), rendered via
     /// the terminal's text sizing protocol (Ctrl+wheel / Ctrl+-/=). `None` → 100%.
     /// Applied only on terminals that pass the startup probe, so a config saved under
@@ -157,10 +155,6 @@ pub struct Config {
     /// `"search.right_click" -> "context_menu"`). Only deviations from the built-in
     /// defaults are stored; everything else falls back to [`crate::mousemap`]'s defaults.
     pub mouse_bindings: std::collections::BTreeMap<String, String>,
-
-    /// Publish playback to the OS media session (MPRIS) and accept media keys / widget
-    /// control. `None` → on.
-    pub media_controls: Option<bool>,
 
     /// First-class audio backend settings. The only supported backend is mpv; this group
     /// makes its output/device/cache policy explicit instead of relying only on escape hatches.
@@ -251,7 +245,6 @@ impl Default for Config {
             normalize: None,
             speed: None,
             seek_seconds: None,
-            mouse_wheel_volume: None,
             text_zoom: None,
             zoom_wheel_lock: None,
             gapless: None,
@@ -268,7 +261,6 @@ impl Default for Config {
             ai_enabled: None,
             keybindings: std::collections::BTreeMap::new(),
             mouse_bindings: std::collections::BTreeMap::new(),
-            media_controls: None,
             audio: AudioConfig::default(),
             sleep_timer: SleepTimerConfig::default(),
         }
@@ -416,12 +408,6 @@ impl Config {
         self.control_box_collapsed.unwrap_or(false)
     }
 
-    /// Whether to publish playback to the OS media session (MPRIS) and accept media keys /
-    /// widget control (default on).
-    pub fn effective_media_controls(&self) -> bool {
-        self.media_controls.unwrap_or(true)
-    }
-
     /// The ten band gains to apply: the hand-tuned array if set, else the preset's.
     pub fn effective_eq_bands(&self) -> [f64; eq::BANDS] {
         // Clamp every band to a finite in-range gain so a corrupt/hand-edited config can't
@@ -446,11 +432,6 @@ impl Config {
     /// Seek step in seconds, clamped to the supported range (default 10s).
     pub fn effective_seek_seconds(&self) -> f64 {
         clamp_seek_seconds(self.seek_seconds.unwrap_or(SEEK_SECONDS_DEFAULT))
-    }
-
-    /// Whether the mouse wheel changes volume over the player volume cluster (default on).
-    pub fn effective_mouse_wheel_volume(&self) -> bool {
-        self.mouse_wheel_volume.unwrap_or(true)
     }
 
     /// The persisted text-zoom percent, snapped to the nearest supported level.

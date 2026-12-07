@@ -13,9 +13,7 @@ fn base_draft() -> SettingsDraft {
         enqueue_next: false,
         speed: 1.0,
         seek_seconds: 10.0,
-        mouse_wheel_volume: true,
         gapless: true,
-        media_controls: true,
         skip_non_music: false,
         audio_mpv_output: String::new(),
         audio_mpv_device: String::new(),
@@ -81,25 +79,23 @@ fn tabs_step_and_wrap() {
 #[test]
 fn playback_tab_groups_now_playing_and_eq() {
     let f = SettingsTab::Playback.fields();
-    assert_eq!(f.len(), 7 + 1 + eq::BANDS + 2);
+    assert_eq!(f.len(), 5 + 1 + eq::BANDS + 2);
     assert_eq!(f[0], Field::Speed);
     assert_eq!(f[1], Field::SeekInterval);
-    assert_eq!(f[2], Field::MouseWheelVolume);
-    assert_eq!(f[3], Field::Gapless);
-    assert_eq!(f[4], Field::MediaControls);
-    assert_eq!(f[5], Field::AutoplayStreaming);
-    assert_eq!(f[6], Field::SkipNonMusic);
-    assert_eq!(f[7], Field::AudioOutput);
+    assert_eq!(f[2], Field::Gapless);
+    assert_eq!(f[3], Field::AutoplayStreaming);
+    assert_eq!(f[4], Field::SkipNonMusic);
+    assert_eq!(f[5], Field::AudioOutput);
     assert!(!f.contains(&Field::AudioMpvOutput));
     assert!(!f.contains(&Field::AudioMpvDevice));
     assert!(!f.contains(&Field::AudioMpvCacheForward));
     assert!(!f.contains(&Field::AudioMpvCacheBack));
-    assert_eq!(f[8], Field::EqPreset);
+    assert_eq!(f[6], Field::EqPreset);
     assert_eq!(f.last(), Some(&Field::Normalize));
-    assert_eq!(Field::MouseWheelVolume.kind(), FieldKind::Toggle);
-    assert_eq!(base_draft().value_display(Field::MouseWheelVolume), "[x]");
+    assert_eq!(Field::Gapless.kind(), FieldKind::Toggle);
+    assert_eq!(base_draft().value_display(Field::Gapless), "[x]");
     let sections = SettingsTab::Playback.sections();
-    assert_eq!(sections[0].1, 7);
+    assert_eq!(sections[0].1, 5);
     assert_eq!(sections[1].1, 1);
     let total: usize = sections.iter().map(|(_, n)| n).sum();
     assert_eq!(total, f.len());

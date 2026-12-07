@@ -164,7 +164,6 @@ fn json_round_trips() {
         normalize: Some(true),
         speed: Some(1.5),
         seek_seconds: Some(15.0),
-        mouse_wheel_volume: Some(false),
         text_zoom: Some(150),
         zoom_wheel_lock: Some(true),
         gapless: Some(false),
@@ -186,7 +185,6 @@ fn json_round_trips() {
 
         keybindings: std::collections::BTreeMap::new(),
         mouse_bindings: std::collections::BTreeMap::new(),
-        media_controls: Some(false),
         audio: AudioConfig {
             mpv: MpvAudioConfig {
                 output: Some("pipewire".to_owned()),
@@ -216,7 +214,6 @@ fn json_round_trips() {
     assert_eq!(back.normalize, Some(true));
     assert_eq!(back.speed, Some(1.5));
     assert_eq!(back.seek_seconds, Some(15.0));
-    assert_eq!(back.mouse_wheel_volume, Some(false));
     assert_eq!(back.gapless, Some(false));
     assert_eq!(back.shuffle, Some(true));
     assert_eq!(back.repeat, Repeat::One);
@@ -225,7 +222,6 @@ fn json_round_trips() {
     assert_eq!(back.autoplay_on_start, Some(true));
     assert_eq!(back.ai_enabled, Some(false));
 
-    assert_eq!(back.media_controls, Some(false));
     assert_eq!(back.audio.mpv.output.as_deref(), Some("pipewire"));
     assert_eq!(back.audio.mpv.device.as_deref(), Some("alsa/default"));
     assert_eq!(back.audio.mpv.cache_forward, "64MiB");
@@ -312,7 +308,6 @@ fn playback_effective_defaults_and_overrides() {
     assert!(!d.effective_normalize());
     assert_eq!(d.effective_speed(), 1.0);
     assert_eq!(d.effective_seek_seconds(), SEEK_SECONDS_DEFAULT);
-    assert!(d.effective_mouse_wheel_volume());
     assert!(d.effective_gapless());
     assert!(!d.effective_shuffle());
     assert_eq!(d.effective_repeat(), Repeat::Off);
@@ -365,12 +360,6 @@ fn playback_effective_defaults_and_overrides() {
     );
     assert!(corrupt.effective_eq_bands().iter().all(|g| g.is_finite()));
     assert_eq!(corrupt.effective_eq_bands(), [0.0; eq::BANDS]);
-
-    let wheel_off = Config {
-        mouse_wheel_volume: Some(false),
-        ..Config::default()
-    };
-    assert!(!wheel_off.effective_mouse_wheel_volume());
 
     let enqueue_next = Config {
         enqueue_next: Some(true),

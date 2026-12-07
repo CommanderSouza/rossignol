@@ -357,10 +357,8 @@ const BACKEND_RETRY_DELAY: Duration = Duration::from_millis(250);
 const MEDIA_DURATION_UPDATE_INTERVAL: Duration = Duration::from_secs(15);
 
 pub struct MediaSession {
-    enabled: bool,
-    /// Backend init failed (no session bus, WinRT unavailable, …). Latched so the
-    /// one warning isn't retried/re-logged on every message; an explicit off→on
-    /// toggle in Settings clears it and allows one fresh attempt.
+    /// Backend init failed (no session bus, WinRT unavailable, …), or the session was retired
+    /// at shutdown. Latched so the one warning isn't retried/re-logged on every message.
     failed: bool,
     /// Whether the session has claimed the OS media surface yet. On macOS/Windows we
     /// wait for the first *playing* snapshot so merely launching the app never steals
@@ -384,28 +382,21 @@ pub struct MediaSession {
 
 impl MediaSession {
     pub fn new(
-        enabled: bool,
         cmd_sink: impl Fn(MediaCommand) -> DeliveryResult + Send + Sync + 'static,
         art_sink: impl Fn(artwork::MediaArtworkReady) + Send + Sync + 'static,
     ) -> Self {
-        Self::new_cancellable(
-            enabled,
-            move |command, _cancellation| cmd_sink(command),
-            art_sink,
-        )
+        Self::new_cancellable(move |command, _cancellation| cmd_sink(command), art_sink)
     }
 
     /// Construct a media session whose platform callback can release bounded backpressure when
     /// that backend generation is retired. Kept crate-private so the public constructor retains
     /// its existing source-compatible callback contract.
     pub(crate) fn new_cancellable(
-        enabled: bool,
         cmd_sink: impl Fn(MediaCommand, &CallbackCancellation) -> DeliveryResult + Send + Sync + 'static,
         art_sink: impl Fn(artwork::MediaArtworkReady) + Send + Sync + 'static,
     ) -> Self {
         let cmd_sink: CancellableCommandSink = Arc::new(cmd_sink);
         Self {
-            enabled,
             failed: false,
             activated: false,
             backend: None,
@@ -420,30 +411,18 @@ impl MediaSession {
         }
     }
 
-    /// Live enable/disable (the Settings toggle). Disabling tears the OS session down
-    /// (no ghost entry); re-enabling brings it back with the next published snapshot.
-    pub fn set_enabled(&mut self, enabled: bool) -> bool {
-        if enabled == self.enabled {
-            return false;
-        }
-        self.enabled = enabled;
+    /// Tear the OS session down for good at shutdown. A callback retaining an exact command is
+    /// released before the platform backend joins its producer thread; the application-wide owner
+    /// ingress intentionally stays open. Later publishes are inert.
+    pub fn retire(&mut self) {
+        self.failed = true;
         self.activated = false;
         self.last = None;
         self.backend_retry_after = None;
         self.duration_changed_at = None;
         self.duration_publish_at = None;
-        // An explicit user toggle gets a fresh init attempt even after a failure.
-        self.failed = false;
-        if !enabled {
-            // Release a callback retaining an exact command before the platform backend joins
-            // its producer thread. The application-wide owner ingress intentionally stays open.
-            self.callback_cancellation.cancel();
-            self.backend = None; // Drop tears down the platform session.
-        } else {
-            // A retired producer must never poison a newly enabled backend generation.
-            self.callback_cancellation = CallbackCancellation::new();
-        }
-        true
+        self.callback_cancellation.cancel();
+        self.backend = None; // Drop tears down the platform session.
     }
 
     /// Whether a delayed duration update or platform retry is ready to publish.
@@ -453,7 +432,7 @@ impl MediaSession {
     }
 
     pub(crate) fn publish_deadline(&self) -> Option<Instant> {
-        if self.enabled && !self.failed {
+        if !self.failed {
             self.backend_retry_after.or(self.duration_publish_at)
         } else {
             None
@@ -470,7 +449,7 @@ impl MediaSession {
         // request is per-track deduplicated, so running it first costs nothing extra
         // on the platform path.
         self.request_artwork(&snapshot);
-        if !self.enabled || self.failed {
+        if self.failed {
             return;
         }
         if let Some(retry_after) = self.backend_retry_after {
@@ -612,7 +591,7 @@ impl MediaSession {
     /// Returns `true` only when the platform has not activated yet and the caller must publish one
     /// full current snapshot. This preserves lazy first-play activation on macOS/Windows.
     pub fn rebase_position(&mut self, position: f64, captured_at: Instant) -> bool {
-        if !self.enabled || self.failed {
+        if self.failed {
             return false;
         }
         if !self.activated {
@@ -683,10 +662,9 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn disabling_media_cancels_a_blocked_callback_before_worker_join() {
+    async fn retiring_media_cancels_a_blocked_callback_before_worker_join() {
         let (started_tx, started_rx) = std::sync::mpsc::sync_channel(1);
         let mut media = MediaSession::new_cancellable(
-            true,
             move |_command, cancellation| {
                 started_tx.send(()).expect("announce fake callback");
                 while !cancellation.is_cancelled() {
@@ -703,26 +681,11 @@ mod tests {
         started_rx
             .recv_timeout(std::time::Duration::from_secs(1))
             .expect("fake callback entered");
-        assert!(media.set_enabled(false));
+        media.retire();
         assert_eq!(
             worker.join().expect("join fake SMTC callback"),
             Err(crate::util::delivery::DeliveryError::Closed)
         );
-    }
-
-    #[tokio::test]
-    async fn reenabled_media_uses_a_fresh_callback_generation() {
-        let mut media = MediaSession::new_cancellable(
-            true,
-            |_command, _cancellation| Ok(crate::util::delivery::DeliveryReceipt::Enqueued),
-            |_| {},
-        );
-        let retired = media.callback_cancellation.clone();
-
-        assert!(media.set_enabled(false));
-        assert!(retired.is_cancelled());
-        assert!(media.set_enabled(true));
-        assert!(!media.callback_cancellation.is_cancelled());
     }
 
     /// A snapshot whose art query is a (nonexistent) local file: the artwork actor
@@ -764,26 +727,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn disabled_session_still_requests_artwork() {
-        // With media controls off the art cache is still populated.
+    async fn failed_session_still_requests_artwork() {
         let mut media = MediaSession::new_cancellable(
-            false,
             |_command, _cancellation| Ok(crate::util::delivery::DeliveryReceipt::Enqueued),
             |_| {},
         );
-        media.publish(art_snapshot("vid-disabled"));
+        media.failed = true;
+        media.publish(art_snapshot("vid-failed"));
         assert_eq!(
             media.art_requested.as_deref(),
-            Some("vid-disabled"),
-            "the enabled gate must not stop artwork requests"
+            Some("vid-failed"),
+            "the platform gate must not stop artwork requests"
         );
-        assert!(media.backend.is_none(), "no platform session when disabled");
+        assert!(media.backend.is_none(), "no platform session when failed");
     }
 
     #[tokio::test]
     async fn retiring_backend_defers_without_latching_the_fresh_generation() {
         let mut media = MediaSession::new_cancellable(
-            true,
             |_command, _cancellation| Ok(crate::util::delivery::DeliveryReceipt::Enqueued),
             |_| {},
         );
@@ -941,7 +902,7 @@ mod tests {
 
     #[tokio::test]
     async fn noisy_duration_is_coalesced_without_delaying_playback_controls() {
-        let mut media = MediaSession::new(true, |_| unreachable!(), |_| {});
+        let mut media = MediaSession::new(|_| unreachable!(), |_| {});
         let now = Instant::now();
         let first = snap(Some("a"));
         let initial_duration = first.track.as_ref().unwrap().duration;
@@ -1063,11 +1024,9 @@ mod tests {
     #[tokio::test]
     async fn scalar_rebase_updates_retained_clock_without_rebuilding_metadata() {
         let mut session = MediaSession::new(
-            false,
             |_| Ok(crate::util::delivery::DeliveryReceipt::Enqueued),
             |_| {},
         );
-        session.enabled = true;
         session.activated = true;
         session.last = Some(snap(Some("same-track")));
         let track_before = session.last.as_ref().unwrap().track.clone();
@@ -1085,11 +1044,9 @@ mod tests {
     #[tokio::test]
     async fn first_progress_requests_lazy_platform_activation_snapshot() {
         let mut session = MediaSession::new(
-            false,
             |_| Ok(crate::util::delivery::DeliveryReceipt::Enqueued),
             |_| {},
         );
-        session.enabled = true;
         assert!(session.rebase_position(1.0, Instant::now()));
     }
 }

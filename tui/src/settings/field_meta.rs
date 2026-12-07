@@ -18,9 +18,7 @@ impl Field {
             | Field::EnqueueNext
             | Field::SearchYoutube
             | Field::SearchRadioBrowser
-            | Field::MouseWheelVolume
             | Field::Gapless
-            | Field::MediaControls
             | Field::SkipNonMusic
             | Field::AutoplayStreaming
             | Field::Normalize
@@ -46,9 +44,7 @@ impl Field {
             Field::About => "About Rossignol".to_owned(),
             Field::Speed => "Playback speed".to_owned(),
             Field::SeekInterval => "Seek interval".to_owned(),
-            Field::MouseWheelVolume => "Wheel volume".to_owned(),
             Field::Gapless => "Gapless (next launch)".to_owned(),
-            Field::MediaControls => "OS media controls".to_owned(),
             Field::SkipNonMusic => "Skip non-music segments".to_owned(),
             Field::AudioOutput => "Audio output".to_owned(),
             Field::AudioMpvOutput => "mpv output (next launch)".to_owned(),

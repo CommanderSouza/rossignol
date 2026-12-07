@@ -422,7 +422,6 @@ impl App {
             return Vec::new();
         }
         if self.player_controls_live()
-            && self.config.effective_mouse_wheel_volume()
             && matches!(
                 self.mouse_target_at(col, row),
                 Some(

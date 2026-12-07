@@ -99,9 +99,7 @@ impl SettingsTab {
                 let mut f = vec![
                     Field::Speed,
                     Field::SeekInterval,
-                    Field::MouseWheelVolume,
                     Field::Gapless,
-                    Field::MediaControls,
                     Field::AutoplayStreaming,
                     Field::SkipNonMusic,
                 ];
@@ -150,11 +148,7 @@ pub enum Field {
     // Playback
     Speed,
     SeekInterval,
-    MouseWheelVolume,
     Gapless,
-    /// Publish playback to the OS media session (Now Playing / SMTC / MPRIS) and
-    /// accept media keys / widget control. Applied live on save.
-    MediaControls,
     /// Skip SponsorBlock `music_offtopic` segments of YouTube tracks (`streaming.skip_non_music`).
     SkipNonMusic,
     /// Opens the automatically populated local audio-output picker.
@@ -205,11 +199,7 @@ pub struct SettingsDraft {
     pub speed: f64,
     /// Seek step (seconds) for the seek-back/-forward keys.
     pub seek_seconds: f64,
-    /// Whether wheel events over the player volume cluster nudge volume.
-    pub mouse_wheel_volume: bool,
     pub gapless: bool,
-    /// Publish playback to the OS media session (Now Playing / SMTC / MPRIS).
-    pub media_controls: bool,
     /// Skip non-music segments of YouTube tracks using SponsorBlock data.
     pub skip_non_music: bool,
     pub audio_mpv_output: String,
@@ -255,9 +245,7 @@ impl SettingsDraft {
         cfg.enqueue_next = Some(self.enqueue_next);
         cfg.speed = Some(self.speed);
         cfg.seek_seconds = Some(self.seek_seconds);
-        cfg.mouse_wheel_volume = Some(self.mouse_wheel_volume);
         cfg.gapless = Some(self.gapless);
-        cfg.media_controls = Some(self.media_controls);
         cfg.streaming.skip_non_music = Some(self.skip_non_music);
         cfg.audio.mpv.output = blank_to_none(&self.audio_mpv_output);
         cfg.audio.mpv.device = blank_to_none(&self.audio_mpv_device);

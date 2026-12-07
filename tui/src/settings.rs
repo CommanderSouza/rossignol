@@ -14,8 +14,6 @@ use crate::config::{
     default_cookies_file, default_download_dir,
 };
 use crate::eq::{self, EqPreset};
-use crate::keymap::{Action, KeyContext, KeyMap};
-use crate::mousemap::MouseMap;
 use crate::search_source::SearchConfig;
 use crate::streaming::StreamingMode;
 use crate::util::text_edit::TextCursor;
@@ -42,24 +40,17 @@ pub enum SettingsTab {
     General,
     /// Playback controls + the EQ, shown as two sub-categories (see [`Self::sections`]).
     Playback,
-    /// The remappable-keybinding editor (its own render/navigation path).
-    Keys,
     Ai,
 }
 
 impl SettingsTab {
-    pub const ALL: [SettingsTab; 4] = [
-        SettingsTab::General,
-        SettingsTab::Playback,
-        SettingsTab::Keys,
-        SettingsTab::Ai,
-    ];
+    pub const ALL: [SettingsTab; 3] =
+        [SettingsTab::General, SettingsTab::Playback, SettingsTab::Ai];
 
     pub fn label(self) -> &'static str {
         match self {
             SettingsTab::General => "General",
             SettingsTab::Playback => "Playback",
-            SettingsTab::Keys => "Hotkeys",
             SettingsTab::Ai => "DJAI",
         }
     }
@@ -109,9 +100,6 @@ impl SettingsTab {
                 f
             }
             SettingsTab::Ai => vec![Field::AiEnabled, Field::DjAiSignIn, Field::StreamingMode],
-            // The Keys tab is a list of remappable bindings, not `Field`s; it has its own
-            // navigation and rendering paths (see `crate::keymap::editable_entries`).
-            SettingsTab::Keys => Vec::new(),
         }
     }
 
@@ -123,7 +111,6 @@ impl SettingsTab {
             SettingsTab::General => general_sections(),
             SettingsTab::Playback => playback_sections(),
             SettingsTab::Ai => ai_sections(),
-            SettingsTab::Keys => Vec::new(),
         }
     }
 }
@@ -290,13 +277,6 @@ pub struct SettingsState {
     pub editing_text: bool,
     /// Caret within whichever draft string backs the focused text field.
     pub text_cursor: TextCursor,
-    /// A working copy of the keymap edited on the Keys tab; committed to `App.keymap` and
-    /// persisted when settings closes.
-    pub keymap: KeyMap,
-    /// Working copy of the safe mouse gesture presets edited after the keyboard rows.
-    pub mousemap: MouseMap,
-    /// The binding being rebound (Keys tab), while waiting to capture its new key.
-    pub capturing: Option<(KeyContext, Action)>,
 }
 
 impl SettingsState {
@@ -313,10 +293,8 @@ impl SettingsState {
         self.tab.sections()
     }
 
-    /// The field the cursor is on, or `None` when the tab has no `Field`s (Keys uses
-    /// dedicated presentation paths). `saturating_sub` matches the view's row clamp; `get`
-    /// keeps this panic-free even for an empty tab, so callers reached on any tab (e.g. the
-    /// per-keystroke "is this a color row?" check) stay sound.
+    /// The field the cursor is on. `saturating_sub` matches the view's row clamp; `get`
+    /// keeps this panic-free even for an empty list.
     pub fn current_field(&self) -> Option<Field> {
         let fields = self.fields();
         fields

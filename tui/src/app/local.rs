@@ -33,8 +33,8 @@ impl App {
         if self.local_mode.ui.filter_editing && self.keymap.text_edit_action(chord).is_some() {
             return self.on_key_local_filter(k);
         }
-        // Keep the remappable Local Deck toggle available for non-text keys while the
-        // Local Deck filter is focused. Typeable remaps still belong to the filter input.
+        // Keep the Local Deck toggle available for non-text keys while the Local Deck
+        // filter is focused.
         if self.local_mode.ui.filter_editing
             && !chord.is_typeable()
             && matches!(

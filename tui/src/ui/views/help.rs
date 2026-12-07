@@ -1,6 +1,6 @@
 //! The `?` help overlay: a centered cheat-sheet of every keybinding, drawn on top of the
 //! active view. Content is generated from the live [`crate::keymap::KeyMap`], so it always
-//! reflects the current (possibly remapped) keys. Toggled by `Action::ToggleHelp`.
+//! reflects the keys. Toggled by `Action::ToggleHelp`.
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 
 use crate::app::{ActiveSearchSurface, App, Mode};
-use crate::keymap::{self, Action, KeyContext, KeyMap};
+use crate::keymap::{self, Action, KeyContext};
 use crate::theme::ThemeRole as R;
 
 /// Render the cheat-sheet as a centered popup over `area`.
@@ -242,16 +242,8 @@ fn split_blocks(blocks: Vec<Vec<Line<'static>>>) -> (Vec<Line<'static>>, Vec<Lin
     (left, right)
 }
 
-/// The keymap currently visible to the user. While Settings is open, its draft is the source of
-/// truth so both cheat-sheets update immediately after capture, before the user saves or closes.
-fn visible_keymap(app: &App) -> &KeyMap {
-    app.settings
-        .as_deref()
-        .map_or(&app.keymap, |settings| &settings.keymap)
-}
-
 fn help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
-    let keymap = visible_keymap(app);
+    let keymap = &app.keymap;
     let mut out = Vec::new();
     for (ctx, actions) in keymap::groups() {
         let mut rows: Vec<(String, String)> = actions
@@ -306,16 +298,13 @@ fn fixed_enter_row(label: &str) -> (String, String) {
 }
 
 fn mouse_help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
-    let context_menu_key = visible_keymap(app)
+    let context_menu_key = app
+        .keymap
         .chord(KeyContext::Global, Action::OpenContextMenu)
         .map_or_else(|| "—".to_owned(), keymap::format_chord);
     let context_menu_fallback = (
-        format!(
-            "{} · {context_menu_key}",
-            "Open context menu"
-        ),
-        "Open the selected row's actions without right click. The shortcut shown here updates immediately from Settings › Keys."
-        .to_owned(),
+        format!("{} · {context_menu_key}", "Open context menu"),
+        "Open the selected row's actions without right click.".to_owned(),
     );
     vec![
         (
@@ -348,12 +337,12 @@ fn mouse_help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
                 ),
                 mouse_row(
                     "Right click / double",
-                    "On supported rows, right click opens actions and right double-click activates quickly; customize each surface in Settings › Keys.",
+                    "On supported rows, right click opens actions and right double-click activates quickly.",
                 ),
                 context_menu_fallback,
                 mouse_row(
                     "Terminal-owned menu",
-                    "If the host terminal consumes right click, the TUI cannot intercept it. Disable/rebind that terminal action or use the keyboard fallback shown above.",
+                    "If the host terminal consumes right click, the TUI cannot intercept it. Disable that terminal action or use the keyboard fallback shown above.",
                 ),
             ],
         ),
@@ -466,20 +455,14 @@ fn mouse_help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
                     "Row right click",
                     "Open the safe actions available for that local row.",
                 ),
-                mouse_row(
-                    "Row right double-click",
-                    "Activate that local row by default; customize it in Settings › Keys.",
-                ),
+                mouse_row("Row right double-click", "Activate that local row."),
             ],
         ),
         (
             "Settings".to_owned(),
             vec![
                 mouse_row("Tab click", "Switch Settings sections."),
-                mouse_row(
-                    "Field row",
-                    "Click a row or value to focus/activate it; Keys includes safe mouse presets.",
-                ),
+                mouse_row("Field row", "Click a row or value to focus/activate it."),
                 mouse_row(
                     "Checkbox / arrows",
                     "Toggle booleans or step select/slider values.",

@@ -18,7 +18,6 @@ mod command_palette;
 mod context_menu;
 mod downloads;
 mod keyboard;
-mod keymap_conflicts;
 mod library_core;
 mod library_drag;
 mod library_filter;

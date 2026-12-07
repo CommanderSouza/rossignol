@@ -110,10 +110,6 @@ pub fn render(frame: &mut Frame, app: &App) {
     if app.overlays.now_playing_overlay.is_some() {
         views::now_playing::render(frame, app, area);
     }
-    // A keybinding-conflict warning (Keys tab) is modal — it sits above everything else.
-    if let Some(conflict) = &app.overlays.key_conflict {
-        views::settings::render_conflict(frame, app, area, conflict);
-    }
     if app.overlays.audio_output_picker.is_some() {
         views::audio_output_picker::render(frame, app, area);
     }

@@ -6,7 +6,6 @@
 //! redirect a delayed click to a different song.
 
 use super::*;
-use crate::mousemap::{MouseAction, MouseContext, MouseGesture};
 
 /// A visible context menu. The render pass publishes its clamped terminal rectangle through
 /// `rect`, while the reducer owns the selected item and immutable target snapshot.
@@ -81,17 +80,6 @@ enum ContextTarget {
         id: crate::local::find::LocalFindHitId,
         drill_source: Option<crate::local::find::LocalFindHitId>,
     },
-}
-
-impl ContextTarget {
-    const fn mouse_context(&self) -> Option<MouseContext> {
-        match self {
-            Self::Search { .. } => Some(MouseContext::Search),
-            Self::LibrarySongs { .. } | Self::LibraryPlaylist { .. } => Some(MouseContext::Library),
-            Self::Queue { .. } => Some(MouseContext::Queue),
-            Self::Local { .. } | Self::LocalFind { .. } => Some(MouseContext::Local),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,7 +163,8 @@ impl App {
             || self.dropdowns.search_source_open
     }
 
-    /// A right press either opens the in-TUI menu or runs the configured safe direct action.
+    /// A right press opens the in-TUI menu on the row under the pointer; a second press on the
+    /// menu's anchor cell does nothing.
     pub(in crate::app) fn on_mouse_right_click(&mut self, col: u16, row: u16) -> Vec<Cmd> {
         if self.context_menu_blocked() {
             return Vec::new();
@@ -184,17 +173,7 @@ impl App {
             && menu.anchor_col == col
             && menu.anchor_row == row
         {
-            let Some(ctx) = menu.target.mouse_context() else {
-                return Vec::new();
-            };
-            let action = self.mousemap.action(ctx, MouseGesture::RightClick);
-            if matches!(action, MouseAction::ContextMenu | MouseAction::Disabled) {
-                return Vec::new();
-            }
-            let target = menu.target.clone();
-            self.overlays.context_menu = None;
-            self.dirty = true;
-            return self.execute_mouse_action(target, action);
+            return Vec::new();
         }
         if self.overlays.context_menu.take().is_some() {
             self.dirty = true;
@@ -202,61 +181,24 @@ impl App {
         let Some(target) = self.context_target_at(col, row) else {
             return Vec::new();
         };
-        let Some(ctx) = target.mouse_context() else {
-            return Vec::new();
-        };
-        let action = self.mousemap.action(ctx, MouseGesture::RightClick);
-        match action {
-            MouseAction::ContextMenu => self.open_context_target_menu(col, row, target),
-            MouseAction::Activate | MouseAction::Enqueue => {
-                self.execute_mouse_action(target, action)
-            }
-            MouseAction::Disabled => Vec::new(),
-        }
+        self.open_context_target_menu(col, row, target)
     }
 
     /// The second press of a right double-click must act on the original row, not the menu item
-    /// now covering that cell. If single-click is configured as a direct action no menu exists,
-    /// so the still-current underlying hit map supplies the snapshot instead.
+    /// now covering that cell, so the menu's own snapshot supplies the target.
     pub(in crate::app) fn on_mouse_right_double_click(&mut self, col: u16, row: u16) -> Vec<Cmd> {
         if self.context_menu_blocked() {
             return Vec::new();
         }
-        if let Some(menu) = self.overlays.context_menu.as_ref()
-            && menu.anchor_col == col
-            && menu.anchor_row == row
-        {
-            let Some(ctx) = menu.target.mouse_context() else {
-                return Vec::new();
-            };
-            let action = self.mousemap.action(ctx, MouseGesture::RightDoubleClick);
-            if action == MouseAction::Disabled {
-                return Vec::new();
-            }
-            let target = menu.target.clone();
-            self.overlays.context_menu = None;
-            self.dirty = true;
-            return self.execute_mouse_action(target, action);
-        }
         let target = match self.overlays.context_menu.take() {
             Some(menu) if menu.anchor_col == col && menu.anchor_row == row => Some(menu.target),
             Some(_) => None,
-            None if !self.context_menu_blocked() => self.context_target_at(col, row),
-            None => None,
+            None => self.context_target_at(col, row),
         };
         self.dirty = true;
-        let Some(target) = target else {
-            return Vec::new();
-        };
-        let Some(ctx) = target.mouse_context() else {
-            return Vec::new();
-        };
-        let action = self.mousemap.action(ctx, MouseGesture::RightDoubleClick);
-        match action {
-            MouseAction::Activate | MouseAction::Enqueue => {
-                self.execute_mouse_action(target, action)
-            }
-            MouseAction::ContextMenu | MouseAction::Disabled => Vec::new(),
+        match target {
+            Some(target) => self.execute_context_command(target, ContextCommand::Activate),
+            None => Vec::new(),
         }
     }
 
@@ -309,7 +251,7 @@ impl App {
         self.open_context_target_menu(col, row, target)
     }
 
-    /// While open, the menu consumes every key. Navigation follows the remappable Common
+    /// While open, the menu consumes every key. Navigation follows the Common
     /// bindings; Enter/Space activate and Esc/Back close.
     pub(in crate::app) fn on_key_context_menu(&mut self, k: KeyEvent) -> Vec<Cmd> {
         let chord = Chord::from(k);
@@ -740,15 +682,6 @@ impl App {
             }
         };
         commands.into_iter().map(ContextMenuItem::new).collect()
-    }
-
-    fn execute_mouse_action(&mut self, target: ContextTarget, action: MouseAction) -> Vec<Cmd> {
-        let command = match action {
-            MouseAction::Activate => ContextCommand::Activate,
-            MouseAction::Enqueue => ContextCommand::Enqueue,
-            MouseAction::ContextMenu | MouseAction::Disabled => return Vec::new(),
-        };
-        self.execute_context_command(target, command)
     }
 
     fn execute_context_command(

@@ -179,7 +179,6 @@ impl App {
             return self.on_key_library_filter(k);
         }
         // A non-text Local Deck toggle should still work while the Library filter is focused.
-        // If the user remaps it to a typeable key, the filter keeps owning that key.
         if !chord.is_typeable()
             && matches!(
                 self.keymap.action(KeyContext::Library, chord),

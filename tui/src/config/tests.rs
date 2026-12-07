@@ -135,8 +135,6 @@ fn json_round_trips() {
 
         ai_enabled: Some(false),
 
-        keybindings: std::collections::BTreeMap::new(),
-        mouse_bindings: std::collections::BTreeMap::new(),
         audio: AudioConfig {
             mpv: MpvAudioConfig {
                 output: Some("pipewire".to_owned()),
@@ -199,47 +197,6 @@ fn removed_ui_fields_in_old_configs_are_ignored_and_dropped() {
     ] {
         assert!(rewritten.get(key).is_none(), "{key} must not be rewritten");
     }
-}
-
-#[test]
-fn keybindings_persist_through_config_json() {
-    use crate::keymap::{Action, KeyContext, KeyMap, parse_chord};
-
-    // Rebind a key, then capture it the way `close_settings` does on save.
-    let mut km = KeyMap::default();
-    km.rebind(
-        KeyContext::Player,
-        Action::TogglePause,
-        parse_chord("f8").unwrap(),
-    )
-    .unwrap();
-    let cfg = Config {
-        keybindings: km.to_overrides(),
-        ..Config::default()
-    };
-    // Only the diff from defaults is persisted.
-    assert_eq!(
-        cfg.keybindings
-            .get("player.toggle_pause")
-            .map(String::as_str),
-        Some("f8")
-    );
-
-    // Round-trip through the exact serde path `Config::save`/`load` use (write JSON,
-    // read it back) — proving the override survives a restart.
-    let json = serde_json::to_string_pretty(&cfg).unwrap();
-    let back: Config = serde_json::from_str(&json).unwrap();
-
-    // On next launch the persisted override rebuilds into the live keymap.
-    let restored = KeyMap::from_config(&back);
-    assert_eq!(
-        restored.action(KeyContext::Player, parse_chord("f8").unwrap()),
-        Some(Action::TogglePause)
-    );
-    assert_eq!(
-        restored.action(KeyContext::Player, parse_chord("space").unwrap()),
-        None
-    );
 }
 
 #[test]

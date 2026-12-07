@@ -375,7 +375,7 @@ const ACTION_META: &[(Action, &str, &str)] = &[
 ];
 
 impl Action {
-    /// The stable identifier used in `config.json` keys.
+    /// The stable identifier, used as palette search text.
     pub fn id(self) -> &'static str {
         ACTION_META
             .iter()
@@ -424,16 +424,6 @@ impl Action {
             _ => self.human_label(),
         }
     }
-
-    pub fn from_id(id: &str) -> Option<Action> {
-        if id == "toggle_radio" {
-            return Some(Action::ToggleStreaming);
-        }
-        ACTION_META
-            .iter()
-            .find(|(_, i, ..)| *i == id)
-            .map(|(a, ..)| *a)
-    }
 }
 
 /// Which input surface a binding applies to. Mirrors the handler / focus structure in
@@ -460,63 +450,32 @@ pub enum KeyContext {
     Listening,
 }
 
-const CONTEXT_META: &[(KeyContext, &str, &str)] = &[
-    (KeyContext::Player, "player", "Player"),
-    (KeyContext::NowPlaying, "now_playing", "What's playing card"),
-    (
-        KeyContext::Common,
-        "common",
-        "Common navigation & text editing",
-    ),
-    (KeyContext::Global, "global", "Global"),
-    (KeyContext::Library, "library", "Library"),
-    (KeyContext::LocalDeck, "local_deck", "Local Deck"),
-    (KeyContext::Playlists, "playlists", "Playlists"),
-    (KeyContext::Queue, "queue", "Queue window"),
-    (KeyContext::SearchInput, "search_input", "Search box"),
-    (
-        KeyContext::SearchResults,
-        "search_results",
-        "Search results",
-    ),
-    (KeyContext::Settings, "settings", "Settings"),
-    (KeyContext::AiInput, "ai_input", "DJAI box"),
-    (KeyContext::AiSuggestions, "ai_suggestions", "DJAI results"),
-    (
-        KeyContext::Station,
-        "station",
-        "Radio station (while streaming)",
-    ),
-    (KeyContext::StationCard, "station_card", "Station card"),
-    (KeyContext::Listening, "listening", "Listening records"),
+const CONTEXT_META: &[(KeyContext, &str)] = &[
+    (KeyContext::Player, "Player"),
+    (KeyContext::NowPlaying, "What's playing card"),
+    (KeyContext::Common, "Common navigation & text editing"),
+    (KeyContext::Global, "Global"),
+    (KeyContext::Library, "Library"),
+    (KeyContext::LocalDeck, "Local Deck"),
+    (KeyContext::Playlists, "Playlists"),
+    (KeyContext::Queue, "Queue window"),
+    (KeyContext::SearchInput, "Search box"),
+    (KeyContext::SearchResults, "Search results"),
+    (KeyContext::Settings, "Settings"),
+    (KeyContext::AiInput, "DJAI box"),
+    (KeyContext::AiSuggestions, "DJAI results"),
+    (KeyContext::Station, "Radio station (while streaming)"),
+    (KeyContext::StationCard, "Station card"),
+    (KeyContext::Listening, "Listening records"),
 ];
 
 impl KeyContext {
-    pub fn id(self) -> &'static str {
-        CONTEXT_META
-            .iter()
-            .find(|(c, ..)| *c == self)
-            .map(|(_, id, ..)| *id)
-            .unwrap_or("?")
-    }
-
-    /// The group title for the help cheat-sheet / Keys tab, in the active UI language.
+    /// The group title for the help cheat-sheet.
     pub fn title(self) -> &'static str {
         CONTEXT_META
             .iter()
-            .find(|(c, ..)| *c == self)
-            .map(|(_, _, label)| *label)
+            .find(|(c, _)| *c == self)
+            .map(|(_, label)| *label)
             .unwrap_or("?")
     }
-
-    pub fn from_id(id: &str) -> Option<KeyContext> {
-        CONTEXT_META
-            .iter()
-            .find(|(_, i, ..)| *i == id)
-            .map(|(c, ..)| *c)
-    }
-}
-
-pub(super) fn all_contexts() -> impl Iterator<Item = KeyContext> {
-    CONTEXT_META.iter().map(|(ctx, ..)| *ctx)
 }

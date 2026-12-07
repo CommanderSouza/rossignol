@@ -26,7 +26,6 @@ pub mod local;
 pub mod logging;
 pub mod lyrics;
 pub mod media;
-pub mod mousemap;
 pub(crate) mod owner_event_policy;
 pub mod paths;
 pub mod persist;

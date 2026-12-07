@@ -58,27 +58,3 @@ fn tab_opens_search_source_menu_and_cycles_source() {
     assert!(cmds.is_empty());
     assert!(!app.dropdowns.search_source_open);
 }
-
-#[test]
-fn search_submit_stays_enter_when_common_confirm_is_remapped() {
-    let mut app = App::new(100);
-    app.keymap = confirm_on_f5_keymap();
-    app.update(Msg::Key(key(KeyCode::Char('s'))));
-    for c in "lofi".chars() {
-        app.update(Msg::Key(key(KeyCode::Char(c))));
-    }
-
-    let cmds = app.update(Msg::Key(key(KeyCode::F(5))));
-    assert!(cmds.is_empty());
-    assert!(!app.search.searching);
-
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert!(app.search.searching);
-    match cmds.as_slice() {
-        [Cmd::Search(SearchCmd::Query { query, source, .. })] => {
-            assert_eq!(query, "lofi");
-            assert_eq!(*source, SearchSource::Youtube);
-        }
-        _ => panic!("expected a Search cmd"),
-    }
-}

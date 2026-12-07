@@ -5,9 +5,7 @@
 //! `Action` for their context and act on it, while footers and the `?` cheat-sheet render
 //! the bound chords back out — so on-screen hints can never drift from behavior.
 //!
-//! Bindings are user-remappable (the Settings → Keys tab) and persisted to `config.json`
-//! as `"<context>.<action>" -> "<chord>"`, storing only entries that differ from the
-//! built-in defaults.
+//! The bindings are a fixed table ([`default_bindings`]); nothing is remappable.
 
 mod chord;
 mod defaults;
@@ -15,20 +13,11 @@ mod display;
 mod map;
 mod metadata;
 
-pub use chord::{Chord, chord_to_config, parse_chord};
-pub use defaults::{WireAction, default_bindings, editable_entries, groups, wire_actions};
+pub use chord::Chord;
+pub use defaults::{default_bindings, groups};
 pub use display::format_chord;
-pub use map::{Conflict, KeyMap, PRE_GLOBAL_CONTEXTS};
+pub use map::KeyMap;
 pub use metadata::{Action, KeyContext};
 
 #[cfg(test)]
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-#[cfg(test)]
-use std::collections::{BTreeMap, HashMap};
-
-#[cfg(test)]
-mod station_tests;
-#[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod text_edit_tests;

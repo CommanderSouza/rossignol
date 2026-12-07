@@ -56,18 +56,10 @@ pub(super) fn app_with_local_deck_index(tracks: Vec<crate::local::LocalTrack>) -
 }
 
 #[test]
-fn local_deck_keyboard_toggle_uses_user_rebound_key() {
+fn local_deck_keyboard_toggle_opens_the_deck() {
     let mut app = App::new(100);
     app.mode = Mode::Library;
-    app.keymap
-        .rebind(
-            KeyContext::Library,
-            Action::ToggleLocalMode,
-            crate::keymap::parse_chord("f8").unwrap(),
-        )
-        .unwrap();
-
-    app.update(Msg::Key(key(KeyCode::F(8))));
+    app.update(Msg::Key(alt_shift(KeyCode::Char('l'))));
 
     assert!(app.local_dedicated_mode);
 }

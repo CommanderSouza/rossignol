@@ -61,8 +61,8 @@ impl Translator {
     }
 
     /// Translate events while also forwarding Repeat events for the effective Player lyric
-    /// delay bindings. The caller supplies the current committed keymap so remaps take effect
-    /// immediately; reducer routing still decides whether lyrics controls are currently live.
+    /// delay bindings. The caller supplies the keymap;
+    /// reducer routing still decides whether lyrics controls are currently live.
     pub fn translate_with_keymap(
         &mut self,
         ev: Event,

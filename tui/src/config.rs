@@ -146,16 +146,6 @@ pub struct Config {
 
     pub ai_enabled: Option<bool>,
 
-    /// User keybinding overrides, keyed `"<context>.<action>"` → chord string (e.g.
-    /// `"player.toggle_pause" -> "space"`). Only entries that differ from the built-in
-    /// defaults are stored; everything else falls back to [`crate::keymap`]'s defaults.
-    pub keybindings: std::collections::BTreeMap<String, String>,
-
-    /// User mouse gesture overrides, keyed `"<context>.<gesture>"` → action id (e.g.
-    /// `"search.right_click" -> "context_menu"`). Only deviations from the built-in
-    /// defaults are stored; everything else falls back to [`crate::mousemap`]'s defaults.
-    pub mouse_bindings: std::collections::BTreeMap<String, String>,
-
     /// First-class audio backend settings. The only supported backend is mpv; this group
     /// makes its output/device/cache policy explicit instead of relying only on escape hatches.
     pub audio: AudioConfig,
@@ -259,8 +249,6 @@ impl Default for Config {
             search: SearchConfig::default(),
             streaming: StreamingConfig::default(),
             ai_enabled: None,
-            keybindings: std::collections::BTreeMap::new(),
-            mouse_bindings: std::collections::BTreeMap::new(),
             audio: AudioConfig::default(),
             sleep_timer: SleepTimerConfig::default(),
         }

@@ -59,27 +59,6 @@ fn enter_commits_filter_and_esc_clears_it() {
     assert_eq!(app.library_len(), 2);
 }
 
-#[test]
-fn filter_text_action_remap_beats_the_library_mode_toggle() {
-    let mut app = app_with_favorites(vec![fsong("a", "One", "Artist")]);
-    app.update(Msg::Key(key(KeyCode::Char('/'))));
-    for c in "one".chars() {
-        app.update(Msg::Key(key(KeyCode::Char(c))));
-    }
-    app.keymap
-        .rebind(
-            KeyContext::Common,
-            Action::MoveCursorLeft,
-            Chord::new(KeyCode::Char('l'), KeyModifiers::ALT | KeyModifiers::SHIFT),
-        )
-        .unwrap();
-
-    app.update(Msg::Key(alt_shift(KeyCode::Char('l'))));
-
-    assert!(app.library_ui.filter_editing);
-    assert_eq!(app.library_ui.filter_cursor.byte_index("one"), 2);
-}
-
 /// Search screen with three results loaded; results arrival focuses the list.
 
 #[test]

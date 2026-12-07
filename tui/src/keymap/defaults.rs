@@ -1,9 +1,9 @@
 use crossterm::event::{KeyCode, KeyModifiers};
 
-use super::{Action, Chord, KeyContext, chord_to_config};
+use super::{Action, Chord, KeyContext};
 
-/// The built-in default bindings, ordered by context (which also drives the cheat-sheet /
-/// editor grouping). Mirrors the keys the app shipped with before remapping existed.
+/// The built-in default bindings, ordered by context (which also drives the cheat-sheet
+/// grouping).
 pub fn default_bindings() -> Vec<(KeyContext, Action, Chord)> {
     use Action as A;
     use KeyContext as C;
@@ -184,16 +184,8 @@ pub fn default_bindings() -> Vec<(KeyContext, Action, Chord)> {
     ]
 }
 
-/// The default chord for `(ctx, action)`, if it has one.
-pub(super) fn default_chord(ctx: KeyContext, action: Action) -> Option<Chord> {
-    default_bindings()
-        .into_iter()
-        .find(|(c, a, _)| *c == ctx && *a == action)
-        .map(|(.., ch)| ch)
-}
-
-/// The editable bindings grouped by context, in display order, for the editor and the
-/// `?` cheat-sheet (headers + rows).
+/// The bindings grouped by context, in display order, for the `?` cheat-sheet
+/// (headers + rows).
 pub fn groups() -> Vec<(KeyContext, Vec<Action>)> {
     let mut out: Vec<(KeyContext, Vec<Action>)> = Vec::new();
     for (ctx, action, _) in default_bindings() {
@@ -203,35 +195,4 @@ pub fn groups() -> Vec<(KeyContext, Vec<Action>)> {
         }
     }
     out
-}
-
-/// A flat, header-free list of every editable `(context, action)`, in display order. The
-/// Keys-tab cursor indexes directly into this.
-/// One editable action row for the wire keymap catalog.
-pub struct WireAction {
-    pub context: &'static str,
-    pub id: &'static str,
-    pub label: String,
-    pub default_chord: String,
-}
-
-/// Every editable action with its context, human label, and factory chord — the
-/// settings model's `keymap.actions` catalog.
-pub fn wire_actions() -> Vec<WireAction> {
-    default_bindings()
-        .into_iter()
-        .map(|(ctx, action, def)| WireAction {
-            context: ctx.id(),
-            id: action.id(),
-            label: action.human_label_for(ctx).to_string(),
-            default_chord: chord_to_config(def),
-        })
-        .collect()
-}
-
-pub fn editable_entries() -> Vec<(KeyContext, Action)> {
-    default_bindings()
-        .into_iter()
-        .map(|(c, a, _)| (c, a))
-        .collect()
 }

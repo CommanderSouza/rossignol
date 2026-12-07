@@ -102,11 +102,6 @@ impl App {
             self.streaming.ai_cache.clear();
         }
         self.search.source = self.config.effective_search().source;
-        // Commit the edited keybindings (live + persisted as compact overrides).
-        self.keymap = st.keymap.clone();
-        self.config.keybindings = self.keymap.to_overrides();
-        self.mousemap = st.mousemap.clone();
-        self.config.mouse_bindings = self.mousemap.to_overrides();
         self.ensure_search_source_allowed();
         let ai_enabled_changed = self.config.effective_ai_enabled() != old_ai_enabled;
         // Volume controls change the live value in place; fold it in so a save

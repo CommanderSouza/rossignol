@@ -121,9 +121,6 @@ impl App {
             draft,
             editing_text: false,
             text_cursor: TextCursor::default(),
-            keymap: self.keymap.clone(),
-            mousemap: self.mousemap.clone(),
-            capturing: None,
         }));
         self.mode = Mode::Settings;
         self.status.text.clear();
@@ -137,41 +134,28 @@ impl App {
         if self.settings.as_ref().is_some_and(|s| s.editing_text) {
             return self.settings_edit_text(k);
         }
-        let on_keys_tab = self
-            .settings
-            .as_ref()
-            .is_some_and(|s| s.tab == SettingsTab::Keys);
-        let on_mouse_binding = self.settings_current_mouse_binding().is_some();
-        // The editor must stay operable no matter how keys are remapped, so the literal
-        // arrows / Enter / Esc / Backspace are always honored here, on top of the configured
-        // ones. Tab switching deliberately comes only from the keymap's FocusNext/FocusPrev
-        // bindings so Library and Settings secondary tabs stay tied to the same setting.
+        // The literal arrows / Enter / Esc / Backspace are always honored, on top of the
+        // fixed Settings bindings.
         let action = self
             .keymap
             .action(KeyContext::Settings, k.into())
             .or_else(|| Self::settings_safety_action(k));
         // Page and jump keys scroll the view itself (the field list's detail rows); ↑/↓ keep walking the selection.
-        if !on_keys_tab
-            && let Some(
-                scroll @ (Action::PageUp | Action::PageDown | Action::JumpTop | Action::JumpBottom),
-            ) = action
+        if let Some(
+            scroll @ (Action::PageUp | Action::PageDown | Action::JumpTop | Action::JumpBottom),
+        ) = action
             && self.settings_scroll_view(scroll)
         {
             return Vec::new();
         }
-        let acts_on_cursor = match action {
-            Some(Action::Confirm) => !on_keys_tab,
-            Some(Action::ChangeDecrease | Action::ChangeIncrease | Action::DeleteChar) => {
-                !on_keys_tab
-            }
-            _ => false,
-        };
-        if acts_on_cursor && self.settings_reveal_hidden_cursor() {
+        if matches!(
+            action,
+            Some(Action::Confirm | Action::ChangeDecrease | Action::ChangeIncrease)
+        ) && self.settings_reveal_hidden_cursor()
+        {
             return Vec::new();
         }
         match action {
-            // `q`/Esc commit the draft before leaving the screen. The action name stays
-            // SettingsCancel for compatibility with existing keybinding ids.
             Some(Action::SettingsCancel | Action::Back) => self.close_settings(),
             Some(Action::FocusNext) => self.settings_switch_tab(true),
             Some(Action::FocusPrev) => self.settings_switch_tab(false),
@@ -183,109 +167,10 @@ impl App {
                 self.settings_move_row(1);
                 Vec::new()
             }
-            Some(Action::ChangeDecrease) if on_mouse_binding => {
-                self.settings_change_mouse_binding(-1);
-                Vec::new()
-            }
-            Some(Action::ChangeIncrease) if on_mouse_binding => {
-                self.settings_change_mouse_binding(1);
-                Vec::new()
-            }
-            Some(Action::ChangeDecrease) if !on_keys_tab => self.settings_change(-1),
-            Some(Action::ChangeIncrease) if !on_keys_tab => self.settings_change(1),
-            Some(Action::Confirm) => {
-                if on_mouse_binding {
-                    self.settings_change_mouse_binding(1);
-                    Vec::new()
-                } else if on_keys_tab {
-                    self.settings_begin_capture();
-                    Vec::new()
-                } else {
-                    self.settings_activate()
-                }
-            }
-            // Reset the highlighted binding to its default (Keys tab only).
-            Some(Action::DeleteChar) if on_keys_tab => {
-                self.settings_reset_binding();
-                Vec::new()
-            }
+            Some(Action::ChangeDecrease) => self.settings_change(-1),
+            Some(Action::ChangeIncrease) => self.settings_change(1),
+            Some(Action::Confirm) => self.settings_activate(),
             _ => Vec::new(),
-        }
-    }
-
-    /// The `(context, action)` the Keys-tab cursor is on, if the Keys tab is active.
-    pub(in crate::app) fn settings_current_binding(&self) -> Option<(KeyContext, Action)> {
-        let st = self.settings.as_ref()?;
-        if st.tab != SettingsTab::Keys {
-            return None;
-        }
-        crate::keymap::editable_entries().get(st.row).copied()
-    }
-
-    /// Enter key-capture mode for the highlighted binding (Keys tab). The next keypress
-    /// becomes the new chord (handled in [`Self::settings_capture_key`]).
-    pub(in crate::app) fn settings_begin_capture(&mut self) {
-        if let Some(entry) = self.settings_current_binding()
-            && let Some(st) = self.settings.as_mut()
-        {
-            st.capturing = Some(entry);
-            self.status.text = "Press a key to bind (Esc to cancel)…".to_owned();
-            self.dirty = true;
-        }
-    }
-
-    /// Consume the captured keypress as the new chord for the binding being edited. Esc
-    /// cancels; a conflict is rejected with a status message (the old binding is kept).
-    pub(in crate::app) fn settings_capture_key(&mut self, k: KeyEvent) -> Vec<Cmd> {
-        let Some((ctx, action)) = self.settings.as_mut().and_then(|s| s.capturing.take()) else {
-            return Vec::new();
-        };
-        self.dirty = true;
-        if k.code == KeyCode::Esc {
-            self.status.text = "Rebinding cancelled".to_owned();
-            return Vec::new();
-        }
-        let chord = Chord::from(k);
-        let Some(st) = self.settings.as_mut() else {
-            return Vec::new();
-        };
-        match st.keymap.rebind(ctx, action, chord) {
-            Ok(()) => {
-                let label = action.human_label();
-                let chord = crate::keymap::format_chord(chord);
-                self.status.text = format!("Bound {label} to {chord}");
-            }
-            Err(conflict) => {
-                // Surface the clash as a modal warning rather than a quiet status line, so
-                // the rebind visibly fails instead of silently keeping the old key.
-                self.status.text.clear();
-                self.overlays.key_conflict = Some(conflict);
-            }
-        }
-        Vec::new()
-    }
-
-    /// Reset the highlighted binding (Keys tab) to its built-in default.
-    pub(in crate::app) fn settings_reset_binding(&mut self) {
-        if self.settings_reset_mouse_binding() {
-            return;
-        }
-        let Some((ctx, action)) = self.settings_current_binding() else {
-            return;
-        };
-        if let Some(st) = self.settings.as_mut() {
-            match st.keymap.reset(ctx, action) {
-                Ok(()) => {
-                    let label = action.human_label();
-                    self.status.text = format!("Reset {label} to default");
-                }
-                Err(conflict) => {
-                    // Same modal treatment as a manual rebind clash.
-                    self.status.text.clear();
-                    self.overlays.key_conflict = Some(conflict);
-                }
-            }
-            self.dirty = true;
         }
     }
 

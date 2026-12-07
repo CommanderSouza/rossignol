@@ -164,7 +164,7 @@ pub(in crate::ui) fn render_title_row(
                 }
             }
             None => {
-                // The search key respects rebinds (the chord bound to `OpenSearch`, not a
+                // The search key is the chord bound to `OpenSearch` (not a
                 // hardcoded letter).
                 let key = app
                     .keymap

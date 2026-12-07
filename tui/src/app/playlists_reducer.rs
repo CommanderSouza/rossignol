@@ -222,7 +222,7 @@ impl App {
     }
 
     /// A transient onboarding nudge shown on entering the Playlists tab: the live chord
-    /// bound to [`Action::PlaylistCreate`] (so a rebind updates the message in lock-step),
+    /// bound to [`Action::PlaylistCreate`],
     /// riding the shared status line, which auto-expires after `STATUS_TTL`.
     pub(in crate::app) fn hint_playlist_create(&mut self) {
         let key = self

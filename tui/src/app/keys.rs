@@ -21,23 +21,12 @@ impl App {
         // redraw after a key press so committed Korean jamo used as shortcuts are covered.
         self.dirty = true;
         let mut chord = Chord::from(k);
-        // Ctrl+C always quits, regardless of mode or remapping (a hard safety key that is
+        // Ctrl+C always quits, regardless of mode (a hard safety key that is
         // never part of the keymap, so the user can't lock themselves out).
         if chord == Chord::new(KeyCode::Char('c'), KeyModifiers::CONTROL) {
             return self.quit_app();
         }
 
-        // The keybinding editor owns the next raw chord. It must run before Home and before
-        // Legacy Ctrl+H normalization so ambiguous terminals record what they actually sent;
-        // Ctrl+C above remains the one non-capturable emergency exit.
-        if self.mode == Mode::Settings
-            && self
-                .settings
-                .as_ref()
-                .is_some_and(|s| s.capturing.is_some())
-        {
-            return self.settings_capture_key(k);
-        }
         if self.tool_setup.is_some() {
             return self.on_key_tool_setup(k);
         }
@@ -48,13 +37,6 @@ impl App {
         // The fuzzy command & jump palette owns all input while open.
         if self.overlays.command_palette.is_some() {
             return self.on_key_command_palette(k);
-        }
-        // A keybinding-conflict warning is modal: the next keypress just dismisses it (the
-        // rejected rebind already left the binding untouched), so it never leaks through to
-        // the screen underneath.
-        if self.overlays.key_conflict.take().is_some() {
-            self.dirty = true;
-            return Vec::new();
         }
 
         // A Local Find bulk action that would exceed the bounded queue is explicit: Enter/`y`
@@ -118,12 +100,11 @@ impl App {
         }
 
         // Legacy terminals can report both physical Ctrl+Backspace and Ctrl+H as `^H`. While
-        // DeleteWord still owns its default chord, prefer safe editing in a focused text field
+        // DeleteWord owns Ctrl+Backspace, prefer safe editing in a focused text field
         // and consume the ambiguous report everywhere else. Higher-priority non-editor modals
         // have already captured it; exact keyboard modes never enter this branch.
         if self.terminal_keyboard_mode == crate::terminal_keyboard::KeyboardInputMode::Legacy
             && chord == Chord::new(KeyCode::Char('h'), KeyModifiers::CONTROL)
-            && self.keymap.legacy_ctrl_backspace_fallback_active()
         {
             if self.in_text_entry() {
                 k.code = KeyCode::Backspace;
@@ -169,8 +150,8 @@ impl App {
         }
 
         // Search submit/select is fixed to the physical Enter key. Handle it before
-        // remappable globals so Enter stays local to Search while every other screen keeps
-        // using the user's keymap.
+        // the globals so Enter stays local to Search while every other screen keeps
+        // using the keymap.
         if self.mode == Mode::Search
             && !self.overlays.help_visible
             && !self.overlays.mouse_help_visible
@@ -249,8 +230,8 @@ impl App {
             return self.on_key_player(k);
         }
 
-        // Dedicated Local Deck owns a separate, remappable collection-wide Find action. Higher
-        // overlays, key-capture sessions, and the miniplayer have already had first refusal.
+        // Dedicated Local Deck owns a separate collection-wide Find action. Higher
+        // overlays and the miniplayer have already had first refusal.
         if self.local_dedicated_mode
             && !(self.in_text_entry() && chord.is_typeable())
             && matches!(
@@ -340,9 +321,8 @@ impl App {
             return Some(Vec::new());
         }
 
-        // The "what's playing" identify overlay is modal: its own remappable actions
-        // (`KeyContext::NowPlaying` — favorite / ask DJAI, listed in the cheat sheet
-        // and editable in Settings › Keys) work, its toggle (`i`) / Esc / Enter / Back
+        // The "what's playing" identify overlay is modal: its own actions
+        // (`KeyContext::NowPlaying` — favorite / ask DJAI, listed in the cheat sheet) work, its toggle (`i`) / Esc / Enter / Back
         // close it, Quit still works, and everything else is swallowed so nothing leaks
         // into the player underneath.
         if self.overlays.now_playing_overlay.is_some() {
@@ -525,8 +505,7 @@ impl App {
     /// Whether plain Backspace should act as Delete on this surface. Only the queue popup, the
     /// listening overlay, and the Library qualify: each shows the row a removal targets, and the
     /// destructive Library removals confirm first. Player mode is left out because its Delete
-    /// removes the playing track unseen, and a held Backspace would drain the queue. Any user
-    /// binding of plain Backspace other than the text-editing DeleteChar turns the alias off.
+    /// removes the playing track unseen, and a held Backspace would drain the queue.
     pub(in crate::app) fn backspace_reads_as_delete(
         &self,
         chord: Chord,
@@ -536,7 +515,6 @@ impl App {
             || chord != Chord::new(KeyCode::Backspace, KeyModifiers::empty())
             || self.overlay_text_entry()
             || self.playlist_picker.is_some()
-            || self.keymap.binds_beyond_delete_char(chord)
         {
             return false;
         }

@@ -13,7 +13,6 @@ impl App {
             || self.overlays.why_djai_video_id.is_some()
             || self.overlays.station_card.is_some()
             || self.overlays.listening.is_some()
-            || self.overlays.key_conflict.is_some()
             || self.local_mode.find.pending_bulk_confirm.is_some()
             || self.local_mode.find.pending_rebuild_confirm
             || self.local_mode.find.refine_popup.open
@@ -82,11 +81,6 @@ impl App {
                 return self.activate_context_menu_item(index);
             }
             self.overlays.context_menu = None;
-            self.dirty = true;
-            return Vec::new();
-        }
-        // A click dismisses the modal conflict warning, same as a keypress.
-        if self.overlays.key_conflict.take().is_some() {
             self.dirty = true;
             return Vec::new();
         }

@@ -27,10 +27,9 @@ use crate::artwork::ArtSource;
 use crate::config::{Config, SPEED_MAX, SPEED_MIN};
 use crate::downloads::DownloadStore;
 use crate::eq::{self, EqPreset};
-use crate::keymap::{Action, Chord, Conflict, KeyContext, KeyMap};
+use crate::keymap::{Action, Chord, KeyContext, KeyMap};
 use crate::library::Library;
 use crate::lyrics::LyricLine;
-use crate::mousemap::MouseMap;
 use crate::player::PlayerCmd;
 use crate::playlists::Playlists;
 use crate::queue::Queue;
@@ -153,7 +152,6 @@ mod playlists_reducer;
 mod queue;
 mod search;
 mod settings_audio;
-mod settings_mouse;
 mod settings_reducer;
 mod station_taste;
 mod stream_metadata;
@@ -254,14 +252,12 @@ pub struct App {
     pub mode: Mode,
     /// Whether the API client is signed in (vs anonymous: search + public play only).
     pub authenticated: bool,
-    /// The resolved keybindings (defaults overlaid with user overrides from config).
+    /// The fixed keybindings.
     pub keymap: KeyMap,
     /// How precisely the active terminal reports modified keys. Legacy terminals collapse
     /// Ctrl+Backspace and Ctrl+H into the same byte, so key routing applies a conservative
     /// text-edit fallback only in that mode.
     pub terminal_keyboard_mode: crate::terminal_keyboard::KeyboardInputMode,
-    /// The resolved safe mouse gesture bindings (defaults plus persisted overrides).
-    pub mousemap: MouseMap,
     pub local_dedicated_mode: bool,
     /// Local Deck UI state.
     pub local_mode: LocalMode,

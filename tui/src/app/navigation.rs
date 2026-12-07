@@ -71,7 +71,7 @@ impl App {
 
     /// The single footer hint shown across every view: just the live chord that opens the
     /// `?` cheat-sheet (which already lists every binding for every screen). Built from the
-    /// keymap so remapping "toggle help" updates the hint in lock-step.
+    /// keymap, so it always shows the real key.
     pub fn help_footer(&self) -> String {
         format!(
             "{}  {}",
@@ -82,7 +82,7 @@ impl App {
     }
 
     /// Return to the player/home screen from any mode. Settings use the normal close path
-    /// so draft values and keybinding changes are not silently discarded.
+    /// so draft values are not silently discarded.
     pub(in crate::app) fn go_home(&mut self) -> Vec<Cmd> {
         if self.mode == Mode::Settings {
             self.finish_settings_text_edit();
@@ -250,7 +250,6 @@ impl App {
             st.tab = tab;
             st.row = 0;
             st.editing_text = false;
-            st.capturing = None;
             // The new tab has a different row set; drop the old offset so it starts at the top.
             self.bridges.reset_settings_scroll();
             self.dirty = true;
@@ -264,8 +263,6 @@ impl App {
         // Commit any in-progress text edit *before* moving focus.
         self.finish_settings_text_edit();
         if let Some(st) = self.settings.as_mut() {
-            // The Keys tab has no `Field`s; leave its binding-selection cursor untouched (no
-            // field controls register there, so this is defensive).
             let fields = st.fields();
             if !fields.is_empty() {
                 st.row = row.min(fields.len() - 1);

@@ -72,7 +72,7 @@ impl App {
     }
 
     pub(in crate::app) fn on_key_artist(&mut self, k: KeyEvent) -> Vec<Cmd> {
-        // Section hop and close use raw keycodes (like the popups) so a rebind can never
+        // Section hop and close use raw keycodes (like the popups) so the bindings can never
         // strand the screen; everything else reuses the Search-results action map — the
         // artist lists deliberately share that muscle memory instead of a new context.
         match k.code {

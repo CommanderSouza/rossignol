@@ -170,9 +170,6 @@ impl App {
 
     fn settings_field_display_len(&self) -> Option<usize> {
         let st = self.settings.as_deref()?;
-        if st.tab == SettingsTab::Keys {
-            return None;
-        }
         // Prefer the length the last frame drew: it counts detail rows that
         // the field and section counts below cannot see.
         if let Some(len) = self.bridges.settings_list_len.get() {

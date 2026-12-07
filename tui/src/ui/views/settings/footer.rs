@@ -4,8 +4,8 @@
 use unicode_width::UnicodeWidthStr;
 
 use crate::app::App;
-use crate::keymap::{self, Action, KeyContext};
-use crate::settings::{SettingsState, SettingsTab};
+use crate::keymap::{Action, KeyContext};
+use crate::settings::SettingsState;
 
 /// One footer hint. Essential hints (how to open or edit the focused item, switch area or tab,
 /// and leave) are never dropped. On a terminal too narrow for all of them the plain arrow hints
@@ -33,8 +33,7 @@ fn hint(text: String, essential: bool) -> Hint {
     }
 }
 
-/// Footer hints for the Settings screen. Reflects the *committed* keymap, since that's what
-/// operates the screen until the edits are saved. `overflowing` adds the page-scroll hint for
+/// Footer hints for the Settings screen. `overflowing` adds the page-scroll hint for
 /// a list or pane that runs past the screen.
 pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> Vec<Hint> {
     let k = |a| app.keymap.label_for_display(KeyContext::Settings, a);
@@ -45,7 +44,6 @@ pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> 
         )
     };
     let switch_tab = || hint(format!("{} {}", k(Action::FocusNext), "switch tab"), true);
-    let reset = || hint(format!("{} {}", k(Action::DeleteChar), "reset"), false);
     // The page keys scroll the view without moving the selection, which is how detail and
     // Sync text past the edge are read.
     let page_keys = format!("{}/{}", k(Action::PageUp), k(Action::PageDown));
@@ -65,30 +63,6 @@ pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> 
             fixed("type value"),
             fixed("Enter or Esc save"),
             fixed("Backspace delete"),
-        ]
-    } else if st.tab == SettingsTab::Keys {
-        let mouse_row = st.row >= keymap::editable_entries().len();
-        let rebind = if mouse_row {
-            format!(
-                "{}/{} {} {} {}",
-                k(Action::ChangeDecrease),
-                k(Action::ChangeIncrease),
-                "or",
-                k(Action::Confirm),
-                "change",
-            )
-        } else {
-            format!("{} {}", k(Action::Confirm), "rebind")
-        };
-        vec![
-            hint(
-                format!("{}/{} {}", k(Action::MoveUp), k(Action::MoveDown), "select"),
-                false,
-            ),
-            hint(rebind, true),
-            reset(),
-            switch_tab(),
-            save_quit(),
         ]
     } else {
         let mut hints = vec![hint(

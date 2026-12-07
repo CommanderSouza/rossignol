@@ -2,12 +2,8 @@
 //! field rows. State lives in `App.settings`; like the library view, the `ListState`
 //! that highlights the focused row is rebuilt fresh each frame from a `usize` index.
 
-mod dialogs;
 mod footer;
-mod keys;
 mod tabs;
-
-pub use dialogs::render_conflict;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -26,7 +22,6 @@ use crate::ui::buttons;
 use crate::ui::text::pad_to_width;
 
 use footer::{FOOTER_MAX_ROWS, fit_footer, footer_hints, footer_width, help_hint};
-use keys::render_keys;
 
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     // No screen without state — but render defensively rather than panic.
@@ -74,15 +69,8 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     ])
     .split(inner);
 
-    // Each list renderer below records its length and focus; the Keys tab records neither.
-    app.bridges.settings_list_len.set(None);
-    app.bridges.settings_focus.set(None);
     render_tabs(frame, app, st, rows[0]);
-    if st.tab == SettingsTab::Keys {
-        render_keys(frame, app, st, rows[2]);
-    } else {
-        render_fields(frame, app, st, rows[2]);
-    }
+    render_fields(frame, app, st, rows[2]);
     crate::ui::control_box::render_docked(frame, app, rows[3]);
 
     // The list was drawn above, so the overflow check reads this frame's numbers.
@@ -521,18 +509,6 @@ fn detail_rows(
         )));
     }
     lines
-}
-
-/// A `w`×`h` rect centered in `area`, clamped so it never exceeds the available space.
-fn centered_fixed(area: Rect, w: u16, h: u16) -> Rect {
-    let w = w.min(area.width);
-    let h = h.min(area.height);
-    Rect {
-        x: area.x + area.width.saturating_sub(w) / 2,
-        y: area.y + area.height.saturating_sub(h) / 2,
-        width: w,
-        height: h,
-    }
 }
 
 /// Cell count of every slider track.

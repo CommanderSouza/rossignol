@@ -111,10 +111,9 @@ impl ScrollState {
         off
     }
 
-    /// Render-time offset for a list that has **no active selection this frame** (e.g. the
-    /// unfocused column of the Keys tab). Records the viewport and clamps the stored offset to
-    /// the content, but never re-anchors to a cursor — so the column keeps its place instead of
-    /// snapping when focus moves elsewhere.
+    /// Render-time offset for a list that has **no active selection this frame** (the help
+    /// sheets). Records the viewport and clamps the stored offset to the content, but never
+    /// re-anchors to a cursor.
     pub fn view(&self, viewport: u16, len: usize) -> usize {
         self.viewport.set(viewport);
         let max = len.saturating_sub(viewport as usize);

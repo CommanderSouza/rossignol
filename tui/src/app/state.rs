@@ -103,11 +103,8 @@ pub struct RenderBridges {
     pub settings_list_len: Cell<Option<usize>>,
     /// The focus the last Settings frame drew, as display rows: `(first, focused, block_end)`
     /// where `first` is the first selectable row and `block_end` the last row of the focused
-    /// row's expanded detail. `None` for a pane with nothing to select and for the
-    /// Keys tab. The wheel and the off-screen-cursor guard read it between frames.
+    /// row's expanded detail. The wheel and the off-screen-cursor guard read it between frames.
     pub settings_focus: Cell<Option<(usize, usize, usize)>>,
-    /// One offset per column of the two-column Keys tab; only the focused column re-anchors.
-    pub settings_keys_scroll: [crate::ui::scroll::ScrollState; 2],
     /// Wheel / arrow-key offset for the help and mouse cheat-sheet overlays (one state is
     /// enough — they never show together). Reset when either overlay opens; the render pass
     /// records the viewport and clamps to the sheet's real length like every other list.
@@ -131,8 +128,6 @@ impl RenderBridges {
         self.settings_scroll.reset();
         self.settings_list_len.set(None);
         self.settings_focus.set(None);
-        self.settings_keys_scroll[0].reset();
-        self.settings_keys_scroll[1].reset();
     }
 }
 
@@ -1054,9 +1049,6 @@ pub struct Overlays {
     pub help_visible: bool,
     /// Whether the mouse cheat-sheet overlay is shown. Opened only from the footer mouse icon.
     pub mouse_help_visible: bool,
-    /// A pending keybinding-conflict warning (Keys tab). When set, a modal popup is shown
-    /// and the next key/click dismisses it; the attempted rebind is left unchanged.
-    pub key_conflict: Option<Conflict>,
     /// Hotplug-aware local audio-output chooser opened from Settings › Playback.
     pub audio_output_picker: Option<AudioOutputPicker>,
     /// Whether the About card overlay is showing. Opened by clicking the `rossignol` brand in the

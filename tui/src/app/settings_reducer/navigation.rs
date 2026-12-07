@@ -5,32 +5,14 @@
 use super::super::*;
 
 impl App {
-    /// Literal navigation keys the settings editor always accepts, so a user can never
-    /// remap themselves out of the screen that edits keybindings.
+    /// Esc leaves Settings and its pickers; it is not part of the keymap (`q` is Back there).
     pub(in crate::app) fn settings_safety_action(k: KeyEvent) -> Option<Action> {
-        match k.code {
-            KeyCode::Up => Some(Action::MoveUp),
-            KeyCode::Down => Some(Action::MoveDown),
-            KeyCode::Left => Some(Action::ChangeDecrease),
-            KeyCode::Right => Some(Action::ChangeIncrease),
-            KeyCode::Enter => Some(Action::Confirm),
-            KeyCode::Esc => Some(Action::Back),
-            KeyCode::Backspace => Some(Action::DeleteChar),
-            _ => None,
-        }
+        (k.code == KeyCode::Esc).then_some(Action::Back)
     }
 
     pub(in crate::app) fn settings_move_row(&mut self, delta: i32) {
         if let Some(st) = self.settings.as_mut() {
-            // The Keys tab is a list of remappable bindings rather than `Field`s.
-            let n = match st.tab {
-                SettingsTab::Keys => {
-                    (crate::keymap::editable_entries().len()
-                        + crate::mousemap::MouseContext::ALL.len()
-                            * crate::mousemap::MouseGesture::ALL.len()) as i32
-                }
-                _ => st.fields().len() as i32,
-            };
+            let n = st.fields().len() as i32;
             st.row = (st.row as i32 + delta).clamp(0, n.max(1) - 1) as usize;
             st.editing_text = false;
             self.dirty = true;
@@ -65,10 +47,6 @@ impl App {
     /// the focused row's detail below the window, a focused row scrolled off the top, and the
     /// text above the first selectable row. A pane with nothing to select just scrolls.
     pub(in crate::app) fn settings_wheel(&mut self, up: bool, notches: usize) {
-        let on_keys = self
-            .settings
-            .as_ref()
-            .is_some_and(|st| st.tab == SettingsTab::Keys);
         // A wheel event carries several rows; on a pane only a few rows tall that jump would
         // skip text, so the view never scrolls more than a page (less one row) per event.
         let max_scroll = self
@@ -81,7 +59,7 @@ impl App {
         for _ in 0..notches {
             let len = self.bridges.settings_list_len.get();
             let focus = self.bridges.settings_focus.get();
-            let (Some(len), false) = (len, on_keys) else {
+            let Some(len) = len else {
                 self.settings_move_row(if up { -1 } else { 1 });
                 continue;
             };

@@ -74,12 +74,9 @@ where the direct terminal supports one and otherwise fails safe:
 | Direct Konsole / Yakuake 26.04+ | Kitty query, then Win32 input fallback | Expected exact; needs a recorded smoke run |
 | tmux, GNU screen, Zellij, SSH, or an unknown terminal | Legacy safe fallback | Ambiguous `^H` never navigates by default |
 
-In Legacy mode, while **Delete previous word** remains bound to its factory
-`Ctrl+Backspace` chord, Rossignol reserves ambiguous `^H`: it deletes a word in
-the active text editor and is ignored elsewhere, so it cannot unexpectedly
-open the Player. Remapping or unbinding **Delete previous word** releases that
-reservation and lets `Ctrl+H` follow the effective keymap again. This policy is
-derived from the existing key settings; it adds no config field.
+In Legacy mode Rossignol reserves ambiguous `^H`: it deletes a word in the
+active text editor and is ignored elsewhere, so it cannot unexpectedly open the
+Player.
 
 Automatic Kitty/Win32 negotiation is disabled inside multiplexers and SSH.
 `ROSSIGNOL_KEYBOARD_ENHANCEMENT=0|1` can disable or force the Kitty query, and

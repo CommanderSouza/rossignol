@@ -13,7 +13,6 @@ pub(in crate::app) const ART_OVERLAY_QUEUE_BIT: u32 = 1 << 2;
 pub(in crate::app) const ART_OVERLAY_HELP_BIT: u32 = 1 << 3;
 pub(in crate::app) const ART_OVERLAY_ABOUT_BIT: u32 = 1 << 4;
 pub(in crate::app) const ART_OVERLAY_WHY_AI_BIT: u32 = 1 << 5;
-pub(in crate::app) const ART_OVERLAY_KEY_CONFLICT_BIT: u32 = 1 << 6;
 pub(in crate::app) const ART_OVERLAY_LIBRARY_CONFIRM_BIT: u32 = 1 << 9;
 pub(in crate::app) const ART_OVERLAY_NOT_PLAYER_BIT: u32 = 1 << 10;
 pub(in crate::app) const ART_OVERLAY_MOUSE_HELP_BIT: u32 = 1 << 11;
@@ -441,10 +440,6 @@ impl App {
             | flag(
                 self.overlays.why_djai_video_id.is_some(),
                 ART_OVERLAY_WHY_AI_BIT,
-            )
-            | flag(
-                self.overlays.key_conflict.is_some(),
-                ART_OVERLAY_KEY_CONFLICT_BIT,
             )
             // Bit 9 is shared by Library/Local confirmation modals. They are modal and use the
             // same centered footprint, so one bit tracks them.

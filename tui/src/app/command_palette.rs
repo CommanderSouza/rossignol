@@ -413,7 +413,7 @@ impl App {
         {
             return cmds;
         }
-        // Fallback when user unbound a global action: handle core global actions directly.
+        // Actions the chord replay above does not reach are handled directly.
         match action {
             Action::OpenBookmarks => self.open_listening(ListeningTab::Bookmarks),
             Action::OpenDjPresets => self.open_listening(ListeningTab::Presets),

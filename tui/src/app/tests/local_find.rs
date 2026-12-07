@@ -140,28 +140,6 @@ fn submit_and_apply(app: &mut App, query: &str) -> LocalFindSnapshot {
 }
 
 #[test]
-fn local_find_open_action_is_remappable_and_ctrl_f_is_only_the_default() {
-    let mut app = local_app_before_find();
-    let replacement = Chord::new(KeyCode::F(12), KeyModifiers::empty());
-    app.keymap
-        .rebind(KeyContext::LocalDeck, Action::OpenLocalFind, replacement)
-        .expect("free Local Deck test chord");
-
-    let old = app.update(Msg::Key(ctrl(KeyCode::Char('f'))));
-    assert_no_remote_search(&old);
-    assert!(old.is_empty());
-    assert_eq!(app.mode, Mode::Library);
-
-    let replacement_commands = app.update(Msg::Key(key(KeyCode::F(12))));
-    assert_no_remote_search(&replacement_commands);
-    assert_eq!(app.mode, Mode::Search);
-    assert!(matches!(
-        replacement_commands.as_slice(),
-        [Cmd::Local(LocalCmd::BuildFindCorpus { .. })]
-    ));
-}
-
-#[test]
 fn stale_corpus_and_query_results_are_rejected_by_generation_and_revision() {
     let mut app = local_app_before_find();
     let open = app.update(Msg::Key(ctrl(KeyCode::Char('f'))));

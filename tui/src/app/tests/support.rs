@@ -151,18 +151,6 @@ pub(super) fn has_stop(cmds: &[Cmd]) -> bool {
         .any(|command| matches!(command, PlayerCmd::Stop))
 }
 
-pub(super) fn confirm_on_f5_keymap() -> KeyMap {
-    let mut keymap = KeyMap::default();
-    keymap
-        .rebind(
-            KeyContext::Common,
-            Action::Confirm,
-            crate::keymap::parse_chord("f5").unwrap(),
-        )
-        .unwrap();
-    keymap
-}
-
 pub(super) fn app_with_three_favorites() -> App {
     let mut app = app_playing(2, 0);
     app.library_mut().favorites = vec![
@@ -278,7 +266,6 @@ pub(super) fn focus_settings_field(app: &mut App, tab: SettingsTab, field: Field
         .position(|f| *f == field)
         .unwrap_or_else(|| panic!("{field:?} is visible on {tab:?}"));
     st.editing_text = false;
-    st.capturing = None;
     assert_eq!(st.current_field(), Some(field));
 }
 

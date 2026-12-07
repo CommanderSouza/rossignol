@@ -540,7 +540,7 @@ impl App {
     /// Keystrokes while the filter popup is open: typed chars always edit the query (the
     /// list narrows live), the arrows/paging keys move within the filtered rows, Enter
     /// plays the highlighted match (closing the popup), Esc closes. Raw keycodes, like
-    /// the picker/create popups, so a user rebind can never break text entry.
+    /// the picker/create popups, so text entry can never be broken.
     pub(in crate::app) fn on_key_search_filter(&mut self, k: KeyEvent) -> Vec<Cmd> {
         let len = self.search_filter.matches.len();
         let clamp_last = len.saturating_sub(1);

@@ -69,26 +69,10 @@ fn keyboard_mouse_and_repeat_share_exact_100ms_steps() {
     assert!(app.update(Msg::Key(repeat(KeyCode::Char('z')))).is_empty());
     assert_eq!(app.lyrics.delay.steps(), -1);
 
-    app.keymap
-        .rebind(
-            KeyContext::Player,
-            Action::LyricsDelayLater,
-            crate::keymap::parse_chord("f6").unwrap(),
-        )
-        .unwrap();
-    app.update(Msg::Key(repeat(KeyCode::F(6))));
-    assert_eq!(app.lyrics.delay.steps(), 0, "repeat follows a remap");
-    app.update(Msg::Key(repeat(KeyCode::Char('Z'))));
-    assert_eq!(
-        app.lyrics.delay.steps(),
-        0,
-        "the superseded character repeat is ignored"
-    );
-
     app.overlays.help_visible = true;
-    app.update(Msg::Key(repeat(KeyCode::F(6))));
+    app.update(Msg::Key(repeat(KeyCode::Char('Z'))));
     assert!(app.overlays.help_visible, "repeat cannot dismiss a modal");
-    assert_eq!(app.lyrics.delay.steps(), 0);
+    assert_eq!(app.lyrics.delay.steps(), -1);
     app.overlays.help_visible = false;
     app.mode = Mode::Search;
     app.search.focus = SearchFocus::Input;
@@ -96,7 +80,7 @@ fn keyboard_mouse_and_repeat_share_exact_100ms_steps() {
     assert!(app.search.input.is_empty());
     assert_eq!(
         app.lyrics.delay.steps(),
-        0,
+        -1,
         "repeat cannot leak into text input"
     );
 }

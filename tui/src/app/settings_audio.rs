@@ -334,8 +334,6 @@ impl App {
 fn settings_projection(config: &Config, state: &SettingsState) -> Vec<u8> {
     let mut projected = config.clone();
     state.draft.apply_to(&mut projected);
-    projected.keybindings = state.keymap.to_overrides();
-    projected.mouse_bindings = state.mousemap.to_overrides();
     serde_json::to_vec(&projected).expect("Settings config projection must serialize")
 }
 

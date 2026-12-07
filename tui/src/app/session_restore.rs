@@ -23,14 +23,11 @@ impl App {
 
     /// Build the persisted session cache from the active queue. The next launch restores from it.
     pub fn session_cache_snapshot(&self) -> crate::session::SessionCache {
-        let mut cache =
-            crate::session::SessionCache::from_last_mode(crate::session::LastMode::Normal);
-        cache.normal_queue = Some(self.queue.snapshot());
-        cache
+        crate::session::SessionCache::with_queue(self.queue.snapshot())
     }
 
-    /// Restore an exact queue snapshot when one exists; fall back to the legacy library-history
-    /// restore path for old session files.
+    /// Restore an exact queue snapshot when one exists; otherwise seed the last played track
+    /// from the library history.
     pub fn restore_last_session_from_cache(&mut self, cache: &crate::session::SessionCache) {
         // WhyDjAi is deliberately session-only; restored queue IDs must never inherit rationale
         // from an earlier in-process queue or from the persisted session cache.
@@ -42,17 +39,7 @@ impl App {
             return;
         }
 
-        if cache.was_local_mode() {
-            return;
-        }
-
-        if cache.was_radio_mode() {
-            if let Some(station) = self.library.radios.front().cloned() {
-                self.seed_restored_queue(station);
-            }
-        } else {
-            self.restore_last_played_from_library();
-        }
+        self.restore_last_played_from_library();
     }
 
     fn seed_restored_playback_state(&mut self) {

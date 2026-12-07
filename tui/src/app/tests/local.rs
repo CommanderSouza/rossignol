@@ -1055,9 +1055,8 @@ fn local_deck_session_snapshot_and_restore_use_local_queue() {
     let cache = app.session_cache_snapshot();
 
     // The session records only the queue: the next launch starts on the Player.
-    assert_eq!(cache.last_mode, crate::session::LastMode::Normal);
-    assert_eq!(cache.normal_queue.as_ref().map(|s| s.songs.len()), Some(2));
-    assert_eq!(cache.normal_queue.as_ref().map(|s| s.cursor), Some(1));
+    assert_eq!(cache.queue.as_ref().map(|s| s.songs.len()), Some(2));
+    assert_eq!(cache.queue.as_ref().map(|s| s.cursor), Some(1));
 
     let mut restored = App::new(100);
     restored.restore_last_session_from_cache(&cache);
@@ -1069,17 +1068,6 @@ fn local_deck_session_snapshot_and_restore_use_local_queue() {
         Some("local_beta")
     );
     assert!(restored.playback.paused);
-}
-
-#[test]
-fn restoring_empty_local_session_does_not_fall_back_to_normal_history() {
-    let mut app = App::new(100);
-    app.library_mut().record_play(&songs(1)[0]);
-    let cache = crate::session::SessionCache::from_last_mode(crate::session::LastMode::Local);
-
-    app.restore_last_session_from_cache(&cache);
-
-    assert!(app.queue.is_empty());
 }
 
 #[test]

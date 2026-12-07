@@ -1,9 +1,8 @@
-//! Small last-session cache: UI mode and queue snapshots restored on the next launch.
+//! Small last-session cache: the queue snapshot restored on the next launch.
 //!
-//! Track/station history still lives in the library. This cache stores the session-shaped
-//! state that history cannot reconstruct: the active mode plus the queue order/cursor for
-//! normal and dedicated Radio mode. Because it is transient playback state, an app/schema
-//! version mismatch discards it instead of trying to reinterpret stale queue entries.
+//! Track history still lives in the library. This cache stores the queue order and cursor that
+//! history cannot reconstruct. Because it is transient playback state, an app/schema version
+//! mismatch discards it instead of trying to reinterpret stale queue entries.
 
 use std::path::{Path, PathBuf};
 
@@ -16,24 +15,12 @@ const SESSION_CACHE_FILE: &str = "session.json";
 const SESSION_SCHEMA_VERSION: u32 = 2;
 const SESSION_CACHE_MAX_BYTES: u64 = 32 * 1024 * 1024;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LastMode {
-    #[default]
-    Normal,
-    Radio,
-    Local,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SessionCache {
     pub schema_version: u32,
     pub app_version: String,
-    pub last_mode: LastMode,
-    pub normal_queue: Option<QueueSnapshot>,
-    pub radio_queue: Option<QueueSnapshot>,
-    pub local_queue: Option<QueueSnapshot>,
+    pub queue: Option<QueueSnapshot>,
 }
 
 impl Default for SessionCache {
@@ -41,10 +28,7 @@ impl Default for SessionCache {
         Self {
             schema_version: SESSION_SCHEMA_VERSION,
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
-            last_mode: LastMode::Normal,
-            normal_queue: None,
-            radio_queue: None,
-            local_queue: None,
+            queue: None,
         }
     }
 }
@@ -62,28 +46,15 @@ impl SessionCache {
         )
     }
 
-    pub fn from_last_mode(last_mode: LastMode) -> Self {
+    pub fn with_queue(queue: QueueSnapshot) -> Self {
         Self {
-            last_mode,
+            queue: Some(queue),
             ..Self::default()
         }
     }
 
-    pub fn was_radio_mode(&self) -> bool {
-        self.last_mode == LastMode::Radio
-    }
-
-    pub fn was_local_mode(&self) -> bool {
-        self.last_mode == LastMode::Local
-    }
-
     pub fn active_queue(&self) -> Option<&QueueSnapshot> {
-        match self.last_mode {
-            LastMode::Normal => self.normal_queue.as_ref(),
-            LastMode::Radio => self.radio_queue.as_ref(),
-            LastMode::Local => self.local_queue.as_ref(),
-        }
-        .filter(|snapshot| !snapshot.is_empty())
+        self.queue.as_ref().filter(|snapshot| !snapshot.is_empty())
     }
 
     pub fn load() -> Self {
@@ -157,124 +128,47 @@ mod tests {
     }
 
     #[test]
-    fn from_last_mode_records_local_mode() {
-        let cache = SessionCache::from_last_mode(LastMode::Local);
-        assert_eq!(cache.last_mode, LastMode::Local);
-        assert!(cache.was_local_mode());
-        assert!(!cache.was_radio_mode());
-    }
-
-    #[test]
-    fn active_queue_reads_the_local_queue_for_local_mode() {
-        let mut cache = SessionCache::from_last_mode(LastMode::Local);
-        cache.normal_queue = Some(snapshot("normal"));
-        cache.local_queue = Some(snapshot("local"));
-
-        let active = cache.active_queue().expect("active local queue");
-
-        assert_eq!(active.songs[0].video_id, "local");
-    }
-
-    #[test]
-    fn old_v2_cache_without_local_queue_still_loads() {
-        let path = std::env::temp_dir().join(format!(
-            "ytm-tui-session-old-v2-no-local-{}",
-            std::process::id()
-        ));
-        std::fs::write(
-            &path,
-            format!(
-                r#"{{"schema_version":2,"app_version":"{}","last_mode":"normal","normal_queue":null,"radio_queue":null}}"#,
-                env!("CARGO_PKG_VERSION")
-            ),
-        )
-        .unwrap();
-
-        let cache = SessionCache::load_from_path(&path);
-
-        assert_eq!(cache.last_mode, LastMode::Normal);
-        assert!(cache.local_queue.is_none());
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn old_v2_radio_cache_without_local_queue_still_loads() {
-        let path = std::env::temp_dir().join(format!(
-            "ytm-tui-session-old-v2-radio-no-local-{}",
-            std::process::id()
-        ));
-        std::fs::write(
-            &path,
-            format!(
-                r#"{{"schema_version":2,"app_version":"{}","last_mode":"radio","normal_queue":null,"radio_queue":null}}"#,
-                env!("CARGO_PKG_VERSION")
-            ),
-        )
-        .unwrap();
-
-        let cache = SessionCache::load_from_path(&path);
-
-        assert_eq!(cache.last_mode, LastMode::Radio);
-        assert!(cache.local_queue.is_none());
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn local_session_cache_round_trips() {
-        let dir = std::env::temp_dir().join(format!(
-            "ytm-tui-session-local-round-trip-{}",
-            std::process::id()
-        ));
+    fn session_cache_round_trips_the_queue() {
+        let dir =
+            std::env::temp_dir().join(format!("ytm-tui-session-round-trip-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         safe_fs::ensure_private_dir(&dir).unwrap();
         let path = dir.join("session.json");
-        let mut cache = SessionCache::from_last_mode(LastMode::Local);
-        cache.normal_queue = Some(snapshot("normal"));
-        cache.radio_queue = Some(snapshot("radio"));
-        cache.local_queue = Some(snapshot("local"));
 
-        cache.save_to_path(&path).unwrap();
+        SessionCache::with_queue(snapshot("one"))
+            .save_to_path(&path)
+            .unwrap();
         let loaded = SessionCache::load_from_path(&path);
 
-        assert_eq!(loaded.last_mode, LastMode::Local);
         assert_eq!(
             loaded
                 .active_queue()
                 .and_then(|snapshot| snapshot.songs.first())
                 .map(|song| song.video_id.as_str()),
-            Some("local")
+            Some("one")
         );
-        assert_eq!(loaded.normal_queue.as_ref().map(|s| s.songs.len()), Some(1));
-        assert_eq!(loaded.radio_queue.as_ref().map(|s| s.songs.len()), Some(1));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn missing_or_invalid_cache_defaults_to_normal_mode() {
+    fn missing_cache_has_no_queue() {
         let path =
-            std::env::temp_dir().join(format!("yututui-session-missing-{}", std::process::id()));
+            std::env::temp_dir().join(format!("rossignol-session-missing-{}", std::process::id()));
         let _ = std::fs::remove_file(&path);
 
-        assert_eq!(
-            SessionCache::load_from_path(&path).last_mode,
-            LastMode::Normal
-        );
+        assert!(SessionCache::load_from_path(&path).active_queue().is_none());
     }
 
     #[test]
     fn stale_schema_or_app_version_discards_transient_cache() {
         let path =
-            std::env::temp_dir().join(format!("yututui-session-stale-{}", std::process::id()));
-        std::fs::write(
-            &path,
-            r#"{"schema_version":1,"app_version":"0.0.0","last_mode":"radio"}"#,
-        )
-        .unwrap();
+            std::env::temp_dir().join(format!("rossignol-session-stale-{}", std::process::id()));
+        let mut stale = SessionCache::with_queue(snapshot("old"));
+        stale.schema_version = 1;
+        stale.app_version = "0.0.0".to_owned();
+        std::fs::write(&path, serde_json::to_vec(&stale).unwrap()).unwrap();
 
-        assert_eq!(
-            SessionCache::load_from_path(&path).last_mode,
-            LastMode::Normal
-        );
+        assert!(SessionCache::load_from_path(&path).active_queue().is_none());
         let _ = std::fs::remove_file(&path);
     }
 }

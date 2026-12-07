@@ -1056,25 +1056,6 @@ fn shuffle_default_is_exposed_on_the_wire() {
 }
 
 #[test]
-fn legacy_x_override_keeps_old_shuffle_default() {
-    for override_key in ["player.open_library", "common.back", "global.toggle_help"] {
-        let mut overrides = BTreeMap::new();
-        overrides.insert(override_key.to_owned(), "x".to_owned());
-        let km = KeyMap::from_overrides(&overrides);
-        assert_eq!(
-            km.chord(KeyContext::Player, Action::ToggleShuffle),
-            parse_chord("S")
-        );
-        assert_eq!(
-            km.to_overrides()
-                .get("player.toggle_shuffle")
-                .map(String::as_str),
-            Some("S")
-        );
-    }
-}
-
-#[test]
 fn explicit_shuffle_override_wins_legacy_migration() {
     for value in ["S", "f8", ""] {
         let mut overrides = BTreeMap::new();
@@ -1086,21 +1067,6 @@ fn explicit_shuffle_override_wins_legacy_migration() {
             parse_chord(value)
         );
     }
-}
-
-#[test]
-fn legacy_x_and_uppercase_s_claims_leave_shuffle_unbound() {
-    let mut overrides = BTreeMap::new();
-    overrides.insert("player.open_library".to_owned(), "x".to_owned());
-    overrides.insert("global.toggle_help".to_owned(), "S".to_owned());
-    let km = KeyMap::from_overrides(&overrides);
-    assert_eq!(km.chord(KeyContext::Player, Action::ToggleShuffle), None);
-    assert_eq!(
-        km.to_overrides()
-            .get("player.toggle_shuffle")
-            .map(String::as_str),
-        Some("")
-    );
 }
 
 #[test]
@@ -1127,60 +1093,6 @@ fn lyric_delay_bindings_are_editable_and_exposed_on_the_wire() {
             .expect("lyric delay action should be in the wire catalog");
         assert_eq!(wire.default_chord, chord);
         assert_ne!(wire.label, "?");
-    }
-}
-
-#[test]
-fn legacy_z_bindings_win_in_player_common_and_global_contexts() {
-    for (override_key, context, existing_action) in [
-        (
-            "player.open_library",
-            KeyContext::Player,
-            Action::OpenLibrary,
-        ),
-        ("common.back", KeyContext::Common, Action::Back),
-        ("global.toggle_help", KeyContext::Global, Action::ToggleHelp),
-    ] {
-        for (chord, delay_action, other_delay, other_chord) in [
-            (
-                "z",
-                Action::LyricsDelayEarlier,
-                Action::LyricsDelayLater,
-                "Z",
-            ),
-            (
-                "Z",
-                Action::LyricsDelayLater,
-                Action::LyricsDelayEarlier,
-                "z",
-            ),
-        ] {
-            let mut overrides = BTreeMap::new();
-            overrides.insert(override_key.to_owned(), chord.to_owned());
-            let km = KeyMap::from_overrides(&overrides);
-            let claimed = match context {
-                KeyContext::Global => km.global_action(parse_chord(chord).unwrap()),
-                _ => km.context_action(context, parse_chord(chord).unwrap()),
-            };
-
-            assert_eq!(claimed, Some(existing_action), "{override_key} on {chord}");
-            assert_eq!(km.chord(KeyContext::Player, delay_action), None);
-            assert_eq!(
-                km.chord(KeyContext::Player, other_delay),
-                parse_chord(other_chord)
-            );
-
-            let saved = km.to_overrides();
-            assert_eq!(
-                saved
-                    .get(&format!("player.{}", delay_action.id()))
-                    .map(String::as_str),
-                Some("")
-            );
-            assert_eq!(saved.get(override_key).map(String::as_str), Some(chord));
-            let restored = KeyMap::from_overrides(&saved);
-            assert_eq!(restored.chord(KeyContext::Player, delay_action), None);
-        }
     }
 }
 
@@ -1284,23 +1196,6 @@ fn legacy_search_results_focus_input_override_is_respected() {
     assert_eq!(
         km.context_action(KeyContext::SearchResults, parse_chord("backtab").unwrap()),
         Some(Action::FocusPrev)
-    );
-}
-
-#[test]
-fn legacy_global_radio_mode_override_moves_to_player() {
-    let mut o = BTreeMap::new();
-    o.insert("global.toggle_radio_mode".to_owned(), "f8".to_owned());
-    let km = KeyMap::from_overrides(&o);
-
-    assert_eq!(
-        km.action(KeyContext::Player, parse_chord("f8").unwrap()),
-        Some(Action::ToggleRadioMode)
-    );
-    assert_eq!(km.global_action(parse_chord("f8").unwrap()), None);
-    assert_eq!(
-        km.action(KeyContext::Library, parse_chord("f8").unwrap()),
-        None
     );
 }
 

@@ -7,10 +7,9 @@
 //!
 //! Bindings are user-remappable (the Settings → Keys tab) and persisted to `config.json`
 //! as `"<context>.<action>" -> "<chord>"`, storing only entries that differ from the
-//! built-in defaults so old configs and future new actions keep working.
+//! built-in defaults.
 
 mod chord;
-mod compat;
 mod defaults;
 mod display;
 mod map;

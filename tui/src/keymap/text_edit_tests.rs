@@ -107,37 +107,6 @@ fn text_edit_defaults_are_exposed_on_the_wire() {
 }
 
 #[test]
-fn legacy_text_edit_chord_claims_are_preserved() {
-    for (action, chord) in MIGRATED_TEXT_EDIT_BINDINGS {
-        for override_key in [
-            "player.open_library",
-            "common.back",
-            "global.toggle_help",
-            "search_input.select_all",
-            "ai_input.select_all",
-        ] {
-            let mut overrides = BTreeMap::new();
-            overrides.insert(override_key.to_owned(), chord.to_owned());
-            let km = KeyMap::from_overrides(&overrides);
-            assert_eq!(
-                km.chord(KeyContext::Common, action),
-                None,
-                "{override_key} on {chord}"
-            );
-            let saved = km.to_overrides();
-            assert_eq!(
-                saved
-                    .get(&format!("common.{}", action.id()))
-                    .map(String::as_str),
-                Some("")
-            );
-            let restored = KeyMap::from_overrides(&saved);
-            assert_eq!(restored.chord(KeyContext::Common, action), None);
-        }
-    }
-}
-
-#[test]
 fn explicit_text_edit_overrides_win_legacy_migration() {
     for (action, chord) in MIGRATED_TEXT_EDIT_BINDINGS {
         for value in ["f8", ""] {

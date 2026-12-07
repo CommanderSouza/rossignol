@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, HashMap};
 
 use crossterm::event::{KeyCode, KeyModifiers};
 
-use super::compat;
 use super::defaults::default_chord;
 use super::metadata::all_contexts;
 use super::{
@@ -69,14 +68,12 @@ impl KeyMap {
                 tracing::warn!(key, "ignoring malformed keybinding override");
                 continue;
             };
-            let Some(mut ctx) = KeyContext::from_id(ctx_id) else {
+            let Some(ctx) = KeyContext::from_id(ctx_id) else {
                 tracing::warn!(key, value = val, "ignoring unknown keybinding override");
                 continue;
             };
             let Some(action) = Action::from_id(action_id) else {
-                if !(ctx_id == "settings" && action_id == "settings_save") {
-                    tracing::warn!(key, value = val, "ignoring unknown keybinding override");
-                }
+                tracing::warn!(key, value = val, "ignoring unknown keybinding override");
                 continue;
             };
             if val.is_empty() {
@@ -88,17 +85,10 @@ impl KeyMap {
                 tracing::warn!(key, value = val, "ignoring unknown keybinding override");
                 continue;
             };
-            if ctx == KeyContext::Global && action == Action::ToggleRadioMode {
-                ctx = KeyContext::Player;
-            }
             labels.insert((ctx, action), chord);
         }
-        compat::preserve_legacy_lyrics_delay_overrides(overrides, &mut labels);
-        compat::preserve_legacy_shuffle_override(overrides, &mut labels);
-        compat::preserve_legacy_text_edit_overrides(overrides, &mut labels);
-        // Preserve the old Search-results shortcut as an unlisted compatibility binding:
-        // the Player search key also focuses the query box from results. The new advertised
-        // bidirectional binding is SearchInput/SearchResults FocusPrev (Shift+Tab).
+        // The Player search key also focuses the query box from results, as an unlisted
+        // binding. The advertised binding is SearchInput/SearchResults FocusPrev (Shift+Tab).
         if !overrides.contains_key("search_results.focus_input")
             && let Some(&chord) = labels.get(&(KeyContext::Player, Action::OpenSearch))
         {

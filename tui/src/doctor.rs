@@ -175,7 +175,7 @@ fn secret_files(cfg: &config::Config) -> Vec<SecretFile> {
             &mut files,
             SecretFile {
                 label: "config.json",
-                note: "May contain YouTube cookies, and legacy account credentials.",
+                note: "May contain YouTube cookies.",
                 path,
                 cleanup_managed_backups: true,
             },

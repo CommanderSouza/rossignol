@@ -182,12 +182,12 @@ pub enum Field {
     AudioBackend,
     /// Opens the automatically populated local audio-output picker.
     AudioOutput,
-    // Kept as internal draft/edit compatibility fields; no longer rendered as raw rows.
+    // Internal draft fields edited through the audio-output picker; not rendered as raw rows.
     AudioMpvOutput,
     AudioMpvDevice,
     /// Managed long-form seek policy. Auto remains explicitly experimental.
     LongFormSeekOptimization,
-    /// Hidden legacy advanced fields retained for config compatibility.
+    /// Demuxer cache sizes, edited as text fields.
     AudioMpvCacheForward,
     AudioMpvCacheBack,
     // EQ
@@ -248,7 +248,7 @@ pub fn freq_label(i: usize) -> String {
 }
 
 /// The user-editable snapshot.
-// No `Debug`: legacy account details can be sensitive.
+// No `Debug`: the cookies path and header can be sensitive.
 #[derive(Clone)]
 pub struct SettingsDraft {
     pub cookies_file: String,
@@ -335,7 +335,6 @@ impl SettingsDraft {
             .unwrap_or_else(|| MPV_CACHE_FORWARD_DEFAULT.to_owned());
         cfg.audio.mpv.cache_back = blank_to_none(&self.audio_mpv_cache_back)
             .unwrap_or_else(|| MPV_CACHE_BACK_DEFAULT.to_owned());
-        cfg.audio.mpv.mark_cache_defaults_current();
         cfg.autoplay_streaming = Some(self.autoplay_streaming);
         cfg.streaming.mode = self.streaming_mode;
         cfg.streaming.ai.enabled = false;

@@ -63,7 +63,7 @@ fn load_from_preserves_unloadable_config_before_defaulting() {
 
     // (3) First run (missing) → defaults written, no backup created.
     std::fs::remove_file(&path).unwrap();
-    let fresh = recovery::load_from_path_with_legacy(&path, None);
+    let fresh = recovery::load_from_path(&path);
     assert_eq!(fresh.volume, Config::default().volume);
     assert!(path.exists());
     let installed: Config = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -267,7 +267,6 @@ fn json_round_trips() {
         audio: AudioConfig {
             backend: AudioBackend::Mpv,
             mpv: MpvAudioConfig {
-                cache_defaults_revision: MPV_CACHE_DEFAULTS_REVISION,
                 output: Some("pipewire".to_owned()),
                 device: Some("alsa/default".to_owned()),
                 device_detected: false,
@@ -587,33 +586,4 @@ fn download_concurrency_defaults_clamps_and_honors_env() {
     with_var("YTM_DOWNLOAD_CONCURRENCY", Some("not-a-number"), || {
         assert_eq!(configured(Some(1)), 1);
     });
-}
-
-#[test]
-fn imports_old_download_directory() {
-    let dir = std::env::temp_dir().join(format!("ytm-old-dl-{}", std::process::id()));
-    fs::create_dir_all(&dir).unwrap();
-    let p = dir.join("config.json");
-    fs::write(&p, r#"{"downloadDirectory":"/music/dl"}"#).unwrap();
-    let mut cfg = Config::default();
-    import_old_from(&p, &mut cfg);
-    assert_eq!(cfg.download_dir, Some(PathBuf::from("/music/dl")));
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn imports_old_volume_and_cookie() {
-    let dir = std::env::temp_dir().join(format!("ytm-old-{}", std::process::id()));
-    fs::create_dir_all(&dir).unwrap();
-    let p = dir.join("config.json");
-    fs::write(
-        &p,
-        r#"{"volume":42,"youtubeMusic":{"cookie":"SID=fromold"}}"#,
-    )
-    .unwrap();
-    let mut cfg = Config::default();
-    import_old_from(&p, &mut cfg);
-    assert_eq!(cfg.volume, 42);
-    assert_eq!(cfg.cookie.as_deref(), Some("SID=fromold"));
-    let _ = fs::remove_dir_all(&dir);
 }

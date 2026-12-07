@@ -672,13 +672,6 @@ impl ConfigRecoveryGuard {
 }
 
 impl ConfigRecoveryTransaction {
-    pub(crate) fn value_mut(&mut self) -> &mut serde_json::Value {
-        match &mut self.state {
-            ConfigRecoveryTransactionState::Coherent { value, .. }
-            | ConfigRecoveryTransactionState::ReadOnly { value } => value,
-        }
-    }
-
     pub(crate) fn has_replayed_candidate(&self) -> bool {
         matches!(
             &self.state,

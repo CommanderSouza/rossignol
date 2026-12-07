@@ -1,5 +1,4 @@
-//! Persistent configuration: cross-platform paths, atomic save, and a one-time import
-//! of the old `~/.youtube-music-cli/config.json`.
+//! Persistent configuration: paths, atomic save and recovery.
 //!
 //! Auth: either an inline `cookie` (raw `Cookie:` header) or a `cookies_file` pointing
 //! at a Netscape `cookies.txt`. If no file is configured, `cookies.txt` in the Rossignol
@@ -25,17 +24,13 @@ mod storage;
 mod visual;
 pub use audio::{
     AudioBackend, AudioConfig, AudioRuntimeConfig, LongFormSeekOptimization,
-    MPV_CACHE_BACK_DEFAULT, MPV_CACHE_BACK_LEGACY_DEFAULT, MPV_CACHE_DEFAULTS_REVISION,
-    MPV_CACHE_FORWARD_DEFAULT, MPV_CACHE_FORWARD_LEGACY_DEFAULT, MpvAudioConfig,
-    MpvAudioRuntimeConfig,
+    MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT, MpvAudioConfig, MpvAudioRuntimeConfig,
 };
 pub use sleep_timer::SleepTimerConfig;
 pub use storage::{default_cookies_file, default_download_dir, default_music_dir};
 pub use visual::AlbumArtQuality;
 
 pub(crate) use storage::config_path;
-#[cfg(test)]
-use storage::import_old_from;
 use storage::{
     external_cookies_warning, import_external_cookies_file, normalize_user_dir,
     parse_netscape_cookies, validate_external_cookies_file,
@@ -152,7 +147,6 @@ pub struct Config {
     /// `None` → off, preserving the historical append-to-end behavior.
     pub enqueue_next: Option<bool>,
     /// Auto-extend the queue with related tracks when it runs low. `None` -> off.
-    #[serde(alias = "autoplay_radio")]
     pub autoplay_streaming: Option<bool>,
     /// Auto-play the restored last track as soon as the app launches. `None` → off
     /// (opt-in; a fresh launch otherwise seeds the track paused and idle).
@@ -164,7 +158,6 @@ pub struct Config {
     pub search: SearchConfig,
     /// Local streaming engine tuning (scoring weights, diversity, cooldown). Defaults ship a
     /// single tuned `Balanced` profile; every field is `#[serde(default)]`.
-    #[serde(alias = "radio")]
     pub streaming: StreamingConfig,
 
     pub ai_enabled: Option<bool>,
@@ -545,8 +538,6 @@ impl Config {
     }
 }
 
-#[cfg(test)]
-mod cache_policy_tests;
 #[cfg(test)]
 mod hardening_tests;
 

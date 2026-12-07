@@ -82,7 +82,6 @@ fn reset_all_preserves_tui_mpv_output_device_and_cache_like_origin_main() {
     app.config.audio.mpv.cache_forward = "64MiB".to_owned();
     app.config.audio.mpv.cache_back = "12MiB".to_owned();
     app.config.audio.mpv.long_form_seek_optimization = crate::config::LongFormSeekOptimization::On;
-    app.config.audio.mpv.cache_defaults_revision = u64::MAX;
 
     app.update(Msg::Key(key(KeyCode::Char('o'))));
     let mut reset = app.settings_reset_all();
@@ -114,7 +113,6 @@ fn reset_all_preserves_tui_mpv_output_device_and_cache_like_origin_main() {
         saved.audio.mpv.long_form_seek_optimization,
         crate::config::LongFormSeekOptimization::Off
     );
-    assert_eq!(saved.audio.mpv.cache_defaults_revision, u64::MAX);
 }
 
 #[test]
@@ -151,25 +149,4 @@ fn settings_save_updates_live_long_form_policy_only_after_batch_admission() {
     admit_player_transition(&mut app, &mut accepted);
     assert_eq!(app.config.audio.mpv.long_form_seek_optimization, On);
     assert!(app.settings.is_none());
-}
-
-#[test]
-fn direct_tui_cache_edits_mark_current_without_lowering_future_revision() {
-    let mut app = app_playing(1, 0);
-    app.config.audio.mpv.cache_defaults_revision = 0;
-    app.update(Msg::Key(key(KeyCode::Char('o'))));
-
-    app.settings.as_mut().unwrap().draft.audio_mpv_cache_forward = "48MiB".to_owned();
-    app.settings_persist_text_field(Field::AudioMpvCacheForward);
-    assert_eq!(app.config.audio.mpv.cache_forward, "48MiB");
-    assert_eq!(
-        app.config.audio.mpv.cache_defaults_revision,
-        crate::config::MPV_CACHE_DEFAULTS_REVISION
-    );
-
-    app.config.audio.mpv.cache_defaults_revision = u64::MAX;
-    app.settings.as_mut().unwrap().draft.audio_mpv_cache_back = "6MiB".to_owned();
-    app.settings_persist_text_field(Field::AudioMpvCacheBack);
-    assert_eq!(app.config.audio.mpv.cache_back, "6MiB");
-    assert_eq!(app.config.audio.mpv.cache_defaults_revision, u64::MAX);
 }

@@ -13,23 +13,17 @@ impl Config {
         )
     }
 
-    /// Load config, importing from the old app on first run. Never fails: a missing or
-    /// corrupt file falls back to defaults (+ migration).
+    /// Load config. Never fails: a missing or corrupt file falls back to defaults.
     pub fn load() -> Self {
         let Some(path) = config_path() else {
-            // No config dir on this platform: migrate from the old app but don't persist.
-            let old = old_config_path();
-            let mut cfg = Self::default();
-            if let Some(old) = old {
-                import_old_from(&old, &mut cfg);
-            }
-            return cfg;
+            // No config dir on this platform: use defaults but don't persist.
+            return Self::default();
         };
         Self::load_from(&path)
     }
 
     /// Load from an explicit path (also the test seam). `config.json` is the only
-    /// secret-bearing store (YTM cookie, legacy account data), so a
+    /// secret-bearing store (YTM cookie), so a
     /// present-but-unloadable file is set aside *before* the defaults `save()` below can
     /// overwrite it — matching `safe_fs::load_json_or_default_limited`'s backup-aside policy.
     pub(super) fn load_from(path: &std::path::Path) -> Self {
@@ -144,49 +138,6 @@ pub(super) fn normalize_user_dir(raw: &str) -> Option<PathBuf> {
 
 pub(crate) fn config_path() -> Option<PathBuf> {
     crate::paths::config_dir().map(|d| d.join("config.json"))
-}
-
-pub(super) fn old_config_path() -> Option<PathBuf> {
-    // Never import the original app's config while a config-dir override is active (a non-blank
-    // env override — mirroring `paths::config_dir`'s blank-is-unset rule — or the test sandbox):
-    // tests must not read the developer's real `~/.youtube-music-cli`.
-    let overridden = std::env::var("YTM_CONFIG_DIR").is_ok_and(|v| !v.trim().is_empty());
-    if overridden || cfg!(test) {
-        return None;
-    }
-    directories::BaseDirs::new().map(|d| d.home_dir().join(".youtube-music-cli/config.json"))
-}
-
-/// Pull whatever we can reuse out of the old TypeScript app's config. Favorites,
-/// history and playlists are migrated later when the library view consumes them.
-pub(super) fn import_old_from(path: &std::path::Path, cfg: &mut Config) {
-    // Legacy import: cap the read and refuse a symlink, like every other persisted-state read.
-    let Ok(bytes) = crate::util::safe_fs::read_no_symlink_limited(path, MAX_CONFIG_BYTES) else {
-        return;
-    };
-    let Ok(text) = String::from_utf8(bytes) else {
-        return;
-    };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return;
-    };
-    if let Some(v) = json.get("volume").and_then(serde_json::Value::as_i64) {
-        cfg.volume = v.clamp(0, 100);
-    }
-    if let Some(c) = json
-        .pointer("/youtubeMusic/cookie")
-        .and_then(serde_json::Value::as_str)
-        && !c.is_empty()
-    {
-        cfg.cookie = Some(c.to_owned());
-    }
-    if let Some(d) = json
-        .get("downloadDirectory")
-        .and_then(serde_json::Value::as_str)
-        && !d.is_empty()
-    {
-        cfg.download_dir = Some(PathBuf::from(d));
-    }
 }
 
 /// Turn a Netscape `cookies.txt` body into a `name=value; ...` header, keeping only

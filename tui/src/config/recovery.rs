@@ -1,35 +1,24 @@
-use super::storage::{import_old_from, old_config_path};
 use super::*;
 
 pub(super) fn load_from_path(path: &std::path::Path) -> Config {
-    let old = old_config_path();
-    load_from_path_with_legacy(path, old.as_deref())
-}
-
-pub(super) fn load_from_path_with_legacy(
-    path: &std::path::Path,
-    legacy_path: Option<&std::path::Path>,
-) -> Config {
     let recovery = crate::persist::begin_config_recovery(path);
     let base = recovery.read_base(MAX_CONFIG_BYTES);
-    load_from_path_with_legacy_after_read(recovery, path, legacy_path, base)
+    load_from_path_after_read(recovery, path, base)
 }
 
 #[cfg(test)]
-fn load_from_path_with_legacy_using(
+fn load_from_path_using(
     path: &std::path::Path,
-    legacy_path: Option<&std::path::Path>,
     read: impl FnOnce(&std::path::Path, u64) -> std::io::Result<Vec<u8>>,
 ) -> Config {
     let recovery = crate::persist::begin_config_recovery(path);
     let base = recovery.read_base_with(MAX_CONFIG_BYTES, read);
-    load_from_path_with_legacy_after_read(recovery, path, legacy_path, base)
+    load_from_path_after_read(recovery, path, base)
 }
 
-fn load_from_path_with_legacy_after_read(
+fn load_from_path_after_read(
     recovery: crate::persist::ConfigRecoveryGuard,
     path: &std::path::Path,
-    legacy_path: Option<&std::path::Path>,
     base: std::io::Result<Vec<u8>>,
 ) -> Config {
     let can_persist_default = match base {
@@ -50,9 +39,6 @@ fn load_from_path_with_legacy_after_read(
     };
 
     let mut cfg = Config::default();
-    if let Some(old) = legacy_path {
-        import_old_from(old, &mut cfg);
-    }
     let value = match serde_json::to_value(&cfg) {
         Ok(value) => value,
         Err(error) => {
@@ -75,7 +61,7 @@ fn load_from_path_with_legacy_after_read(
     cfg
 }
 
-/// Replay as raw JSON, then migrate before typed recovery. This preserves unknown keys in both the
+/// Replay as raw JSON before typed recovery. This preserves unknown keys in both the
 /// primary config and a pending sidecar. A replay is cleared only after its effective raw object is
 /// atomically installed; any failed write leaves the old marker/journal available for retry.
 #[derive(Clone, Copy)]
@@ -126,16 +112,14 @@ fn prepare_recovery(
     recovery: crate::persist::ConfigRecoveryGuard,
     base_value: serde_json::Value,
     policy: InstallPolicy,
-    migrate: impl FnOnce(&mut serde_json::Value) -> bool,
 ) -> PreparedConfigRecovery {
-    let mut recovery = recovery.replay(base_value, MAX_CONFIG_BYTES);
+    let recovery = recovery.replay(base_value, MAX_CONFIG_BYTES);
     // The persistence layer validates that a replay is an object before returning it, retaining
     // a rejected scalar/array intent for a future compatible reader.
     let replayed = recovery.has_replayed_candidate();
-    let migrated = migrate(recovery.value_mut());
     let should_install = match policy {
         InstallPolicy::Always => true,
-        InstallPolicy::IfChanged => replayed || migrated,
+        InstallPolicy::IfChanged => replayed,
         InstallPolicy::Forbidden => false,
     };
     PreparedConfigRecovery {
@@ -149,15 +133,7 @@ fn recover_value(
     value: serde_json::Value,
     policy: InstallPolicy,
 ) -> Config {
-    let value = prepare_recovery(
-        recovery,
-        value,
-        policy,
-        super::audio::migrate_cache_defaults_json,
-    )
-    .complete();
-
-    decode_config(value)
+    decode_config(prepare_recovery(recovery, value, policy).complete())
 }
 
 #[cfg(test)]
@@ -167,35 +143,15 @@ fn recover_value_with_writer(
     policy: InstallPolicy,
     write: impl FnOnce(&std::path::Path, &serde_json::Value) -> std::io::Result<()>,
 ) -> Config {
-    recover_value_with_migration_and_writer(
-        recovery,
-        base_value,
-        policy,
-        super::audio::migrate_cache_defaults_json,
-        write,
-    )
-}
-
-#[cfg(test)]
-fn recover_value_with_migration_and_writer(
-    recovery: crate::persist::ConfigRecoveryGuard,
-    base_value: serde_json::Value,
-    policy: InstallPolicy,
-    migrate: impl FnOnce(&mut serde_json::Value) -> bool,
-    write: impl FnOnce(&std::path::Path, &serde_json::Value) -> std::io::Result<()>,
-) -> Config {
-    let value = prepare_recovery(recovery, base_value, policy, migrate).complete_with(write);
-    decode_config(value)
+    decode_config(prepare_recovery(recovery, base_value, policy).complete_with(write))
 }
 
 fn decode_config(value: serde_json::Value) -> Config {
     // Fast path when the schema is current; otherwise keep every field that still fits instead of
     // resetting the whole config. The typed fallback mirrors the raw rule defensively for a value
     // whose marker shape could not be interpreted above.
-    let mut cfg = serde_json::from_value::<Config>(value.clone())
-        .unwrap_or_else(|_| safe_fs::recover_lenient::<Config>(value));
-    cfg.audio.mpv.migrate_cache_defaults();
-    cfg
+    serde_json::from_value::<Config>(value.clone())
+        .unwrap_or_else(|_| safe_fs::recover_lenient::<Config>(value))
 }
 
 #[cfg(test)]
@@ -285,10 +241,6 @@ mod tests {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect()
-    }
-
-    fn migrate_selected_cache(value: &mut serde_json::Value) -> bool {
-        super::super::audio::migrate_cache_defaults_json_to_for_test(value, "16MiB", "4MiB", 1)
     }
 
     fn assert_failed_replay_install_is_retryable(name: &str, visible_before_error: bool) {
@@ -441,7 +393,7 @@ mod tests {
 
         let observed_lock = Arc::new(AtomicBool::new(false));
         let observed_in_reader = Arc::clone(&observed_lock);
-        let loaded = load_from_path_with_legacy_using(&path, None, move |path, max_bytes| {
+        let loaded = load_from_path_using(&path, move |path, max_bytes| {
             observed_in_reader.store(intent_lock_is_held(path), Ordering::SeqCst);
             safe_fs::read_no_symlink_limited(path, max_bytes)
         });
@@ -477,7 +429,7 @@ mod tests {
                     newer.save_to(&writer_path).unwrap();
                 });
             });
-            let loaded = load_from_path_with_legacy_using(&path, None, move |_, _| {
+            let loaded = load_from_path_using(&path, move |_, _| {
                 start_tx.send(()).unwrap();
                 contended_rx.recv_timeout(TEST_SYNC_TIMEOUT).unwrap();
                 read_observation.store(true, Ordering::SeqCst);
@@ -523,8 +475,8 @@ mod tests {
         let (contended_tx, contended_rx) = mpsc::channel();
         let writer_path = path.clone();
         let writer_value = newer.clone();
-        let lock_seen_during_migration = Arc::new(AtomicBool::new(false));
-        let migration_observation = Arc::clone(&lock_seen_during_migration);
+        let contention_seen = Arc::new(AtomicBool::new(false));
+        let contention_observation = Arc::clone(&contention_seen);
         let lock_seen_during_install = Arc::new(AtomicBool::new(false));
         let install_observation = Arc::clone(&lock_seen_during_install);
         let recovered = std::thread::scope(|scope| {
@@ -534,17 +486,14 @@ mod tests {
                     write_pending(&writer_path, &writer_value);
                 });
             });
-            let recovered = recover_value_with_migration_and_writer(
+            let recovered = recover_value_with_writer(
                 crate::persist::begin_config_recovery(&path),
                 base,
                 InstallPolicy::IfChanged,
-                move |_| {
+                move |path, value| {
                     start_tx.send(()).unwrap();
                     contended_rx.recv_timeout(TEST_SYNC_TIMEOUT).unwrap();
-                    migration_observation.store(true, Ordering::SeqCst);
-                    false
-                },
-                move |path, value| {
+                    contention_observation.store(true, Ordering::SeqCst);
                     install_observation.store(intent_lock_is_held(path), Ordering::SeqCst);
                     safe_fs::write_private_atomic_json(path, value)
                 },
@@ -553,7 +502,7 @@ mod tests {
             recovered
         });
 
-        assert!(lock_seen_during_migration.load(Ordering::SeqCst));
+        assert!(contention_seen.load(Ordering::SeqCst));
         assert!(lock_seen_during_install.load(Ordering::SeqCst));
         assert_eq!(recovered.volume, 73);
         let disk: serde_json::Value =
@@ -636,62 +585,6 @@ mod tests {
         assert_eq!(installed, pending);
         assert!(!journal_path(&path).exists());
         assert!(!sidecar.exists());
-
-        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
-    }
-
-    #[test]
-    fn failed_simulated_future_migration_leaves_the_unmarked_source_retryable() {
-        let path = temp_path("migration-write-failure");
-        let mut base = serde_json::to_value(Config::default()).unwrap();
-        base["audio"]["mpv"]
-            .as_object_mut()
-            .unwrap()
-            .remove("_cache_defaults_revision");
-        base["unknown_primary"] = serde_json::json!({"keep": [1, 2, 3]});
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        safe_fs::write_private_atomic_json(&path, &base).unwrap();
-
-        let recovered = recover_value_with_migration_and_writer(
-            crate::persist::begin_config_recovery(&path),
-            base.clone(),
-            InstallPolicy::IfChanged,
-            migrate_selected_cache,
-            |_, _| Err(std::io::Error::other("injected migration failure")),
-        );
-        assert_eq!(recovered.audio.mpv.cache_defaults_revision, 1);
-        assert_eq!(recovered.audio.mpv.cache_forward, "16MiB");
-        assert_eq!(recovered.audio.mpv.cache_back, "4MiB");
-        let disk: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert!(
-            disk["audio"]["mpv"]
-                .get("_cache_defaults_revision")
-                .is_none()
-        );
-
-        assert_eq!(disk["audio"]["mpv"]["cache_forward"], "32MiB");
-        assert_eq!(disk["audio"]["mpv"]["cache_back"], "8MiB");
-
-        let recovered = recover_value_with_migration_and_writer(
-            crate::persist::begin_config_recovery(&path),
-            disk,
-            InstallPolicy::IfChanged,
-            migrate_selected_cache,
-            safe_fs::write_private_atomic_json,
-        );
-        assert_eq!(recovered.audio.mpv.cache_defaults_revision, 1);
-        assert_eq!(recovered.audio.mpv.cache_forward, "16MiB");
-        assert_eq!(recovered.audio.mpv.cache_back, "4MiB");
-        let installed: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(installed["audio"]["mpv"]["_cache_defaults_revision"], 1);
-        assert_eq!(installed["audio"]["mpv"]["cache_forward"], "16MiB");
-        assert_eq!(installed["audio"]["mpv"]["cache_back"], "4MiB");
-        assert_eq!(
-            installed["unknown_primary"],
-            serde_json::json!({"keep": [1, 2, 3]})
-        );
 
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }

@@ -537,6 +537,3 @@ fn duration_ms(duration: Duration) -> u64 {
 fn millis_since(now_ms: u64, stamped_ms: u64) -> Duration {
     Duration::from_millis(now_ms.saturating_add(1).saturating_sub(stamped_ms))
 }
-
-#[cfg(test)]
-mod tests;

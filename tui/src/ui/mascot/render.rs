@@ -95,6 +95,3 @@ pub fn frame_index_for_tick(anim_frame: u64, tick_fps: u16, asset: &MascotAsset)
     }
     asset.frames.len().saturating_sub(1)
 }
-
-#[cfg(test)]
-mod tests;

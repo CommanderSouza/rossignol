@@ -286,12 +286,6 @@ impl TranscriptLineBuilder {
     }
 }
 
-#[cfg(test)]
-fn build_transcript_lines(app: &App, width: usize) -> Vec<TranscriptLine> {
-    let thinking = transcript_thinking_text(app);
-    build_transcript_lines_with_thinking(app, width, thinking.as_deref())
-}
-
 fn build_transcript_lines_with_thinking(
     app: &App,
     width: usize,

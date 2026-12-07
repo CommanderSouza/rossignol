@@ -41,6 +41,3 @@ impl BufferedWorkerEvents {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

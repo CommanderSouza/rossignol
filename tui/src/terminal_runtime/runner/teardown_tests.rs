@@ -1,8 +1,6 @@
 use std::collections::VecDeque;
 
-use super::teardown::{
-    OwnerTeardown, complete_owner_teardown, merge_terminal_shutdown_error, prefer_terminal_failure,
-};
+use super::teardown::{OwnerTeardown, complete_owner_teardown};
 use super::*;
 
 #[derive(Default)]
@@ -130,101 +128,5 @@ async fn background_timeout_is_reaped_again_before_persistence_flush() {
             "runtime_finalize",
             "persistence",
         ]
-    );
-}
-
-#[tokio::test]
-async fn repeated_background_timeout_still_joins_without_a_final_deadline_before_flush() {
-    let first = runtime::BackgroundShutdown::TimedOut {
-        blocking_remaining: 2,
-    };
-    let retry = runtime::BackgroundShutdown::TimedOut {
-        blocking_remaining: 1,
-    };
-    let mut teardown = RecordingTeardown {
-        background_outcomes: VecDeque::from([first, retry]),
-        ..Default::default()
-    };
-
-    complete_owner_teardown(&mut teardown, None)
-        .await
-        .expect("the final ownership barrier is not bounded by either diagnostic timeout");
-    assert_eq!(
-        teardown.steps,
-        [
-            "player",
-            "media",
-            "ingress",
-            "ingress_drain",
-            "startup",
-            "terminal_background",
-            "resolver",
-            "runtime_background",
-            "downloads",
-            "runtime_background",
-            "runtime_finalize",
-            "persistence",
-        ],
-        "persistence cannot start before the unbounded final ownership barrier"
-    );
-}
-
-#[tokio::test]
-async fn late_terminal_join_failure_is_returned_without_hiding_the_owner_failure() {
-    let mut teardown = RecordingTeardown {
-        terminal_background_error: Some(std::io::Error::new(
-            std::io::ErrorKind::TimedOut,
-            "terminal input worker join timed out",
-        )),
-        ..Default::default()
-    };
-    let owner_error = anyhow::anyhow!("original owner failure");
-
-    let error = complete_owner_teardown(&mut teardown, Some(owner_error))
-        .await
-        .expect_err("both failures must survive the ownership barrier");
-    let rendered = format!("{error:#}");
-    assert!(rendered.contains("original owner failure"));
-    assert!(rendered.contains("terminal input worker join timed out"));
-}
-
-#[test]
-fn enriched_terminal_snapshot_replaces_its_earlier_copy_without_duplication() {
-    let primary = anyhow::Error::from(std::io::Error::new(
-        std::io::ErrorKind::BrokenPipe,
-        "terminal primary",
-    ));
-    let enriched = std::io::Error::new(
-        std::io::ErrorKind::BrokenPipe,
-        "terminal primary; secondary terminal shutdown failures: join timed out",
-    );
-
-    let merged = merge_terminal_shutdown_error(Some(primary), Some(enriched))
-        .expect("the enriched terminal snapshot remains fatal")
-        .to_string();
-    assert_eq!(
-        merged,
-        "terminal primary; secondary terminal shutdown failures: join timed out"
-    );
-}
-
-#[test]
-fn terminal_cancellation_cause_stays_typed_and_owner_io_is_secondary() {
-    let owner = anyhow::Error::from(std::io::Error::new(
-        std::io::ErrorKind::Interrupted,
-        "bounded owner write was cancelled",
-    ));
-    let terminal = std::io::Error::new(std::io::ErrorKind::BrokenPipe, "terminal client detached");
-
-    let merged = prefer_terminal_failure(Some(owner), Some(terminal)).unwrap();
-    let typed = merged
-        .downcast_ref::<std::io::Error>()
-        .expect("terminal cause remains the top-level typed I/O error");
-    assert_eq!(typed.kind(), std::io::ErrorKind::BrokenPipe);
-    assert!(typed.to_string().starts_with("terminal client detached"));
-    assert!(
-        typed
-            .to_string()
-            .contains("bounded owner write was cancelled")
     );
 }

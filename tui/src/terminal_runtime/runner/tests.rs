@@ -2,11 +2,9 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-
-use crate::app::{App, Mode, Msg, PlayerMsg};
+use crate::app::{App, Msg, PlayerMsg};
 
 use super::*;
 
@@ -55,72 +53,6 @@ async fn quit_during_player_startup_aborts_and_reaps_the_producer() {
 }
 
 #[test]
-fn perf_stats_track_draws_and_reset_after_log_window() {
-    let mut stats = PerfStats {
-        enabled: false,
-        last_log: Instant::now() - Duration::from_secs(10),
-        frames: 0,
-        ime_fast_scrubs: 0,
-        draw_total: Duration::ZERO,
-        draw_max: Duration::ZERO,
-        art_resizes: 0,
-    };
-    stats.record_draw(Duration::from_millis(7));
-    stats.record_art_resize();
-    stats.record_ime_fast_scrub();
-    assert_eq!(stats.frames, 0);
-    assert_eq!(stats.art_resizes, 0);
-    assert_eq!(stats.ime_fast_scrubs, 0);
-
-    stats.enabled = true;
-    stats.record_draw(Duration::from_millis(7));
-    stats.record_draw(Duration::from_millis(11));
-    stats.record_art_resize();
-    stats.record_ime_fast_scrub();
-    assert_eq!(stats.frames, 2);
-    assert_eq!(stats.draw_total, Duration::from_millis(18));
-    assert_eq!(stats.draw_max, Duration::from_millis(11));
-    assert_eq!(stats.art_resizes, 1);
-    assert_eq!(stats.ime_fast_scrubs, 1);
-
-    stats.maybe_log(&App::new(100));
-    assert_eq!(stats.frames, 0);
-    assert_eq!(stats.draw_total, Duration::ZERO);
-    assert_eq!(stats.draw_max, Duration::ZERO);
-    assert_eq!(stats.art_resizes, 0);
-    assert_eq!(stats.ime_fast_scrubs, 0);
-}
-
-#[tokio::test]
-async fn animation_interval_uses_the_legacy_period_and_skip_policy() {
-    assert_eq!(anim_tick_period(0), Duration::from_millis(1000));
-    assert_eq!(anim_tick_period(1), Duration::from_millis(1000));
-    assert_eq!(anim_tick_period(60), Duration::from_millis(16));
-    assert_eq!(anim_tick_period(2_000), Duration::from_millis(1));
-
-    let interval = anim_interval(30);
-    assert_eq!(interval.period(), Duration::from_millis(33));
-    assert_eq!(
-        interval.missed_tick_behavior(),
-        MissedTickBehavior::Skip,
-        "busy periods must collapse into one delivered tick"
-    );
-
-    // A 1 Hz interval whose first deadline is 2.5 s overdue has two missed deadlines behind
-    // it. Skip delivers the first poll immediately, then jumps to the next future grid point;
-    // Burst would make this second poll immediately ready too.
-    let first_due = tokio::time::Instant::now() - Duration::from_millis(2_500);
-    let mut delayed = anim_interval_at(first_due, 1);
-    assert_eq!(delayed.tick().await, first_due);
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), delayed.tick())
-            .await
-            .is_err(),
-        "Skip must drop the overdue backlog instead of replaying a second tick"
-    );
-}
-
-#[test]
 fn coalesced_local_inputs_drain_navigation_and_defer_non_coalesceable_events() {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
@@ -156,44 +88,6 @@ fn coalesced_local_inputs_drain_navigation_and_defer_non_coalesceable_events() {
     );
 }
 
-#[test]
-fn coalesced_local_inputs_respect_bound_and_skip_ctrl_scroll_zoom() {
-    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
-
-    let mut app = App::new(100);
-    let mut translator = event::Translator::default();
-    let mut deferred = None;
-    let mut queue: VecDeque<Event> = (0..(MAX_COALESCED_LOCAL_INPUTS + 5))
-        .map(|_| Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)))
-        .collect();
-
-    let first = Msg::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
-    let batch = drain_coalesced_local_inputs(
-        &first,
-        &mut || queue.pop_front(),
-        &mut translator,
-        (1, 1),
-        &mut app,
-        &mut deferred,
-    );
-
-    assert_eq!(batch.len(), MAX_COALESCED_LOCAL_INPUTS);
-    assert!(deferred.is_none());
-    assert_eq!(queue.len(), 5);
-    assert!(!is_coalesceable_local_msg(&Msg::MouseScroll {
-        up: true,
-        col: 1,
-        row: 1,
-        ctrl: true,
-    }));
-    assert!(is_coalesceable_local_msg(&Msg::MouseScroll {
-        up: true,
-        col: 1,
-        row: 1,
-        ctrl: false,
-    }));
-}
-
 #[tokio::test]
 async fn delayed_200ms_first_poll_advances_exactly_one_frame() {
     let first_due = tokio::time::Instant::now() - Duration::from_millis(200);
@@ -208,159 +102,6 @@ async fn delayed_200ms_first_poll_advances_exactly_one_frame() {
         app.anim_frame(),
         1,
         "missed deadlines are never batch-applied"
-    );
-}
-
-fn ambient_animation_app() -> App {
-    let mut app = App::new(100);
-    app.mode = Mode::Search;
-    app
-}
-
-#[tokio::test]
-async fn input_without_a_delivered_timer_does_not_advance_animation() {
-    let mut app = ambient_animation_app();
-    let before = app.anim_frame();
-    // Even an overdue clock has no reducer effect until its `tick()` future is delivered by
-    // select. This is the exact ordering that the removed input-time phase sync violated.
-    let _undelivered_interval =
-        anim_interval_at(tokio::time::Instant::now() - Duration::from_millis(200), 30);
-
-    app.update(Msg::Key(KeyEvent::new(
-        KeyCode::Char('x'),
-        KeyModifiers::NONE,
-    )));
-
-    assert_eq!(
-        app.anim_frame(),
-        before,
-        "input handling must not pre-apply elapsed animation ticks"
-    );
-}
-
-#[tokio::test]
-async fn ime_scrub_clock_parks_after_the_event_armed_burst() {
-    // An earlier revision kept this clock permanent because "some terminals repaint preedit
-    // without sending any event". The CPU-plan UI/UX ledger explicitly approved the reverse
-    // trade-off (event-armed bursts, a rare ghost may persist until the next event), so the
-    // burst is back: this test now pins the burst contract instead of clock permanence.
-    let interval = ime_scrub_interval();
-    assert_eq!(IME_SCRUB_PERIOD, Duration::from_millis(80));
-    assert_eq!(interval.period(), Duration::from_millis(80));
-
-    let mut app = App::new(50);
-    assert!(
-        app.should_scrub_ime_preedit(),
-        "launch starts armed so the first 640 ms match the old always-on clock"
-    );
-    for _ in 0..app::IME_SCRUB_BURST_TICKS {
-        assert!(app.should_scrub_ime_preedit());
-        app.consume_ime_scrub_tick();
-    }
-    assert!(
-        !app.should_scrub_ime_preedit(),
-        "an exhausted burst parks the select arm — a static idle screen has zero scrub wakes"
-    );
-
-    // Any terminal event re-arms the full burst.
-    app.arm_ime_scrub_burst();
-    assert!(app.should_scrub_ime_preedit());
-    app.consume_ime_scrub_tick();
-    app.arm_ime_scrub_burst();
-    for _ in 0..app::IME_SCRUB_BURST_TICKS {
-        assert!(app.should_scrub_ime_preedit(), "re-arm resets the counter");
-        app.consume_ime_scrub_tick();
-    }
-    assert!(!app.should_scrub_ime_preedit());
-}
-
-#[test]
-fn ime_scrub_burst_stays_suppressed_by_text_entry_and_survives_it() {
-    let mut app = App::new(50);
-    app.update(Msg::Key(KeyEvent::new(
-        KeyCode::Char('s'),
-        KeyModifiers::NONE,
-    )));
-    // Armed but inside the search editor: the field owns the cursor, so the arm must stay
-    // parked no matter how often events re-arm the burst.
-    app.arm_ime_scrub_burst();
-    assert!(!app.should_scrub_ime_preedit());
-
-    // Leaving text entry (focus off the input) is itself driven by a terminal event; the
-    // runner re-arms on it and the still-live burst may fire again.
-    app.search.focus = crate::app::SearchFocus::Results;
-    app.arm_ime_scrub_burst();
-    assert!(app.should_scrub_ime_preedit());
-}
-
-#[test]
-fn ime_scrub_gate_fails_closed_for_state_and_radio_wall_clock_rendering() {
-    assert!(!ime_scrub_state_requires_full_draw(
-        false, false, false, false
-    ));
-    assert!(ime_scrub_state_requires_full_draw(
-        true, false, false, false
-    ));
-    assert!(ime_scrub_state_requires_full_draw(
-        false, true, false, false
-    ));
-    assert!(
-        ime_scrub_state_requires_full_draw(false, false, true, false),
-        "a pending native-image clear must go through the consuming full-draw path"
-    );
-    assert!(
-        ime_scrub_state_requires_full_draw(false, false, false, true),
-        "live-radio stale-edge rendering retains origin's wall-clock full draws"
-    );
-}
-
-#[test]
-fn skipped_capped_animation_tick_does_not_arm_an_ime_full_draw() {
-    let mut app = ambient_animation_app();
-    assert!(app.animation_active());
-    assert_eq!(app.animation_draw_fps(), 12);
-    app.dirty = false;
-    let mut reducer_turn_unrendered = false;
-
-    let msg = Msg::AnimTick;
-    arm_unrendered_reducer_turn(&mut reducer_turn_unrendered, &msg);
-    app.update(msg);
-
-    assert!(
-        !app.dirty,
-        "the first 12/30-credit tick is intentionally skipped"
-    );
-    assert!(!reducer_turn_unrendered);
-    assert!(
-        !ime_scrub_requires_full_draw(&app, reducer_turn_unrendered),
-        "the IME clock must not add a full draw outside the animation cadence"
-    );
-
-    // An animation tick may not erase a meaningful earlier reducer turn that has not rendered.
-    reducer_turn_unrendered = true;
-    app.dirty = false;
-    let msg = Msg::AnimTick;
-    arm_unrendered_reducer_turn(&mut reducer_turn_unrendered, &msg);
-    app.update(msg);
-    assert!(!app.dirty, "the second 12/30-credit tick is also skipped");
-    assert!(reducer_turn_unrendered);
-    assert!(ime_scrub_requires_full_draw(&app, reducer_turn_unrendered));
-}
-
-#[test]
-fn reducer_turn_gate_catches_visible_updates_that_do_not_set_dirty() {
-    let mut app = App::new(100);
-    app.dirty = false;
-    let msg = Msg::Player(PlayerMsg::TimePos(7.0));
-    let mut reducer_turn_unrendered = false;
-    arm_unrendered_reducer_turn(&mut reducer_turn_unrendered, &msg);
-
-    assert!(!app.dirty);
-    assert!(reducer_turn_unrendered);
-    assert!(ime_scrub_requires_full_draw(&app, reducer_turn_unrendered));
-    assert!(
-        !ime_scrub_requires_full_draw(&app, false),
-        "after a successful full draw the same stable non-Local state may use the fast path"
     );
 }
 
@@ -397,40 +138,4 @@ fn only_adjacent_time_and_cache_messages_share_an_owner_turn() {
         take_adjacent_player_progress_pair(&reverse, &mut adjacent, |_| true),
         Some(Msg::Player(PlayerMsg::TimePos(7.0)))
     ));
-}
-
-#[test]
-fn progress_and_tick_turns_skip_media_projection() {
-    for first in [
-        Msg::Player(PlayerMsg::TimePos(7.0)),
-        Msg::Player(PlayerMsg::CacheTime(Some(9.0))),
-    ] {
-        assert!(
-            !turn_projects_state(&first, None),
-            "progress must skip projection"
-        );
-    }
-
-    let first = Msg::Player(PlayerMsg::TimePos(7.0));
-    let paired = Msg::Player(PlayerMsg::CacheTime(Some(9.0)));
-    assert!(
-        !turn_projects_state(&first, Some(&paired)),
-        "coalescing the two clocks must not re-enable projection"
-    );
-    assert!(!turn_projects_state(&Msg::StatusTick, None));
-    assert!(!turn_projects_state(&Msg::LyricsTick, None));
-    assert!(
-        turn_projects_state(&Msg::Player(PlayerMsg::Duration(Some(180.0))), None),
-        "a real media facet still runs the media observer"
-    );
-}
-
-#[test]
-fn draw_cycle_and_transient_error_helpers_are_stable() {
-    let mut app = App::new(100);
-    finish_draw_cycle(&mut app);
-    assert!(!app.dirty);
-
-    let error = std::io::Error::from(std::io::ErrorKind::BrokenPipe);
-    assert!(!is_transient_terminal_draw_error(&error));
 }

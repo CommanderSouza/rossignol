@@ -635,12 +635,6 @@ fn enable_win32_keyboard_unix(output: &mut terminal_io::TerminalWriter) -> bool 
     output.flush().is_ok()
 }
 
-#[cfg(test)]
-fn write_win32_input_sequence(output: &mut impl Write, sequence: &[u8]) -> io::Result<()> {
-    output.write_all(sequence)?;
-    output.flush()
-}
-
 fn disable_keyboard_input_with(active: &AtomicU8, output: &mut impl Write) -> io::Result<()> {
     let (protocol, cleaning) = loop {
         let protocol = active.load(Ordering::Acquire);

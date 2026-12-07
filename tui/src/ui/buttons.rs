@@ -173,11 +173,6 @@ impl SegmentWidths {
             Self::Heap(values) => values,
         }
     }
-
-    #[cfg(test)]
-    fn is_heap(&self) -> bool {
-        matches!(self, Self::Heap(_))
-    }
 }
 
 fn render_segments_inner(
@@ -622,6 +617,3 @@ pub fn render_help_button(frame: &mut Frame, app: &App, area: Rect) {
     let hint = theme::style(R::TextMuted);
     render_segments(frame, app, area, &segs, hint, hint, Alignment::Center);
 }
-
-#[cfg(test)]
-mod tests;

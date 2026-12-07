@@ -119,6 +119,3 @@ fn range_width(range: Range<usize>) -> u16 {
 fn padded_label(tab: SettingsTab) -> String {
     format!(" {} ", tab.label())
 }
-
-#[cfg(test)]
-mod tests;

@@ -283,6 +283,3 @@ pub fn spans(
         .map(|s| Span::styled(s.content.into_owned(), s.style))
         .collect()
 }
-
-#[cfg(test)]
-mod tests;

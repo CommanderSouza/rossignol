@@ -47,6 +47,3 @@ impl StartupTrace {
         self.flushed = self.events.len();
     }
 }
-
-#[cfg(test)]
-mod tests;

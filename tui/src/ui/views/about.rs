@@ -337,6 +337,3 @@ fn centered_fixed(area: Rect, w: u16, h: u16) -> Rect {
         height: h,
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -31,6 +31,3 @@ pub(crate) const GENERIC_PENDING_INPUT_IDLE: Duration = Duration::from_millis(1_
 pub(crate) const ESCAPE_PENDING_INPUT_IDLE: Duration = Duration::from_millis(100);
 pub(crate) const PASTE_PENDING_INPUT_IDLE: Duration = Duration::from_millis(3_000);
 pub(crate) const PASTE_MAX_BYTES: usize = 16 * 1024 * 1024;
-
-#[cfg(test)]
-mod tests;

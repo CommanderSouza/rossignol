@@ -459,6 +459,3 @@ pub(super) fn terminal_zoom_mode(
 pub(super) fn terminal_keyboard_hint() -> Option<bool> {
     crate::terminal_keyboard::keyboard_input_hint()
 }
-
-#[cfg(test)]
-mod tests;

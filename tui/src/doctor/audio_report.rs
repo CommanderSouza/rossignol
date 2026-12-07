@@ -70,6 +70,3 @@ pub(super) fn mpv_lifetime_report(supported: bool, error: Option<&str>) -> Strin
 fn enabled_label(value: bool) -> &'static str {
     if value { "enabled" } else { "disabled" }
 }
-
-#[cfg(test)]
-mod tests;

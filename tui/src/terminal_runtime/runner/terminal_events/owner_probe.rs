@@ -138,24 +138,6 @@ impl TerminalOwnerProbe {
         }
     }
 
-    #[cfg(test)]
-    fn check_layers_with<F>(&self, timeout: Duration, check: F) -> io::Result<()>
-    where
-        F: Fn(&TerminalOwnerLayer, Instant) -> io::Result<()> + Sync,
-    {
-        match self {
-            Self::Direct => return Ok(()),
-            Self::Unsupported { reason } => {
-                return Err(io::Error::new(io::ErrorKind::Unsupported, reason.clone()));
-            }
-            Self::Layers(_) => {}
-        }
-        for result in self.collect_layers_with(timeout, check) {
-            result?;
-        }
-        Ok(())
-    }
-
     fn collect_layers_with<F>(&self, timeout: Duration, check: F) -> Vec<io::Result<()>>
     where
         F: Fn(&TerminalOwnerLayer, Instant) -> io::Result<()> + Sync,

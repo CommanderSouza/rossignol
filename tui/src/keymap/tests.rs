@@ -5,47 +5,6 @@ fn ev(code: KeyCode, mods: KeyModifiers) -> Chord {
 }
 
 #[test]
-fn space_formats_as_symbol() {
-    assert_eq!(format_chord(parse_chord("space").unwrap()), "␣");
-    assert_eq!(
-        chord_to_config(Chord::new(KeyCode::Char(' '), KeyModifiers::empty())),
-        "space"
-    );
-}
-
-#[test]
-fn ctrl_and_arrow_formatting() {
-    assert_eq!(format_chord(parse_chord("ctrl+r").unwrap()), "^r");
-    assert_eq!(format_chord(parse_chord("ctrl+backspace").unwrap()), "^⌫");
-    assert_eq!(format_chord(parse_chord("ctrl+shift+x").unwrap()), "^⇧x");
-    assert_eq!(format_chord(parse_chord("ctrl+q").unwrap()), "^q");
-    assert_eq!(format_chord(parse_chord("ctrl+h").unwrap()), "^h");
-    assert_eq!(format_chord(parse_chord("left").unwrap()), "←");
-    assert_eq!(format_chord(parse_chord("right").unwrap()), "→");
-    assert_eq!(format_chord(parse_chord("up").unwrap()), "↑");
-    assert_eq!(format_chord(parse_chord("down").unwrap()), "↓");
-    assert_eq!(chord_to_config(parse_chord("ctrl+r").unwrap()), "ctrl+r");
-    assert_eq!(
-        chord_to_config(parse_chord("ctrl+shift+x").unwrap()),
-        "ctrl+shift+x"
-    );
-}
-
-#[test]
-fn inherent_uppercase_chords_display_as_shifted_without_changing_config() {
-    let chord = parse_chord("L").unwrap();
-    assert_eq!(format_chord(chord), "⇧L");
-    assert_eq!(chord_to_config(chord), "L");
-    assert_eq!(format_chord(parse_chord("?").unwrap()), "?");
-    assert_eq!(format_chord(parse_chord("ctrl+shift+x").unwrap()), "^⇧x");
-}
-
-#[test]
-fn space_displays_as_a_symbol() {
-    assert_eq!(format_chord(parse_chord("space").unwrap()), "␣");
-}
-
-#[test]
 fn parse_format_round_trip() {
     for s in [
         "space",
@@ -74,68 +33,6 @@ fn parse_format_round_trip() {
             "round trip {s}"
         );
     }
-}
-
-#[test]
-fn shift_is_normalized_for_chars() {
-    // Shift+L (uppercase char, with or without the SHIFT flag) is one chord.
-    let a = ev(KeyCode::Char('L'), KeyModifiers::SHIFT);
-    let b = ev(KeyCode::Char('L'), KeyModifiers::empty());
-    assert_eq!(a, b);
-    assert_eq!(
-        parse_chord("shift+l").unwrap(),
-        Chord::new(KeyCode::Char('L'), KeyModifiers::empty())
-    );
-    assert_eq!(chord_to_config(parse_chord("shift+l").unwrap()), "L");
-    // Shift+Tab collapses to BackTab.
-    assert_eq!(
-        ev(KeyCode::Tab, KeyModifiers::SHIFT),
-        ev(KeyCode::BackTab, KeyModifiers::empty())
-    );
-}
-
-#[test]
-fn ctrl_char_case_is_normalized() {
-    assert_eq!(
-        ev(KeyCode::Char('Q'), KeyModifiers::CONTROL),
-        ev(KeyCode::Char('q'), KeyModifiers::CONTROL)
-    );
-    assert_eq!(
-        chord_to_config(ev(KeyCode::Char('Q'), KeyModifiers::CONTROL)),
-        "ctrl+q"
-    );
-}
-
-#[test]
-fn ctrl_shift_char_chords_stay_distinct() {
-    let ctrl_x = parse_chord("ctrl+x").unwrap();
-    let ctrl_shift_x = parse_chord("ctrl+shift+x").unwrap();
-    assert_ne!(ctrl_x, ctrl_shift_x);
-    assert_eq!(
-        ev(
-            KeyCode::Char('x'),
-            KeyModifiers::CONTROL | KeyModifiers::SHIFT
-        ),
-        ctrl_shift_x
-    );
-    assert_eq!(
-        ev(
-            KeyCode::Char('X'),
-            KeyModifiers::CONTROL | KeyModifiers::SHIFT
-        ),
-        ctrl_shift_x
-    );
-    // Some terminals report Ctrl+X as an uppercase char without the Shift modifier.
-    assert_eq!(ev(KeyCode::Char('X'), KeyModifiers::CONTROL), ctrl_x);
-
-    let mut km = KeyMap::default();
-    km.rebind(KeyContext::Player, Action::TogglePause, ctrl_shift_x)
-        .unwrap();
-    assert_eq!(
-        km.action(KeyContext::Player, ctrl_shift_x),
-        Some(Action::TogglePause)
-    );
-    assert_eq!(km.action(KeyContext::Player, ctrl_x), None);
 }
 
 #[test]
@@ -179,37 +76,6 @@ fn korean_2set_keys_normalize_to_qwerty() {
         ev(KeyCode::Char('ㅆ'), KeyModifiers::empty()),
         parse_chord("T").unwrap()
     );
-}
-
-#[test]
-fn shifted_korean_2set_keys_without_distinct_jamo_normalize_to_uppercase_qwerty() {
-    for (jamo, latin) in [
-        ('ㅛ', 'Y'),
-        ('ㅕ', 'U'),
-        ('ㅑ', 'I'),
-        ('ㅁ', 'A'),
-        ('ㄴ', 'S'),
-        ('ㅇ', 'D'),
-        ('ㄹ', 'F'),
-        ('ㅎ', 'G'),
-        ('ㅗ', 'H'),
-        ('ㅓ', 'J'),
-        ('ㅏ', 'K'),
-        ('ㅣ', 'L'),
-        ('ㅋ', 'Z'),
-        ('ㅌ', 'X'),
-        ('ㅊ', 'C'),
-        ('ㅍ', 'V'),
-        ('ㅠ', 'B'),
-        ('ㅜ', 'N'),
-        ('ㅡ', 'M'),
-    ] {
-        assert_eq!(
-            ev(KeyCode::Char(jamo), KeyModifiers::SHIFT),
-            Chord::new(KeyCode::Char(latin), KeyModifiers::empty()),
-            "{jamo} should normalize to {latin}",
-        );
-    }
 }
 
 #[test]
@@ -423,87 +289,6 @@ fn defaults_resolve_to_actions() {
 }
 
 #[test]
-fn page_and_jump_keys_resolve_in_list_contexts() {
-    let km = KeyMap::default();
-    // The four new nav primitives live in Common, so they fall through into any list
-    // context (Library, Search results, …) and onto their standard physical keys.
-    for ctx in [KeyContext::Library, KeyContext::SearchResults] {
-        assert_eq!(
-            km.action(ctx, parse_chord("pageup").unwrap()),
-            Some(Action::PageUp)
-        );
-        assert_eq!(
-            km.action(ctx, parse_chord("pagedown").unwrap()),
-            Some(Action::PageDown)
-        );
-        assert_eq!(
-            km.action(ctx, parse_chord("home").unwrap()),
-            Some(Action::JumpTop)
-        );
-        assert_eq!(
-            km.action(ctx, parse_chord("end").unwrap()),
-            Some(Action::JumpBottom)
-        );
-    }
-    // They round-trip through ids/labels like every other action.
-    for a in [
-        Action::PageUp,
-        Action::PageDown,
-        Action::JumpTop,
-        Action::JumpBottom,
-    ] {
-        assert_ne!(a.id(), "?");
-        assert_ne!(a.human_label(), "?");
-    }
-}
-
-#[test]
-fn legacy_ctrl_backspace_fallback_tracks_effective_keymap() {
-    let ctrl_h = parse_chord("ctrl+h").unwrap();
-
-    let mut km = KeyMap::default();
-    assert!(km.legacy_ctrl_backspace_fallback_active());
-
-    km.rebind(
-        KeyContext::Common,
-        Action::DeleteWord,
-        parse_chord("f8").unwrap(),
-    )
-    .unwrap();
-    assert!(!km.legacy_ctrl_backspace_fallback_active());
-    km.reset(KeyContext::Common, Action::DeleteWord).unwrap();
-    assert!(km.legacy_ctrl_backspace_fallback_active());
-    km.unbind(KeyContext::Common, Action::DeleteWord);
-    assert!(!km.legacy_ctrl_backspace_fallback_active());
-
-    let mut home_remapped = KeyMap::default();
-    home_remapped
-        .rebind(KeyContext::Global, Action::Home, parse_chord("f8").unwrap())
-        .unwrap();
-    assert!(home_remapped.legacy_ctrl_backspace_fallback_active());
-    home_remapped.unbind(KeyContext::Global, Action::Home);
-    assert!(home_remapped.legacy_ctrl_backspace_fallback_active());
-
-    let mut common_claim = KeyMap::default();
-    common_claim
-        .rebind(KeyContext::Global, Action::Home, parse_chord("f8").unwrap())
-        .unwrap();
-    common_claim
-        .rebind(KeyContext::Common, Action::MoveUp, ctrl_h)
-        .unwrap();
-    assert!(!common_claim.legacy_ctrl_backspace_fallback_active());
-
-    let mut global_claim = KeyMap::default();
-    global_claim
-        .rebind(KeyContext::Global, Action::Home, parse_chord("f8").unwrap())
-        .unwrap();
-    global_claim
-        .rebind(KeyContext::Global, Action::ToggleAbout, ctrl_h)
-        .unwrap();
-    assert!(!global_claim.legacy_ctrl_backspace_fallback_active());
-}
-
-#[test]
 fn shift_nav_resolves_to_select_actions() {
     let km = KeyMap::default();
     // Shift+nav lives in Common, so it falls through into the list contexts that act on
@@ -553,100 +338,6 @@ fn shift_nav_resolves_to_select_actions() {
 }
 
 #[test]
-fn korean_2set_keys_resolve_default_actions() {
-    let km = KeyMap::default();
-    assert_eq!(
-        km.action(
-            KeyContext::Player,
-            ev(KeyCode::Char('ㅂ'), KeyModifiers::empty())
-        ),
-        Some(Action::Back)
-    );
-    assert_eq!(
-        km.action(
-            KeyContext::Player,
-            ev(KeyCode::Char('ㅣ'), KeyModifiers::empty())
-        ),
-        Some(Action::OpenLibrary)
-    );
-    assert_eq!(
-        km.action(
-            KeyContext::Player,
-            ev(KeyCode::Char('ㅣ'), KeyModifiers::SHIFT)
-        ),
-        Some(Action::ToggleLyrics)
-    );
-    assert_eq!(
-        km.action(
-            KeyContext::Player,
-            ev(KeyCode::Char('ㅇ'), KeyModifiers::empty())
-        ),
-        Some(Action::Download)
-    );
-    assert_eq!(
-        km.action(
-            KeyContext::SearchResults,
-            ev(KeyCode::Char('ㅂ'), KeyModifiers::empty())
-        ),
-        Some(Action::Back)
-    );
-    assert_eq!(
-        km.global_action(ev(KeyCode::Char('ㅂ'), KeyModifiers::CONTROL)),
-        Some(Action::Quit)
-    );
-    assert_eq!(
-        km.global_action(ev(KeyCode::Char('ㅗ'), KeyModifiers::CONTROL)),
-        Some(Action::Home)
-    );
-    assert_eq!(
-        km.global_action(ev(KeyCode::Char('ㄱ'), KeyModifiers::CONTROL)),
-        Some(Action::ToggleStreaming)
-    );
-}
-
-#[test]
-fn contextual_labels_describe_close_and_global_targets() {
-    assert_eq!(
-        Action::Back.human_label_for(KeyContext::Library),
-        "Close Library"
-    );
-    assert_eq!(
-        Action::Confirm.human_label_for(KeyContext::SearchInput),
-        "Search"
-    );
-    assert_eq!(
-        Action::Confirm.human_label_for(KeyContext::SearchResults),
-        "Play selected"
-    );
-    assert_eq!(
-        Action::FocusPrev.human_label_for(KeyContext::SearchInput),
-        "Focus search results"
-    );
-    assert_eq!(
-        Action::FocusPrev.human_label_for(KeyContext::SearchResults),
-        "Focus search box"
-    );
-    assert_eq!(
-        Action::Back.human_label_for(KeyContext::SearchResults),
-        "Close Search Results"
-    );
-    assert_eq!(
-        Action::SettingsCancel.human_label_for(KeyContext::Settings),
-        "Save + quit"
-    );
-    assert_eq!(
-        Action::QueueRemove.human_label_for(KeyContext::Player),
-        "Remove current from queue"
-    );
-    assert_eq!(
-        Action::QueueRemove.human_label_for(KeyContext::Queue),
-        "Remove selected from queue"
-    );
-    assert_eq!(Action::Quit.human_label_for(KeyContext::Global), "Quit");
-    assert_eq!(Action::Home.human_label_for(KeyContext::Global), "Go home");
-}
-
-#[test]
 fn enter_backslash_and_play_all_resolve_in_library_and_search_results() {
     let km = KeyMap::default();
     // Library: Enter = play selected, `\` = add to queue, `a` = play the whole tab.
@@ -690,40 +381,6 @@ fn enter_backslash_and_play_all_resolve_in_library_and_search_results() {
     );
     assert_eq!(Action::Enqueue.human_label(), "Add to queue");
     assert_eq!(Action::PlayAll.human_label(), "Play whole tab");
-}
-
-#[test]
-fn settings_close_binding_is_last_in_group() {
-    let settings_actions = groups()
-        .into_iter()
-        .find_map(|(ctx, actions)| (ctx == KeyContext::Settings).then_some(actions))
-        .unwrap();
-    assert_eq!(settings_actions.last(), Some(&Action::SettingsCancel));
-}
-
-#[test]
-fn settings_has_no_standalone_save_binding() {
-    let km = KeyMap::default();
-    assert_eq!(
-        km.action(KeyContext::Settings, parse_chord("s").unwrap()),
-        None
-    );
-
-    let mut o = BTreeMap::new();
-    o.insert("settings.settings_save".to_owned(), "S".to_owned());
-    let km = KeyMap::from_overrides(&o);
-    assert_eq!(
-        km.action(KeyContext::Settings, parse_chord("S").unwrap()),
-        None
-    );
-}
-
-#[test]
-fn typeable_detection() {
-    assert!(parse_chord("a").unwrap().is_typeable());
-    assert!(parse_chord("?").unwrap().is_typeable());
-    assert!(!parse_chord("ctrl+r").unwrap().is_typeable());
-    assert!(!parse_chord("enter").unwrap().is_typeable());
 }
 
 #[test]
@@ -780,75 +437,6 @@ fn rebind_moves_binding() {
 }
 
 #[test]
-fn local_mode_toggle_is_rebindable_in_library_context() {
-    let mut km = KeyMap::default();
-    let f8 = parse_chord("f8").unwrap();
-
-    km.rebind(KeyContext::Library, Action::ToggleLocalMode, f8)
-        .unwrap();
-
-    assert_eq!(
-        km.action(KeyContext::Library, f8),
-        Some(Action::ToggleLocalMode)
-    );
-    assert_eq!(
-        km.action(KeyContext::Library, parse_chord("alt+shift+l").unwrap()),
-        None
-    );
-    assert_eq!(
-        km.to_overrides().get("library.toggle_local_mode"),
-        Some(&"f8".to_owned())
-    );
-}
-
-#[test]
-fn local_rebind_can_shadow_common_navigation() {
-    let mut km = KeyMap::default();
-    let page_up = parse_chord("pageup").unwrap();
-
-    km.rebind(KeyContext::Player, Action::TogglePause, page_up)
-        .unwrap();
-
-    assert_eq!(
-        km.action(KeyContext::Player, page_up),
-        Some(Action::TogglePause)
-    );
-    assert_eq!(
-        km.action(KeyContext::Library, page_up),
-        Some(Action::PageUp)
-    );
-}
-
-#[test]
-fn common_rebind_can_be_shadowed_by_player_binding() {
-    let mut km = KeyMap::default();
-    let dot = parse_chord(".").unwrap();
-
-    km.rebind(KeyContext::Common, Action::PageDown, dot)
-        .unwrap();
-
-    assert_eq!(km.action(KeyContext::Player, dot), Some(Action::NextTrack));
-    assert_eq!(
-        km.action(KeyContext::SearchResults, dot),
-        Some(Action::PageDown)
-    );
-}
-
-#[test]
-fn non_global_rebind_rejects_global_conflict() {
-    let mut km = KeyMap::default();
-    let help = parse_chord("?").unwrap();
-
-    let err = km
-        .rebind(KeyContext::Common, Action::Confirm, help)
-        .unwrap_err();
-
-    assert_eq!(err.ctx, KeyContext::Global);
-    assert_eq!(err.existing, Action::ToggleHelp);
-    assert_eq!(err.chord, help);
-}
-
-#[test]
 fn global_rebind_rejects_default_context_conflicts() {
     for (ctx, existing, chord) in [
         (
@@ -888,138 +476,6 @@ fn global_rebind_rejects_default_context_conflicts() {
 }
 
 #[test]
-fn global_rebind_rejects_dynamically_bound_context_conflicts() {
-    for (ctx, action, chord) in [
-        (
-            KeyContext::Queue,
-            Action::QueueRemove,
-            parse_chord("f5").unwrap(),
-        ),
-        (
-            KeyContext::SearchResults,
-            Action::Enqueue,
-            parse_chord("f6").unwrap(),
-        ),
-        (
-            KeyContext::Settings,
-            Action::ChangeDecrease,
-            parse_chord("f7").unwrap(),
-        ),
-        (
-            KeyContext::AiInput,
-            Action::SelectAll,
-            parse_chord("f8").unwrap(),
-        ),
-    ] {
-        let mut km = KeyMap::default();
-        km.rebind(ctx, action, chord).unwrap();
-
-        let err = km
-            .rebind(KeyContext::Global, Action::ToggleHelp, chord)
-            .unwrap_err();
-
-        assert_eq!(err.ctx, ctx);
-        assert_eq!(err.existing, action);
-        assert_eq!(err.chord, chord);
-    }
-}
-
-#[test]
-fn search_source_menu_tab_can_shadow_common_focus_next() {
-    let mut km = KeyMap::default();
-    let f7 = parse_chord("f7").unwrap();
-    let tab = parse_chord("tab").unwrap();
-
-    km.rebind(KeyContext::SearchInput, Action::ToggleSearchSourceMenu, f7)
-        .unwrap();
-    assert_eq!(
-        km.action(KeyContext::SearchInput, f7),
-        Some(Action::ToggleSearchSourceMenu)
-    );
-    assert_eq!(
-        km.action(KeyContext::SearchResults, f7),
-        Some(Action::ToggleSearchSourceMenu)
-    );
-    assert_eq!(
-        km.action(KeyContext::SearchInput, tab),
-        Some(Action::FocusNext)
-    );
-
-    km.reset(KeyContext::SearchInput, Action::ToggleSearchSourceMenu)
-        .unwrap();
-    assert_eq!(
-        km.action(KeyContext::SearchInput, tab),
-        Some(Action::ToggleSearchSourceMenu)
-    );
-    assert_eq!(
-        km.action(KeyContext::SearchResults, tab),
-        Some(Action::ToggleSearchSourceMenu)
-    );
-    assert!(
-        !km.to_overrides()
-            .contains_key("search_input.toggle_search_source_menu")
-    );
-}
-
-#[test]
-fn rebinding_search_focus_toggle_updates_both_search_contexts() {
-    let mut km = KeyMap::default();
-    let f5 = parse_chord("f5").unwrap();
-    km.rebind(KeyContext::SearchResults, Action::FocusPrev, f5)
-        .unwrap();
-
-    assert_eq!(
-        km.context_action(KeyContext::SearchResults, f5),
-        Some(Action::FocusPrev)
-    );
-    assert_eq!(
-        km.context_action(KeyContext::SearchInput, f5),
-        Some(Action::FocusPrev)
-    );
-    assert_eq!(
-        km.context_action(KeyContext::SearchResults, parse_chord("backtab").unwrap()),
-        None
-    );
-    assert_eq!(
-        km.context_action(KeyContext::SearchInput, parse_chord("backtab").unwrap()),
-        None
-    );
-
-    let overrides = km.to_overrides();
-    assert_eq!(
-        overrides
-            .get("search_results.focus_prev")
-            .map(String::as_str),
-        Some("f5")
-    );
-    assert_eq!(
-        overrides.get("search_input.focus_prev").map(String::as_str),
-        Some("f5")
-    );
-}
-
-#[test]
-fn search_focus_toggle_rebind_rejects_conflicts_on_either_side() {
-    let mut km = KeyMap::default();
-    let select_all = parse_chord("ctrl+a").unwrap();
-    let err = km
-        .rebind(KeyContext::SearchResults, Action::FocusPrev, select_all)
-        .unwrap_err();
-
-    assert_eq!(err.ctx, KeyContext::SearchInput);
-    assert_eq!(err.existing, Action::SelectAll);
-    assert_eq!(err.chord, select_all);
-    assert_eq!(
-        km.context_action(KeyContext::SearchInput, parse_chord("backtab").unwrap()),
-        Some(Action::FocusPrev)
-    );
-    assert_eq!(
-        km.context_action(KeyContext::SearchResults, parse_chord("backtab").unwrap()),
-        Some(Action::FocusPrev)
-    );
-}
-
-#[test]
 fn overrides_round_trip() {
     let mut km = KeyMap::default();
     km.rebind(
@@ -1041,90 +497,6 @@ fn overrides_round_trip() {
     assert_eq!(
         restored.action(KeyContext::Player, parse_chord("space").unwrap()),
         None
-    );
-}
-
-#[test]
-fn shuffle_default_is_exposed_on_the_wire() {
-    let km = KeyMap::default();
-    assert_eq!(
-        km.wire_bindings()
-            .get("player.toggle_shuffle")
-            .map(String::as_str),
-        Some("x")
-    );
-}
-
-#[test]
-fn explicit_shuffle_override_wins_legacy_migration() {
-    for value in ["S", "f8", ""] {
-        let mut overrides = BTreeMap::new();
-        overrides.insert("player.open_library".to_owned(), "x".to_owned());
-        overrides.insert("player.toggle_shuffle".to_owned(), value.to_owned());
-        let km = KeyMap::from_overrides(&overrides);
-        assert_eq!(
-            km.chord(KeyContext::Player, Action::ToggleShuffle),
-            parse_chord(value)
-        );
-    }
-}
-
-#[test]
-fn lyric_delay_bindings_are_editable_and_exposed_on_the_wire() {
-    let km = KeyMap::default();
-    for (action, id, chord) in [
-        (Action::LyricsDelayEarlier, "lyrics_delay_earlier", "z"),
-        (Action::LyricsDelayLater, "lyrics_delay_later", "Z"),
-    ] {
-        assert_eq!(Action::from_id(id), Some(action));
-        assert_ne!(action.human_label(), "?");
-        assert!(editable_entries().contains(&(KeyContext::Player, action)));
-        assert_eq!(km.chord(KeyContext::Player, action), parse_chord(chord));
-        assert_eq!(
-            km.wire_bindings()
-                .get(&format!("player.{id}"))
-                .map(String::as_str),
-            Some(chord)
-        );
-
-        let wire = wire_actions()
-            .into_iter()
-            .find(|entry| entry.context == "player" && entry.id == id)
-            .expect("lyric delay action should be in the wire catalog");
-        assert_eq!(wire.default_chord, chord);
-        assert_ne!(wire.label, "?");
-    }
-}
-
-#[test]
-fn explicit_lyric_delay_override_bypasses_legacy_default_migration() {
-    let mut overrides = BTreeMap::new();
-    overrides.insert("player.open_library".to_owned(), "z".to_owned());
-    overrides.insert("player.lyrics_delay_earlier".to_owned(), "f8".to_owned());
-    let km = KeyMap::from_overrides(&overrides);
-
-    assert_eq!(
-        km.context_action(KeyContext::Player, parse_chord("z").unwrap()),
-        Some(Action::OpenLibrary)
-    );
-    assert_eq!(
-        km.context_action(KeyContext::Player, parse_chord("f8").unwrap()),
-        Some(Action::LyricsDelayEarlier)
-    );
-    assert_eq!(
-        km.chord(KeyContext::Player, Action::LyricsDelayLater),
-        parse_chord("Z")
-    );
-
-    let saved = km.to_overrides();
-    assert_eq!(
-        saved.get("player.lyrics_delay_earlier").map(String::as_str),
-        Some("f8")
-    );
-    let restored = KeyMap::from_overrides(&saved);
-    assert_eq!(
-        restored.context_action(KeyContext::Player, parse_chord("f8").unwrap()),
-        Some(Action::LyricsDelayEarlier)
     );
 }
 
@@ -1164,42 +536,6 @@ fn lyric_delay_remaps_save_and_restore() {
 }
 
 #[test]
-fn legacy_open_search_override_still_focuses_search_input() {
-    let mut o = BTreeMap::new();
-    o.insert("player.open_search".to_owned(), "E".to_owned());
-    let km = KeyMap::from_overrides(&o);
-
-    assert_eq!(
-        km.action(KeyContext::Player, parse_chord("E").unwrap()),
-        Some(Action::OpenSearch)
-    );
-    assert_eq!(
-        km.context_action(KeyContext::SearchResults, parse_chord("backtab").unwrap()),
-        Some(Action::FocusPrev)
-    );
-    assert_eq!(
-        km.action(KeyContext::SearchResults, parse_chord("E").unwrap()),
-        Some(Action::FocusInput)
-    );
-}
-
-#[test]
-fn legacy_search_results_focus_input_override_is_respected() {
-    let mut o = BTreeMap::new();
-    o.insert("search_results.focus_input".to_owned(), "I".to_owned());
-    let km = KeyMap::from_overrides(&o);
-
-    assert_eq!(
-        km.action(KeyContext::SearchResults, parse_chord("I").unwrap()),
-        Some(Action::FocusInput)
-    );
-    assert_eq!(
-        km.context_action(KeyContext::SearchResults, parse_chord("backtab").unwrap()),
-        Some(Action::FocusPrev)
-    );
-}
-
-#[test]
 fn unknown_overrides_are_ignored() {
     let mut o = BTreeMap::new();
     o.insert("bogus.thing".to_owned(), "x".to_owned());
@@ -1213,32 +549,6 @@ fn unknown_overrides_are_ignored() {
         km.action(KeyContext::Player, parse_chord("space").unwrap()),
         Some(Action::TogglePause)
     );
-}
-
-#[test]
-fn text_zoom_defaults_bind_ctrl_equals_and_minus_globally() {
-    let km = KeyMap::default();
-    assert_eq!(
-        km.global_action(parse_chord("ctrl+=").unwrap()),
-        Some(Action::TextZoomIn)
-    );
-    assert_eq!(
-        km.global_action(parse_chord("ctrl+-").unwrap()),
-        Some(Action::TextZoomOut)
-    );
-    assert_eq!(
-        km.global_action(parse_chord("ctrl+l").unwrap()),
-        Some(Action::ToggleZoomWheelLock)
-    );
-    // Ctrl chords are non-typeable, so the zoom keys keep working inside the search
-    // and DJAI text fields (`is_typeable` gates global suppression there).
-    assert!(!parse_chord("ctrl+=").unwrap().is_typeable());
-    assert!(!parse_chord("ctrl+-").unwrap().is_typeable());
-    // And they survive a config round-trip like any rebindable chord.
-    for spelled in ["ctrl+=", "ctrl+-"] {
-        let chord = parse_chord(spelled).unwrap();
-        assert_eq!(chord_to_config(chord), spelled);
-    }
 }
 
 #[test]

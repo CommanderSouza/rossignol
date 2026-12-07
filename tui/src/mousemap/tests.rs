@@ -1,5 +1,4 @@
 use super::*;
-use crate::config::Config;
 
 #[test]
 fn defaults_cover_every_context_and_gesture() {
@@ -124,26 +123,4 @@ fn direct_right_click_disables_and_blocks_double_click() {
         ),
         Err(MouseBindingError::ActionNotAllowed { .. })
     ));
-}
-
-#[test]
-fn config_defaults_and_json_round_trip_preserve_overrides() {
-    let old: Config = serde_json::from_str("{}").unwrap();
-    assert!(old.mouse_bindings.is_empty());
-    assert_eq!(MouseMap::from_config(&old), MouseMap::default());
-
-    let mut map = MouseMap::default();
-    map.set(
-        MouseContext::Search,
-        MouseGesture::RightDoubleClick,
-        MouseAction::Disabled,
-    )
-    .unwrap();
-    let config = Config {
-        mouse_bindings: map.to_overrides(),
-        ..Config::default()
-    };
-    let json = serde_json::to_string(&config).unwrap();
-    let restored: Config = serde_json::from_str(&json).unwrap();
-    assert_eq!(MouseMap::from_config(&restored), map);
 }

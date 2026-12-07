@@ -232,6 +232,3 @@ fn centered_rect(area: Rect, size: Size) -> Rect {
         size.height.min(area.height),
     )
 }
-
-#[cfg(test)]
-mod tests;

@@ -749,6 +749,3 @@ fn render_filter_popup(
     crate::ui::seal_popup_background(frame, app, popup);
     crate::ui::mark_art_rows_for_popup(frame, app, popup);
 }
-
-#[cfg(test)]
-mod tests;

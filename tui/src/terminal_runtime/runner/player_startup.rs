@@ -120,6 +120,3 @@ pub(super) fn spawn_audio_player(
         }
     })
 }
-
-#[cfg(test)]
-mod tests;

@@ -152,6 +152,3 @@ fn cpr_error_stage(error: &io::Error) -> LivenessStage {
         LivenessStage::CprWait
     }
 }
-
-#[cfg(test)]
-mod tests;

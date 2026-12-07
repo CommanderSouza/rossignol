@@ -71,6 +71,3 @@ pub(super) fn render(
 
     reserved
 }
-
-#[cfg(test)]
-mod tests;

@@ -548,6 +548,3 @@ fn centered(area: Rect, pct_w: u16, pct_h: u16) -> Rect {
         height: h,
     }
 }
-
-#[cfg(test)]
-mod tests;

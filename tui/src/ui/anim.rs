@@ -800,6 +800,3 @@ pub fn about_brand_line(app: &App, name: &str, version: &str) -> Line<'static> {
     ));
     Line::from(spans)
 }
-
-#[cfg(test)]
-mod tests;

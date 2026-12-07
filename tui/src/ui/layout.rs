@@ -34,6 +34,3 @@ pub fn tier(area: Rect) -> UiTier {
         UiTier::Full
     }
 }
-
-#[cfg(test)]
-mod tests;

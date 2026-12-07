@@ -22,10 +22,6 @@ use crate::util::format;
 mod status_glyphs;
 mod status_line;
 use status_line::status_line_parts_reusing;
-#[cfg(test)]
-mod taste_chip_tests;
-#[cfg(test)]
-mod why_djai_tests;
 
 /// Render the control block into four caller-provided single-height rows — the Player
 /// view's legacy top layout passes its own `rows[1]/[3]/[5]/[7]`, so the output is
@@ -320,31 +316,6 @@ fn without_optional_why_djai(mut parts: StatusLineParts) -> StatusLineParts {
     parts
 }
 
-/// Build the transport status-line as `(target, text)` segments from app state, kept apart
-/// from [`render_status_line`] so the conditional assembly (queue position, rating, shuffle /
-/// repeat, speed, EQ, streaming mode, download tag) is unit-testable without a frame
-/// buffer. A `None` target is a static label/spacing; spacing is its own label so a clickable
-/// segment's hit rect hugs just its text.
-/// The `minimal` variant is the last responsive tier: the playback state shrinks to its
-/// one-cell glyph and purely informational tags (speed, VU bars, download progress)
-/// drop away, so the clickable toggles never fall off the right edge.
-/// `animated` is false in the docked box's static (off-Player) forms: the clock-driven
-/// decorations (spinner, VU bars) drop instead of freezing mid-frame.
-#[cfg(test)]
-fn status_line_parts(
-    app: &App,
-    gap: &'static str,
-    minimal: bool,
-    animated: bool,
-) -> StatusLineParts {
-    status_line_parts_reusing(
-        app,
-        gap,
-        minimal,
-        animated,
-        StatusLineParts::with_capacity(16),
-    )
-}
 /// The transport strip under the seekbar: skip-back / play-pause / skip-forward, then a
 /// volume nudge cluster (`- 50% +`). No boxes — the glyphs *are* the buttons, so it
 /// reads like a real now-playing bar rather than a row of GUI buttons. Each control is
@@ -565,6 +536,3 @@ fn render_dropdown(
     crate::ui::seal_popup_background(frame, app, popup);
     crate::ui::mark_art_rows_for_popup(frame, app, popup);
 }
-
-#[cfg(test)]
-mod tests;

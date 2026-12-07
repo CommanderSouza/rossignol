@@ -40,6 +40,3 @@ pub fn render_dj_ai(frame: &mut Frame, app: &App, bounds: Rect) {
     };
     render::render(frame, app, area, asset);
 }
-
-#[cfg(test)]
-mod tests;

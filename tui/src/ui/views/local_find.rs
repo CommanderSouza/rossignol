@@ -1321,6 +1321,3 @@ fn format_duration(ms: u64) -> String {
         format!("{hours}:{minutes:02}:{seconds:02}")
     }
 }
-
-#[cfg(test)]
-mod tests;

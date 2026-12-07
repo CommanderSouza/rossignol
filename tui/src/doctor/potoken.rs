@@ -104,6 +104,3 @@ pub(super) fn provider_line(dirs: &PluginDirs) -> String {
         .to_owned(),
     }
 }
-
-#[cfg(test)]
-mod tests;

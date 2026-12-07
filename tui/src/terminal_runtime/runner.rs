@@ -35,8 +35,6 @@ use player_startup::spawn_player_startup;
 use runtime_paths::{TerminalRuntimePaths, resolve as terminal_runtime_paths};
 use teardown::{LiveOwnerTeardown, complete_owner_teardown};
 use terminal_events::TerminalEventWorker;
-#[cfg(test)]
-use terminal_output::finish_draw_cycle;
 use terminal_output::{draw_app_frame, draw_full_app_frame};
 
 /// The animation tick period for a given frame rate; the `.max(1)` is a divide-by-zero guard

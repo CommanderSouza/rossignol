@@ -190,7 +190,7 @@ pub struct Config {
 #[serde(default)]
 pub struct LocalConfig {
     /// Include the configured/default download folder as a depth-limited scan root
-    /// (up to Artist/Album nesting). `None` preserves the default for older config files.
+    /// (up to Artist/Album nesting). `None` uses the default.
     pub include_download_dir: Option<bool>,
     /// Additional user music folders. The current Settings UI edits the first entry; the Vec
     /// leaves room for a later multi-root editor without another config migration.

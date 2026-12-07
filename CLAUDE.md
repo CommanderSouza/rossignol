@@ -44,7 +44,7 @@ the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher
 - `config.rs` + `config/` user config (serde, tolerant); `settings.rs` + `settings/` the Settings
   form fields and tabs; `keymap/` actions (`metadata.rs`), default chords (`defaults.rs`), parsing.
 - Persistence: `persist.rs` + `persist/` journaled writes and recovery; `library.rs`, `playlists.rs`,
-  `signals.rs`, `session.rs`, `personal_state/` (ledger with multi-device code, left as is),
+  `signals.rs`, `session.rs`, `personal_state/` (single-device ledger behind history, likes, playlists, bookmarks, resume points, DJ presets),
   `paths.rs` (config/data/cache dirs).
 - `tools.rs` builds the system `yt-dlp` and `mpv` commands from `PATH` (JS runtime, cookies, failure
   classification, mpv ytdl options); `doctor/` diagnostics, `util/` helpers, `test_util/` test support.
@@ -76,12 +76,11 @@ Rust is not a pacman package, so put mise's cargo on PATH first.
 
 ## Compatibility rules
 
-- Old config and state files must keep loading: serde ignores unknown fields (never add
-  `deny_unknown_fields` to the config); removed settings just disappear on the next save.
-- Keep on-disk and wire names even when they say yututui/ytt: `.ytt.json` download sidecars,
-  `.ytt-tag-backup`, the personal-state ledger kind (`yututui_personal_state`), digest salts,
-  the `OperationOrigin::WebDav` serde tag, `StoreKind::RomanizedTitles`, all `YTM_*` / `YTM_TUI_*`
-  env vars, `yututui-core` crate name.
+- No code exists only to read data written by removed features. serde ignores unknown fields
+  (never add `deny_unknown_fields` to the config); removed settings disappear on the next save.
+- Keep the current on-disk and wire names even when they say yututui/ytt: `.ytt.json` download
+  sidecars, `.ytt-tag-backup`, the personal-state ledger kind (`yututui_personal_state`), digest
+  salts, all `YTM_*` / `YTM_TUI_*` env vars, `yututui-core` crate name.
 - Keep Windows Terminal detection (`WT_SESSION`, Win32 input mode); it is used under WSL.
 - Deleting a feature means deleting its code, settings, keymap actions, help text, docs and tests.
   No stubs, no `#[allow]`, no commented-out code.

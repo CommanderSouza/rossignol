@@ -1,40 +1,5 @@
 /// Clear the per-file dedup/latch state when a file ends for ANY reason, so the next
 /// load's first `time-pos`/cache second and duration are never dedup-suppressed.
-fn cache_io_failure_exit(
-    state: &DispatchState,
-    reason: crate::player::long_form_seek::CacheReason,
-) -> ActorExit {
-    let file_generation = state
-        .cache
-        .as_ref()
-        .and_then(|cache| cache.status().file_generation)
-        .or(state.active_file_generation)
-        .unwrap_or(state.issued_file_generation);
-    ActorExit::CacheEmergency {
-        file_generation,
-        position_secs: state.last_confirmed_time,
-        paused: state.paused,
-        reason,
-    }
-}
-
-fn poll_cache_persistence(state: &mut DispatchState) {
-    let action = state
-        .cache
-        .as_mut()
-        .and_then(CacheRuntime::poll_persistence);
-    queue_cache_action(state, action);
-}
-
-fn prepare_cache_action(state: &mut DispatchState, action: CacheAction) -> Option<CacheAction> {
-    let action = state
-        .cache
-        .as_mut()
-        .map_or(Some(action), |cache| cache.prepare_cache_action(action));
-    publish_cache_status(state);
-    action
-}
-
 fn reset_file_state(state: &mut DispatchState) {
     reset_file_observations(state);
     state.resume.reset_post_load();
@@ -79,7 +44,7 @@ fn record_resume_outcome(
     resume: Option<&super::recovery::LoadWithResume>,
     outcome: super::diagnostics::SourceRecoveryOutcome,
 ) {
-    if resume.is_some_and(super::recovery::LoadWithResume::is_source_recovery) {
+    if resume.is_some() {
         super::diagnostics::source_recovery_outcome(outcome);
     }
 }
@@ -95,20 +60,16 @@ fn record_resume_purpose(
 
 fn finish_load_validation(
     emit: &EventSink,
-    state: &mut DispatchState,
     pending: PendingLoadValidation,
     validated: LoadValidationOutcome,
 ) -> Option<PendingLoadBoundary> {
     match validated {
         LoadValidationOutcome::Validated { url } => {
-            let wait_for_cache_reset = prepare_load_replacement(state);
             Some(PendingLoadBoundary::Validated(Box::new(ValidatedLoad {
                 request_id: pending.request_id,
                 file_generation: pending.file_generation,
                 url,
                 resume: pending.resume,
-                source_context: pending.source_context,
-                wait_for_cache_reset,
             })))
         }
         LoadValidationOutcome::Superseded => {
@@ -128,26 +89,11 @@ fn finish_load_validation(
                 pending.file_generation,
                 PlayerEvent::Error(format!("blocked playback URL: {error}")),
             ));
-            let wait_for_cache_reset = prepare_load_replacement(state);
             Some(PendingLoadBoundary::RejectedStop {
                 file_generation: pending.file_generation,
-                wait_for_cache_reset,
             })
         }
     }
-}
-
-fn prepare_load_replacement(state: &mut DispatchState) -> bool {
-    let reset_action = state
-        .cache
-        .as_mut()
-        .and_then(CacheRuntime::prepare_replacement);
-    let wait_for_cache_reset = reset_action.is_some();
-    if let Some(action) = reset_action {
-        queue_cache_action(state, Some(action));
-    }
-    publish_cache_status(state);
-    wait_for_cache_reset
 }
 
 #[cfg(test)]
@@ -242,9 +188,6 @@ const RESUME_POSITION_TERMINAL_TIMEOUT: Duration = Duration::from_millis(250);
 
 fn forward_time_pos(emit: &EventSink, state: &mut DispatchState, position: f64) {
     state.last_confirmed_time = position;
-    if let Some(cache) = state.cache.as_mut() {
-        cache.observe_transport(position, state.paused);
-    }
     let second = position as i64;
     if state.last_sent_time_sec != Some(second) {
         state.last_sent_time_sec = Some(second);
@@ -316,75 +259,6 @@ fn emit_file_event_for_generation(
         // entry can also end before its load reply. Quarantine only those plausible current
         // terminals. Never relabel a known-different entry with the current generation.
         emit_file_event(emit, state, event);
-    }
-}
-
-fn cache_facts_belong_to_current_generation(state: &DispatchState) -> bool {
-    state.active_file_generation == Some(state.issued_file_generation)
-}
-
-fn observe_cache_duration(state: &mut DispatchState, duration: Option<f64>) {
-    if cache_facts_belong_to_current_generation(state) {
-        let action = state
-            .cache
-            .as_mut()
-            .and_then(|cache| cache.observe_duration(duration));
-        queue_cache_action(state, action);
-    } else if state.active_file_generation.is_none() {
-        state.quarantined_cache_facts.duration_secs = Some(duration);
-    }
-}
-
-fn observe_cache_network(state: &mut DispatchState, via_network: Option<bool>) {
-    if cache_facts_belong_to_current_generation(state) {
-        let action = state
-            .cache
-            .as_mut()
-            .and_then(|cache| cache.observe_network(via_network));
-        queue_cache_action(state, action);
-    } else if state.active_file_generation.is_none() {
-        state.quarantined_cache_facts.via_network = Some(via_network);
-    }
-}
-
-fn observe_cache_seekable(state: &mut DispatchState, seekable: Option<bool>) {
-    if cache_facts_belong_to_current_generation(state) {
-        state.media_seekable = seekable;
-        let action = state
-            .cache
-            .as_mut()
-            .and_then(|cache| cache.observe_seekable(seekable));
-        queue_cache_action(state, action);
-    } else if state.active_file_generation.is_none() {
-        state.quarantined_cache_facts.seekable = Some(seekable);
-    }
-}
-
-fn observe_cache_partially_seekable(state: &mut DispatchState, partially_seekable: Option<bool>) {
-    if cache_facts_belong_to_current_generation(state) {
-        let action = state
-            .cache
-            .as_mut()
-            .and_then(|cache| cache.observe_partially_seekable(partially_seekable));
-        queue_cache_action(state, action);
-    } else if state.active_file_generation.is_none() {
-        state.quarantined_cache_facts.partially_seekable = Some(partially_seekable);
-    }
-}
-
-fn replay_quarantined_cache_facts(state: &mut DispatchState) {
-    let facts = std::mem::take(&mut state.quarantined_cache_facts);
-    if let Some(duration) = facts.duration_secs {
-        observe_cache_duration(state, duration);
-    }
-    if let Some(via_network) = facts.via_network {
-        observe_cache_network(state, via_network);
-    }
-    if let Some(seekable) = facts.seekable {
-        observe_cache_seekable(state, seekable);
-    }
-    if let Some(partially_seekable) = facts.partially_seekable {
-        observe_cache_partially_seekable(state, partially_seekable);
     }
 }
 
@@ -491,7 +365,6 @@ fn observe_playback_restart(state: &mut DispatchState) {
 }
 
 fn activate_correlated_entry(emit: &EventSink, state: &mut DispatchState, generation: u64) {
-    let generation_changed = state.active_file_generation != Some(generation);
     state.active_file_generation = Some(generation);
     if state.uncorrelated_load_restart {
         state.pending_load_restart_generation = Some(generation);
@@ -500,25 +373,6 @@ fn activate_correlated_entry(emit: &EventSink, state: &mut DispatchState, genera
     if state.uncorrelated_file_loaded {
         mark_file_loaded(state, generation);
         state.uncorrelated_file_loaded = false;
-    }
-    if generation_changed && generation == state.issued_file_generation {
-        // Missing source context is deliberately fail-closed. Normal owner paths install an
-        // explicit value before `loadfile`; this fallback only covers malformed correlation.
-        let source_context = state
-            .media_source_contexts
-            .get(&generation)
-            .copied()
-            .unwrap_or(MediaSourceContext::Live);
-        let action = state
-            .cache
-            .as_mut()
-            .and_then(|cache| cache.begin_media(generation, source_context));
-        queue_cache_action(state, action);
-        replay_quarantined_cache_facts(state);
-    } else if generation != state.issued_file_generation {
-        // Owners still need correctly tagged stale telemetry, but an older rapid replacement
-        // must never arm cache policy for the newest admitted media.
-        state.quarantined_cache_facts = QuarantinedCacheFacts::default();
     }
     release_pending_resume_if_ready(state);
     while let Some(event) = state.quarantined_file_events.pop_front() {
@@ -664,14 +518,6 @@ struct NumericPropertyLine<'a> {
     data: Option<f64>,
 }
 
-fn json_nonnegative_u64(value: &serde_json::Value) -> Option<u64> {
-    value.as_u64().or_else(|| {
-        let number = value.as_f64()?;
-        (number.is_finite() && number >= 0.0 && number <= u64::MAX as f64)
-            .then_some(number.round() as u64)
-    })
-}
-
 /// Translate one mpv line into a player event for the runtime.
 fn dispatch_incoming(line: &str, emit: &EventSink, state: &mut DispatchState) {
     // Flush the previous complete measurement window before accounting this line, so forwarded
@@ -713,14 +559,12 @@ fn dispatch_incoming(line: &str, emit: &EventSink, state: &mut DispatchState) {
                 Some(d) => {
                     let d = crate::playback_policy::norm_duration(d);
                     state.duration_known = d > 0.0;
-                    observe_cache_duration(state, Some(d));
                     emit_file_event(emit, state, PlayerEvent::Duration(Some(d)));
                 }
                 // Null after a real value = the property became unavailable (live edge,
                 // mid-file teardown) — forward the loss ONCE so a reducer that missed the
                 // load-time clear (late event from the old file) can't keep a stale length.
                 None => {
-                    observe_cache_duration(state, None);
                     if std::mem::take(&mut state.duration_known) {
                         emit_file_event(emit, state, PlayerEvent::Duration(None));
                     }
@@ -729,9 +573,6 @@ fn dispatch_incoming(line: &str, emit: &EventSink, state: &mut DispatchState) {
             "pause" => {
                 if let Some(p) = value.as_bool() {
                     state.paused = p;
-                    if let Some(cache) = state.cache.as_mut() {
-                        cache.observe_transport(state.last_confirmed_time, p);
-                    }
                     emit_file_event(emit, state, PlayerEvent::Paused(p));
                 }
             }
@@ -746,39 +587,14 @@ fn dispatch_incoming(line: &str, emit: &EventSink, state: &mut DispatchState) {
                     emit_file_event(emit, state, PlayerEvent::Buffering(paused));
                 }
             }
-            "demuxer-via-network" => {
-                observe_cache_network(state, value.as_bool());
-            }
             "seekable" => {
                 let seekable = value.as_bool();
-                observe_cache_seekable(state, seekable);
-                emit_file_event(emit, state, PlayerEvent::Seekable(seekable));
-            }
-            "partially-seekable" => {
-                observe_cache_partially_seekable(state, value.as_bool());
-            }
-            "file-cache-bytes" => {
-                if let Some(bytes) = json_nonnegative_u64(&value) {
-                    let action = state
-                        .cache
-                        .as_mut()
-                        .and_then(|cache| cache.observe_file_cache_bytes(bytes));
-                    queue_cache_action(state, action);
+                if state.active_file_generation.is_none()
+                    || state.active_file_generation == Some(state.issued_file_generation)
+                {
+                    state.media_seekable = seekable;
                 }
-            }
-            "cache-speed" => {
-                let action = state
-                    .cache
-                    .as_mut()
-                    .and_then(|cache| cache.observe_cache_speed(json_nonnegative_u64(&value)));
-                queue_cache_action(state, action);
-            }
-            "raw-input-rate" => {
-                let action = state
-                    .cache
-                    .as_mut()
-                    .and_then(|cache| cache.observe_raw_input_rate(json_nonnegative_u64(&value)));
-                queue_cache_action(state, action);
+                emit_file_event(emit, state, PlayerEvent::Seekable(seekable));
             }
             "volume" => {
                 if let Some(v) = value.as_f64() {
@@ -819,7 +635,6 @@ fn dispatch_incoming(line: &str, emit: &EventSink, state: &mut DispatchState) {
         MpvIncoming::StartFile { playlist_entry_id } => {
             reset_file_state_for_start(state);
             state.quarantined_file_events.clear();
-            state.quarantined_cache_facts = QuarantinedCacheFacts::default();
             let previous_generation = state.active_file_generation;
             state.active_playlist_entry_id = playlist_entry_id;
             state.active_file_generation = None;
@@ -980,11 +795,6 @@ fn dispatch_incoming(line: &str, emit: &EventSink, state: &mut DispatchState) {
                 request_id,
                 accepted,
             });
-            let cache_action = state
-                .cache
-                .as_mut()
-                .and_then(|cache| cache.handle_reply(request_id, accepted, data.as_ref()));
-            queue_cache_action(state, cache_action);
             let Some(mut pending) = state.pending.remove(&request_id) else {
                 return;
             };
@@ -1021,7 +831,6 @@ fn dispatch_incoming(line: &str, emit: &EventSink, state: &mut DispatchState) {
                         super::diagnostics::SourceRecoveryOutcome::LoadRejected,
                     );
                     state.failed_load_generations.insert(file_generation);
-                    state.media_source_contexts.remove(&file_generation);
                     remove_legacy_load_generation(state, file_generation);
                     emit(PlayerEvent::file_scoped(
                         file_generation,

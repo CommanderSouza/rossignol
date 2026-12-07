@@ -9,17 +9,6 @@ fn defaults_have_full_volume() {
 }
 
 #[test]
-fn player_runtime_carries_the_local_crossfade_enablement() {
-    assert!(!Config::default().player_runtime(None).overlap_enabled);
-
-    let configured = Config {
-        local_crossfade_secs: Some(1.5),
-        ..Config::default()
-    };
-    assert!(configured.player_runtime(None).overlap_enabled);
-}
-
-#[test]
 fn load_from_preserves_unloadable_config_before_defaulting() {
     let dir = std::env::temp_dir().join(format!("ytm-cfg-load-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -105,7 +94,7 @@ fn saved_config_with_a_spotify_block_still_loads() {
 
 #[test]
 fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
-    // A config written by a build with a different album-art quality enum.
+    // A config written by a build with a different EQ preset enum.
     // Under the old strict load this reset the entire file (and
     // overwrote it) — the "settings reset after every install" bug. Now only the drifted
     // field falls back to default and every sibling survives.
@@ -117,7 +106,7 @@ fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
     };
 
     let mut value = serde_json::to_value(&original).unwrap();
-    value["album_art_quality"] = serde_json::Value::String("future_ultra".into());
+    value["eq_preset"] = serde_json::Value::String("future_ultra".into());
 
     // Strict parse fails outright (the behaviour that caused the reset)...
     assert!(
@@ -135,8 +124,8 @@ fn drifted_enums_recover_instead_of_wiping_the_whole_config() {
     );
 
     assert_eq!(
-        recovered.album_art_quality,
-        AlbumArtQuality::High,
+        recovered.eq_preset,
+        EqPreset::default(),
         "the new drifted field also falls back without losing siblings",
     );
 }
@@ -151,67 +140,6 @@ fn retired_player_options_do_not_reset_existing_config() {
     for key in ["atlas", "video_layout", "auto_continue_videos"] {
         assert!(saved.get(key).is_none(), "{key} should not be saved");
     }
-}
-
-#[test]
-fn unknown_long_form_seek_leaf_recovers_off_without_rewriting_audio_siblings() {
-    let dir = std::env::temp_dir().join(format!(
-        "ytm-long-form-seek-config-recovery-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("config.json");
-    let original = serde_json::to_vec_pretty(&serde_json::json!({
-        "volume": 42,
-        "audio": {
-            "backend": "mpv",
-            "future_audio_sibling": {"keep": true},
-            "mpv": {
-                "output": "pipewire",
-                "device": "alsa/custom",
-                "cache_forward": "64MiB",
-                "cache_back": "12MiB",
-                "long_form_seek_optimization": "future-adaptive",
-                "extra_args": ["--audio-exclusive=no"],
-                "future_mpv_sibling": [1, 2, 3]
-            }
-        }
-    }))
-    .unwrap();
-    std::fs::write(&path, &original).unwrap();
-
-    let recovered = Config::load_from(&path);
-
-    assert_eq!(
-        recovered.audio.mpv.long_form_seek_optimization,
-        LongFormSeekOptimization::Off
-    );
-    assert_eq!(recovered.audio.mpv.output.as_deref(), Some("pipewire"));
-    assert_eq!(recovered.audio.mpv.device.as_deref(), Some("alsa/custom"));
-    assert_eq!(recovered.audio.mpv.cache_forward, "64MiB");
-    assert_eq!(recovered.audio.mpv.cache_back, "12MiB");
-    assert_eq!(recovered.audio.mpv.extra_args, ["--audio-exclusive=no"]);
-    assert_eq!(
-        std::fs::read(&path).unwrap(),
-        original,
-        "loading an unknown leaf must not rewrite or discard raw sibling fields"
-    );
-
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn missing_long_form_seek_leaf_defaults_off() {
-    let config: Config = serde_json::from_value(serde_json::json!({
-        "audio": {"mpv": {"cache_forward": "32MiB", "cache_back": "8MiB"}}
-    }))
-    .unwrap();
-
-    assert_eq!(
-        config.audio.mpv.long_form_seek_optimization,
-        LongFormSeekOptimization::Off
-    );
 }
 
 #[test]
@@ -230,14 +158,12 @@ fn json_round_trips() {
             }],
         },
         download_concurrency: Some(2),
-        album_art_quality: AlbumArtQuality::Original,
         control_box_collapsed: Some(true),
         eq_preset: EqPreset::BassBoost,
         eq_bands: Some([1.0; eq::BANDS]),
         normalize: Some(true),
         speed: Some(1.5),
         seek_seconds: Some(15.0),
-        local_crossfade_secs: Some(1.5),
         mouse_wheel_volume: Some(false),
         text_zoom: Some(150),
         zoom_wheel_lock: Some(true),
@@ -258,19 +184,16 @@ fn json_round_trips() {
 
         ai_enabled: Some(false),
 
-
         keybindings: std::collections::BTreeMap::new(),
         mouse_bindings: std::collections::BTreeMap::new(),
         media_controls: Some(false),
         audio: AudioConfig {
-            backend: AudioBackend::Mpv,
             mpv: MpvAudioConfig {
                 output: Some("pipewire".to_owned()),
                 device: Some("alsa/default".to_owned()),
                 device_detected: false,
                 cache_forward: "64MiB".to_owned(),
                 cache_back: "16MiB".to_owned(),
-                long_form_seek_optimization: LongFormSeekOptimization::On,
                 extra_args: vec!["--audio-exclusive=no".to_owned()],
             },
         },
@@ -287,7 +210,6 @@ fn json_round_trips() {
     assert_eq!(back.local.roots[0].path, PathBuf::from("/music/library"));
     assert!(back.local.roots[0].enabled());
     assert!(!back.local.roots[0].recursive());
-    assert_eq!(back.album_art_quality, AlbumArtQuality::Original);
     assert_eq!(back.control_box_collapsed, Some(true));
     assert_eq!(back.eq_preset, EqPreset::BassBoost);
     assert_eq!(back.eq_bands, Some([1.0; eq::BANDS]));
@@ -304,15 +226,10 @@ fn json_round_trips() {
     assert_eq!(back.ai_enabled, Some(false));
 
     assert_eq!(back.media_controls, Some(false));
-    assert_eq!(back.audio.backend, AudioBackend::Mpv);
     assert_eq!(back.audio.mpv.output.as_deref(), Some("pipewire"));
     assert_eq!(back.audio.mpv.device.as_deref(), Some("alsa/default"));
     assert_eq!(back.audio.mpv.cache_forward, "64MiB");
     assert_eq!(back.audio.mpv.cache_back, "16MiB");
-    assert_eq!(
-        back.audio.mpv.long_form_seek_optimization,
-        LongFormSeekOptimization::On
-    );
     assert_eq!(back.audio.mpv.extra_args, ["--audio-exclusive=no"]);
 }
 
@@ -460,32 +377,6 @@ fn playback_effective_defaults_and_overrides() {
         ..Config::default()
     };
     assert!(enqueue_next.effective_enqueue_next());
-}
-
-#[test]
-fn album_art_quality_defaults_to_legacy_high_and_cycles() {
-    let legacy: Config = serde_json::from_str("{}").unwrap();
-    assert_eq!(legacy.album_art_quality, AlbumArtQuality::High);
-    assert_eq!(
-        AlbumArtQuality::Standard.cycled(true),
-        AlbumArtQuality::High
-    );
-    assert_eq!(
-        AlbumArtQuality::High.cycled(true),
-        AlbumArtQuality::Original
-    );
-    assert_eq!(
-        AlbumArtQuality::Original.cycled(true),
-        AlbumArtQuality::Standard
-    );
-    assert_eq!(
-        AlbumArtQuality::Standard.cycled(false),
-        AlbumArtQuality::Original
-    );
-    assert_eq!(
-        serde_json::to_string(&AlbumArtQuality::Original).unwrap(),
-        "\"original\""
-    );
 }
 
 #[test]

@@ -369,12 +369,7 @@ fn render_body(frame: &mut Frame, app: &App, area: Rect, tier: FindWidthTier) {
         return;
     }
     if app.local_mode.index.index.is_empty() && app.local_mode.index.loading {
-        render_centered_message(
-            frame,
-            area,
-            "Loading the Local Deck index...",
-            R::Accent,
-        );
+        render_centered_message(frame, area, "Loading the Local Deck index...", R::Accent);
         return;
     }
     if app.local_mode.index.index.is_empty() && app.local_mode.index.scanning {
@@ -688,9 +683,7 @@ fn render_selection_details(frame: &mut Frame, app: &App, area: Rect) {
         if let Some(album) = &track.album {
             lines.push(Line::from(album.clone()).style(theme::style(R::TextMuted)));
         }
-        lines.push(
-            Line::from(track.path.display().to_string()).style(theme::style(R::TextMuted)),
-        );
+        lines.push(Line::from(track.path.display().to_string()).style(theme::style(R::TextMuted)));
     } else if let Some(hit) = app.local_find_hit_at(app.local_mode.find.selected) {
         lines.push(Line::from(Span::styled(
             hit.label.clone(),
@@ -700,9 +693,7 @@ fn render_selection_details(frame: &mut Frame, app: &App, area: Rect) {
             lines.push(Line::from(hit.secondary.clone()).style(theme::style(R::TextMuted)));
         }
         if let Some(year) = hit.year {
-            lines.push(
-                Line::from(format!("{}: {year}", "Year")).style(theme::style(R::TextMuted)),
-            );
+            lines.push(Line::from(format!("{}: {year}", "Year")).style(theme::style(R::TextMuted)));
         }
         lines.push(
             Line::from(format!(
@@ -717,8 +708,7 @@ fn render_selection_details(frame: &mut Frame, app: &App, area: Rect) {
                 LocalFindMatchReason::ResolvedLocalTrack => "Resolved local track",
             };
             lines.push(
-                Line::from(format!("{}: {reason}", "Matched by"))
-                    .style(theme::style(R::TextMuted)),
+                Line::from(format!("{}: {reason}", "Matched by")).style(theme::style(R::TextMuted)),
             );
         }
     }

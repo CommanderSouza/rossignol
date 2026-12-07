@@ -57,16 +57,6 @@ pub(super) fn load_url(cmds: &[Cmd]) -> Option<&str> {
         })
 }
 
-pub(super) fn load_source_context(cmds: &[Cmd]) -> Option<crate::player::MediaSourceContext> {
-    cmds.iter()
-        .flat_map(Cmd::player_commands)
-        .find_map(|command| match command {
-            PlayerCmd::Load(load) => Some(load.source_context()),
-            PlayerCmd::LoadWithResume(request) => Some(request.source_context),
-            _ => None,
-        })
-}
-
 pub(super) fn resume_load(cmds: &[Cmd]) -> Option<&crate::player::recovery::LoadWithResume> {
     cmds.iter()
         .flat_map(Cmd::player_commands)

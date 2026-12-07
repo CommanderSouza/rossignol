@@ -25,10 +25,8 @@ pub(super) fn handle_command(
 pub(super) fn handle_validation(
     validation: Result<LoadValidationOutcome, tokio::task::JoinError>,
     emit: &EventSink,
-    state: &mut DispatchState,
     validating_load: &mut Option<PendingLoadValidation>,
     pending_load_boundary: &mut Option<PendingLoadBoundary>,
-    cache_reset_pending: &mut bool,
 ) {
     let pending = validating_load
         .take()
@@ -39,14 +37,7 @@ pub(super) fn handle_validation(
             "playback destination validation task failed: {error}"
         )),
     };
-    let boundary = finish_load_validation(emit, state, pending, validated);
-    if boundary
-        .as_ref()
-        .is_some_and(PendingLoadBoundary::wait_for_cache_reset)
-    {
-        *cache_reset_pending = true;
-    }
-    *pending_load_boundary = boundary;
+    *pending_load_boundary = finish_load_validation(emit, pending, validated);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -180,54 +171,6 @@ pub(super) fn handle_terminal_timeout(
     let failure = expired_terminal_failure(state, Instant::now())
         .expect("selected internal terminal deadline has expired");
     transport_exit_or_shutdown(cmd_rx, intentional_close, failure)
-}
-
-pub(super) async fn handle_cache_watchdog(
-    conn: &Stream,
-    cmd_rx: &Receiver<PlayerCmd>,
-    intentional_close: &Arc<AtomicBool>,
-    state: &mut DispatchState,
-    request_id: &mut u64,
-) -> Option<ActorExit> {
-    let (actions, watchdog_needed, rate_sampling_needed) = match state.cache.as_mut() {
-        Some(cache) => (
-            cache.expire_requests(),
-            cache.watchdog_needed(),
-            cache.rate_sampling_needed(),
-        ),
-        None => (Vec::new(), false, false),
-    };
-    state.cache_actions.extend(actions);
-    poll_cache_persistence(state);
-    publish_cache_status(state);
-    if state.audio_output.is_idle()
-        && rate_sampling_needed
-        && let Err(error) = dispatch_cache_speed_query(conn, state, request_id).await
-    {
-        return Some(transport_exit_or_shutdown(
-            cmd_rx,
-            intentional_close,
-            ActorExit::Write {
-                operation: "cache rate sample",
-                error,
-            },
-        ));
-    }
-    if state.audio_output.is_idle()
-        && watchdog_needed
-        && let Err(error) = dispatch_file_cache_query(conn, state, request_id).await
-    {
-        tracing::error!(%error, "managed cache watchdog IPC write failed");
-        return Some(transport_exit_or_shutdown(
-            cmd_rx,
-            intentional_close,
-            cache_io_failure_exit(
-                state,
-                crate::player::long_form_seek::CacheReason::PropertyVerificationFailed,
-            ),
-        ));
-    }
-    None
 }
 
 pub(super) fn handle_debounce_ready() {}

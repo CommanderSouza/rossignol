@@ -4,13 +4,12 @@
 
 mod compaction;
 mod coordinator;
-pub(crate) mod runtime_stores;
 mod model;
 mod reducer;
+pub(crate) mod runtime_stores;
 mod transaction;
 
 pub(crate) use coordinator::{append_local_operation, reconcile_runtime, state_from_runtime};
-pub use runtime_stores::RuntimeProjection;
 pub use model::{
     CausalStamp, DeviceId, Dot, EngagementKind, LOCAL_DEVICE_ID, Operation, OperationEnvelope,
     PERSONAL_STATE_KIND, PERSONAL_STATE_SCHEMA_VERSION, PersonalStateError, PersonalStateV2,
@@ -18,6 +17,7 @@ pub use model::{
 };
 pub(crate) use reducer::runtime_fingerprint;
 pub use reducer::{PersonalProjection, project};
+pub use runtime_stores::RuntimeProjection;
 pub(crate) use transaction::load_ledger;
 pub use transaction::{PersonalStateCommit, PersonalStatePaths, recover_pending_transactions};
 

@@ -167,11 +167,7 @@ fn render_filter(frame: &mut Frame, app: &App, area: Rect, matches: usize) {
         let window = crate::ui::text::editable_window(query, cursor, width);
         spans.extend([
             Span::styled(window.before, theme::style(R::TextPrimary)),
-            crate::ui::anim::caret_span(
-                app,
-                theme::style(R::Accent),
-                theme::color(R::Background),
-            ),
+            crate::ui::anim::caret_span(app, theme::style(R::Accent), theme::color(R::Background)),
             Span::styled(window.after, theme::style(R::TextPrimary)),
         ]);
     } else {
@@ -232,9 +228,7 @@ fn render_list(
 
     if len == 0 {
         frame.render_widget(
-            Paragraph::new(
-                Line::from(empty_list_message(app)).style(theme::style(R::TextMuted)),
-            ),
+            Paragraph::new(Line::from(empty_list_message(app)).style(theme::style(R::TextMuted))),
             area,
         );
         return;

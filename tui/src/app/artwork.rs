@@ -176,9 +176,7 @@ impl App {
 
     /// The player view is showing a loaded, playing track (its continuous effects run).
     fn player_running(&self) -> bool {
-        matches!(self.mode, Mode::Player)
-            && !self.playback.paused
-            && self.queue.current().is_some()
+        matches!(self.mode, Mode::Player) && !self.playback.paused && self.queue.current().is_some()
     }
 
     /// Whether a one-shot feedback effect is still inside its window. While true the clock
@@ -297,9 +295,7 @@ impl App {
     /// Frames the animation clock needs to cover `ms` milliseconds at [`ANIM_FPS`] (never
     /// zero). One-shot effect windows are defined in wall-clock terms and converted through this.
     pub fn anim_ms_frames(&self, ms: u64) -> u64 {
-        (u64::from(ANIM_FPS) * ms)
-            .div_ceil(1000)
-            .max(1)
+        (u64::from(ANIM_FPS) * ms).div_ceil(1000).max(1)
     }
 
     /// Start a one-shot effect window `ms` long: returns the start frame for the effect's slot
@@ -369,9 +365,7 @@ impl App {
         // real toggles.
         if self.playback.paused != self.fx.last_paused {
             self.fx.last_paused = self.playback.paused;
-            if !track_changed
-                && self.queue.current().is_some()
-                && self.playback.time_pos.is_some()
+            if !track_changed && self.queue.current().is_some() && self.playback.time_pos.is_some()
             {
                 self.fx.pause = Some(self.fx_arm(w::PAUSE_MS));
             }
@@ -659,7 +653,6 @@ impl App {
         }
         Some(ArtSource::Remote {
             video_id: song.youtube_id()?.to_owned(),
-            quality: self.config.album_art_quality,
         })
     }
 

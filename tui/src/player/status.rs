@@ -1,31 +1,8 @@
-use crate::config::{AudioBackend, Config};
+use crate::config::Config;
 use std::path::PathBuf;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AudioBackendCaps {
-    pub supports_gapless: bool,
-    pub supports_eq: bool,
-    pub supports_device_selection: bool,
-    pub supports_visualization_tap: bool,
-    pub owns_media_keys: bool,
-}
-
-impl AudioBackendCaps {
-    pub fn mpv() -> Self {
-        Self {
-            supports_gapless: true,
-            supports_eq: true,
-            supports_device_selection: true,
-            supports_visualization_tap: false,
-            owns_media_keys: false,
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioRuntimeStatus {
-    pub backend: AudioBackend,
-    pub caps: AudioBackendCaps,
     pub mpv_program: String,
     pub mpv_version: Option<String>,
     pub mpv_available: bool,
@@ -39,9 +16,6 @@ pub struct AudioRuntimeStatus {
     pub extra_args_count: usize,
     pub gapless: bool,
     pub media_controls_disabled_by_rossignol: bool,
-    pub local_crossfade: crate::crossfade::LocalCrossfade,
-    /// Whether overlap is possible.
-    pub overlap: crate::crossfade::OverlapSupport,
 }
 
 pub fn runtime_status(cfg: &Config) -> AudioRuntimeStatus {
@@ -52,8 +26,6 @@ pub fn runtime_status(cfg: &Config) -> AudioRuntimeStatus {
         .err()
         .map(|error| format!("{error:#}"));
     AudioRuntimeStatus {
-        backend: audio.backend,
-        caps: AudioBackendCaps::mpv(),
         mpv_version: super::mpv::version_line(&mpv_program),
         mpv_available,
         mpv_lifetime_supported: mpv_available && mpv_lifetime_error.is_none(),
@@ -67,7 +39,5 @@ pub fn runtime_status(cfg: &Config) -> AudioRuntimeStatus {
         extra_args_count: audio.mpv.extra_args.len(),
         gapless: cfg.effective_gapless(),
         media_controls_disabled_by_rossignol: super::mpv::media_controls_flag_supported(),
-        local_crossfade: cfg.effective_local_crossfade(),
-        overlap: crate::crossfade::overlap_support(),
     }
 }

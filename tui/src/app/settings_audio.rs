@@ -10,7 +10,6 @@ use super::*;
 struct SettingsAudioSnapshot {
     speed: f64,
     seek_seconds: f64,
-    long_form_seek_optimization: crate::config::LongFormSeekOptimization,
     preset: EqPreset,
     bands: [f64; eq::BANDS],
     normalize: bool,
@@ -21,7 +20,6 @@ impl SettingsAudioSnapshot {
         Self {
             speed: draft.speed,
             seek_seconds: draft.seek_seconds,
-            long_form_seek_optimization: draft.long_form_seek_optimization,
             preset: draft.eq_preset,
             bands: draft.eq_bands,
             normalize: draft.normalize,
@@ -32,7 +30,6 @@ impl SettingsAudioSnapshot {
         Self {
             speed: app.playback.speed,
             seek_seconds: app.audio.seek_seconds,
-            long_form_seek_optimization: app.config.audio.mpv.long_form_seek_optimization,
             preset: app.audio.preset,
             bands: app.audio.bands,
             normalize: app.audio.normalize,
@@ -42,7 +39,6 @@ impl SettingsAudioSnapshot {
     fn apply_to(self, draft: &mut SettingsDraft) {
         draft.speed = self.speed;
         draft.seek_seconds = self.seek_seconds;
-        draft.long_form_seek_optimization = self.long_form_seek_optimization;
         draft.eq_preset = self.preset;
         draft.eq_bands = self.bands;
         draft.normalize = self.normalize;
@@ -173,12 +169,7 @@ impl App {
         } else {
             PlayerCmd::SetAudioFilter(next.filter())
         };
-        self.settings_audio_intent(
-            "settings_eq_band_preview",
-            command,
-            expected,
-            next,
-        )
+        self.settings_audio_intent("settings_eq_band_preview", command, expected, next)
     }
 
     /// Prepare one indivisible save transaction. The accepted commit owns all visible/config
@@ -229,19 +220,13 @@ impl App {
             settings: Box::new(current.clone()),
             exit,
         };
-        let mut commands = vec![
+        let commands = vec![
             PlayerCmd::SetProperty {
                 name: "speed".to_owned(),
                 value: serde_json::Value::from(draft.speed),
             },
-            PlayerCmd::SetLongFormSeekOptimization(draft.long_form_seek_optimization),
             PlayerCmd::SetAudioFilter(draft.filter()),
         ];
-        if self.audio.local_crossfade.is_off() != current.draft.local_crossfade.is_off() {
-            commands.push(PlayerCmd::SetOverlap(
-                !current.draft.local_crossfade.is_off(),
-            ));
-        }
         vec![Cmd::PlayerControl(PlayerControl::Intent(Box::new(
             PlayerIntent::batch(
                 "settings_save",
@@ -357,7 +342,6 @@ fn settings_projection(config: &Config, state: &SettingsState) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::LongFormSeekOptimization;
     use crate::util::delivery::{DeliveryError, DeliveryReceipt};
 
     fn app_with_settings() -> App {
@@ -548,9 +532,6 @@ mod tests {
             commands.as_slice(),
             [
                 PlayerCmd::SetProperty { name, value },
-                PlayerCmd::SetLongFormSeekOptimization(
-                    LongFormSeekOptimization::Off
-                ),
                 PlayerCmd::SetAudioFilter(filter)
             ] if name == "speed"
                 && value.as_f64() == Some(1.4)

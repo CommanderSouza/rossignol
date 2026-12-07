@@ -11,14 +11,6 @@ pub(super) enum ResumePurpose {
 }
 
 impl ResumePurpose {
-    fn from_request(request: &LoadWithResume) -> Self {
-        if request.is_source_recovery() {
-            Self::SourceRecovery
-        } else {
-            Self::Other
-        }
-    }
-
     pub(super) const fn is_source_recovery(self) -> bool {
         matches!(self, Self::SourceRecovery)
     }
@@ -70,7 +62,7 @@ impl ResumeLoad {
         match current {
             Self::RestoreOwned(mut request) => {
                 if merge_pending_request(&mut request, command) {
-                    let purpose = ResumePurpose::from_request(&request);
+                    let purpose = ResumePurpose::SourceRecovery;
                     *self = Self::UserTransportMerged(request);
                     ResumeMerge::MergedOwned(purpose)
                 } else {
@@ -209,7 +201,7 @@ impl ResumeCoordinator {
             ResumeTelemetry::new(
                 file_generation,
                 request.position_secs,
-                ResumePurpose::from_request(request),
+                ResumePurpose::SourceRecovery,
             )
         });
     }
@@ -244,9 +236,7 @@ impl ResumeCoordinator {
         if matches!(self.stage, ResumeStage::Idle) {
             return ResumeCancellation::NotOwned;
         }
-        let source_recovery = self
-            .pending_request()
-            .is_some_and(LoadWithResume::is_source_recovery)
+        let source_recovery = self.pending_request().is_some()
             || self
                 .telemetry
                 .as_ref()
@@ -746,12 +736,7 @@ mod tests {
     use super::*;
 
     fn request() -> LoadWithResume {
-        LoadWithResume::emergency(
-            "https://example.invalid/recovery".to_owned(),
-            42.0,
-            true,
-            crate::player::MediaSourceContext::OnDemand,
-        )
+        source_recovery_request(42.0)
     }
 
     fn source_recovery_request(position_secs: f64) -> LoadWithResume {
@@ -763,7 +748,6 @@ mod tests {
             "https://example.invalid/recovery".to_owned(),
             position_secs,
             true,
-            crate::player::MediaSourceContext::OnDemand,
             ticket,
         )
     }
@@ -868,7 +852,7 @@ mod tests {
         );
         assert_eq!(
             load.merge_transport(&PlayerCmd::CyclePause),
-            ResumeMerge::MergedOwned(ResumePurpose::Other)
+            ResumeMerge::MergedOwned(ResumePurpose::SourceRecovery)
         );
         assert!(!load.is_restore_owned());
         assert_eq!(
@@ -909,13 +893,6 @@ mod tests {
         assert!(!owned.telemetry_is_some());
         assert!(!owned.is_awaiting_boundary());
         assert_eq!(owned.dispatch_generation(), None);
-
-        let mut other = ResumeCoordinator::default();
-        other.install(8, request());
-        assert!(matches!(
-            other.cancel_if_owned(),
-            ResumeCancellation::Owned(ResumePurpose::Other)
-        ));
 
         let mut in_flight = ResumeCoordinator::default();
         in_flight.install(8, source_recovery_request(42.0));

@@ -38,26 +38,14 @@ impl RecoveryTicket {
     }
 }
 
-/// Why one physical media replacement must restore transport state after `file-loaded`.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum ResumeOrigin {
-    /// Same logical item with a freshly resolved source URL.
-    SourceRecovery(RecoveryTicket),
-    /// Cache-safety recycle which must force this replacement media to RAM only.
-    CacheSafetyRamOnly,
-}
-
 #[derive(Clone, PartialEq)]
 pub struct LoadWithResume {
     /// Freshly resolved direct target. The `Debug` representation redacts it.
     pub url: String,
     pub position_secs: f64,
     pub paused: bool,
-    /// Owner-known semantics for this exact replacement; never inherited from actor state.
-    pub source_context: super::MediaSourceContext,
     pub episode_id: RecoveryEpisodeId,
     pub transport_epoch: TransportIntentEpoch,
-    origin: ResumeOrigin,
     reserved_file_generation: Option<u64>,
 }
 
@@ -68,10 +56,8 @@ impl std::fmt::Debug for LoadWithResume {
             .field("url", &"<redacted>")
             .field("position_secs", &self.position_secs)
             .field("paused", &self.paused)
-            .field("source_context", &self.source_context)
             .field("episode_id", &self.episode_id)
             .field("transport_epoch", &self.transport_epoch)
-            .field("origin", &self.origin)
             .field("reserved_file_generation", &self.reserved_file_generation)
             .finish()
     }
@@ -82,54 +68,16 @@ impl LoadWithResume {
         url: impl Into<String>,
         position_secs: f64,
         paused: bool,
-        source_context: super::MediaSourceContext,
         ticket: RecoveryTicket,
     ) -> Self {
         Self {
             url: url.into(),
             position_secs,
             paused,
-            source_context,
             episode_id: ticket.episode_id(),
             transport_epoch: ticket.transport_epoch(),
-            origin: ResumeOrigin::SourceRecovery(ticket),
             reserved_file_generation: None,
         }
-    }
-
-    pub(crate) fn emergency(
-        url: impl Into<String>,
-        position_secs: f64,
-        paused: bool,
-        source_context: super::MediaSourceContext,
-    ) -> Self {
-        Self {
-            url: url.into(),
-            position_secs,
-            paused,
-            source_context,
-            // Retained public compatibility values. Semantics now come only from `origin`.
-            episode_id: RecoveryEpisodeId(0),
-            transport_epoch: TransportIntentEpoch(0),
-            origin: ResumeOrigin::CacheSafetyRamOnly,
-            reserved_file_generation: None,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) const fn recovery_ticket(&self) -> Option<RecoveryTicket> {
-        match self.origin {
-            ResumeOrigin::SourceRecovery(ticket) => Some(ticket),
-            ResumeOrigin::CacheSafetyRamOnly => None,
-        }
-    }
-
-    pub(crate) const fn is_source_recovery(&self) -> bool {
-        matches!(self.origin, ResumeOrigin::SourceRecovery(_))
-    }
-
-    pub(crate) const fn forces_ram_only(&self) -> bool {
-        matches!(self.origin, ResumeOrigin::CacheSafetyRamOnly)
     }
 
     pub(crate) fn with_reserved_file_generation(mut self, generation: u64) -> Self {
@@ -153,7 +101,6 @@ pub(crate) enum TransportRestorePlan {
         load: super::PlaybackLoad,
         paused: bool,
     },
-    ResumeRamOnly(LoadWithResume),
 }
 
 impl TransportRestorePlan {
@@ -167,34 +114,14 @@ impl TransportRestorePlan {
         current_video_id: &str,
         url: impl Into<String>,
         paused: bool,
-        source_context: super::MediaSourceContext,
     ) -> Self {
         if loaded_video_id != Some(current_video_id) {
             return Self::Idle;
         }
         Self::Reload {
-            load: super::PlaybackLoad::new(url, source_context),
+            load: super::PlaybackLoad::new(url),
             paused,
         }
-    }
-
-    pub(crate) fn resume_ram_only_if_loaded(
-        loaded_video_id: Option<&str>,
-        current_video_id: &str,
-        url: impl Into<String>,
-        position_secs: f64,
-        paused: bool,
-        source_context: super::MediaSourceContext,
-    ) -> Self {
-        if loaded_video_id != Some(current_video_id) {
-            return Self::Idle;
-        }
-        Self::ResumeRamOnly(LoadWithResume::emergency(
-            url,
-            position_secs,
-            paused,
-            source_context,
-        ))
     }
 
     /// Materialize the only legal replay ordering. Owner-specific setup may supply its current
@@ -203,9 +130,6 @@ impl TransportRestorePlan {
         let (mut commands, restore_pause) = match self {
             Self::Idle => return Vec::new(),
             Self::Reload { load, paused } => (vec![super::PlayerCmd::Load(load)], paused),
-            Self::ResumeRamOnly(request) => {
-                (vec![super::PlayerCmd::LoadWithResume(request)], false)
-            }
         };
         if let Some(audio_filter) = audio_filter {
             commands.push(super::PlayerCmd::SetAudioFilter(audio_filter));
@@ -643,35 +567,6 @@ mod tests {
     }
 
     #[test]
-    fn resume_origin_replaces_zero_sentinels_and_ram_only_flags() {
-        let mut planner = RecoveryPlanner::default();
-        let ticket = planner
-            .begin_ticket("HTTP 403", 1, 2)
-            .expect("source recovery ticket");
-        let source = LoadWithResume::source_recovery(
-            "source".to_owned(),
-            12.0,
-            false,
-            super::super::MediaSourceContext::OnDemand,
-            ticket,
-        );
-        assert_eq!(source.recovery_ticket(), Some(ticket));
-        assert!(source.is_source_recovery());
-        assert!(!source.forces_ram_only());
-        assert_ne!(ticket.episode_id().get(), 0);
-
-        let cache = LoadWithResume::emergency(
-            "cache".to_owned(),
-            13.0,
-            true,
-            super::super::MediaSourceContext::OnDemand,
-        );
-        assert_eq!(cache.recovery_ticket(), None);
-        assert!(!cache.is_source_recovery());
-        assert!(cache.forces_ram_only());
-    }
-
-    #[test]
     fn transport_restore_plan_has_one_exhaustive_command_ordering() {
         let filter = || Some("lavfi=[volume=1]".to_owned());
         assert!(
@@ -685,7 +580,6 @@ mod tests {
             "playing",
             "playing".to_owned(),
             false,
-            super::super::MediaSourceContext::OnDemand,
         )
         .into_commands(None);
         assert!(matches!(
@@ -698,7 +592,6 @@ mod tests {
             "paused",
             "paused".to_owned(),
             true,
-            super::super::MediaSourceContext::OnDemand,
         )
         .into_commands(filter());
         assert!(matches!(
@@ -710,30 +603,12 @@ mod tests {
             ] if value == "lavfi=[volume=1]"
         ));
 
-        let ram_only = TransportRestorePlan::resume_ram_only_if_loaded(
-            Some("resume"),
-            "resume",
-            "resume".to_owned(),
-            42.0,
-            true,
-            super::super::MediaSourceContext::OnDemand,
-        )
-        .into_commands(filter());
-        assert!(matches!(
-            ram_only.as_slice(),
-            [
-                super::super::PlayerCmd::LoadWithResume(request),
-                super::super::PlayerCmd::SetAudioFilter(value),
-            ] if request.forces_ram_only() && request.paused && value == "lavfi=[volume=1]"
-        ));
-
         assert!(
             TransportRestorePlan::reload_if_loaded(
                 None,
                 "stopped",
                 "must-not-load".to_owned(),
                 false,
-                super::super::MediaSourceContext::OnDemand,
             )
             .into_commands(None)
             .is_empty()

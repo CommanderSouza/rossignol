@@ -87,10 +87,6 @@ pub(super) fn accept_actor_command(
         && supersedes_pending_resume(&cmd)
     {
         let can_alias = validation.resume.is_restore_owned()
-            && validation
-                .resume
-                .request()
-                .is_some_and(super::recovery::LoadWithResume::is_source_recovery)
             && state.active_file_generation == Some(state.issued_file_generation)
             && state.file_loaded_generation == Some(state.issued_file_generation)
             && state.playback_ready_generation == Some(state.issued_file_generation);
@@ -98,7 +94,7 @@ pub(super) fn accept_actor_command(
             let validation = validating_load
                 .take()
                 .expect("aliasable recovery validation remains installed");
-            rebase_cancelled_recovery(state, validation.file_generation, validation.source_context);
+            rebase_cancelled_recovery(state, validation.file_generation);
             record_resume_outcome(
                 validation.resume.owned_request(),
                 super::diagnostics::SourceRecoveryOutcome::Superseded,
@@ -121,11 +117,7 @@ pub(super) fn accept_actor_command(
     }
 }
 
-fn rebase_cancelled_recovery(
-    state: &mut DispatchState,
-    generation: u64,
-    source_context: MediaSourceContext,
-) {
+fn rebase_cancelled_recovery(state: &mut DispatchState, generation: u64) {
     let previous = state.issued_file_generation;
     if generation == previous {
         return;
@@ -169,15 +161,4 @@ fn rebase_cancelled_recovery(
         state.failed_load_generations.insert(generation);
     }
     state.resume.rebase_file_generation(previous, generation);
-    state.media_source_contexts.remove(&previous);
-    state
-        .media_source_contexts
-        .insert(generation, source_context);
-    if let Some(cache) = state.cache.as_mut() {
-        cache.rebase_file_generation(previous, generation);
-    }
-    for action in &mut state.cache_actions {
-        action.rebase_file_generation(previous, generation);
-    }
-    publish_cache_status(state);
 }

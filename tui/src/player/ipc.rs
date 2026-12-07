@@ -18,11 +18,7 @@ use tokio::sync::{mpsc::Receiver, watch};
 use tokio::time::{Duration, sleep};
 
 use super::proto::{self, MpvIncoming};
-use super::{
-    EventSink, MediaSourceContext, PlayerCmd, PlayerEvent, SharedLongFormSeekStatus,
-    cache_runtime::CacheRuntime, pending,
-};
-use crate::player::long_form_seek::{CacheAction, CacheEffectiveState};
+use super::{EventSink, PlayerCmd, PlayerEvent, pending};
 
 mod actor_exit;
 mod actor_handlers;
@@ -77,7 +73,6 @@ struct DispatchState {
     entry_generations: HashMap<u64, u64>,
     /// Owner-provided semantics keyed by the exact admitted file generation. Redirect children
     /// inherit the generation, while rapid replacements can never inherit the previous source.
-    media_source_contexts: HashMap<u64, MediaSourceContext>,
     /// Redirect replacement ranges may be announced before the originating load reply reaches
     /// this client. Retain the relation until the old entry's generation becomes known.
     pending_redirects: HashMap<u64, (u64, u64)>,
@@ -99,19 +94,12 @@ struct DispatchState {
     /// Property notifications can race ahead of the `loadfile` reply. Hold a small bounded set
     /// until the start-file entry is correlated instead of tagging them as the newest track.
     quarantined_file_events: VecDeque<PlayerEvent>,
-    /// Facts delivered after `start-file` but before load-reply correlation. Each field keeps
-    /// the latest observation, including an explicit mpv `null`.
-    quarantined_cache_facts: QuarantinedCacheFacts,
     /// Raw mpv numeric-property traffic for the opt-in `YTM_PERF` trace. Kept behind an
     /// `Option` so normal runs pay only one predictable branch per incoming IPC line.
     numeric_perf: Option<NumericPerfWindow>,
     audio_output: audio_output::State,
     /// One actor-local seek completion observation produced by the latest parsed IPC line.
     seek_observation: Option<SeekObservation>,
-    /// Managed packet-cache policy. Unit parser tests leave this absent.
-    cache: Option<CacheRuntime>,
-    cache_actions: VecDeque<CacheAction>,
-    cache_status: Option<Arc<std::sync::Mutex<SharedLongFormSeekStatus>>>,
     last_confirmed_time: f64,
     paused: bool,
     media_seekable: Option<bool>,
@@ -131,14 +119,6 @@ struct LegacyLoad {
     generation: u64,
     url: String,
     replied: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct QuarantinedCacheFacts {
-    duration_secs: Option<Option<f64>>,
-    via_network: Option<Option<bool>>,
-    seekable: Option<Option<bool>>,
-    partially_seekable: Option<Option<bool>>,
 }
 
 const FILE_EVENT_QUARANTINE_CAPACITY: usize = 32;
@@ -172,7 +152,6 @@ impl Default for DispatchState {
             uncorrelated_file_loaded: false,
             uncorrelated_load_restart: false,
             entry_generations: HashMap::new(),
-            media_source_contexts: HashMap::new(),
             pending_redirects: HashMap::new(),
             failed_load_generations: HashSet::new(),
             playlist_identity_mode: PlaylistIdentityMode::Unknown,
@@ -183,13 +162,9 @@ impl Default for DispatchState {
             eof_emitted: false,
             legacy_pending_end_generation: None,
             quarantined_file_events: VecDeque::new(),
-            quarantined_cache_facts: QuarantinedCacheFacts::default(),
             numeric_perf: None,
             audio_output: audio_output::State::default(),
             seek_observation: None,
-            cache: None,
-            cache_actions: VecDeque::new(),
-            cache_status: None,
             last_confirmed_time: 0.0,
             paused: true,
             media_seekable: None,
@@ -197,13 +172,6 @@ impl Default for DispatchState {
             terminal_failure: None,
         }
     }
-}
-
-fn queue_cache_action(state: &mut DispatchState, action: Option<CacheAction>) {
-    if let Some(action) = action {
-        state.cache_actions.push_back(action);
-    }
-    publish_cache_status(state);
 }
 
 fn command_ready_for_dispatch(state: &DispatchState, command: &PlayerCmd) -> bool {
@@ -216,28 +184,6 @@ fn command_ready_for_dispatch(state: &DispatchState, command: &PlayerCmd) -> boo
             || (state.active_file_generation == Some(state.issued_file_generation)
                 && state.file_loaded_generation == Some(state.issued_file_generation)
                 && state.playback_ready_generation == Some(state.issued_file_generation)))
-}
-
-fn publish_cache_status(state: &mut DispatchState) {
-    let status = state
-        .cache
-        .as_mut()
-        .and_then(CacheRuntime::take_changed_status);
-    if let (Some(status), Some(shared)) = (status, state.cache_status.as_ref()) {
-        shared
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .update(status);
-        if super::diagnostics::cache_status(status) {
-            tracing::info!(
-                requested = status.requested.id(),
-                effective = status.effective.id(),
-                reason = status.reason.id(),
-                file_generation = ?status.file_generation,
-                "long-form seek cache state changed"
-            );
-        }
-    }
 }
 
 struct PendingCommand {
@@ -378,8 +324,6 @@ pub(super) struct ActorInput {
     pub(super) emit: EventSink,
     pub(super) intentional_close: Arc<AtomicBool>,
     pub(super) file_generation_rx: watch::Receiver<u64>,
-    pub(super) cache_runtime: CacheRuntime,
-    pub(super) cache_status: Arc<std::sync::Mutex<SharedLongFormSeekStatus>>,
 }
 
 pub(super) async fn run_actor(input: ActorInput) {
@@ -389,16 +333,9 @@ pub(super) async fn run_actor(input: ActorInput) {
         emit,
         intentional_close,
         file_generation_rx,
-        cache_runtime,
-        cache_status,
     } = input;
-    let mut state = DispatchState {
-        cache: Some(cache_runtime),
-        cache_status: Some(cache_status),
-        ..DispatchState::default()
-    };
+    let mut state = DispatchState::default();
     inherit_owner_file_generation(&mut state, *file_generation_rx.borrow());
-    publish_cache_status(&mut state);
     if std::env::var_os("YTM_PERF").is_some() {
         state.numeric_perf = Some(NumericPerfWindow::new());
     }
@@ -420,12 +357,7 @@ pub(super) async fn run_actor(input: ActorInput) {
         // Interactive seeks stay in flight until mpv reports a stable seeking transition or a
         // playback restart. This property exists as far back as the legacy mpv 0.32 line.
         (11, "seeking"),
-        // Narrow long-form policy facts. Unsupported properties fail only their observation;
-        // the player keeps running and the policy remains fail-closed in RAM.
-        (12, "demuxer-via-network"),
         (13, "seekable"),
-        (14, "partially-seekable"),
-        (15, "cache-speed"),
         (16, "paused-for-cache"),
         // Audio-output observation IDs follow the seek/cache range.
         (17, "audio-device-list"),
@@ -462,62 +394,11 @@ pub(super) async fn run_actor(input: ActorInput) {
         .unwrap_or(0);
     let mut validating_load: Option<PendingLoadValidation> = None;
     let mut pending_load_boundary: Option<PendingLoadBoundary> = None;
-    // This barrier is process-global rather than load-owned. A newer Load/Stop may supersede
-    // the validated destination, but it must not erase uncertainty about cache-on-disk still
-    // being true in the existing mpv process.
-    let mut cache_reset_pending = false;
     let mut command_backlog = VecDeque::new();
     let mut seek_flight: Option<SeekFlight> = None;
     let mut seek_sequence = 0u64;
     let mut interactive_burst_gate = InteractiveBurstGate::default();
-    let mut cache_watchdog = tokio::time::interval(Duration::from_secs(1));
-    cache_watchdog.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let exit = loop {
-        if state.audio_output.is_idle()
-            && let Some(action) = state.cache_actions.pop_front()
-        {
-            let Some(action) = prepare_cache_action(&mut state, action) else {
-                continue;
-            };
-            if let CacheAction::EmergencyCloseAndResume {
-                file_generation,
-                position_secs,
-                paused,
-                reason,
-            } = action
-            {
-                break ActorExit::CacheEmergency {
-                    file_generation,
-                    position_secs,
-                    paused,
-                    reason,
-                };
-            }
-            if let Err(error) =
-                dispatch_cache_action(&conn, &emit, &mut state, &mut request_id, action).await
-            {
-                tracing::error!(%error, "managed cache policy IPC write failed");
-                break transport_exit_or_shutdown(
-                    &cmd_rx,
-                    &intentional_close,
-                    cache_io_failure_exit(
-                        &state,
-                        crate::player::long_form_seek::CacheReason::PropertyVerificationFailed,
-                    ),
-                );
-            }
-        }
-        if cache_reset_pending
-            && state.cache.as_ref().is_some_and(|cache| {
-                cache.status().effective == CacheEffectiveState::LatchedUntilClose
-            })
-        {
-            if let Some(cache) = state.cache.as_mut() {
-                cache.close_media();
-            }
-            cache_reset_pending = false;
-            publish_cache_status(&mut state);
-        }
         if pending_load_boundary
             .as_ref()
             .and_then(PendingLoadBoundary::supersedable_generation)
@@ -555,12 +436,7 @@ pub(super) async fn run_actor(input: ActorInput) {
                 }
             }
         }
-        // A command admitted while cache cleanup completed must get the first chance to strip a
-        // recovery resume intent. Only then may the newly-ready physical load boundary dispatch.
-        let pending_load_boundary_ready = pending_load_boundary
-            .as_ref()
-            .is_some_and(|boundary| !boundary.wait_for_cache_reset() || !cache_reset_pending);
-        if pending_load_boundary_ready {
+        if pending_load_boundary.is_some() {
             let boundary = pending_load_boundary
                 .take()
                 .expect("ready load boundary remains installed");
@@ -605,7 +481,6 @@ pub(super) async fn run_actor(input: ActorInput) {
             });
         if validating_load.is_none()
             && pending_load_boundary.is_none()
-            && !cache_reset_pending
             && seek_flight.is_none()
             && !state.resume.is_awaiting_boundary()
             && state.audio_output.is_idle()
@@ -614,18 +489,6 @@ pub(super) async fn run_actor(input: ActorInput) {
         {
             let seek_purpose = SeekPurpose::for_command(&cmd);
             interactive_burst_gate.dispatched(&cmd, Instant::now());
-            if matches!(cmd, PlayerCmd::Stop)
-                && let Some(action) = state
-                    .cache
-                    .as_mut()
-                    .and_then(CacheRuntime::prepare_replacement)
-            {
-                queue_cache_action(&mut state, Some(action));
-                cache_reset_pending = true;
-                command_backlog.push_front(cmd);
-                publish_cache_status(&mut state);
-                continue;
-            }
             match begin_or_dispatch_command(
                 &conn,
                 &emit,
@@ -696,10 +559,8 @@ pub(super) async fn run_actor(input: ActorInput) {
             }, if validating_load.is_some() => actor_handlers::handle_validation(
                 validation,
                 &emit,
-                &mut state,
                 &mut validating_load,
                 &mut pending_load_boundary,
-                &mut cache_reset_pending,
             ),
             // Bounded read: a well-behaved mpv sends tiny
             // JSON lines, so a line past the cap means a broken/hostile endpoint — tear down
@@ -764,17 +625,6 @@ pub(super) async fn run_actor(input: ActorInput) {
                 &intentional_close,
                 &state,
             ),
-            _ = cache_watchdog.tick() => {
-                if let Some(exit) = actor_handlers::handle_cache_watchdog(
-                    &conn,
-                    &cmd_rx,
-                    &intentional_close,
-                    &mut state,
-                    &mut request_id,
-                ).await {
-                    break exit;
-                }
-            },
             _ = async {
                 let deadline = interactive_burst_gate
                     .wake_deadline()
@@ -795,8 +645,7 @@ pub(super) async fn run_actor(input: ActorInput) {
             // lifecycle events cannot be starved by a full actor backlog.
             _ = tokio::task::yield_now(), if validating_load.is_none()
                 && pending_load_boundary.is_none()
-                && !cache_reset_pending
-                && seek_flight.is_none()
+                    && seek_flight.is_none()
                 && state.audio_output.is_idle()
                 && next_command_ready
                 && !command_backlog.is_empty() => actor_handlers::handle_dispatch_yield(),
@@ -817,91 +666,6 @@ pub(super) async fn run_actor(input: ActorInput) {
 
 include!("ipc/load_dispatch.rs");
 
-async fn dispatch_cache_action(
-    conn: &Stream,
-    _emit: &EventSink,
-    state: &mut DispatchState,
-    request_id: &mut u64,
-    action: CacheAction,
-) -> io::Result<()> {
-    if let CacheAction::EmergencyCloseAndResume {
-        file_generation,
-        position_secs,
-        paused,
-        reason,
-    } = action
-    {
-        tracing::error!(
-            file_generation,
-            position_secs,
-            paused,
-            reason = reason.id(),
-            "managed cache safety boundary requires player recycle"
-        );
-        return Err(io::Error::other(format!(
-            "managed cache safety recycle required ({})",
-            reason.id()
-        )));
-    }
-
-    *request_id = request_id.wrapping_add(1);
-    let actor_request_id = *request_id;
-    let json = match action {
-        CacheAction::QueryRanges(_) => {
-            proto::cmd_get_property("demuxer-cache-state", actor_request_id)
-        }
-        CacheAction::SetCacheOnDisk { enabled, .. } => proto::cmd_set_property(
-            "cache-on-disk",
-            &serde_json::Value::Bool(enabled),
-            actor_request_id,
-        ),
-        CacheAction::ReadBackCacheOnDisk { .. } => {
-            proto::cmd_get_property("cache-on-disk", actor_request_id)
-        }
-        CacheAction::EmergencyCloseAndResume { .. } => unreachable!("handled above"),
-    };
-    if let Some(cache) = state.cache.as_mut() {
-        cache.register(actor_request_id, action);
-    }
-    write_json(conn, &json).await
-}
-
-async fn dispatch_file_cache_query(
-    conn: &Stream,
-    state: &mut DispatchState,
-    request_id: &mut u64,
-) -> io::Result<()> {
-    let Some(cache) = state.cache.as_mut() else {
-        return Ok(());
-    };
-    let candidate = request_id.wrapping_add(1);
-    if !cache.register_file_bytes_query(candidate) {
-        return Ok(());
-    }
-    *request_id = candidate;
-    write_json(
-        conn,
-        &proto::cmd_get_property("demuxer-cache-state", candidate),
-    )
-    .await
-}
-
-async fn dispatch_cache_speed_query(
-    conn: &Stream,
-    state: &mut DispatchState,
-    request_id: &mut u64,
-) -> io::Result<()> {
-    let Some(cache) = state.cache.as_mut() else {
-        return Ok(());
-    };
-    let candidate = request_id.wrapping_add(1);
-    if !cache.register_cache_speed_query(candidate) {
-        return Ok(());
-    }
-    *request_id = candidate;
-    write_json(conn, &proto::cmd_get_property("cache-speed", candidate)).await
-}
-
 async fn dispatch_command(
     conn: &Stream,
     emit: &EventSink,
@@ -913,22 +677,6 @@ async fn dispatch_command(
     let recovery_terminal_operation = recovery_terminal_operation(state, &cmd);
     let recovery_pause_restore = recovery_terminal_operation == Some("recovery pause restore");
     let terminal_operation = command_terminal_operation(state, &cmd, terminal_operation);
-    if let PlayerCmd::SeekAbsolute {
-        seconds,
-        precision: super::SeekPrecision::InteractiveFast,
-    } = &cmd
-    {
-        let action = state
-            .cache
-            .as_mut()
-            .and_then(|cache| cache.before_interactive_seek(state.last_confirmed_time, *seconds));
-        if let Some(action) = action {
-            // The immutable range snapshot must be ordered before the user seek, but its reply
-            // never delays that seek.
-            dispatch_cache_action(conn, emit, state, request_id, action).await?;
-            publish_cache_status(state);
-        }
-    }
     *request_id = request_id.wrapping_add(1);
     let command_request_id = *request_id;
     if audio_output::is_command(&cmd) {
@@ -938,12 +686,7 @@ async fn dispatch_command(
         PlayerCmd::Load(_) | PlayerCmd::LoadWithResume(_) => {
             unreachable!("loads start in begin_or_dispatch_command")
         }
-        PlayerCmd::SetLongFormSeekOptimization(_) => {
-            unreachable!("policy updates are actor-local commands")
-        }
-        PlayerCmd::RefreshAudioDevices
-        | PlayerCmd::SelectAudioDevice { .. }
-        | PlayerCmd::ReplayAudioDevice { .. } => {
+        PlayerCmd::RefreshAudioDevices | PlayerCmd::SelectAudioDevice { .. } => {
             unreachable!("audio-output commands are routed above")
         }
         PlayerCmd::Stop => {
@@ -961,12 +704,6 @@ async fn dispatch_command(
             state.pending_load_restart_generation = None;
             state.uncorrelated_file_loaded = false;
             state.uncorrelated_load_restart = false;
-            state.media_source_contexts.clear();
-            state.quarantined_cache_facts = QuarantinedCacheFacts::default();
-            if let Some(cache) = state.cache.as_mut() {
-                cache.close_media();
-            }
-            publish_cache_status(state);
             (proto::cmd_stop(command_request_id), "stop".to_owned())
         }
         PlayerCmd::CyclePause => (
@@ -1003,9 +740,6 @@ async fn dispatch_command(
                 proto::cmd_set_property(&name, &value, command_request_id),
                 label,
             )
-        }
-        PlayerCmd::SetOverlap(_) => {
-            unreachable!("SetOverlap is conductor-local")
         }
     };
     if let Some(operation) = terminal_operation {

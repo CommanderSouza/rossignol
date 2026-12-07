@@ -531,12 +531,8 @@ pub async fn run(
     // The hand-off socket is bound before this point (in `instance::claim`), so the single-instance
     // guard is in force from launch; it starts accepting just before the reducer loop below.
 
-    let mut player_startup = spawn_audio_player(
-        worker_tx.clone(),
-        player_registry_dir.clone(),
-        &player_runtime,
-        shutdown.clone(),
-    );
+    let mut player_startup =
+        spawn_audio_player(worker_tx.clone(), &player_runtime, shutdown.clone());
     let mut player_ready_pending = true;
     startup.mark("mpv_spawned");
 
@@ -857,12 +853,7 @@ pub async fn run(
 
         let msg = match input {
             OwnerTurnInput::Local(msg) => msg,
-            OwnerTurnInput::BufferedWorker(mut event) | OwnerTurnInput::Worker(mut event) => {
-                if let RuntimeEvent::Player(player_event) = &mut event {
-                    handles.reconcile_cache_safety_event(player_event);
-                }
-                event.into()
-            }
+            OwnerTurnInput::BufferedWorker(event) | OwnerTurnInput::Worker(event) => event.into(),
         };
 
         let paired_progress =
@@ -920,16 +911,8 @@ pub async fn run(
             // The terminal event is the old actor's final emission. Reap the completed readiness
             // producer before starting the only successor, so no startup task is ever detached.
             player_startup.cancel_and_join().await;
-            // The startup snapshot predates any crossfade toggle, and SetOverlap is only sent on
-            // a toggle, so the successor must be seeded from the live setting.
-            let mut respawn_runtime = player_runtime.clone();
-            respawn_runtime.overlap_enabled = !app.audio.local_crossfade.is_off();
-            player_startup = spawn_audio_player(
-                worker_tx.clone(),
-                player_registry_dir.clone(),
-                &respawn_runtime,
-                shutdown.clone(),
-            );
+            player_startup =
+                spawn_audio_player(worker_tx.clone(), &player_runtime, shutdown.clone());
             player_ready_pending = true;
         }
         if resized_artwork {

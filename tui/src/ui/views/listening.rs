@@ -1,4 +1,3 @@
-
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -150,8 +149,7 @@ fn render_rows(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: Rec
             }
         };
         frame.render_widget(
-            Paragraph::new(wrapped(empty, area.width))
-                .style(crate::ui::popup_style(R::TextMuted)),
+            Paragraph::new(wrapped(empty, area.width)).style(crate::ui::popup_style(R::TextMuted)),
             area,
         );
         return;
@@ -209,13 +207,7 @@ fn render_rows(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: Rec
 
 fn render_editor(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: Rect) {
     if let Some(ListeningEdit::Inspect(row)) = &dialog.editing {
-        render_scrolled_text(
-            frame,
-            dialog,
-            &row.full_detail(),
-            area,
-            R::TextPrimary,
-        );
+        render_scrolled_text(frame, dialog, &row.full_detail(), area, R::TextPrimary);
         return;
     }
     let title = match dialog.editing.as_ref() {
@@ -230,8 +222,7 @@ fn render_editor(frame: &mut Frame, app: &App, dialog: &ListeningDialog, area: R
     };
     let rows = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).split(area);
     frame.render_widget(
-        Paragraph::new(wrapped(title, rows[0].width))
-            .style(crate::ui::popup_style(R::TextPrimary)),
+        Paragraph::new(wrapped(title, rows[0].width)).style(crate::ui::popup_style(R::TextPrimary)),
         rows[0],
     );
     if dialog.text_entry() {

@@ -436,17 +436,6 @@ impl<H, G> RuntimePlayerLifecycle<H, G> {
 }
 
 impl super::RuntimeHandles {
-    /// Cache safety terminals are process-scoped. Project them against the latest synchronous
-    /// admission immediately before reduction: same generation resumes the captured media,
-    /// while a newer Load/Stop must recover solely from the owner's committed destination.
-    pub fn reconcile_cache_safety_event(&self, event: &mut crate::player::PlayerEvent) {
-        let current_generation = self
-            .player
-            .handle()
-            .map(crate::player::PlayerHandle::current_file_generation);
-        reconcile_cache_safety_event(event, current_generation);
-    }
-
     pub fn player_event_is_current(&self, event: &crate::player::PlayerEvent) -> bool {
         let Some(event_generation) = event.file_generation() else {
             return true;
@@ -548,7 +537,7 @@ impl super::RuntimeHandles {
                         self.player
                             .handle()
                             .expect("player handle was installed above")
-                            .load(url, crate::player::MediaSourceContext::OnDemand),
+                            .load(url),
                     );
                 }
                 let follow_ups = admit_ready_player_work(
@@ -635,22 +624,5 @@ impl super::RuntimeHandles {
     /// which drops any obsolete startup result before launching the sole replacement actor.
     pub fn take_player_restart_request(&mut self) -> bool {
         self.player.take_restart_request()
-    }
-}
-
-pub(super) fn reconcile_cache_safety_event(
-    event: &mut crate::player::PlayerEvent,
-    current_generation: Option<u64>,
-) {
-    let crate::player::PlayerEvent::CacheEmergency {
-        file_generation,
-        reason,
-        ..
-    } = event
-    else {
-        return;
-    };
-    if current_generation != Some(*file_generation) {
-        *event = crate::player::PlayerEvent::CacheReplacementEmergency { reason: *reason };
     }
 }

@@ -547,10 +547,7 @@ async fn recovery_restore_batch_reaches_player_before_deferred_user_intent() {
     let (tx, mut rx) = tokio::sync::mpsc::channel(1);
     let player = PlayerHandle::test_handle(tx);
     let restore = vec![
-        PlayerCmd::load(
-            "https://example.invalid/recovered",
-            crate::player::MediaSourceContext::OnDemand,
-        ),
+        PlayerCmd::load("https://example.invalid/recovered"),
         PlayerCmd::SetAudioFilter("lavfi=[volume=1]".to_owned()),
     ];
     let mut app = App::new(50);

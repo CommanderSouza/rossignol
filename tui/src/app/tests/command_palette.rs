@@ -202,30 +202,6 @@ fn palette_context_actions_do_not_type_into_focused_fields() {
         app.queue.current().map(|song| song.video_id.as_str()),
         Some("a")
     );
-
-    let mut app = App::new(100);
-    app.mode = Mode::Library;
-    app.local_dedicated_mode = true;
-    app.local_mode.ui.filter_editing = true;
-    app.local_mode.ui.filter_query = "jazz".to_owned();
-    app.update(Msg::Key(ctrl_k()));
-    type_str(&mut app, "crossfade");
-    select_palette(&mut app, |target| {
-        matches!(
-            target,
-            PaletteTarget::ContextAction {
-                ctx: KeyContext::LocalDeck,
-                action: Action::LocalCrossfadeUp,
-            }
-        )
-    });
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert_eq!(app.local_mode.ui.filter_query, "jazz");
-    assert!(!app.audio.local_crossfade.is_off());
-    assert!(
-        cmds.iter()
-            .any(|cmd| matches!(cmd, Cmd::Persist(PersistCmd::Config(_))))
-    );
 }
 
 #[test]

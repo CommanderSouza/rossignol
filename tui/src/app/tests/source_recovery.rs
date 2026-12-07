@@ -17,10 +17,6 @@ fn actual_mpv_generic_midtrack_failure_admits_one_position_preserving_retry() {
     let request = resume_load(&commands).expect("midtrack loading failure uses LoadWithResume");
     assert_eq!(request.position_secs, 3_600.25);
     assert!(request.paused);
-    assert_eq!(
-        request.source_context,
-        crate::player::MediaSourceContext::OnDemand
-    );
     assert_eq!(app.playback.time_pos, Some(3_600.25));
     assert_eq!(app.playback.position_epoch, epoch);
 

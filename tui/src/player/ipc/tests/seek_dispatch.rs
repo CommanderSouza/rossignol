@@ -123,27 +123,6 @@ fn acknowledged_seek_on_known_unseekable_media_completes_immediately_nonfatally(
         },
         Some(12),
     ));
-    assert!(!flight.cache_success_proven());
-}
-
-#[test]
-fn known_unseekable_ack_cannot_prove_an_interactive_off_cache_seek() {
-    let mut flight = SeekFlight::new(
-        4,
-        304,
-        12,
-        SeekPurpose::Interactive { target_secs: 900.0 },
-        true,
-    );
-    assert!(flight.observe(
-        SeekObservation::CommandReply {
-            request_id: 304,
-            accepted: true,
-        },
-        Some(12),
-    ));
-    assert_eq!(flight.interactive_target(), Some(900.0));
-    assert!(!flight.cache_success_proven());
 }
 
 #[test]
@@ -627,7 +606,7 @@ fn relative_seek_uses_the_same_completion_ownership() {
 }
 
 #[test]
-fn zero_position_emergency_resume_does_not_create_a_noop_seek_flight() {
+fn zero_position_resume_does_not_create_a_noop_seek_flight() {
     let mut state = DispatchState {
         active_file_generation: Some(9),
         last_confirmed_time: 91.0,

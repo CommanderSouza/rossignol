@@ -16,8 +16,6 @@ use crate::player::proto;
 use crate::player::{PlayerCmd, PlayerEvent};
 
 const SELECTION_TIMEOUT: Duration = Duration::from_secs(5);
-// The App's user-visible allocator reserves nonzero IDs; zero is deck-local replay only.
-const REPLAY_CORRELATION_ID: u64 = 0;
 
 /// One device switch owns the player command lane until its final reply arrives.
 #[derive(Default)]
@@ -64,9 +62,7 @@ pub(super) struct Selection {
 pub(super) fn is_command(cmd: &PlayerCmd) -> bool {
     matches!(
         cmd,
-        PlayerCmd::RefreshAudioDevices
-            | PlayerCmd::SelectAudioDevice { .. }
-            | PlayerCmd::ReplayAudioDevice { .. }
+        PlayerCmd::RefreshAudioDevices | PlayerCmd::SelectAudioDevice { .. }
     )
 }
 
@@ -91,17 +87,6 @@ pub(super) async fn dispatch_command(
                 state,
                 command_request_id,
                 correlation_id,
-                device,
-            )
-            .await
-        }
-        PlayerCmd::ReplayAudioDevice { device } => {
-            dispatch_selection(
-                conn,
-                emit,
-                state,
-                command_request_id,
-                REPLAY_CORRELATION_ID,
                 device,
             )
             .await
@@ -438,9 +423,6 @@ fn emit_selection_result_for(
     device: Option<String>,
     result: Result<(), String>,
 ) {
-    if correlation_id == REPLAY_CORRELATION_ID {
-        return;
-    }
     emit(PlayerEvent::AudioDeviceSelectionResult {
         correlation_id,
         device,

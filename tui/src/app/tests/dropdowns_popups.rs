@@ -147,7 +147,6 @@ fn settings_modal_renders_expose_actionable_hit_targets() {
     let buf = render_app_buffer(&app, 80, 24);
     assert!(buffer_contains(&buf, "Keybinding conflict"));
     assert!(buffer_contains(&buf, "Next track"));
-
 }
 
 #[test]

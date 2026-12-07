@@ -1,8 +1,8 @@
 //! Album art / video thumbnail fetch + decode actor.
 //!
 //! Remote (catalog) tracks: the thumbnail is derived from the `video_id` via
-//! `i.ytimg.com/vi/<id>/…`; the Playback setting chooses a bandwidth/detail tier from
-//! `sddefault.jpg` through the untouched `maxresdefault.jpg` source. Local tracks read embedded
+//! `i.ytimg.com/vi/<id>/…`; the best of `maxresdefault.jpg`, `sddefault.jpg` and
+//! `hqdefault.jpg` is used, capped at 768 px. Local tracks read embedded
 //! cover art with `lofty` and retain the historical 768px cap. Either way we decode + optionally
 //! downscale off the main thread and hand the UI a ready [`image::DynamicImage`]; the player view
 //! turns it into a terminal graphics protocol via `ratatui-image`.
@@ -15,24 +15,20 @@ use std::path::PathBuf;
 use image::DynamicImage;
 use tokio::sync::watch;
 
-use crate::config::AlbumArtQuality;
 use crate::util::delivery::{DeliveryError, DeliveryReceipt, DeliveryResult};
 use crate::util::http;
 
-/// The default/high tier and local-cover cap. This is the historical fixed limit, so existing
-/// configs keep identical detail and memory bounds after the quality setting is introduced.
-const HIGH_MAX_DIM: u32 = 768;
-const STANDARD_MAX_DIM: u32 = 640;
+/// Longest side of decoded art, remote and local.
+const MAX_DIM: u32 = 768;
+/// Thumbnail renditions in order of preference.
+const REMOTE_CANDIDATES: [&str; 3] = ["maxresdefault", "sddefault", "hqdefault"];
 const REMOTE_ART_MAX_BYTES: usize = 5 * 1024 * 1024;
 
 /// Where a track's art comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArtSource {
     /// A catalog track: fetch `i.ytimg.com/vi/<video_id>/…`.
-    Remote {
-        video_id: String,
-        quality: AlbumArtQuality,
-    },
+    Remote { video_id: String },
     /// A local file: read its embedded cover art.
     Local(PathBuf),
 }
@@ -45,8 +41,6 @@ pub enum ArtworkCmd {
 pub enum ArtworkEvent {
     Result {
         video_id: String,
-        /// `Some` for remote art, so a same-track result from the previous quality can be dropped.
-        quality: Option<AlbumArtQuality>,
         image: Option<DynamicImage>,
     },
 }
@@ -98,58 +92,26 @@ where
             continue;
         };
         let ArtworkCmd::Fetch { video_id, source } = cmd;
-        let (bytes, max_dimension, quality) = match source {
-            ArtSource::Remote {
-                video_id: id,
-                quality,
-            } => (
-                match client.as_ref() {
-                    Some(client) => fetch_remote(client, &id, quality).await,
-                    None => None,
-                },
-                remote_max_dimension(quality),
-                Some(quality),
-            ),
-            ArtSource::Local(path) => (fetch_local(path).await, Some(HIGH_MAX_DIM), None),
+        let bytes = match source {
+            ArtSource::Remote { video_id: id } => match client.as_ref() {
+                Some(client) => fetch_remote(client, &id).await,
+                None => None,
+            },
+            ArtSource::Local(path) => fetch_local(path).await,
         };
         let image = match bytes {
-            Some(b) => decode_scaled(b, max_dimension).await,
+            Some(b) => decode_scaled(b).await,
             None => None,
         };
         tracing::info!(video_id = %video_id, found = image.is_some(), "artwork");
-        emit(ArtworkEvent::Result {
-            video_id,
-            quality,
-            image,
-        });
+        emit(ArtworkEvent::Result { video_id, image });
     }
 }
 
-fn remote_candidates(quality: AlbumArtQuality) -> &'static [&'static str] {
-    match quality {
-        AlbumArtQuality::Standard => &["sddefault", "hqdefault"],
-        AlbumArtQuality::High | AlbumArtQuality::Original => {
-            &["maxresdefault", "sddefault", "hqdefault"]
-        }
-    }
-}
-
-fn remote_max_dimension(quality: AlbumArtQuality) -> Option<u32> {
-    match quality {
-        AlbumArtQuality::Standard => Some(STANDARD_MAX_DIM),
-        AlbumArtQuality::High => Some(HIGH_MAX_DIM),
-        AlbumArtQuality::Original => None,
-    }
-}
-
-/// Fetch the YouTube thumbnail for `video_id` at the selected tier, with progressively more
-/// compatible fallbacks for videos that do not publish the preferred rendition.
-async fn fetch_remote(
-    client: &reqwest::Client,
-    video_id: &str,
-    quality: AlbumArtQuality,
-) -> Option<Vec<u8>> {
-    for candidate in remote_candidates(quality) {
+/// Fetch the YouTube thumbnail for `video_id`, with progressively more compatible fallbacks
+/// for videos that do not publish the largest rendition.
+async fn fetch_remote(client: &reqwest::Client, video_id: &str) -> Option<Vec<u8>> {
+    for candidate in REMOTE_CANDIDATES {
         let url = format!("https://i.ytimg.com/vi/{video_id}/{candidate}.jpg");
         if let Ok(resp) = client.get(&url).send().await
             && !resp.status().is_redirection()
@@ -176,18 +138,17 @@ fn local_cover_bytes(path: &std::path::Path) -> Option<Vec<u8>> {
     crate::util::art::local_cover_bytes(path)
 }
 
-/// Decode the raw bytes and optionally cap the longest side (off-thread — decode/resize is CPU).
-async fn decode_scaled(bytes: Vec<u8>, max_dimension: Option<u32>) -> Option<DynamicImage> {
+/// Decode the raw bytes and cap the longest side (off-thread — decode/resize is CPU).
+async fn decode_scaled(bytes: Vec<u8>) -> Option<DynamicImage> {
     crate::util::blocking::spawn_cpu(move || {
         // Decode-bomb-guarded decode (shared): a hostile/corrupt image can't spike RAM.
         let img = crate::util::art::decode_untrusted(&bytes)?;
-        Some(match max_dimension {
-            Some(max) if img.width() > max || img.height() > max => {
-                // `resize` preserves aspect, fitting within the box; Triangle is a good
-                // quality/speed balance (the protocol re-scales again at render).
-                img.resize(max, max, image::imageops::FilterType::Triangle)
-            }
-            _ => img,
+        Some(if img.width() > MAX_DIM || img.height() > MAX_DIM {
+            // `resize` preserves aspect, fitting within the box; Triangle is a good
+            // quality/speed balance (the protocol re-scales again at render).
+            img.resize(MAX_DIM, MAX_DIM, image::imageops::FilterType::Triangle)
+        } else {
+            img
         })
     })
     .await
@@ -205,16 +166,10 @@ mod tests {
     async fn watch_channel_coalesces_a_burst_to_the_newest() {
         let (tx, mut rx) = watch::channel(None);
         for i in 0..5 {
-            let quality = if i == 4 {
-                AlbumArtQuality::Original
-            } else {
-                AlbumArtQuality::Standard
-            };
             tx.send(Some(ArtworkCmd::Fetch {
                 video_id: format!("v{i}"),
                 source: ArtSource::Remote {
                     video_id: format!("v{i}"),
-                    quality,
                 },
             }))
             .unwrap();
@@ -226,13 +181,12 @@ mod tests {
             video_id, "v4",
             "a burst of skips collapses to the current track"
         );
-        assert!(matches!(
+        assert_eq!(
             source,
             ArtSource::Remote {
-                quality: AlbumArtQuality::Original,
-                ..
+                video_id: "v4".to_owned()
             }
-        ));
+        );
         assert!(
             !rx.has_changed().expect("sender is still open"),
             "the backlog is fully coalesced"
@@ -250,67 +204,21 @@ mod tests {
 
     #[tokio::test]
     async fn decode_scaled_rejects_invalid_image_bytes() {
-        assert!(
-            decode_scaled(b"not an image".to_vec(), Some(HIGH_MAX_DIM))
-                .await
-                .is_none()
-        );
+        assert!(decode_scaled(b"not an image".to_vec()).await.is_none());
     }
 
     #[tokio::test]
     async fn decode_scaled_keeps_small_images_at_original_size() {
-        let img = decode_scaled(png_bytes(64, 32), Some(HIGH_MAX_DIM))
-            .await
-            .unwrap();
+        let img = decode_scaled(png_bytes(64, 32)).await.unwrap();
 
         assert_eq!((img.width(), img.height()), (64, 32));
     }
 
     #[tokio::test]
     async fn decode_scaled_downscales_large_images_to_selected_dimension() {
-        let img = decode_scaled(png_bytes(1024, 512), Some(HIGH_MAX_DIM))
-            .await
-            .unwrap();
+        let img = decode_scaled(png_bytes(1024, 512)).await.unwrap();
 
-        assert_eq!(
-            (img.width(), img.height()),
-            (HIGH_MAX_DIM, HIGH_MAX_DIM / 2)
-        );
-    }
-
-    #[tokio::test]
-    async fn standard_quality_caps_the_longest_side_at_640px() {
-        let img = decode_scaled(png_bytes(960, 480), Some(STANDARD_MAX_DIM))
-            .await
-            .unwrap();
-
-        assert_eq!((img.width(), img.height()), (640, 320));
-    }
-
-    #[tokio::test]
-    async fn original_quality_preserves_source_dimensions() {
-        let img = decode_scaled(png_bytes(1024, 512), None).await.unwrap();
-
-        assert_eq!((img.width(), img.height()), (1024, 512));
-    }
-
-    #[test]
-    fn remote_quality_tiers_choose_expected_sources_and_caps() {
-        assert_eq!(
-            remote_candidates(AlbumArtQuality::Standard),
-            ["sddefault", "hqdefault"]
-        );
-        assert_eq!(
-            remote_candidates(AlbumArtQuality::High),
-            ["maxresdefault", "sddefault", "hqdefault"]
-        );
-        assert_eq!(
-            remote_candidates(AlbumArtQuality::Original),
-            ["maxresdefault", "sddefault", "hqdefault"]
-        );
-        assert_eq!(remote_max_dimension(AlbumArtQuality::Standard), Some(640));
-        assert_eq!(remote_max_dimension(AlbumArtQuality::High), Some(768));
-        assert_eq!(remote_max_dimension(AlbumArtQuality::Original), None);
+        assert_eq!((img.width(), img.height()), (MAX_DIM, MAX_DIM / 2));
     }
 
     #[tokio::test]
@@ -338,13 +246,8 @@ mod tests {
             .expect("actor should emit a result")
             .expect("result channel should stay open until emit");
         match event {
-            ArtworkEvent::Result {
-                video_id,
-                quality,
-                image,
-            } => {
+            ArtworkEvent::Result { video_id, image } => {
                 assert_eq!(video_id, "missing-local");
-                assert_eq!(quality, None);
                 assert!(image.is_none());
             }
         }

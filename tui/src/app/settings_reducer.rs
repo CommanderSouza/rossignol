@@ -100,20 +100,16 @@ impl App {
                 .map(crate::config::LocalRootConfig::recursive)
                 .unwrap_or(true),
             search: self.config.effective_search(),
-            album_art_quality: self.config.album_art_quality,
             autoplay_on_start: self.config.effective_autoplay_on_start(),
             enqueue_next: self.config.effective_enqueue_next(),
             speed: self.playback.speed,
             seek_seconds: self.audio.seek_seconds,
-            local_crossfade: self.audio.local_crossfade,
             mouse_wheel_volume: self.config.effective_mouse_wheel_volume(),
             gapless: self.config.effective_gapless(),
             media_controls: self.config.effective_media_controls(),
             skip_non_music: self.config.streaming.effective_skip_non_music(),
-            audio_backend: self.config.audio.backend,
             audio_mpv_output: self.config.audio.mpv.output.clone().unwrap_or_default(),
             audio_mpv_device: self.config.audio.mpv.device.clone().unwrap_or_default(),
-            long_form_seek_optimization: self.config.audio.mpv.long_form_seek_optimization,
             audio_mpv_cache_forward: self.config.audio.mpv.cache_forward.clone(),
             audio_mpv_cache_back: self.config.audio.mpv.cache_back.clone(),
             autoplay_streaming: self.autoplay_streaming,
@@ -376,23 +372,6 @@ impl App {
                 self.status.text = format!("{}: {}", "Curating style", next.label());
                 Vec::new()
             }
-            Field::AlbumArtQuality => {
-                let s = self.settings_mut();
-                let next = s.draft.album_art_quality.cycled(dir >= 0);
-                s.draft.album_art_quality = next;
-                self.status.text = format!("{}: {}", "Album art quality", next.label());
-                Vec::new()
-            }
-            Field::AudioBackend => {
-                self.status.text = "Audio backend: mpv".to_owned();
-                Vec::new()
-            }
-            Field::LongFormSeekOptimization => {
-                let s = self.settings_mut();
-                s.draft.long_form_seek_optimization =
-                    s.draft.long_form_seek_optimization.cycled(dir >= 0);
-                Vec::new()
-            }
             Field::Normalize => self.settings_preview_normalize(),
             Field::Speed => self.settings_preview_speed(dir),
             Field::SeekInterval => {
@@ -401,11 +380,6 @@ impl App {
                     s.draft.seek_seconds + f64::from(dir) * settings::SEEK_SECONDS_STEP,
                 );
                 // Stored only — affects the next seek key, nothing to push to mpv now.
-                Vec::new()
-            }
-            Field::LocalCrossfade => {
-                let s = self.settings_mut();
-                s.draft.local_crossfade = s.draft.local_crossfade.nudge(dir.clamp(-1, 1) as i8);
                 Vec::new()
             }
             Field::EqPreset => self.settings_preview_eq_preset(dir),
@@ -438,9 +412,6 @@ impl App {
                 Vec::new()
             }
             FieldKind::Toggle => self.settings_change(1),
-            FieldKind::Select if field == Field::LongFormSeekOptimization => {
-                self.settings_change(1)
-            }
             FieldKind::Button => match field {
                 Field::AudioOutput => self.open_audio_output_picker(),
                 Field::DjAiSignIn => self.settings_launch_djai_sign_in(),

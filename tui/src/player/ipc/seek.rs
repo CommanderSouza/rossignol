@@ -35,7 +35,6 @@ struct SeekFlight {
     sequence: u64,
     request_id: u64,
     file_generation: u64,
-    purpose: SeekPurpose,
     deadline: Instant,
     reply_accepted: bool,
     restart_seen: bool,
@@ -62,7 +61,6 @@ impl SeekFlight {
             sequence,
             request_id,
             file_generation,
-            purpose,
             deadline: Instant::now() + INTERACTIVE_SEEK_TIMEOUT,
             reply_accepted: false,
             restart_seen: false,
@@ -145,18 +143,6 @@ impl SeekFlight {
         self.superseded = true;
     }
 
-    fn interactive_target(&self) -> Option<f64> {
-        match self.purpose {
-            SeekPurpose::CompletionBarrier => None,
-            SeekPurpose::Interactive { target_secs } => Some(target_secs),
-        }
-    }
-
-    fn cache_success_proven(&self) -> bool {
-        self.reply_accepted
-            && !self.known_unseekable
-            && (self.restart_seen || self.seeking_finished)
-    }
 }
 
 fn mark_seek_superseded(flight: &mut Option<SeekFlight>, command: &PlayerCmd) {
@@ -208,15 +194,6 @@ fn finish_seek_flight(emit: &EventSink, state: &mut DispatchState, completed: Se
                 super::diagnostics::SourceRecoveryOutcome::ResumeRejected,
             );
         }
-    }
-    if let Some(target_secs) = completed.interactive_target()
-        && completed.cache_success_proven()
-    {
-        let action = state
-            .cache
-            .as_mut()
-            .and_then(|cache| cache.interactive_seek_succeeded(target_secs));
-        queue_cache_action(state, action);
     }
     tracing::trace!(
         sequence = completed.sequence,

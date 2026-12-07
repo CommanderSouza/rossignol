@@ -33,17 +33,9 @@ impl Field {
             Field::SkipNonMusic => {
                 "Uses SponsorBlock data to skip talk and other non-music parts of YouTube tracks. Sends the first 4 characters of a hash of the video ID to sponsor.ajay.app. Off by default. Applies from the next track."
             }
-            Field::AlbumArtQuality => {
-                "Detail level for online album art. Higher loads larger images."
-            }
-            Field::LocalCrossfade => "Blend the end of one local file into the next.",
-            Field::AudioBackend => "The audio engine. mpv is the only one available.",
             Field::AudioOutput => "Opens a list of detected speakers and headphones.",
             Field::AudioMpvOutput => "mpv audio output driver. Empty or auto uses mpv's default.",
             Field::AudioMpvDevice => "mpv audio device. Empty or auto uses mpv's default.",
-            Field::LongFormSeekOptimization => {
-                "Faster seeking in long videos and mixes. Auto is experimental."
-            }
             Field::AudioMpvCacheForward => "How much mpv buffers ahead. Applies after a restart.",
             Field::AudioMpvCacheBack => {
                 "How much mpv keeps behind the playhead. Applies after a restart."

@@ -889,7 +889,6 @@ fn startup_signal_pty_child() {
     runtime.block_on(async {
         // Registration intentionally precedes every raw-mode and alternate-screen operation.
         let signals = InteractiveSignals::install().expect("signal streams should install");
-        
 
         let initialized = tui::init_until(
             ZoomHandle::default(),
@@ -938,7 +937,6 @@ fn repeated_signal_art_query_pty_child() {
         .expect("Tokio runtime should start for the repeated-signal fixture");
     runtime.block_on(async {
         let signals = InteractiveSignals::install().expect("signal streams should install");
-        
 
         let observed_shutdown = signals.shutdown_latch();
         let observer = tokio::spawn(async move {

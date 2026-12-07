@@ -21,7 +21,7 @@ fn song(video_id: &str) -> crate::api::Song {
 }
 
 fn on_demand_load(url: &str) -> PlayerCmd {
-    PlayerCmd::load(url, crate::player::MediaSourceContext::OnDemand)
+    PlayerCmd::load(url)
 }
 
 #[test]
@@ -648,29 +648,6 @@ fn runtime_event_to_msg_preserves_ai_payload_variants() {
             down_artists,
             boost_artists,
         }) if down_artists == ["Skip"] && boost_artists == ["Boost"]
-    ));
-}
-
-#[test]
-fn cache_safety_terminal_reconciles_against_latest_admitted_generation() {
-    let mut current = crate::player::PlayerEvent::CacheEmergency {
-        file_generation: 7,
-        position_secs: 3_600.25,
-        paused: true,
-        reason: crate::player::long_form_seek::CacheReason::DisableFailed,
-    };
-    super::player_delivery::reconcile_cache_safety_event(&mut current, Some(7));
-    assert!(matches!(
-        current,
-        crate::player::PlayerEvent::CacheEmergency { .. }
-    ));
-
-    super::player_delivery::reconcile_cache_safety_event(&mut current, Some(8));
-    assert!(matches!(
-        current,
-        crate::player::PlayerEvent::CacheReplacementEmergency {
-            reason: crate::player::long_form_seek::CacheReason::DisableFailed,
-        }
     ));
 }
 

@@ -10,10 +10,7 @@ fn file_generation_advances_only_for_admitted_load_and_stop_barriers() {
 
     assert!(
         handle
-            .send(PlayerCmd::load(
-                "https://example.invalid/a",
-                MediaSourceContext::OnDemand,
-            ))
+            .send(PlayerCmd::load("https://example.invalid/a",))
             .is_ok()
     );
     assert_eq!(handle.current_file_generation(), 1);
@@ -42,18 +39,12 @@ fn handle_stamps_distinct_generations_on_two_queued_loads() {
     let handle = PlayerHandle::test_handle(tx);
     assert!(
         handle
-            .send(PlayerCmd::load(
-                "https://example.invalid/a",
-                MediaSourceContext::OnDemand,
-            ))
+            .send(PlayerCmd::load("https://example.invalid/a",))
             .is_ok()
     );
     assert!(
         handle
-            .send(PlayerCmd::load(
-                "https://example.invalid/b",
-                MediaSourceContext::OnDemand,
-            ))
+            .send(PlayerCmd::load("https://example.invalid/b",))
             .is_ok()
     );
     match (rx.try_recv(), rx.try_recv()) {
@@ -71,14 +62,14 @@ async fn send_batch_preserves_stamped_prefix_generations() {
     let handle = PlayerHandle::test_handle(tx);
     assert_eq!(
         handle.send_batch(vec![
-            PlayerCmd::load("https://example.invalid/a", MediaSourceContext::OnDemand),
-            PlayerCmd::load("https://example.invalid/b", MediaSourceContext::OnDemand),
+            PlayerCmd::load("https://example.invalid/a"),
+            PlayerCmd::load("https://example.invalid/b"),
         ]),
         Ok(DeliveryReceipt::Deferred)
     );
     assert_eq!(
         handle.send_batch(vec![
-            PlayerCmd::load("https://example.invalid/c", MediaSourceContext::OnDemand),
+            PlayerCmd::load("https://example.invalid/c"),
             PlayerCmd::SetVolume(1),
         ]),
         Ok(DeliveryReceipt::Deferred)
@@ -107,75 +98,13 @@ async fn send_batch_preserves_stamped_prefix_generations() {
 }
 
 #[test]
-fn admitted_media_projection_is_fail_closed_without_mutating_physical_runtime() {
-    let (tx, _rx) = tokio::sync::mpsc::channel(4);
-    let handle = PlayerHandle::test_handle(tx);
-    let status = |effective, reason, generation, bytes| long_form_seek::CacheStatus {
-        requested: crate::config::LongFormSeekOptimization::On,
-        effective,
-        reason,
-        file_generation: generation,
-        policy_revision: 9,
-        file_cache_bytes: bytes,
-        peak_file_cache_bytes: bytes,
-    };
-
-    let _ = handle
-        .send(PlayerCmd::load(
-            "https://example.invalid/a",
-            MediaSourceContext::OnDemand,
-        ))
-        .unwrap();
-    let projected = handle.long_form_seek_status();
-    assert_eq!(projected.file_generation, Some(1));
-    assert_eq!(
-        projected.effective,
-        long_form_seek::CacheEffectiveState::Probing
-    );
-    assert_eq!(
-        projected.reason,
-        long_form_seek::CacheReason::AwaitingMediaFacts
-    );
-    assert_eq!(projected.policy_revision, 0);
-
-    handle.test_set_long_form_seek_runtime(
-        status(
-            long_form_seek::CacheEffectiveState::DiskActive,
-            long_form_seek::CacheReason::OnEligibleMedia,
-            Some(1),
-            4096,
-        ),
-        Some(long_form_seek::CacheReason::ProbeFailed),
-        Some(25),
-    );
-    assert_eq!(
-        handle.long_form_seek_status().effective,
-        long_form_seek::CacheEffectiveState::DiskActive
-    );
-
-    let _ = handle.send(PlayerCmd::Stop).unwrap();
-    let stopped = handle.long_form_seek_status();
-    assert_eq!(
-        stopped.effective,
-        long_form_seek::CacheEffectiveState::NoMedia
-    );
-    assert_eq!(stopped.reason, long_form_seek::CacheReason::NoMedia);
-    assert_eq!(stopped.file_generation, None);
-    assert_eq!(stopped.file_cache_bytes, 0);
-    assert_eq!(stopped.policy_revision, 9);
-}
-
-#[test]
 fn rejected_load_rolls_back_the_expected_file_generation() {
     let (tx, _rx) = tokio::sync::mpsc::channel(1);
     assert!(tx.try_send(PlayerCmd::SetVolume(1)).is_ok());
     let handle = PlayerHandle::test_handle(tx);
 
     assert_eq!(
-        handle.send(PlayerCmd::load(
-            "https://example.invalid/a",
-            MediaSourceContext::OnDemand,
-        )),
+        handle.send(PlayerCmd::load("https://example.invalid/a",)),
         Err(DeliveryError::Busy)
     );
     assert_eq!(handle.current_file_generation(), 0);
@@ -307,16 +236,8 @@ fn pending_keeps_latest_volume_and_filter_value() {
 fn critical_barriers_bound_coalescing_and_toggle_pairs_cancel() {
     let mut pending = PlayerPending::default();
     assert!(!pending.push(PlayerCmd::SetVolume(20)).unwrap());
-    assert!(
-        !pending
-            .push(PlayerCmd::load("old", MediaSourceContext::OnDemand))
-            .unwrap()
-    );
-    assert!(
-        !pending
-            .push(PlayerCmd::load("new", MediaSourceContext::OnDemand))
-            .unwrap()
-    );
+    assert!(!pending.push(PlayerCmd::load("old")).unwrap());
+    assert!(!pending.push(PlayerCmd::load("new")).unwrap());
     assert!(!pending.push(PlayerCmd::SetVolume(30)).unwrap());
     assert!(!pending.push(PlayerCmd::CyclePause).unwrap());
     assert!(pending.push(PlayerCmd::CyclePause).unwrap());
@@ -426,11 +347,7 @@ fn saturated_batch_does_not_commit_a_coalesced_prefix() {
         for _ in 0..PLAYER_PENDING_MAX - 1 {
             assert!(!pending.push(PlayerCmd::Stop).unwrap());
         }
-        assert!(
-            !pending
-                .push(PlayerCmd::load("old", MediaSourceContext::OnDemand))
-                .unwrap()
-        );
+        assert!(!pending.push(PlayerCmd::load("old")).unwrap());
         // Keep admission on the backlog-only path without needing a Tokio runtime.
         pending.drainer_running = true;
     }
@@ -438,10 +355,7 @@ fn saturated_batch_does_not_commit_a_coalesced_prefix() {
     // Neither command fits. Atomic staging must preserve the old Load instead of
     // publishing a partial recovery transaction.
     assert_eq!(
-        handle.send_batch(vec![
-            PlayerCmd::load("new", MediaSourceContext::OnDemand),
-            PlayerCmd::Stop,
-        ]),
+        handle.send_batch(vec![PlayerCmd::load("new"), PlayerCmd::Stop,]),
         Err(DeliveryError::Busy)
     );
 
@@ -462,7 +376,7 @@ fn batch_coalescing_respects_barriers_and_never_revokes_accepted_loads() {
     let staged = pending
         .stage_batch(vec![
             PlayerCmd::SetVolume(10),
-            PlayerCmd::load("track", MediaSourceContext::OnDemand),
+            PlayerCmd::load("track"),
             PlayerCmd::SetVolume(20),
             PlayerCmd::SetVolume(30),
         ])
@@ -486,16 +400,9 @@ fn batch_coalescing_respects_barriers_and_never_revokes_accepted_loads() {
     for _ in 0..PLAYER_PENDING_MAX - 1 {
         assert!(!pending.push(PlayerCmd::Stop).unwrap());
     }
-    assert!(
-        !pending
-            .push(PlayerCmd::load("old", MediaSourceContext::OnDemand))
-            .unwrap()
-    );
+    assert!(!pending.push(PlayerCmd::load("old")).unwrap());
     assert!(matches!(
-        pending.stage_batch(vec![
-            PlayerCmd::load("new", MediaSourceContext::OnDemand),
-            PlayerCmd::load("newest", MediaSourceContext::OnDemand),
-        ]),
+        pending.stage_batch(vec![PlayerCmd::load("new"), PlayerCmd::load("newest"),]),
         Err(DeliveryError::Busy)
     ));
     assert_eq!(pending.cmds.len(), PLAYER_PENDING_MAX);
@@ -512,11 +419,11 @@ async fn separate_track_loads_stay_distinct_behind_a_full_player_lane() {
     let handle = PlayerHandle::test_handle(tx);
 
     assert_eq!(
-        handle.send(PlayerCmd::load("track-b", MediaSourceContext::OnDemand)),
+        handle.send(PlayerCmd::load("track-b")),
         Ok(DeliveryReceipt::Deferred)
     );
     assert_eq!(
-        handle.send(PlayerCmd::load("track-c", MediaSourceContext::OnDemand)),
+        handle.send(PlayerCmd::load("track-c")),
         Ok(DeliveryReceipt::Deferred)
     );
     {
@@ -635,95 +542,4 @@ async fn player_pending_backlog_is_bounded() {
         assert!(handle.send(PlayerCmd::Stop).is_ok());
     }
     assert_eq!(handle.send(PlayerCmd::Stop), Err(DeliveryError::Busy));
-}
-
-#[test]
-fn shared_cache_status_retains_last_failure_and_completed_cleanup_without_identity() {
-    let status = |effective, reason, generation| long_form_seek::CacheStatus {
-        requested: crate::config::LongFormSeekOptimization::On,
-        effective,
-        reason,
-        file_generation: generation,
-        policy_revision: 1,
-        file_cache_bytes: 0,
-        peak_file_cache_bytes: 0,
-    };
-    let mut shared = SharedLongFormSeekStatus::new(status(
-        long_form_seek::CacheEffectiveState::EnablePending,
-        long_form_seek::CacheReason::OnEligibleMedia,
-        Some(7),
-    ));
-    shared.update(status(
-        long_form_seek::CacheEffectiveState::RamOnly,
-        long_form_seek::CacheReason::PropertyRejected,
-        Some(7),
-    ));
-    shared.update(status(
-        long_form_seek::CacheEffectiveState::DisablePending,
-        long_form_seek::CacheReason::MediaClosed,
-        Some(7),
-    ));
-    shared.update(status(
-        long_form_seek::CacheEffectiveState::NoMedia,
-        long_form_seek::CacheReason::MediaClosed,
-        None,
-    ));
-
-    assert_eq!(
-        shared.runtime.last_failure,
-        Some(long_form_seek::CacheReason::PropertyRejected)
-    );
-    assert!(shared.runtime.last_cleanup_ms.is_some());
-}
-
-#[test]
-fn shared_cache_history_survives_player_recycle() {
-    let status = |effective, reason, generation| long_form_seek::CacheStatus {
-        requested: crate::config::LongFormSeekOptimization::On,
-        effective,
-        reason,
-        file_generation: generation,
-        policy_revision: 1,
-        file_cache_bytes: 0,
-        peak_file_cache_bytes: 0,
-    };
-    let history = Arc::new(Mutex::new(LongFormSeekHistory::default()));
-    let mut first = SharedLongFormSeekStatus::with_history(
-        status(
-            long_form_seek::CacheEffectiveState::DiskActive,
-            long_form_seek::CacheReason::OnEligibleMedia,
-            Some(7),
-        ),
-        Arc::clone(&history),
-    );
-    first.update(status(
-        long_form_seek::CacheEffectiveState::RamOnly,
-        long_form_seek::CacheReason::PropertyRejected,
-        Some(7),
-    ));
-    first.update(status(
-        long_form_seek::CacheEffectiveState::DisablePending,
-        long_form_seek::CacheReason::MediaClosed,
-        Some(7),
-    ));
-    drop(first);
-
-    let mut replacement = SharedLongFormSeekStatus::with_history(
-        status(
-            long_form_seek::CacheEffectiveState::NoMedia,
-            long_form_seek::CacheReason::NoMedia,
-            None,
-        ),
-        history,
-    );
-    assert_eq!(
-        replacement.runtime.last_failure,
-        Some(long_form_seek::CacheReason::PropertyRejected)
-    );
-    replacement.update(status(
-        long_form_seek::CacheEffectiveState::NoMedia,
-        long_form_seek::CacheReason::MediaClosed,
-        None,
-    ));
-    assert!(replacement.runtime.last_cleanup_ms.is_some());
 }

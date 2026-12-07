@@ -52,10 +52,7 @@ pub(crate) fn player_event_policy(event: &crate::player::PlayerEvent) -> EventPo
         | crate::player::PlayerEvent::AudioDeviceSelectionResult { .. }
         | crate::player::PlayerEvent::Eof
         | crate::player::PlayerEvent::Error(_)
-        | crate::player::PlayerEvent::TransportClosed(_)
-        | crate::player::PlayerEvent::CacheEmergency { .. }
-        | crate::player::PlayerEvent::CacheReplacementEmergency { .. }
-        | crate::player::PlayerEvent::OverlapUnavailable(_) => EventPolicy::MustDeliver {
+        | crate::player::PlayerEvent::TransportClosed(_) => EventPolicy::MustDeliver {
             lane: Lane::Control,
         },
         crate::player::PlayerEvent::AudioDeviceChanged(_) => EventPolicy::CoalesceLatest {

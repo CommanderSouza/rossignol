@@ -5,17 +5,13 @@
 use crate::eq;
 
 pub(super) fn general_sections() -> Vec<(&'static str, usize)> {
-    vec![
-        ("Files & library", 5),
-        ("Behavior", 2),
-        ("Application", 1),
-    ]
+    vec![("Files & library", 5), ("Behavior", 2), ("Application", 1)]
 }
 
 pub(super) fn playback_sections() -> Vec<(&'static str, usize)> {
     vec![
-        ("Now Playing", 9),
-        ("Audio backend", 3),
+        ("Now Playing", 7),
+        ("Audio output", 1),
         ("EQ", eq::BANDS + 2),
     ]
 }

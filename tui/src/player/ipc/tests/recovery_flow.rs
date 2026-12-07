@@ -17,7 +17,6 @@ async fn stop_cancels_a_hung_load_validation_without_reordering_prior_commands()
         file_generation: 1,
         task,
         resume: resume::ResumeLoad::None,
-        source_context: super::super::super::MediaSourceContext::OnDemand,
     });
     let mut backlog = VecDeque::new();
 
@@ -44,7 +43,6 @@ async fn state_free_staging_does_not_guess_that_recovery_can_alias() {
         file_generation: 8,
         task,
         resume: resume::ResumeLoad::RestoreOwned(recovery_request(3_600.25, true)),
-        source_context: super::super::super::MediaSourceContext::OnDemand,
     });
     let mut backlog = VecDeque::new();
 
@@ -71,28 +69,13 @@ async fn superseding_seek_during_recovery_validation_keeps_current_generation_di
     let emit: EventSink = std::sync::Arc::new(move |event| {
         let _ = event_tx.try_send(event);
     });
-    let mut cache = cache_runtime_for_test(crate::config::LongFormSeekOptimization::On);
-    cache.test_force_disk_active(7);
-    let shared_cache_status = Arc::new(std::sync::Mutex::new(SharedLongFormSeekStatus::new(
-        cache.status(),
-    )));
     let mut state = DispatchState {
         issued_file_generation: 7,
         active_file_generation: Some(7),
         file_loaded_generation: Some(7),
         playback_ready_generation: Some(7),
-        cache: Some(cache),
-        cache_status: Some(Arc::clone(&shared_cache_status)),
         ..DispatchState::default()
     };
-    state
-        .cache_actions
-        .push_back(CacheAction::EmergencyCloseAndResume {
-            file_generation: 7,
-            position_secs: 15.0,
-            paused: false,
-            reason: crate::player::long_form_seek::CacheReason::DisableFailed,
-        });
     let candidate = reserve_published_file_generation(&mut state, 0);
     assert_eq!(candidate, 8);
     assert_eq!(*generation_rx.borrow(), candidate);
@@ -106,7 +89,6 @@ async fn superseding_seek_during_recovery_validation_keeps_current_generation_di
         file_generation: candidate,
         task,
         resume: resume::ResumeLoad::RestoreOwned(recovery_request(3_600.25, false)),
-        source_context: super::super::super::MediaSourceContext::OnDemand,
     });
     let mut backlog = VecDeque::new();
     let mut flight = None;
@@ -119,28 +101,6 @@ async fn superseding_seek_during_recovery_validation_keeps_current_generation_di
     assert_eq!(state.active_file_generation, Some(8));
     assert_eq!(state.file_loaded_generation, Some(8));
     assert_eq!(state.playback_ready_generation, Some(8));
-    let cache_status = state.cache.as_ref().expect("cache runtime").status();
-    assert_eq!(cache_status.file_generation, Some(8));
-    assert_eq!(
-        cache_status.effective,
-        crate::player::long_form_seek::CacheEffectiveState::DiskActive
-    );
-    assert!(matches!(
-        state.cache_actions.front(),
-        Some(CacheAction::EmergencyCloseAndResume {
-            file_generation: 8,
-            ..
-        })
-    ));
-    assert_eq!(
-        shared_cache_status
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .runtime
-            .status
-            .file_generation,
-        Some(8)
-    );
     let command = backlog.front().expect("superseding seek remains queued");
     assert!(command_ready_for_dispatch(&state, command));
     assert!(matches!(
@@ -162,7 +122,7 @@ async fn superseding_seek_during_recovery_validation_keeps_current_generation_di
 }
 
 #[tokio::test]
-async fn emergency_recovery_validation_retains_load_and_force_ram_only_after_user_seek() {
+async fn recovery_validation_retains_load_after_user_seek() {
     let mut state = DispatchState {
         issued_file_generation: 0,
         active_file_generation: None,
@@ -179,8 +139,7 @@ async fn emergency_recovery_validation_retains_load_and_force_ram_only_after_use
         request_id: 12,
         file_generation: candidate,
         task,
-        resume: resume::ResumeLoad::RestoreOwned(emergency_request(900.0, true)),
-        source_context: super::super::super::MediaSourceContext::OnDemand,
+        resume: resume::ResumeLoad::RestoreOwned(recovery_request(900.0, true)),
     });
     let mut backlog = VecDeque::new();
     let mut flight = None;
@@ -202,17 +161,11 @@ async fn emergency_recovery_validation_retains_load_and_force_ram_only_after_use
 
     let pending = validation
         .as_ref()
-        .expect("emergency physical load boundary is retained");
+        .expect("physical load boundary is retained");
     assert!(matches!(
         &pending.resume,
         resume::ResumeLoad::UserTransportMerged(_)
     ));
-    assert!(
-        pending
-            .resume
-            .request()
-            .is_some_and(super::super::super::recovery::LoadWithResume::forces_ram_only)
-    );
     assert!(pending.resume.request().is_some_and(|resume| {
         (resume.position_secs - 120.0).abs() < f64::EPSILON && !resume.paused
     }));
@@ -393,7 +346,6 @@ async fn rejected_load_commits_exact_generation_stop_before_newer_load() {
         file_generation: 8,
         task,
         resume: resume::ResumeLoad::None,
-        source_context: super::super::super::MediaSourceContext::OnDemand,
     };
     let mut state = DispatchState {
         admitted_file_generation: 8,
@@ -405,7 +357,6 @@ async fn rejected_load_commits_exact_generation_stop_before_newer_load() {
     };
     let mut boundary = finish_load_validation(
         &emit,
-        &mut state,
         pending,
         LoadValidationOutcome::Rejected("embedded_credentials".to_owned()),
     );
@@ -417,10 +368,7 @@ async fn rejected_load_commits_exact_generation_stop_before_newer_load() {
         }) if matches!(*event, PlayerEvent::Error(_))
     ));
 
-    let newer = PlayerCmd::load(
-        "https://example.invalid/c",
-        super::super::super::MediaSourceContext::OnDemand,
-    );
+    let newer = PlayerCmd::load("https://example.invalid/c");
     supersede_pending_load_boundary(&newer, &mut boundary);
     assert!(matches!(
         boundary,
@@ -555,7 +503,7 @@ fn newer_seek_supersedes_in_flight_recovery_exact_and_drops_pause_restore() {
             value: serde_json::Value::Bool(true),
         }]),
     );
-    let request = emergency_request(3_600.25, true);
+    let request = recovery_request(3_600.25, true);
     install_resume_telemetry(&mut state, 8, &request);
     begin_resume_seek_observation(&mut state, 8, 44);
     let mut flight = Some(SeekFlight::new(
@@ -652,10 +600,7 @@ fn load_invalidates_in_flight_and_unsent_interactive_targets_but_keeps_exact_bar
     ));
     accept_actor_command(
         &mut state,
-        PlayerCmd::load(
-            "https://example.invalid/new",
-            super::super::super::MediaSourceContext::OnDemand,
-        ),
+        PlayerCmd::load("https://example.invalid/new"),
         &mut validation,
         &mut backlog,
         &mut flight,
@@ -712,8 +657,6 @@ async fn validated_recovery_wait_keeps_physical_load_and_strips_only_resume_tran
         file_generation: 8,
         url: "https://example.invalid/fresh-source".to_owned(),
         resume: resume::ResumeLoad::RestoreOwned(recovery_request(900.0, true)),
-        source_context: super::super::super::MediaSourceContext::OnDemand,
-        wait_for_cache_reset: true,
     })));
     let command = rx
         .try_recv()
@@ -731,7 +674,6 @@ async fn validated_recovery_wait_keeps_physical_load_and_strips_only_resume_tran
         &load.resume,
         resume::ResumeLoad::UserTransportMerged(_)
     ));
-    assert!(load.wait_for_cache_reset);
     assert_eq!(load.file_generation, 8);
     assert!(load.resume.request().is_some_and(|resume| {
         (resume.position_secs - 120.0).abs() < f64::EPSILON && !resume.paused

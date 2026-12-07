@@ -32,8 +32,7 @@ pub(super) fn render(frame: &mut Frame, app: &App, area: Rect) {
         .saturating_sub(usize::from(area.height) / 2);
     let current_style = crate::ui::anim::lyrics_current_style(
         app,
-        theme::style(R::LyricsCurrent)
-            .add_modifier(Modifier::BOLD),
+        theme::style(R::LyricsCurrent).add_modifier(Modifier::BOLD),
     );
 
     for (row, (line_index, lyric)) in track

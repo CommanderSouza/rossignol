@@ -194,15 +194,10 @@ const TITLE_MAX_STYLE_RUNS: usize = 8;
 
 /// Build the animated now-playing title line: the shimmering title with marquee scroll and the
 /// pulsing `♥` marker when the track is liked.
-pub fn title_line(
-    app: &App,
-    title: &str,
-    artist: &str,
-    liked: bool,
-    width: u16,
-) -> Line<'static> {
+pub fn title_line(app: &App, title: &str, artist: &str, liked: bool, width: u16) -> Line<'static> {
     let f = app.anim_frame();
-    let mut spans: Vec<Span<'static>> = Vec::with_capacity(TITLE_MAX_STYLE_RUNS + usize::from(liked));
+    let mut spans: Vec<Span<'static>> =
+        Vec::with_capacity(TITLE_MAX_STYLE_RUNS + usize::from(liked));
 
     // Leading heart marker (only when the track is favourited), pulsing.
     if liked {
@@ -901,8 +896,15 @@ mod tests {
 
         assert!(title_intro_line(&app, "Title", "Artist", false, 40).is_none());
         assert!(status_toast_line(&app, 40).is_none());
-        assert!(queue_marker(&app).is_some(), "paused flag is false on a fresh app");
-        assert_eq!(selection_style(&app, base), base, "no background to breathe");
+        assert!(
+            queue_marker(&app).is_some(),
+            "paused flag is false on a fresh app"
+        );
+        assert_eq!(
+            selection_style(&app, base),
+            base,
+            "no background to breathe"
+        );
         assert_eq!(active_tab_style(&app, TabPop::Nav, base), base);
         assert_eq!(smooth_seek_ratio(&app, 0.42), 0.42);
     }

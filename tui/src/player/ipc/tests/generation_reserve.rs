@@ -46,7 +46,7 @@ fn actor_fifo_reservations_match_stop_then_load_batch() {
 }
 
 #[test]
-fn extra_deck_inherits_owner_generation_then_wrapping_adds() {
+fn actor_inherits_owner_generation_then_wrapping_adds() {
     let mut state = DispatchState::default();
     inherit_owner_file_generation(&mut state, 5);
     assert_eq!(state.admitted_file_generation, 5);
@@ -100,7 +100,6 @@ async fn owner_published_recovery_reserve_keeps_current_seek_dispatchable() {
         file_generation: candidate,
         task,
         resume: resume::ResumeLoad::RestoreOwned(recovery_request(3_600.25, false)),
-        source_context: super::super::super::MediaSourceContext::OnDemand,
     });
     let mut backlog = VecDeque::new();
     let mut flight = None;
@@ -122,7 +121,7 @@ async fn owner_published_recovery_reserve_keeps_current_seek_dispatchable() {
 }
 
 #[test]
-fn stale_published_generation_cannot_move_a_deck_backward() {
+fn stale_published_generation_cannot_move_the_actor_backward() {
     let mut state = DispatchState {
         issued_file_generation: 5,
         admitted_file_generation: 6,

@@ -44,9 +44,6 @@ pub(super) fn status_line_parts_reusing(
     if !minimal && (app.playback.speed - 1.0).abs() > f64::EPSILON {
         parts.push((None, Cow::Owned(format!("{gap}{:.1}x", app.playback.speed))));
     }
-    if !minimal && let Some(fade) = app.crossfade_chip() {
-        parts.push((None, Cow::Owned(format!("{gap}xfade {fade}"))));
-    }
     push_eq(&mut parts, app, gap);
     // Faux VU bars trail the EQ label.
     if !minimal && animated {

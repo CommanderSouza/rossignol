@@ -6,21 +6,16 @@
 //! no-orphan story.
 
 mod audio;
-pub mod backend;
-pub(crate) mod cache_budget;
-pub(crate) mod cache_runtime;
-pub mod cache_support;
-pub(crate) mod decks;
 pub(crate) mod diagnostics;
 pub mod guardian;
 pub mod ipc;
 pub mod lifetime;
-pub mod long_form_seek;
 pub mod mpv;
 mod mpv_probe_cache;
 pub(crate) mod pending;
 pub mod proto;
 pub mod recovery;
+pub mod status;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -95,50 +90,21 @@ pub mod chapter_policy {
     pub const MIN_CHAPTER_SECS: f64 = 1.0;
 }
 
-/// Owner-known source semantics which mpv cannot reliably infer from duration/seekability.
-///
-/// This value travels with exactly one admitted load. In particular, a finite seekable radio or
-/// DVR stream is still `Live` and must never become eligible for the managed disk cache.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum MediaSourceContext {
-    OnDemand,
-    Live,
-}
-
-impl MediaSourceContext {
-    pub const fn from_live(live: bool) -> Self {
-        if live { Self::Live } else { Self::OnDemand }
-    }
-
-    pub const fn is_live(self) -> bool {
-        matches!(self, Self::Live)
-    }
-}
-
-/// One playback target and its non-inferable source semantics.
+/// One playback target.
 #[derive(Clone, Eq, PartialEq)]
 pub struct PlaybackLoad {
     url: String,
-    source_context: MediaSourceContext,
-    handoff: crate::crossfade::TrackHandoff,
     /// Set by `PlayerHandle::send` / `send_batch` at admission. Owner reducers leave this
     /// unset; destination identity is the other fields.
     reserved_file_generation: Option<u64>,
 }
 
 impl PlaybackLoad {
-    pub fn new(url: impl Into<String>, source_context: MediaSourceContext) -> Self {
+    pub fn new(url: impl Into<String>) -> Self {
         Self {
             url: url.into(),
-            source_context,
-            handoff: crate::crossfade::TrackHandoff::Cut,
             reserved_file_generation: None,
         }
-    }
-
-    pub fn with_handoff(mut self, handoff: crate::crossfade::TrackHandoff) -> Self {
-        self.handoff = handoff;
-        self
     }
 
     pub(crate) fn with_reserved_file_generation(mut self, generation: u64) -> Self {
@@ -157,14 +123,6 @@ impl PlaybackLoad {
     pub fn as_str(&self) -> &str {
         self.url()
     }
-
-    pub const fn source_context(&self) -> MediaSourceContext {
-        self.source_context
-    }
-
-    pub const fn handoff(&self) -> crate::crossfade::TrackHandoff {
-        self.handoff
-    }
 }
 
 impl std::fmt::Debug for PlaybackLoad {
@@ -172,8 +130,6 @@ impl std::fmt::Debug for PlaybackLoad {
         formatter
             .debug_struct("PlaybackLoad")
             .field("url", &"<redacted>")
-            .field("source_context", &self.source_context)
-            .field("handoff", &self.handoff)
             .field("reserved_file_generation", &self.reserved_file_generation)
             .finish()
     }
@@ -217,8 +173,6 @@ pub enum PlayerCmd {
         seconds: f64,
         precision: SeekPrecision,
     },
-    /// Update the live managed current-media cache policy.
-    SetLongFormSeekOptimization(crate::config::LongFormSeekOptimization),
     /// Set absolute volume, 0-100.
     SetVolume(i64),
     /// Replace the whole `af` filter chain (the EQ + normalization graph). An empty
@@ -240,15 +194,11 @@ pub enum PlayerCmd {
         correlation_id: u64,
         device: Option<String>,
     },
-    /// Replay the selected output on a standby deck without creating an owner-facing result.
-    ReplayAudioDevice { device: Option<String> },
-    /// Enable or disable local overlap. Conductor-local.
-    SetOverlap(bool),
 }
 
 impl PlayerCmd {
-    pub fn load(url: impl Into<String>, source_context: MediaSourceContext) -> Self {
-        Self::Load(PlaybackLoad::new(url, source_context))
+    pub fn load(url: impl Into<String>) -> Self {
+        Self::Load(PlaybackLoad::new(url))
     }
 
     fn with_reserved_file_generation(self, generation: u64) -> Self {
@@ -295,13 +245,10 @@ impl PlayerCmd {
                 | Self::LoadWithResume(_)
                 | Self::Stop
                 | Self::CyclePause
-                | Self::SetLongFormSeekOptimization(_)
                 | Self::SetAudioFilter(_)
                 | Self::SetProperty { .. }
                 | Self::RefreshAudioDevices
                 | Self::SelectAudioDevice { .. }
-                | Self::ReplayAudioDevice { .. }
-                | Self::SetOverlap(_)
         )
     }
 
@@ -359,25 +306,6 @@ pub enum PlayerEvent {
     /// The mpv IPC transport ended unexpectedly. The detail is sanitized at the actor
     /// boundary and this terminal event is emitted at most once per actor lifetime.
     TransportClosed(String),
-    /// Managed packet-cache disable could not be proven. The owner must retire this mpv and
-    /// resume the same media once, at the captured position/pause state, forced to RAM-only.
-    CacheEmergency {
-        /// Origin generation only; unlike `FileScoped`, cache safety terminals are process-wide
-        /// and must reach the owner even after a newer Load/Stop admission.
-        file_generation: u64,
-        position_secs: f64,
-        paused: bool,
-        reason: long_form_seek::CacheReason,
-    },
-    /// Process-global cache reset failed while replacing media. This terminal is deliberately
-    /// unscoped: the owner must replay its already-admitted destination RAM-only, never attach
-    /// the previous file's captured position to the new item.
-    CacheReplacementEmergency {
-        reason: long_form_seek::CacheReason,
-    },
-    /// The transport tried to overlap and this machine refused. Sticky: the owner stops planning
-    /// later overlaps.
-    OverlapUnavailable(crate::crossfade::OverlapBlocker),
     /// Per-file mpv state tagged at the ordered `start-file` boundary. Owners compare this
     /// generation with the latest admitted Load/Stop before reducing the enclosed event.
     FileScoped {
@@ -423,113 +351,6 @@ impl PlayerEvent {
 
 pub(crate) type EventSink = Arc<dyn Fn(PlayerEvent) + Send + Sync>;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct LongFormSeekRuntimeStatus {
-    pub status: long_form_seek::CacheStatus,
-    pub last_failure: Option<long_form_seek::CacheReason>,
-    pub last_cleanup_ms: Option<u64>,
-}
-
-pub(crate) struct SharedLongFormSeekStatus {
-    runtime: LongFormSeekRuntimeStatus,
-    history: Arc<Mutex<LongFormSeekHistory>>,
-}
-
-#[derive(Default)]
-struct LongFormSeekHistory {
-    last_failure: Option<long_form_seek::CacheReason>,
-    last_cleanup_ms: Option<u64>,
-    cleanup_started: Option<(u64, std::time::Instant)>,
-}
-
-impl SharedLongFormSeekStatus {
-    #[cfg(test)]
-    fn new(status: long_form_seek::CacheStatus) -> Self {
-        Self::with_history(status, Arc::new(Mutex::new(LongFormSeekHistory::default())))
-    }
-
-    fn for_owner_process(status: long_form_seek::CacheStatus) -> Self {
-        static HISTORY: std::sync::OnceLock<Arc<Mutex<LongFormSeekHistory>>> =
-            std::sync::OnceLock::new();
-        Self::with_history(
-            status,
-            Arc::clone(
-                HISTORY.get_or_init(|| Arc::new(Mutex::new(LongFormSeekHistory::default()))),
-            ),
-        )
-    }
-
-    pub(crate) fn isolated(status: long_form_seek::CacheStatus) -> Self {
-        Self::with_history(status, Arc::new(Mutex::new(LongFormSeekHistory::default())))
-    }
-
-    fn with_history(
-        status: long_form_seek::CacheStatus,
-        history: Arc<Mutex<LongFormSeekHistory>>,
-    ) -> Self {
-        let (last_failure, last_cleanup_ms) = {
-            let history = history
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (history.last_failure, history.last_cleanup_ms)
-        };
-        Self {
-            runtime: LongFormSeekRuntimeStatus {
-                status,
-                last_failure,
-                last_cleanup_ms,
-            },
-            history,
-        }
-    }
-
-    fn update(&mut self, status: long_form_seek::CacheStatus) {
-        let mut history = self
-            .history
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if runtime_cache_failure(status.reason) {
-            history.last_failure = Some(status.reason);
-        }
-        if status.effective == long_form_seek::CacheEffectiveState::DisablePending
-            && status.reason == long_form_seek::CacheReason::MediaClosed
-            && let Some(generation) = status.file_generation
-        {
-            history
-                .cleanup_started
-                .get_or_insert((generation, std::time::Instant::now()));
-        }
-        if let Some((generation, started)) = history.cleanup_started
-            && status.file_generation != Some(generation)
-        {
-            history.last_cleanup_ms =
-                Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
-            history.cleanup_started = None;
-        }
-        self.runtime = LongFormSeekRuntimeStatus {
-            status,
-            last_failure: history.last_failure,
-            last_cleanup_ms: history.last_cleanup_ms,
-        };
-    }
-}
-
-fn runtime_cache_failure(reason: long_form_seek::CacheReason) -> bool {
-    matches!(
-        reason,
-        long_form_seek::CacheReason::CacheRootUnavailable
-            | long_form_seek::CacheReason::InsufficientFreeSpace
-            | long_form_seek::CacheReason::UnsafeRateBound
-            | long_form_seek::CacheReason::InvalidRangeState
-            | long_form_seek::CacheReason::ProbeFailed
-            | long_form_seek::CacheReason::WriteBudgetExhausted
-            | long_form_seek::CacheReason::PropertyRejected
-            | long_form_seek::CacheReason::PropertyTimeout
-            | long_form_seek::CacheReason::PropertyVerificationFailed
-            | long_form_seek::CacheReason::DisableFailed
-    )
-}
-
 /// A handle for sending [`PlayerCmd`]s to the player actor. Commands enter one ordered
 /// bounded lane; when that lane is full, a single drainer owns a bounded semantic backlog.
 pub struct PlayerHandle {
@@ -540,7 +361,6 @@ pub struct PlayerHandle {
     /// Generation of the latest admitted Load, or zero when the latest boundary is Stop/no-media.
     expected_media_generation: Arc<AtomicU64>,
     file_generation_tx: tokio::sync::watch::Sender<u64>,
-    long_form_seek_status: Arc<Mutex<SharedLongFormSeekStatus>>,
 }
 
 #[derive(Clone, Copy)]
@@ -712,45 +532,12 @@ impl PlayerHandle {
         Ok(staged.receipt)
     }
 
-    pub fn load(
-        &self,
-        url: impl Into<String>,
-        source_context: MediaSourceContext,
-    ) -> DeliveryResult {
-        self.send(PlayerCmd::load(url, source_context))
+    pub fn load(&self, url: impl Into<String>) -> DeliveryResult {
+        self.send(PlayerCmd::load(url))
     }
 
     pub fn current_file_generation(&self) -> u64 {
         self.admitted_file_generation.load(Ordering::Acquire)
-    }
-
-    /// Cache-policy view for the latest admitted media. While the actor still owns an older
-    /// physical generation, project a fact-free probing state without mutating the raw runtime
-    /// diagnostics or associating the old media's disk activity with the new owner generation.
-    pub fn long_form_seek_status(&self) -> long_form_seek::CacheStatus {
-        let mut status = self
-            .long_form_seek_status
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .runtime
-            .status;
-        let admitted = self.current_file_generation();
-        let expects_media =
-            self.expected_media_generation.load(Ordering::Acquire) == admitted && admitted != 0;
-        if expects_media && status.file_generation != Some(admitted) {
-            status.effective = long_form_seek::CacheEffectiveState::Probing;
-            status.reason = long_form_seek::CacheReason::AwaitingMediaFacts;
-            status.file_generation = Some(admitted);
-            status.file_cache_bytes = 0;
-            status.peak_file_cache_bytes = 0;
-        } else if !expects_media && status.file_generation.is_some() {
-            status.effective = long_form_seek::CacheEffectiveState::NoMedia;
-            status.reason = long_form_seek::CacheReason::NoMedia;
-            status.file_generation = None;
-            status.file_cache_bytes = 0;
-            status.peak_file_cache_bytes = 0;
-        }
-        status
     }
 
     pub fn event_is_current(&self, event: &PlayerEvent) -> bool {
@@ -805,36 +592,7 @@ impl PlayerHandle {
             admitted_file_generation: Arc::new(AtomicU64::new(0)),
             expected_media_generation: Arc::new(AtomicU64::new(0)),
             file_generation_tx,
-            long_form_seek_status: Arc::new(Mutex::new(SharedLongFormSeekStatus::new(
-                long_form_seek::CacheStatus {
-                    requested: crate::config::LongFormSeekOptimization::Off,
-                    effective: long_form_seek::CacheEffectiveState::NoMedia,
-                    reason: long_form_seek::CacheReason::NoMedia,
-                    file_generation: None,
-                    policy_revision: 0,
-                    file_cache_bytes: 0,
-                    peak_file_cache_bytes: 0,
-                },
-            ))),
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn test_set_long_form_seek_runtime(
-        &self,
-        status: long_form_seek::CacheStatus,
-        last_failure: Option<long_form_seek::CacheReason>,
-        last_cleanup_ms: Option<u64>,
-    ) {
-        let mut shared = self
-            .long_form_seek_status
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        shared.runtime = LongFormSeekRuntimeStatus {
-            status,
-            last_failure,
-            last_cleanup_ms,
-        };
     }
 }
 
@@ -963,58 +721,19 @@ impl Drop for Mpv {
     }
 }
 
-impl Mpv {
-    pub(super) fn from_guarded(guarded: guardian::GuardedSpawn, ipc_path: String) -> Self {
-        let (child_tree, child, guardian_lease, _mpv_pid) = guarded.into_parts();
-        Self {
-            child_tree,
-            child: Some(child),
-            guardian_lease: Some(guardian_lease),
-            ipc_path,
-        }
-    }
-}
-
-/// Spawn guarded mpv and wire up the IPC actor. `emit` receives player events; `data_dir` marks a
-/// mutation-owning process which may use the managed cache; `cookies_file` (if any) is forwarded
-/// to mpv's yt-dlp for authenticated streams.
+/// Spawn guarded mpv and wire up the IPC actor. `emit` receives player events; `cookies_file`
+/// (if any) is forwarded to mpv's yt-dlp for authenticated streams.
 pub async fn spawn<F>(
     emit: F,
-    data_dir: Option<PathBuf>,
     cookies_file: Option<PathBuf>,
     gapless: bool,
     audio: crate::config::AudioRuntimeConfig,
-    overlap_enabled: bool,
 ) -> Result<(PlayerHandle, Mpv)>
 where
     F: Fn(PlayerEvent) + Send + Sync + 'static,
 {
     let ipc_path = mpv::ipc_path()?;
-    // `data_dir` is supplied only to mutation-owning player processes. Derive cache ownership
-    // from that same lease so a secondary/read-only instance cannot create packet-cache state.
-    let writable_cache_root = data_dir.as_ref().and_then(|_| crate::paths::cache_dir());
-    let environment_args = std::env::var("YTM_MPV_EXTRA").ok();
-    let cache_support = cache_support::prepare_cache_support(
-        &audio.mpv,
-        writable_cache_root.as_deref(),
-        environment_args.as_deref(),
-        mpv::flag_supported,
-    );
-    let guarded = mpv::spawn(
-        &ipc_path,
-        cookies_file.as_deref(),
-        gapless,
-        &audio.mpv,
-        &cache_support.spawn_args,
-    )?;
-    let standby_cache_args = cache_support.spawn_args.clone();
-    let cache_runtime = cache_runtime::CacheRuntime::for_owner_process(
-        cache_support,
-        audio.mpv.long_form_seek_optimization,
-    );
-    let long_form_seek_status = Arc::new(Mutex::new(SharedLongFormSeekStatus::for_owner_process(
-        cache_runtime.status(),
-    )));
+    let guarded = mpv::spawn(&ipc_path, cookies_file.as_deref(), gapless, &audio.mpv)?;
     // Guardian ownership is complete before any cancellable await. `into_parts` preserves the
     // architecture gate's explicit ChildTreeGuard while the lease owns the actual mpv registry.
     let (child_tree, child, guardian_lease, _mpv_pid) = guarded.into_parts();
@@ -1034,49 +753,28 @@ where
         .context("could not connect to the mpv IPC endpoint")?;
 
     let emit: EventSink = Arc::new(emit);
-    let (owner_tx, owner_rx) =
-        crate::util::backpressure::bounded_channel(crate::util::backpressure::PLAYER_CMD_QUEUE);
-    let (lead_tx, lead_rx) =
+    let (tx, cmd_rx) =
         crate::util::backpressure::bounded_channel(crate::util::backpressure::PLAYER_CMD_QUEUE);
     let intentional_close = Arc::new(AtomicBool::new(false));
     let admitted_file_generation = Arc::new(AtomicU64::new(0));
     let expected_media_generation = Arc::new(AtomicU64::new(0));
     let (file_generation_tx, file_generation_rx) = tokio::sync::watch::channel(0);
-    let (proof_tx, proof_rx) = tokio::sync::mpsc::channel(8);
-    let gate = decks::EventGate::with_proof(Arc::clone(&admitted_file_generation), Some(proof_tx));
-    let primary_sink = gate.sink(false, Arc::clone(&emit));
     tokio::spawn(ipc::run_actor(ipc::ActorInput {
         conn,
-        cmd_rx: lead_rx,
-        emit: primary_sink,
-        intentional_close: Arc::clone(&intentional_close),
-        file_generation_rx: file_generation_rx.clone(),
-        cache_runtime,
-        cache_status: Arc::clone(&long_form_seek_status),
-    }));
-    tokio::spawn(decks::run_conductor(decks::ConductorInput {
-        cmd_rx: owner_rx,
-        lead_tx,
+        cmd_rx,
         emit,
-        audio: audio.mpv,
-        overlap_enabled,
-        cookies_file,
-        standby_cache_args,
-        gate,
         intentional_close: Arc::clone(&intentional_close),
         file_generation_rx,
-        proof_rx,
     }));
 
     Ok((
         PlayerHandle {
-            tx: owner_tx,
+            tx,
             pending: Arc::new(Mutex::new(PlayerPending::default())),
             intentional_close,
             admitted_file_generation,
             expected_media_generation,
             file_generation_tx,
-            long_form_seek_status,
         },
         mpv,
     ))

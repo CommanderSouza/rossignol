@@ -140,10 +140,7 @@ pub(super) fn render_keys(frame: &mut Frame, app: &App, st: &SettingsState, area
         let len = items.len();
         let list = List::new(items)
             .style(theme::style(R::TextPrimary))
-            .highlight_style(
-                theme::style(R::SettingsValueFocused)
-                    .add_modifier(Modifier::BOLD),
-            )
+            .highlight_style(theme::style(R::SettingsValueFocused).add_modifier(Modifier::BOLD))
             .highlight_symbol("▶ ")
             .highlight_spacing(HighlightSpacing::Always);
         let offset = match selected {

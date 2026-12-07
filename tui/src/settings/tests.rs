@@ -9,20 +9,16 @@ fn base_draft() -> SettingsDraft {
         local_music_root: String::new(),
         local_music_root_recursive: true,
         search: SearchConfig::default(),
-        album_art_quality: crate::config::AlbumArtQuality::High,
         autoplay_on_start: false,
         enqueue_next: false,
         speed: 1.0,
         seek_seconds: 10.0,
-        local_crossfade: crate::crossfade::LocalCrossfade::Off,
         mouse_wheel_volume: true,
         gapless: true,
         media_controls: true,
         skip_non_music: false,
-        audio_backend: crate::config::AudioBackend::Mpv,
         audio_mpv_output: String::new(),
         audio_mpv_device: String::new(),
-        long_form_seek_optimization: LongFormSeekOptimization::Off,
         audio_mpv_cache_forward: MPV_CACHE_FORWARD_DEFAULT.to_owned(),
         audio_mpv_cache_back: MPV_CACHE_BACK_DEFAULT.to_owned(),
         autoplay_streaming: false,
@@ -33,7 +29,6 @@ fn base_draft() -> SettingsDraft {
         normalize: false,
 
         ai_enabled: true,
-
     }
 }
 
@@ -86,7 +81,7 @@ fn tabs_step_and_wrap() {
 #[test]
 fn playback_tab_groups_now_playing_and_eq() {
     let f = SettingsTab::Playback.fields();
-    assert_eq!(f.len(), 9 + 3 + eq::BANDS + 2);
+    assert_eq!(f.len(), 7 + 1 + eq::BANDS + 2);
     assert_eq!(f[0], Field::Speed);
     assert_eq!(f[1], Field::SeekInterval);
     assert_eq!(f[2], Field::MouseWheelVolume);
@@ -94,33 +89,18 @@ fn playback_tab_groups_now_playing_and_eq() {
     assert_eq!(f[4], Field::MediaControls);
     assert_eq!(f[5], Field::AutoplayStreaming);
     assert_eq!(f[6], Field::SkipNonMusic);
-    assert_eq!(f[7], Field::AlbumArtQuality);
-    assert_eq!(f[8], Field::LocalCrossfade);
-    assert_eq!(f[9], Field::AudioBackend);
-    assert_eq!(f[10], Field::AudioOutput);
-    assert_eq!(f[11], Field::LongFormSeekOptimization);
+    assert_eq!(f[7], Field::AudioOutput);
     assert!(!f.contains(&Field::AudioMpvOutput));
     assert!(!f.contains(&Field::AudioMpvDevice));
     assert!(!f.contains(&Field::AudioMpvCacheForward));
     assert!(!f.contains(&Field::AudioMpvCacheBack));
-    assert_eq!(f[12], Field::EqPreset);
+    assert_eq!(f[8], Field::EqPreset);
     assert_eq!(f.last(), Some(&Field::Normalize));
     assert_eq!(Field::MouseWheelVolume.kind(), FieldKind::Toggle);
-    assert_eq!(Field::AlbumArtQuality.kind(), FieldKind::Select);
     assert_eq!(base_draft().value_display(Field::MouseWheelVolume), "[x]");
-    assert_eq!(
-        base_draft().value_display(Field::AlbumArtQuality),
-        "High · up to 768 px"
-    );
-    assert_eq!(base_draft().value_display(Field::AudioBackend), "mpv");
-    assert_eq!(
-        base_draft().value_display(Field::LongFormSeekOptimization),
-        "Off"
-    );
-    assert_eq!(Field::LongFormSeekOptimization.kind(), FieldKind::Select);
     let sections = SettingsTab::Playback.sections();
-    assert_eq!(sections[0].1, 9);
-    assert_eq!(sections[1].1, 3);
+    assert_eq!(sections[0].1, 7);
+    assert_eq!(sections[1].1, 1);
     let total: usize = sections.iter().map(|(_, n)| n).sum();
     assert_eq!(total, f.len());
 }

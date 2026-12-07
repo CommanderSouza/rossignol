@@ -21,14 +21,12 @@ mod audio;
 mod recovery;
 mod sleep_timer;
 mod storage;
-mod visual;
 pub use audio::{
-    AudioBackend, AudioConfig, AudioRuntimeConfig, LongFormSeekOptimization,
-    MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT, MpvAudioConfig, MpvAudioRuntimeConfig,
+    AudioConfig, AudioRuntimeConfig, MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT,
+    MpvAudioConfig, MpvAudioRuntimeConfig,
 };
 pub use sleep_timer::SleepTimerConfig;
 pub use storage::{default_cookies_file, default_download_dir, default_music_dir};
-pub use visual::AlbumArtQuality;
 
 pub(crate) use storage::config_path;
 use storage::{
@@ -100,9 +98,6 @@ pub struct Config {
     pub local: LocalConfig,
     /// Most simultaneous downloads. `None` -> [`DOWNLOAD_CONCURRENCY_DEFAULT`].
     pub download_concurrency: Option<usize>,
-    /// Detail level for remote album art rendered inside the terminal. Defaults to `High`, which
-    /// matches the pre-setting 768px cap; local embedded covers retain that existing cap.
-    pub album_art_quality: AlbumArtQuality,
     /// Whether the docked control box is collapsed on non-Player screens (the ▲/▼ footer
     /// toggle / `B`). The Player screen always shows the box — it IS the player. `None` → false.
     pub control_box_collapsed: Option<bool>,
@@ -117,9 +112,6 @@ pub struct Config {
     pub speed: Option<f64>,
     /// Seek step in seconds for the seek-back/-forward keys. `None` → 10s.
     pub seek_seconds: Option<f64>,
-    /// Crossfade length in seconds between two local files. `None` → off. A hand-edited
-    /// `config.json` uses seconds, for example `1.5`.
-    pub local_crossfade_secs: Option<f64>,
     /// Adjust volume with the mouse wheel over the player volume cluster. `None` → on.
     pub mouse_wheel_volume: Option<bool>,
     /// Text zoom level in percent (one of 100/125/150/175/200/250/300), rendered via
@@ -229,7 +221,6 @@ pub struct PlayerRuntimeConfig {
     pub volume: i64,
     pub cookies_file: Option<PathBuf>,
     pub gapless: bool,
-    pub overlap_enabled: bool,
     pub audio: AudioRuntimeConfig,
 }
 
@@ -254,14 +245,12 @@ impl Default for Config {
             download_dir: None,
             local: LocalConfig::default(),
             download_concurrency: None,
-            album_art_quality: AlbumArtQuality::default(),
             control_box_collapsed: None,
             eq_preset: EqPreset::default(),
             eq_bands: None,
             normalize: None,
             speed: None,
             seek_seconds: None,
-            local_crossfade_secs: None,
             mouse_wheel_volume: None,
             text_zoom: None,
             zoom_wheel_lock: None,
@@ -300,7 +289,6 @@ impl Config {
             volume: self.volume,
             cookies_file,
             gapless: self.effective_gapless(),
-            overlap_enabled: !self.effective_local_crossfade().is_off(),
             audio: self.audio.runtime(),
         }
     }
@@ -458,11 +446,6 @@ impl Config {
     /// Seek step in seconds, clamped to the supported range (default 10s).
     pub fn effective_seek_seconds(&self) -> f64 {
         clamp_seek_seconds(self.seek_seconds.unwrap_or(SEEK_SECONDS_DEFAULT))
-    }
-
-    /// Local-file crossfade length, clamped to the supported range (default off).
-    pub fn effective_local_crossfade(&self) -> crate::crossfade::LocalCrossfade {
-        crate::crossfade::LocalCrossfade::from_secs(self.local_crossfade_secs.unwrap_or(0.0))
     }
 
     /// Whether the mouse wheel changes volume over the player volume cluster (default on).

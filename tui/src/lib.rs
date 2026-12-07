@@ -10,7 +10,6 @@ pub mod app;
 pub mod artwork;
 pub mod cli_capability;
 pub mod config;
-pub mod crossfade;
 pub mod deps;
 pub mod doctor;
 pub mod download;

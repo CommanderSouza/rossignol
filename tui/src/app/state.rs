@@ -53,8 +53,6 @@ pub struct AudioEq {
     pub normalize: bool,
     /// Seconds jumped per seek-back/-forward key (configurable; default 10s).
     pub seek_seconds: f64,
-    pub local_crossfade: crate::crossfade::LocalCrossfade,
-    pub overlap_support: crate::crossfade::OverlapSupport,
 }
 
 impl Default for AudioEq {
@@ -66,8 +64,6 @@ impl Default for AudioEq {
             bands: [0.0; eq::BANDS],
             normalize: false,
             seek_seconds: crate::config::SEEK_SECONDS_DEFAULT,
-            local_crossfade: crate::crossfade::LocalCrossfade::Off,
-            overlap_support: crate::crossfade::OverlapSupport::Untried,
         }
     }
 }
@@ -306,7 +302,6 @@ pub struct Playback {
     /// `App::loaded_chapters`, which hides a list left over from another track.
     pub chapters_track: Option<String>,
     pub loaded: Option<crate::player::PlaybackLoad>,
-    pub overlap_fired: bool,
 }
 
 /// Prefetch / load tracking: the pre-resolved stream-URL cache, whether the current track

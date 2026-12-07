@@ -78,10 +78,7 @@ pub(in crate::app) struct PreparedTrackLoad {
 
 impl PreparedTrackLoad {
     pub(in crate::app) fn as_playback_load(&self) -> crate::player::PlaybackLoad {
-        crate::player::PlaybackLoad::new(
-            self.url.clone(),
-            crate::player::MediaSourceContext::from_live(self.song.is_radio_station()),
-        )
+        crate::player::PlaybackLoad::new(self.url.clone())
     }
 }
 
@@ -346,16 +343,7 @@ impl App {
         self.push_ab_loop_clear_if_set(&mut commands);
         match &plan.kind {
             TrackTransitionKind::Load { load, .. } => {
-                let incoming = load.as_playback_load();
-                let handoff = crate::crossfade::handoff_for_advance(
-                    crate::crossfade::AdvanceCause::from_outgoing(plan.outgoing),
-                    self.playback.loaded.as_ref(),
-                    self.playback.duration,
-                    &incoming,
-                    self.audio.local_crossfade,
-                    self.audio.overlap_support,
-                );
-                commands.push(PlayerCmd::Load(incoming.with_handoff(handoff)));
+                commands.push(PlayerCmd::Load(load.as_playback_load()));
                 if let Some(af) = self.track_audio_filter() {
                     commands.push(PlayerCmd::SetAudioFilter(af));
                 }

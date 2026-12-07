@@ -35,9 +35,7 @@ use crate::player::PlayerCmd;
 use crate::playlists::Playlists;
 use crate::queue::Queue;
 use crate::search_source::{SearchConfig, SearchSource};
-use crate::settings::{
-    self, Field, FieldKind, SettingsDraft, SettingsState, SettingsTab,
-};
+use crate::settings::{self, Field, FieldKind, SettingsDraft, SettingsState, SettingsTab};
 use crate::signals::{self, Signals};
 use crate::station::StationStore;
 use crate::streaming::{self, CandidateSource, Cooc, StationState, StreamingMode};
@@ -114,7 +112,6 @@ mod command_palette;
 pub use command_palette::{CommandPaletteState, PaletteCategory, PaletteEntry};
 mod context_menu;
 pub use context_menu::*;
-mod crossfade;
 mod download;
 mod keys;
 mod library;

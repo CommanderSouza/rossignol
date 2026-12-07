@@ -1,17 +1,15 @@
-//! Audio-backend and mpv-lifetime diagnostics for `rossignol doctor audio`.
+//! mpv and yt-dlp diagnostics for `rossignol doctor audio`.
 
 use crate::config;
 
-pub(super) fn run(verbose: bool) -> i32 {
+pub(super) fn run() -> i32 {
     let cfg = config::Config::load();
     super::init_tools_sync();
 
-    let status = crate::player::backend::runtime_status(&cfg);
-    let backend = status.backend.id();
+    let status = crate::player::status::runtime_status(&cfg);
     let ok = status.mpv_lifetime_supported && status.ytdlp_path.is_some();
 
-    println!("Audio backend");
-    println!("  backend: {backend}");
+    println!("Audio");
     println!(
         "  mpv: {}",
         if status.mpv_available {
@@ -40,12 +38,7 @@ pub(super) fn run(verbose: bool) -> i32 {
         "  cache: {} forward, {} back",
         status.cache_forward, status.cache_back
     );
-    super::long_form_seek::print(&cfg.audio.mpv);
     println!("  gapless: {}", enabled_label(status.gapless));
-    println!(
-        "  local crossfade: {}",
-        overlap_report(status.local_crossfade, status.overlap)
-    );
     println!(
         "  media controls: {}",
         if status.media_controls_disabled_by_rossignol {
@@ -62,29 +55,7 @@ pub(super) fn run(verbose: bool) -> i32 {
             status.extra_args_count.to_string()
         }
     );
-
-    if verbose {
-        println!();
-        println!("Capabilities");
-        println!("  gapless: {}", yes_no(status.caps.supports_gapless));
-        println!("  overlap: {}", yes_no(status.overlap.is_available()));
-        println!("  eq: {}", yes_no(status.caps.supports_eq));
-        println!(
-            "  device selection: {}",
-            yes_no(status.caps.supports_device_selection)
-        );
-        println!(
-            "  visualization tap: {}",
-            yes_no(status.caps.supports_visualization_tap)
-        );
-        println!("  owns media keys: {}", yes_no(status.caps.owns_media_keys));
-    }
-
     if ok { 0 } else { 1 }
-}
-
-fn yes_no(value: bool) -> &'static str {
-    if value { "yes" } else { "no" }
 }
 
 pub(super) fn mpv_lifetime_report(supported: bool, error: Option<&str>) -> String {
@@ -100,66 +71,9 @@ fn enabled_label(value: bool) -> &'static str {
     if value { "enabled" } else { "disabled" }
 }
 
-fn overlap_report(
-    setting: crate::crossfade::LocalCrossfade,
-    support: crate::crossfade::OverlapSupport,
-) -> String {
-    use crate::crossfade::OverlapSupport;
-
-    if setting.is_off() {
-        return setting.label();
-    }
-    let reason = match support {
-        OverlapSupport::Available => return format!("{} · overlap ready", setting.label()),
-        OverlapSupport::Untried => "not probed yet",
-        OverlapSupport::Unavailable(blocker) => blocker.reason(),
-    };
-    format!(
-        "{} · unsupported here ({reason}) · transitions stay as today, no fade",
-        setting.label()
-    )
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{mpv_lifetime_report, overlap_report};
-    use crate::crossfade::{LocalCrossfade, OverlapBlocker, OverlapSupport, overlap_support};
-
-    #[test]
-    fn the_crossfade_line_never_promises_a_fade_this_build_cannot_perform() {
-        let on = LocalCrossfade::from_tenths(15);
-
-        assert_eq!(
-            overlap_report(LocalCrossfade::Off, overlap_support()),
-            "Off"
-        );
-        assert_eq!(
-            overlap_report(on, OverlapSupport::Available),
-            "1.5s · overlap ready"
-        );
-        assert_eq!(
-            overlap_report(on, OverlapSupport::Unavailable(OverlapBlocker::OutputBusy)),
-            "1.5s · unsupported here (the audio output refused a second open) · transitions stay as today, no fade"
-        );
-        assert_eq!(
-            overlap_report(on, OverlapSupport::Untried),
-            "1.5s · unsupported here (not probed yet) · transitions stay as today, no fade"
-        );
-        assert_eq!(
-            overlap_report(on, overlap_support()),
-            match overlap_support() {
-                OverlapSupport::Available => "1.5s · overlap ready".to_owned(),
-                OverlapSupport::Unavailable(blocker) => format!(
-                    "1.5s · unsupported here ({}) · transitions stay as today, no fade",
-                    blocker.reason()
-                ),
-                OverlapSupport::Untried => {
-                    "1.5s · unsupported here (not probed yet) · transitions stay as today, no fade"
-                        .to_owned()
-                }
-            },
-        );
-    }
+    use super::mpv_lifetime_report;
 
     #[test]
     fn mpv_lifetime_report_distinguishes_ready_and_unusable() {

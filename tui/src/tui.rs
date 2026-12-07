@@ -225,10 +225,7 @@ fn lock_raw_mode_transition() -> MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn init_unix(
-    zoom: ZoomHandle,
-    deadline: Instant,
-) -> io::Result<(AppTerminal, KeyboardInputMode)> {
+fn init_unix(zoom: ZoomHandle, deadline: Instant) -> io::Result<(AppTerminal, KeyboardInputMode)> {
     let writer = terminal_io::TerminalWriter::open_stdout()?;
     terminal_io::reset_active_output();
     let emergency = writer.emergency(EMERGENCY_RESTORE_BUDGET);

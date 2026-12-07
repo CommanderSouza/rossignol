@@ -10,8 +10,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::config::{
-    AlbumArtQuality, Config, LocalRootConfig, LongFormSeekOptimization,
-    MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT, default_cookies_file, default_download_dir,
+    Config, LocalRootConfig, MPV_CACHE_BACK_DEFAULT, MPV_CACHE_FORWARD_DEFAULT,
+    default_cookies_file, default_download_dir,
 };
 use crate::eq::{self, EqPreset};
 use crate::keymap::{Action, KeyContext, KeyMap};
@@ -104,15 +104,8 @@ impl SettingsTab {
                     Field::MediaControls,
                     Field::AutoplayStreaming,
                     Field::SkipNonMusic,
-                    Field::AlbumArtQuality,
-                    Field::LocalCrossfade,
                 ];
-                f.extend([
-                    Field::AudioBackend,
-                    Field::AudioOutput,
-                    Field::LongFormSeekOptimization,
-                    Field::EqPreset,
-                ]);
+                f.extend([Field::AudioOutput, Field::EqPreset]);
                 f.extend((0..eq::BANDS).map(Field::Band));
                 f.push(Field::Normalize);
                 f
@@ -164,19 +157,11 @@ pub enum Field {
     MediaControls,
     /// Skip SponsorBlock `music_offtopic` segments of YouTube tracks (`streaming.skip_non_music`).
     SkipNonMusic,
-    /// Detail level for remote album art rendered inside the terminal.
-    AlbumArtQuality,
-    /// Crossfade between two local files, off to 3.0s.
-    LocalCrossfade,
-    /// The selected audio backend. v1 exposes mpv as the only backend.
-    AudioBackend,
     /// Opens the automatically populated local audio-output picker.
     AudioOutput,
     // Internal draft fields edited through the audio-output picker; not rendered as raw rows.
     AudioMpvOutput,
     AudioMpvDevice,
-    /// Managed long-form seek policy. Auto remains explicitly experimental.
-    LongFormSeekOptimization,
     /// Demuxer cache sizes, edited as text fields.
     AudioMpvCacheForward,
     AudioMpvCacheBack,
@@ -215,14 +200,11 @@ pub struct SettingsDraft {
     pub local_music_root: String,
     pub local_music_root_recursive: bool,
     pub search: SearchConfig,
-    pub album_art_quality: AlbumArtQuality,
     pub autoplay_on_start: bool,
     pub enqueue_next: bool,
     pub speed: f64,
     /// Seek step (seconds) for the seek-back/-forward keys.
     pub seek_seconds: f64,
-    /// Local-file crossfade length.
-    pub local_crossfade: crate::crossfade::LocalCrossfade,
     /// Whether wheel events over the player volume cluster nudge volume.
     pub mouse_wheel_volume: bool,
     pub gapless: bool,
@@ -230,10 +212,8 @@ pub struct SettingsDraft {
     pub media_controls: bool,
     /// Skip non-music segments of YouTube tracks using SponsorBlock data.
     pub skip_non_music: bool,
-    pub audio_backend: crate::config::AudioBackend,
     pub audio_mpv_output: String,
     pub audio_mpv_device: String,
-    pub long_form_seek_optimization: LongFormSeekOptimization,
     pub audio_mpv_cache_forward: String,
     pub audio_mpv_cache_back: String,
     pub autoplay_streaming: bool,
@@ -271,20 +251,16 @@ impl SettingsDraft {
         cfg.local.include_download_dir = Some(self.local_include_download_dir);
         set_first_local_root(cfg, &self.local_music_root, self.local_music_root_recursive);
         cfg.search = self.search.clone().normalized();
-        cfg.album_art_quality = self.album_art_quality;
         cfg.autoplay_on_start = Some(self.autoplay_on_start);
         cfg.enqueue_next = Some(self.enqueue_next);
         cfg.speed = Some(self.speed);
         cfg.seek_seconds = Some(self.seek_seconds);
-        cfg.local_crossfade_secs = Some(self.local_crossfade.as_secs_f64());
         cfg.mouse_wheel_volume = Some(self.mouse_wheel_volume);
         cfg.gapless = Some(self.gapless);
         cfg.media_controls = Some(self.media_controls);
         cfg.streaming.skip_non_music = Some(self.skip_non_music);
-        cfg.audio.backend = self.audio_backend;
         cfg.audio.mpv.output = blank_to_none(&self.audio_mpv_output);
         cfg.audio.mpv.device = blank_to_none(&self.audio_mpv_device);
-        cfg.audio.mpv.long_form_seek_optimization = self.long_form_seek_optimization;
         cfg.audio.mpv.cache_forward = blank_to_none(&self.audio_mpv_cache_forward)
             .unwrap_or_else(|| MPV_CACHE_FORWARD_DEFAULT.to_owned());
         cfg.audio.mpv.cache_back = blank_to_none(&self.audio_mpv_cache_back)

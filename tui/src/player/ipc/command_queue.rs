@@ -1,11 +1,10 @@
-use super::{diagnostics, recovery};
+use super::diagnostics;
 
 struct PendingLoadValidation {
     request_id: u64,
     file_generation: u64,
     task: tokio::task::JoinHandle<LoadValidationOutcome>,
     resume: resume::ResumeLoad,
-    source_context: MediaSourceContext,
 }
 
 struct ValidatedLoad {
@@ -13,16 +12,11 @@ struct ValidatedLoad {
     file_generation: u64,
     url: String,
     resume: resume::ResumeLoad,
-    source_context: MediaSourceContext,
-    wait_for_cache_reset: bool,
 }
 
 enum PendingLoadBoundary {
     Validated(Box<ValidatedLoad>),
-    RejectedStop {
-        file_generation: u64,
-        wait_for_cache_reset: bool,
-    },
+    RejectedStop { file_generation: u64 },
 }
 
 impl PendingLoadBoundary {
@@ -32,16 +26,6 @@ impl PendingLoadBoundary {
             Self::RejectedStop {
                 file_generation, ..
             } => *file_generation,
-        }
-    }
-
-    fn wait_for_cache_reset(&self) -> bool {
-        match self {
-            Self::Validated(load) => load.wait_for_cache_reset,
-            Self::RejectedStop {
-                wait_for_cache_reset,
-                ..
-            } => *wait_for_cache_reset,
         }
     }
 

@@ -6,24 +6,14 @@ async fn begin_or_dispatch_command(
     file_generation_rx: &watch::Receiver<u64>,
     cmd: PlayerCmd,
 ) -> io::Result<Option<PendingLoadValidation>> {
-    if let PlayerCmd::SetLongFormSeekOptimization(requested) = &cmd {
-        let action = state
-            .cache
-            .as_mut()
-            .and_then(|cache| cache.update_requested(*requested));
-        queue_cache_action(state, action);
-        return Ok(None);
-    }
     let load = match cmd {
         PlayerCmd::Load(load) => Some((
             load.url().to_owned(),
-            load.source_context(),
             load.reserved_file_generation(),
             None,
         )),
         PlayerCmd::LoadWithResume(resume) => Some((
             resume.url.clone(),
-            resume.source_context,
             resume.reserved_file_generation(),
             Some(resume),
         )),
@@ -36,7 +26,7 @@ async fn begin_or_dispatch_command(
             None
         }
     };
-    if let Some((destination, source_context, reserved_generation, resume)) = load {
+    if let Some((destination, reserved_generation, resume)) = load {
         *request_id = request_id.wrapping_add(1);
         // The public handle has already admitted this generation, but the actor does not publish
         // it as issued until validation has succeeded and `loadfile` is actually dispatched.
@@ -58,7 +48,6 @@ async fn begin_or_dispatch_command(
             file_generation,
             task,
             resume: resume::ResumeLoad::from_request(resume),
-            source_context,
         }));
     }
     Ok(None)
@@ -150,28 +139,6 @@ async fn dispatch_validated_load(
     request_id: &mut u64,
     load: ValidatedLoad,
 ) -> io::Result<()> {
-    if load
-        .resume
-        .request()
-        .is_some_and(super::recovery::LoadWithResume::forces_ram_only)
-        && let Some(cache) = state.cache.as_mut()
-    {
-        cache.force_next_media_ram_only();
-    }
-    if state.media_source_contexts.len() >= ENTRY_GENERATION_CAPACITY {
-        let oldest = state
-            .media_source_contexts
-            .keys()
-            .filter(|generation| **generation != load.file_generation)
-            .min()
-            .copied();
-        if let Some(oldest) = oldest {
-            state.media_source_contexts.remove(&oldest);
-        }
-    }
-    state
-        .media_source_contexts
-        .insert(load.file_generation, load.source_context);
     reset_file_state(state);
     if state.playlist_identity_mode != PlaylistIdentityMode::EntryIds
         && state.legacy_loads.len() >= LEGACY_LOAD_CAPACITY

@@ -50,18 +50,6 @@ pub enum PlayerMsg {
     /// The mpv IPC transport ended unexpectedly. This is a runtime-lifetime failure, not
     /// a bad track, so recovery must not advance the queue or record skip/play signals.
     TransportClosed(String),
-    /// Managed disk-cache safety recycle with an exact, one-shot RAM-only resume contract.
-    CacheEmergency {
-        position_secs: f64,
-        paused: bool,
-        reason: crate::player::long_form_seek::CacheReason,
-    },
-    /// Cache safety recycle for an already-admitted replacement destination.
-    CacheReplacementEmergency {
-        reason: crate::player::long_form_seek::CacheReason,
-    },
-    /// Dual-deck overlap was refused. Sticky: later transitions stay Cut.
-    OverlapUnavailable(crate::crossfade::OverlapBlocker),
     /// The runtime accepted an admission-sensitive command batch; apply its projected state.
     IntentAdmitted(PlayerCommit),
 }

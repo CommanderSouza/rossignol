@@ -20,12 +20,6 @@ pub(super) enum ActorExit {
         operation: &'static str,
         rejected: bool,
     },
-    CacheEmergency {
-        file_generation: u64,
-        position_secs: f64,
-        paused: bool,
-        reason: crate::player::long_form_seek::CacheReason,
-    },
 }
 
 impl ActorExit {
@@ -48,10 +42,6 @@ impl ActorExit {
             Self::InternalCommandFailed { operation, .. } => {
                 format!("mpv {operation} failed before required command acknowledgement")
             }
-            Self::CacheEmergency { reason, .. } => format!(
-                "managed cache safety recycle ({}) before acknowledgement",
-                reason.id()
-            ),
         }
     }
 
@@ -80,7 +70,6 @@ impl ActorExit {
                     "timed out"
                 }
             ),
-            Self::CacheEmergency { .. } => return None,
         };
         Some(crate::util::sanitize::sanitize_error_text(reason))
     }
@@ -88,33 +77,9 @@ impl ActorExit {
 
 pub(super) fn finish_actor(exit: ActorExit, emit: &EventSink) {
     crate::player::diagnostics::actor_closed();
-    match exit {
-        ActorExit::CacheEmergency {
-            file_generation,
-            position_secs,
-            paused,
-            reason,
-        } => {
-            tracing::error!(
-                file_generation,
-                position_secs,
-                paused,
-                reason = reason.id(),
-                "managed cache safety boundary requires player recycle"
-            );
-            emit(PlayerEvent::CacheEmergency {
-                file_generation,
-                position_secs,
-                paused,
-                reason,
-            });
-        }
-        exit => {
-            if let Some(reason) = exit.transport_reason() {
-                tracing::warn!(%reason, "mpv IPC transport closed");
-                emit(PlayerEvent::TransportClosed(reason));
-            }
-        }
+    if let Some(reason) = exit.transport_reason() {
+        tracing::warn!(%reason, "mpv IPC transport closed");
+        emit(PlayerEvent::TransportClosed(reason));
     }
 }
 

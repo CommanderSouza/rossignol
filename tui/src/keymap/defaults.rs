@@ -138,8 +138,6 @@ pub fn default_bindings() -> Vec<(KeyContext, Action, Chord)> {
         (C::Library, A::LibraryFilter, ch('/')),
         (C::Library, A::Back, ch('q')),
         (C::LocalDeck, A::OpenLocalFind, ctrl('f')),
-        (C::LocalDeck, A::LocalCrossfadeDown, ch('[')),
-        (C::LocalDeck, A::LocalCrossfadeUp, ch(']')),
         // Playlists tab (root list of playlists + opened-playlist drill-down).
         (C::Playlists, A::Confirm, key(KeyCode::Enter)),
         (C::Playlists, A::PlayAll, ch('a')),

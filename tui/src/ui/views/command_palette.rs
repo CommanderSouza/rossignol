@@ -59,11 +59,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     render_footer(frame, state, chunks[3]);
 }
 
-fn render_input_row(
-    frame: &mut Frame,
-    state: &crate::app::CommandPaletteState,
-    area: Rect,
-) {
+fn render_input_row(frame: &mut Frame, state: &crate::app::CommandPaletteState, area: Rect) {
     let count = format!(" {}/{}", state.filtered.len(), state.entries.len());
     let count_w = unicode_width::UnicodeWidthStr::width(count.as_str()) as u16;
     let prompt = "> ";
@@ -78,37 +74,24 @@ fn render_input_row(
         let placeholder = "Jump to chapter, command, setting…";
         let text = truncate_to_width(placeholder, query_budget);
         let used = unicode_width::UnicodeWidthStr::width(text.as_str());
-        spans.push(Span::styled(
-            text,
-            crate::ui::popup_style(R::TextMuted),
-        ));
+        spans.push(Span::styled(text, crate::ui::popup_style(R::TextMuted)));
         if query_budget > used {
             spans.push(Span::raw(" ".repeat(query_budget - used)));
         }
     } else {
         let text = truncate_to_width(&state.query, query_budget.saturating_sub(1));
         let used = unicode_width::UnicodeWidthStr::width(text.as_str());
-        spans.push(Span::styled(
-            text,
-            crate::ui::popup_style(R::TextPrimary),
-        ));
+        spans.push(Span::styled(text, crate::ui::popup_style(R::TextPrimary)));
         spans.push(Span::styled("▏", crate::ui::popup_style(R::Accent)));
         if query_budget > used + 1 {
             spans.push(Span::raw(" ".repeat(query_budget - used - 1)));
         }
     }
-    spans.push(Span::styled(
-        count,
-        crate::ui::popup_style(R::TextSubtle),
-    ));
+    spans.push(Span::styled(count, crate::ui::popup_style(R::TextSubtle)));
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
-fn render_sub_bar(
-    frame: &mut Frame,
-    state: &crate::app::CommandPaletteState,
-    area: Rect,
-) {
+fn render_sub_bar(frame: &mut Frame, state: &crate::app::CommandPaletteState, area: Rect) {
     if let Some(err) = state.error_hint.as_deref() {
         let line = Line::from(Span::styled(
             truncate_to_width(err, usize::from(area.width)),
@@ -267,11 +250,7 @@ fn render_results(
     }
 }
 
-fn render_footer(
-    frame: &mut Frame,
-    state: &crate::app::CommandPaletteState,
-    area: Rect,
-) {
+fn render_footer(frame: &mut Frame, state: &crate::app::CommandPaletteState, area: Rect) {
     let hint = if state.filtered.is_empty() {
         "Type to filter · Esc close"
     } else {

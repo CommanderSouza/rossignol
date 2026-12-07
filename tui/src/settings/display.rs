@@ -17,18 +17,14 @@ impl SettingsDraft {
             }
             Field::Speed
             | Field::SeekInterval
-            | Field::LocalCrossfade
             | Field::MouseWheelVolume
             | Field::Gapless
             | Field::MediaControls
             | Field::AutoplayStreaming
             | Field::SkipNonMusic
-            | Field::AlbumArtQuality
-            | Field::AudioBackend
             | Field::AudioOutput
             | Field::AudioMpvOutput
             | Field::AudioMpvDevice
-            | Field::LongFormSeekOptimization
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack
             | Field::EqPreset
@@ -97,22 +93,14 @@ impl SettingsDraft {
         match field {
             Field::Speed => format!("{:.1}x", self.speed),
             Field::SeekInterval => format!("{:.0}s", self.seek_seconds),
-            Field::LocalCrossfade => self.local_crossfade.label(),
             Field::MouseWheelVolume => toggle_str(self.mouse_wheel_volume),
             Field::Gapless => toggle_str(self.gapless),
             Field::MediaControls => toggle_str(self.media_controls),
             Field::AutoplayStreaming => toggle_str(self.autoplay_streaming),
             Field::SkipNonMusic => toggle_str(self.skip_non_music),
-            Field::AlbumArtQuality => self.album_art_quality.label().to_owned(),
-            Field::AudioBackend => self.audio_backend.id().to_owned(),
             Field::AudioOutput => audio_optional_display(&self.audio_mpv_device),
             Field::AudioMpvOutput => audio_optional_display(&self.audio_mpv_output),
             Field::AudioMpvDevice => audio_optional_display(&self.audio_mpv_device),
-            Field::LongFormSeekOptimization => match self.long_form_seek_optimization {
-                LongFormSeekOptimization::Auto => "Auto (experimental)".to_owned(),
-                LongFormSeekOptimization::Off => "Off".to_owned(),
-                LongFormSeekOptimization::On => "On".to_owned(),
-            },
             Field::AudioMpvCacheForward => {
                 cache_display(&self.audio_mpv_cache_forward, MPV_CACHE_FORWARD_DEFAULT)
             }

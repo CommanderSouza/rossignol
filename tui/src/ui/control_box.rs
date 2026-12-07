@@ -93,8 +93,7 @@ pub fn render_docked(frame: &mut Frame, app: &App, area: Rect) {
     let rule = "─";
     frame.render_widget(
         Paragraph::new(
-            Line::from(rule.repeat(usize::from(area.width)))
-                .style(theme::style(R::BorderPrimary)),
+            Line::from(rule.repeat(usize::from(area.width))).style(theme::style(R::BorderPrimary)),
         ),
         rows[0],
     );
@@ -410,8 +409,7 @@ pub(in crate::ui) fn render_controls(frame: &mut Frame, app: &App, area: Rect, a
         height: area.height.min(1),
     };
     app.register_mouse_button(vol_rect, MouseTarget::VolumeArea);
-    let controls_base = theme::style(R::PlayerControl)
-        .add_modifier(Modifier::BOLD);
+    let controls_base = theme::style(R::PlayerControl).add_modifier(Modifier::BOLD);
     // The pulse lerps by the animation clock, which only ticks on the Player screen — the
     // static forms keep the plain control colour instead of a frozen mid-pulse tint.
     let controls = if animated {

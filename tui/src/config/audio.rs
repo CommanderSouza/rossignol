@@ -1,4 +1,4 @@
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 
 pub const MPV_CACHE_FORWARD_DEFAULT: &str = "32MiB";
 pub const MPV_CACHE_BACK_DEFAULT: &str = "8MiB";
@@ -7,110 +7,15 @@ const fn is_false(value: &bool) -> bool {
     !*value
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum AudioBackend {
-    #[default]
-    Mpv,
-}
-
-impl AudioBackend {
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::Mpv => "mpv",
-        }
-    }
-}
-
-impl Serialize for AudioBackend {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(self.id())
-    }
-}
-
-impl<'de> Deserialize<'de> for AudioBackend {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let _ = String::deserialize(deserializer)?;
-        Ok(Self::Mpv)
-    }
-}
-
-/// User-requested policy for managed long-form seek optimization.
-///
-/// `Off` remains the release default. `Auto` is intentionally available only as an explicit,
-/// experimental opt-in until the cross-platform rollout gate is complete.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LongFormSeekOptimization {
-    Auto,
-    #[default]
-    Off,
-    On,
-}
-
-impl LongFormSeekOptimization {
-    pub const ALL: [Self; 3] = [Self::Auto, Self::Off, Self::On];
-
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Off => "off",
-            Self::On => "on",
-        }
-    }
-
-    /// Strict parser for public mutation boundaries. Persisted config recovery deliberately uses
-    /// the repository's lenient leaf recovery instead, so an unknown future value becomes `Off`
-    /// without discarding sibling mpv settings.
-    pub fn from_id(value: &str) -> Option<Self> {
-        match value {
-            "auto" => Some(Self::Auto),
-            "off" => Some(Self::Off),
-            "on" => Some(Self::On),
-            _ => None,
-        }
-    }
-
-    pub fn cycled(self, forward: bool) -> Self {
-        let index = Self::ALL.iter().position(|mode| *mode == self).unwrap_or(1);
-        let next = if forward {
-            (index + 1) % Self::ALL.len()
-        } else {
-            (index + Self::ALL.len() - 1) % Self::ALL.len()
-        };
-        Self::ALL[next]
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct AudioConfig {
-    pub backend: AudioBackend,
     pub mpv: MpvAudioConfig,
 }
 
-impl Default for AudioConfig {
-    fn default() -> Self {
-        Self {
-            backend: AudioBackend::Mpv,
-            mpv: MpvAudioConfig::default(),
-        }
-    }
-}
-
 impl AudioConfig {
-    pub fn effective_backend(&self) -> AudioBackend {
-        self.backend
-    }
-
     pub fn runtime(&self) -> AudioRuntimeConfig {
         AudioRuntimeConfig {
-            backend: self.effective_backend(),
             mpv: self.mpv.effective(),
         }
     }
@@ -132,8 +37,6 @@ pub struct MpvAudioConfig {
     pub cache_forward: String,
     /// Backward demuxer cache size (`--demuxer-max-back-bytes`). Takes effect on the next player launch.
     pub cache_back: String,
-    /// Requested long-form seek policy. Runtime effective state is reported separately.
-    pub long_form_seek_optimization: LongFormSeekOptimization,
     /// Config-file escape hatch appended after structured audio args.
     /// Edit `audio.mpv.extra_args` in the config file; there is no settings UI for this yet.
     /// Takes effect on the next player launch (same as output/device/cache).
@@ -148,7 +51,6 @@ impl Default for MpvAudioConfig {
             device_detected: false,
             cache_forward: MPV_CACHE_FORWARD_DEFAULT.to_owned(),
             cache_back: MPV_CACHE_BACK_DEFAULT.to_owned(),
-            long_form_seek_optimization: LongFormSeekOptimization::Off,
             extra_args: Vec::new(),
         }
     }
@@ -197,7 +99,6 @@ impl MpvAudioConfig {
             device: normalize_optional(&self.device),
             cache_forward: normalize_cache(&self.cache_forward, MPV_CACHE_FORWARD_DEFAULT),
             cache_back: normalize_cache(&self.cache_back, MPV_CACHE_BACK_DEFAULT),
-            long_form_seek_optimization: self.long_form_seek_optimization,
             extra_args: self
                 .extra_args
                 .iter()
@@ -212,7 +113,6 @@ impl MpvAudioConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioRuntimeConfig {
-    pub backend: AudioBackend,
     pub mpv: MpvAudioRuntimeConfig,
 }
 
@@ -228,7 +128,6 @@ pub struct MpvAudioRuntimeConfig {
     pub device: Option<String>,
     pub cache_forward: String,
     pub cache_back: String,
-    pub long_form_seek_optimization: LongFormSeekOptimization,
     pub extra_args: Vec<String>,
 }
 
@@ -283,16 +182,11 @@ mod tests {
         let cfg = AudioConfig::default();
         let runtime = cfg.runtime();
 
-        assert_eq!(runtime.backend, AudioBackend::Mpv);
         assert_eq!(runtime.mpv.output, None);
         assert_eq!(runtime.mpv.device, None);
         assert!(!cfg.mpv.device_is_detected());
         assert_eq!(runtime.mpv.cache_forward, MPV_CACHE_FORWARD_DEFAULT);
         assert_eq!(runtime.mpv.cache_back, MPV_CACHE_BACK_DEFAULT);
-        assert_eq!(
-            runtime.mpv.long_form_seek_optimization,
-            LongFormSeekOptimization::Off
-        );
     }
 
     #[test]
@@ -303,7 +197,6 @@ mod tests {
             device_detected: false,
             cache_forward: "bad".to_owned(),
             cache_back: "64MiB".to_owned(),
-            long_form_seek_optimization: LongFormSeekOptimization::Auto,
             extra_args: vec!["".to_owned(), " --volume=0 ".to_owned()],
         };
 
@@ -313,42 +206,7 @@ mod tests {
         assert_eq!(runtime.device.as_deref(), Some("pipewire/thing"));
         assert_eq!(runtime.cache_forward, MPV_CACHE_FORWARD_DEFAULT);
         assert_eq!(runtime.cache_back, "64MiB");
-        assert_eq!(
-            runtime.long_form_seek_optimization,
-            LongFormSeekOptimization::Auto
-        );
         assert_eq!(runtime.extra_args, ["--volume=0"]);
-    }
-
-    #[test]
-    fn long_form_seek_mode_has_stable_ids_order_and_off_default() {
-        assert_eq!(
-            LongFormSeekOptimization::default(),
-            LongFormSeekOptimization::Off
-        );
-        assert_eq!(
-            serde_json::to_string(&LongFormSeekOptimization::Auto).unwrap(),
-            r#""auto""#
-        );
-        assert_eq!(
-            serde_json::from_str::<LongFormSeekOptimization>(r#""on""#).unwrap(),
-            LongFormSeekOptimization::On
-        );
-        assert_eq!(
-            LongFormSeekOptimization::Auto.cycled(true),
-            LongFormSeekOptimization::Off
-        );
-        assert_eq!(
-            LongFormSeekOptimization::Auto.cycled(false),
-            LongFormSeekOptimization::On
-        );
-        assert!(LongFormSeekOptimization::from_id("future").is_none());
-    }
-
-    #[test]
-    fn unknown_backend_deserializes_as_mpv() {
-        let backend: AudioBackend = serde_json::from_str(r#""native""#).unwrap();
-        assert_eq!(backend, AudioBackend::Mpv);
     }
 
     #[test]
@@ -431,5 +289,4 @@ mod tests {
             assert_eq!(cfg.effective().device, None);
         }
     }
-
 }

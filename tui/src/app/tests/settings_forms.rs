@@ -1,86 +1,6 @@
 use super::*;
 
 #[test]
-fn album_art_quality_cycles_persists_and_refetches_the_current_remote_track() {
-    let mut app = app_playing(1, 0);
-    app.art.picker = Some(Picker::halfblocks());
-    app.art.video_id = Some("id0".to_owned());
-
-    app.open_settings();
-    focus_settings_field(&mut app, SettingsTab::Playback, Field::AlbumArtQuality);
-    assert!(app.settings_change(1).is_empty()); // High -> Original
-    assert_eq!(
-        app.settings.as_ref().unwrap().draft.album_art_quality,
-        crate::config::AlbumArtQuality::Original
-    );
-
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Esc)));
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(
-        app.config.album_art_quality,
-        crate::config::AlbumArtQuality::Original
-    );
-    assert!(app.art.loading);
-    assert!(cmds.iter().any(|cmd| matches!(
-        cmd,
-        Cmd::FetchArtwork {
-            video_id,
-            source: ArtSource::Remote {
-                quality: crate::config::AlbumArtQuality::Original,
-                ..
-            },
-        } if video_id == "id0"
-    )));
-    assert_eq!(
-        save_config(&cmds)
-            .expect("quality save persists config")
-            .album_art_quality,
-        crate::config::AlbumArtQuality::Original
-    );
-}
-
-#[test]
-fn remote_album_art_quality_change_does_not_refetch_a_loaded_local_cover() {
-    let mut app = App::new(100);
-    let song = Song::local_file(std::path::PathBuf::from("/music/local.m4a"));
-    let video_id = song.video_id.clone();
-    app.queue.set(vec![song], 0);
-    app.art.picker = Some(Picker::halfblocks());
-    app.art.video_id = Some(video_id.clone());
-
-    app.open_settings();
-    focus_settings_field(&mut app, SettingsTab::Playback, Field::AlbumArtQuality);
-    assert!(app.settings_change(1).is_empty());
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Esc)));
-    admit_player_transition(&mut app, &mut cmds);
-
-    assert_eq!(app.art.video_id.as_deref(), Some(video_id.as_str()));
-    assert!(
-        !cmds
-            .iter()
-            .any(|cmd| matches!(cmd, Cmd::FetchArtwork { .. }))
-    );
-}
-
-#[test]
-fn unchanged_album_art_quality_keeps_the_loaded_remote_cover() {
-    let mut app = app_playing(1, 0);
-    app.art.picker = Some(Picker::halfblocks());
-    app.art.video_id = Some("id0".to_owned());
-
-    app.open_settings();
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Esc)));
-    admit_player_transition(&mut app, &mut cmds);
-
-    assert_eq!(app.art.video_id.as_deref(), Some("id0"));
-    assert!(
-        !cmds
-            .iter()
-            .any(|cmd| matches!(cmd, Cmd::FetchArtwork { .. }))
-    );
-}
-
-#[test]
 fn settings_playback_changes_emit_live_player_commands() {
     let mut app = App::new(100);
     app.open_settings();
@@ -163,106 +83,6 @@ fn ctrl_backspace_edits_settings_paths() {
 }
 
 #[test]
-fn local_crossfade_slider_runs_off_to_three_seconds_and_survives_a_save() {
-    let mut app = app_playing(1, 0);
-
-    app.open_settings();
-    focus_settings_field(&mut app, SettingsTab::Playback, Field::LocalCrossfade);
-    assert_eq!(
-        app.settings.as_ref().unwrap().draft.local_crossfade,
-        crate::crossfade::LocalCrossfade::Off,
-        "a config without the key opens at Off"
-    );
-    assert_eq!(
-        app.settings
-            .as_ref()
-            .unwrap()
-            .draft
-            .value_display(Field::LocalCrossfade),
-        "Off"
-    );
-
-    assert!(app.settings_change(-1).is_empty());
-    assert_eq!(
-        app.settings.as_ref().unwrap().draft.local_crossfade,
-        crate::crossfade::LocalCrossfade::Off
-    );
-    for _ in 0..40 {
-        assert!(app.settings_change(1).is_empty());
-    }
-    assert_eq!(
-        app.settings
-            .as_ref()
-            .unwrap()
-            .draft
-            .value_display(Field::LocalCrossfade),
-        "3.0s"
-    );
-    for _ in 0..15 {
-        app.settings_change(-1);
-    }
-    assert_eq!(
-        app.settings
-            .as_ref()
-            .unwrap()
-            .draft
-            .value_display(Field::LocalCrossfade),
-        "1.5s"
-    );
-
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Esc)));
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(
-        app.audio.local_crossfade,
-        crate::crossfade::LocalCrossfade::from_tenths(15)
-    );
-    assert_eq!(
-        save_config(&cmds)
-            .expect("crossfade save persists config")
-            .effective_local_crossfade(),
-        crate::crossfade::LocalCrossfade::from_tenths(15)
-    );
-}
-
-#[test]
-fn the_crossfade_row_admits_that_this_build_cannot_overlap() {
-    let mut app = app_playing(1, 0);
-    app.open_settings();
-
-    focus_settings_field(&mut app, SettingsTab::Playback, Field::Speed);
-    let buffer = render_app_buffer(&app, 120, 40);
-    assert!(
-        !buffer_contains(&buffer, "cannot overlap"),
-        "the caveat belongs to the crossfade row, not to every Playback row"
-    );
-
-    focus_settings_field(&mut app, SettingsTab::Playback, Field::LocalCrossfade);
-    let buffer = render_app_buffer(&app, 120, 40);
-    assert!(
-        crate::crossfade::overlap_support().is_available()
-            || buffer_contains(&buffer, "this build cannot overlap two files"),
-        "an unsupported build must say so where the slider is"
-    );
-}
-
-#[test]
-fn saving_an_already_off_crossfade_does_not_retire_the_extra_deck() {
-    let mut app = app_playing(1, 0);
-    assert!(app.audio.local_crossfade.is_off());
-
-    app.open_settings();
-    let cmds = app.update(Msg::Key(key(KeyCode::Esc)));
-
-    assert!(
-        !cmds.iter().any(|cmd| {
-            cmd.player_commands()
-                .any(|command| matches!(command, PlayerCmd::SetOverlap(false)))
-        }),
-        "SetOverlap(false) belongs only to an enabled-to-Off transition"
-    );
-}
-
-#[test]
 fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
     let mut app = App::new(100);
     app.open_settings();
@@ -299,11 +119,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
 
     change_stored!(SettingsTab::Playback, Field::SeekInterval);
     assert_eq!(app.settings.as_ref().unwrap().draft.seek_seconds, 11.0);
-    change_stored!(SettingsTab::Playback, Field::LocalCrossfade);
-    assert_eq!(
-        app.settings.as_ref().unwrap().draft.local_crossfade,
-        crate::crossfade::LocalCrossfade::from_tenths(1)
-    );
     change_stored!(SettingsTab::Playback, Field::MouseWheelVolume);
     assert!(!app.settings.as_ref().unwrap().draft.mouse_wheel_volume);
     change_stored!(SettingsTab::Playback, Field::Gapless);

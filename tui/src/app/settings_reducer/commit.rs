@@ -76,7 +76,6 @@ impl App {
         let d = &st.draft;
         self.playback.speed = d.speed;
         self.audio.seek_seconds = d.seek_seconds;
-        self.audio.local_crossfade = d.local_crossfade;
         self.audio.bands = d.eq_bands;
         self.audio.preset = d.eq_preset;
         self.audio.normalize = d.normalize;
@@ -88,7 +87,6 @@ impl App {
         // counter or start a refill from here.
         self.autoplay_streaming = d.autoplay_streaming;
         let old_ai_enabled = self.config.effective_ai_enabled();
-        let old_album_art_quality = self.config.album_art_quality;
         let old_download_dir = self.config.effective_download_dir();
         let old_local_roots = self.local_scan_roots();
         d.apply_to(&mut self.config);
@@ -103,7 +101,6 @@ impl App {
         if old_ai_enabled != self.config.effective_ai_enabled() {
             self.streaming.ai_cache.clear();
         }
-        let album_art_quality_changed = self.config.album_art_quality != old_album_art_quality;
         self.search.source = self.config.effective_search().source;
         // Commit the edited keybindings (live + persisted as compact overrides).
         self.keymap = st.keymap.clone();
@@ -132,21 +129,6 @@ impl App {
         }
         if self.local_dedicated_mode && self.local_scan_roots() != old_local_roots {
             cmds.extend(self.request_local_scan(false));
-        }
-        // A different remote art quality refetches the current track's art live. Local embedded
-        // covers keep the 768px cap, so they are not re-read.
-        if album_art_quality_changed
-            && let Some(song) = self.queue.current().cloned()
-            && song.local_path.is_none()
-        {
-            self.clear_artwork();
-            if let Some(source) = self.artwork_source(&song) {
-                self.art.loading = true;
-                cmds.push(Cmd::FetchArtwork {
-                    video_id: song.video_id.clone(),
-                    source,
-                });
-            }
         }
         cmds
     }

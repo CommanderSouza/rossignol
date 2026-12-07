@@ -1,8 +1,6 @@
 use super::*;
 
 mod audio_output;
-mod cache_facts;
-mod cache_safety;
 mod seek_dispatch;
 
 fn recovery_request(position_secs: f64, paused: bool) -> super::super::recovery::LoadWithResume {
@@ -14,32 +12,7 @@ fn recovery_request(position_secs: f64, paused: bool) -> super::super::recovery:
         "https://example.invalid/fresh-source".to_owned(),
         position_secs,
         paused,
-        super::super::MediaSourceContext::OnDemand,
         ticket,
-    )
-}
-
-fn emergency_request(position_secs: f64, paused: bool) -> super::super::recovery::LoadWithResume {
-    super::super::recovery::LoadWithResume::emergency(
-        "https://example.invalid/emergency-source".to_owned(),
-        position_secs,
-        paused,
-        super::super::MediaSourceContext::OnDemand,
-    )
-}
-
-fn cache_runtime_for_test(requested: crate::config::LongFormSeekOptimization) -> CacheRuntime {
-    CacheRuntime::new(
-        crate::player::cache_support::CacheSpawnSupport {
-            capability: crate::player::long_form_seek::ControllerCapability::Available(
-                crate::player::long_form_seek::CacheOptionFamily::Modern,
-            ),
-            option_family: Some(crate::player::long_form_seek::CacheOptionFamily::Modern),
-            override_source: None,
-            cache_dir: None,
-            spawn_args: Vec::new(),
-        },
-        requested,
     )
 }
 
@@ -96,28 +69,6 @@ fn every_transport_failure_emits_exactly_one_sanitized_terminal_event() {
             _ => panic!("expected transport terminal event"),
         }
     }
-}
-
-#[test]
-fn cache_emergency_emits_one_process_scoped_resume_contract_without_generic_transport_loss() {
-    let events = terminal_events(ActorExit::CacheEmergency {
-        file_generation: 7,
-        position_secs: 3_600.25,
-        paused: true,
-        reason: super::super::long_form_seek::CacheReason::DisableFailed,
-    });
-
-    assert_eq!(events.len(), 1);
-    match &events[0] {
-        PlayerEvent::CacheEmergency {
-            file_generation: 7,
-            position_secs,
-            paused: true,
-            reason: super::super::long_form_seek::CacheReason::DisableFailed,
-        } if (*position_secs - 3_600.25).abs() < f64::EPSILON => {}
-        _ => panic!("expected one process-scoped cache emergency"),
-    }
-    assert_eq!(events[0].file_generation(), None);
 }
 
 #[test]

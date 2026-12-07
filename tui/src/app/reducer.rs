@@ -166,7 +166,6 @@ impl App {
                 }
                 let mut commands = self.observe_listening_position(t);
                 commands.extend(self.observe_sponsorblock_position(t));
-                commands.extend(self.begin_crossfade_if_due());
                 return commands;
             }
             PlayerMsg::Duration(d) => {
@@ -269,20 +268,6 @@ impl App {
             PlayerMsg::TransportClosed(reason) => {
                 self.audio_output_transport_closed(&reason);
                 return self.recover_player_transport(reason);
-            }
-            PlayerMsg::CacheEmergency {
-                position_secs,
-                paused,
-                reason,
-            } => {
-                return self.recover_cache_emergency(position_secs, paused, reason);
-            }
-            PlayerMsg::CacheReplacementEmergency { reason } => {
-                return self.recover_cache_replacement_emergency(reason);
-            }
-            PlayerMsg::OverlapUnavailable(blocker) => {
-                self.audio.overlap_support = crate::crossfade::OverlapSupport::Unavailable(blocker);
-                self.dirty = true;
             }
             PlayerMsg::IntentAdmitted(commit) => {
                 return self.commit_player_intent(commit);
@@ -427,17 +412,10 @@ impl App {
         Vec::new()
     }
 
-    fn handle_artwork_result(
-        &mut self,
-        video_id: String,
-        quality: Option<crate::config::AlbumArtQuality>,
-        image: Option<DynamicImage>,
-    ) -> Vec<Cmd> {
-        // Drop results for a track we've already skipped past, and remote results that
-        // belong to the same track's previous quality selection.
+    fn handle_artwork_result(&mut self, video_id: String, image: Option<DynamicImage>) -> Vec<Cmd> {
+        // Drop results for a track we've already skipped past.
         let current = self.queue.current().is_some_and(|s| s.video_id == video_id);
-        let current_quality = quality.is_none_or(|q| q == self.config.album_art_quality);
-        if current && current_quality {
+        if current {
             self.art.loading = false;
             self.set_artwork(video_id, image);
             self.dirty = true;
@@ -912,11 +890,9 @@ impl App {
             Msg::LyricsResult { video_id, lines } => {
                 return self.handle_lyrics_result(video_id, lines);
             }
-            Msg::ArtworkResult {
-                video_id,
-                quality,
-                image,
-            } => return self.handle_artwork_result(video_id, quality, image),
+            Msg::ArtworkResult { video_id, image } => {
+                return self.handle_artwork_result(video_id, image);
+            }
             Msg::ArtworkResized(response) => self.apply_artwork_resize(response),
             Msg::Download(message) => return self.handle_download(message),
             Msg::DownloadsDeleted {

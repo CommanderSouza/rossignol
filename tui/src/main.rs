@@ -100,7 +100,7 @@ fn run() -> Result<()> {
                 println!();
                 println!("Usage: {bin} [OPTIONS] [--] [AUDIO_FILE|FOLDER ...]");
                 println!("       {bin} doctor [-v]      Check your environment and exit");
-                println!("       {bin} doctor audio [-v]");
+                println!("       {bin} doctor audio");
                 println!("       {bin} doctor privacy [--cleanup]");
                 println!("       {bin} doctor terminal --json");
                 println!("                             Report terminal capability hints");

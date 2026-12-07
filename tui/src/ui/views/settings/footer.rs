@@ -5,7 +5,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::app::App;
 use crate::keymap::{self, Action, KeyContext};
-use crate::settings::{Field, SettingsState, SettingsTab};
+use crate::settings::{SettingsState, SettingsTab};
 
 /// One footer hint. Essential hints (how to open or edit the focused item, switch area or tab,
 /// and leave) are never dropped. On a terminal too narrow for all of them the plain arrow hints
@@ -65,13 +65,6 @@ pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> 
             fixed("type value"),
             fixed("Enter or Esc save"),
             fixed("Backspace delete"),
-        ]
-    } else if matches!(st.current_field(), Some(Field::LocalCrossfade))
-        && !crate::crossfade::overlap_support().is_available()
-    {
-        vec![
-            fixed("saved, but this build cannot overlap two files"),
-            fixed("transitions stay as today"),
         ]
     } else if st.tab == SettingsTab::Keys {
         let mouse_row = st.row >= keymap::editable_entries().len();

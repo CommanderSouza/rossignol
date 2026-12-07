@@ -131,7 +131,7 @@ fn engagement_projection_keeps_only_the_recent_twenty_thousand_events() {
                 observed: observed.clone(),
                 recorded_at_unix,
             },
-                operation: Operation::RecordEngagement {
+            operation: Operation::RecordEngagement {
                 event_id: format!("event-{index}"),
                 track: track("same"),
                 engagement: EngagementKind::Play,
@@ -202,7 +202,7 @@ fn duplicate_playlist_entries_survive_and_cycles_are_repaired_deterministically(
                 observed: observed.clone(),
                 recorded_at_unix: 10,
             },
-                operation,
+            operation,
         });
         observed.observe(&dot);
         state.version_vector.observe(&dot);
@@ -474,4 +474,3 @@ fn reconciling_unchanged_stores_adds_nothing() {
     let reconciled = reconcile_runtime(&state, &library, &playlists, &signals, &station).unwrap();
     assert_eq!(reconciled, state);
 }
-

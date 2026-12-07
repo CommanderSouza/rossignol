@@ -279,15 +279,9 @@ impl From<RuntimeEvent> for Msg {
                     error,
                 }),
             },
-            RuntimeEvent::Artwork(crate::artwork::ArtworkEvent::Result {
-                video_id,
-                quality,
-                image,
-            }) => Msg::ArtworkResult {
-                video_id,
-                quality,
-                image,
-            },
+            RuntimeEvent::Artwork(crate::artwork::ArtworkEvent::Result { video_id, image }) => {
+                Msg::ArtworkResult { video_id, image }
+            }
             RuntimeEvent::ArtworkResized(response) => Msg::ArtworkResized(response),
             RuntimeEvent::Download(event) => match event {
                 crate::download::DownloadEvent::Progress { video_id, percent } => {
@@ -350,22 +344,6 @@ impl From<RuntimeEvent> for Msg {
                 crate::player::PlayerEvent::Error(error) => Msg::Player(PlayerMsg::Error(error)),
                 crate::player::PlayerEvent::TransportClosed(reason) => {
                     Msg::Player(PlayerMsg::TransportClosed(reason))
-                }
-                crate::player::PlayerEvent::CacheEmergency {
-                    file_generation: _,
-                    position_secs,
-                    paused,
-                    reason,
-                } => Msg::Player(PlayerMsg::CacheEmergency {
-                    position_secs,
-                    paused,
-                    reason,
-                }),
-                crate::player::PlayerEvent::CacheReplacementEmergency { reason } => {
-                    Msg::Player(PlayerMsg::CacheReplacementEmergency { reason })
-                }
-                crate::player::PlayerEvent::OverlapUnavailable(blocker) => {
-                    Msg::Player(PlayerMsg::OverlapUnavailable(blocker))
                 }
                 crate::player::PlayerEvent::FileScoped { .. } => {
                     unreachable!("audio file event was unscoped before conversion")

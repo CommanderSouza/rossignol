@@ -129,11 +129,7 @@ fn render_status(frame: &mut Frame, app: &App, area: Rect) {
         let line = Line::from(vec![
             Span::styled("/", theme::style(R::TextMuted)),
             Span::styled(window.before, theme::style(R::TextPrimary)),
-            crate::ui::anim::caret_span(
-                app,
-                theme::style(R::Accent),
-                theme::color(R::Background),
-            ),
+            crate::ui::anim::caret_span(app, theme::style(R::Accent), theme::color(R::Background)),
             Span::styled(window.after, theme::style(R::TextPrimary)),
         ]);
         frame.render_widget(Paragraph::new(line), area);

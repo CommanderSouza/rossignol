@@ -97,7 +97,6 @@ impl App {
             watch_url,
             position_secs,
             plan.paused,
-            crate::player::MediaSourceContext::OnDemand,
             ticket,
         );
         Some(self.player_intent(
@@ -195,12 +194,7 @@ impl App {
         };
         self.player_intent(
             "prefetch_watch_retry",
-            PlayerCmd::load(
-                watch_url,
-                crate::player::MediaSourceContext::from_live(
-                    self.queue.current().is_some_and(Song::is_radio_station),
-                ),
-            ),
+            PlayerCmd::load(watch_url),
             PlayerCommit::PrefetchWatchRetry(Box::new(plan)),
         )
     }

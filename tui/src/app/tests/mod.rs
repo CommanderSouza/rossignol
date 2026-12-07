@@ -56,7 +56,6 @@ mod search_keys;
 mod search_results;
 mod selection_navigation;
 #[cfg(test)]
-mod settings_cache_policy;
 mod settings_forms;
 mod settings_layout;
 mod settings_ui;

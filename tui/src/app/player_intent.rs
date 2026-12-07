@@ -106,7 +106,6 @@ pub enum PlayerCommit {
     RadioLiveSeek(Box<super::player_recovery::RadioLiveSeekPlan>),
     Stop(Box<super::media_reducer::PlaybackStopPlan>),
     Track(Box<TrackTransitionPlan>),
-    SetOverlap,
 }
 
 impl PlayerCommit {
@@ -148,8 +147,7 @@ impl PlayerCommit {
             | Self::AbLoop { .. }
             | Self::Speed { .. }
             | Self::EqPreset { .. }
-            | Self::Normalize { .. }
-            | Self::SetOverlap => true,
+            | Self::Normalize { .. } => true,
         }
     }
 }
@@ -338,7 +336,6 @@ impl App {
                 self.supersede_source_recovery();
                 return self.commit_track_transition(*plan);
             }
-            PlayerCommit::SetOverlap => {}
         }
         self.dirty = true;
         Vec::new()

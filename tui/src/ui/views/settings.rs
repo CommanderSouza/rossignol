@@ -200,14 +200,6 @@ fn field_value_text(
             &bar(st.draft.seek_seconds, SEEK_SECONDS_MIN, SEEK_SECONDS_MAX),
             &format!("{:.0}s", st.draft.seek_seconds),
         ),
-        (Field::LocalCrossfade, _) => slider_str(
-            &bar(
-                f64::from(st.draft.local_crossfade.tenths()),
-                0.0,
-                f64::from(crate::crossfade::CrossfadeSecs::MAX.tenths()),
-            ),
-            &st.draft.local_crossfade.label(),
-        ),
         (Field::Band(i), _) => slider_str(
             &centered_bar(st.draft.eq_bands[i], BAND_GAIN_MIN, BAND_GAIN_MAX),
             &format!("{:+.0} dB", st.draft.eq_bands[i]),
@@ -237,13 +229,7 @@ fn render_fields(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
             if i == focused_field {
                 selected = items.len();
             }
-            items.push(field_row(
-                app,
-                st,
-                field,
-                i == focused_field,
-                value_width,
-            ));
+            items.push(field_row(app, st, field, i == focused_field, value_width));
             display_to_field.push(Some(i));
         }
     } else {
@@ -311,10 +297,7 @@ fn render_fields(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
         .set(Some((first, selected, selected + detail_len)));
     let list = List::new(items)
         .style(theme::style(R::TextPrimary))
-        .highlight_style(
-            theme::style(R::SettingsValueFocused)
-                .add_modifier(Modifier::BOLD),
-        )
+        .highlight_style(theme::style(R::SettingsValueFocused).add_modifier(Modifier::BOLD))
         .highlight_symbol(HL_SYMBOL)
         // Reserve the marker gutter on every row so control hit-rects sit at a fixed x.
         .highlight_spacing(HighlightSpacing::Always);

@@ -163,10 +163,7 @@ fn build_group(
         SheetStyle::Compact => {
             for (key, label) in rows {
                 lines.push(Line::from(vec![
-                    Span::styled(
-                        format!("{key:>8}  "),
-                        crate::ui::popup_style(R::HelpKey),
-                    ),
+                    Span::styled(format!("{key:>8}  "), crate::ui::popup_style(R::HelpKey)),
                     Span::styled(label.to_owned(), crate::ui::popup_style(R::HelpAction)),
                 ]));
             }
@@ -711,24 +708,6 @@ mod tests {
             ("a".to_owned(), "Play whole tab".to_owned()),
         ] {
             assert!(library.contains(&row), "cheat-sheet should list {row:?}");
-        }
-    }
-
-    #[test]
-    fn local_deck_group_lists_the_crossfade_nudge_keys() {
-        let app = App::new(100);
-        let local_deck = help_groups(&app)
-            .into_iter()
-            .find_map(|(title, rows)| (title == "Local Deck").then_some(rows))
-            .expect("local deck group");
-        for row in [
-            ("[".to_owned(), "Crossfade −0.1s".to_owned()),
-            ("]".to_owned(), "Crossfade +0.1s".to_owned()),
-        ] {
-            assert!(
-                local_deck.contains(&row),
-                "missing {row:?} in {local_deck:?}"
-            );
         }
     }
 

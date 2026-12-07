@@ -178,19 +178,6 @@ pub fn ipc_path() -> Result<String> {
         .into_owned())
 }
 
-pub fn deck_ipc_path(generation: u64) -> Result<String> {
-    let pid = std::process::id();
-    Ok(runtime::app_runtime_dir()
-        .context("prepare mpv IPC runtime dir")?
-        .join(format!("yututui-mpv-deck-{pid}-{generation}.sock"))
-        .to_string_lossy()
-        .into_owned())
-}
-
-pub fn second_deck_supported() -> bool {
-    crate::deps::on_path(crate::tools::MPV_PROGRAM) && lifeline_supported()
-}
-
 /// Spawn mpv listening on `ipc_path` behind the same-binary guardian. The guardian owns the
 /// process tree and a heartbeat/native IPC lease; [`super::Mpv`] owns and boundedly reaps that
 /// guardian. Signal, panic, terminal-loss, and disk-recovery backstops live in
@@ -206,7 +193,6 @@ pub(crate) fn spawn(
     cookies_file: Option<&Path>,
     gapless: bool,
     audio: &MpvAudioRuntimeConfig,
-    managed_cache_args: &[String],
 ) -> Result<super::guardian::GuardedSpawn> {
     super::lifetime::ensure_media_start_allowed()?;
     ensure_lifeline_supported()?;
@@ -216,7 +202,6 @@ pub(crate) fn spawn(
         cookies_file,
         gapless,
         audio,
-        managed_cache_args,
         environment_extra.as_deref(),
     );
 
@@ -229,7 +214,6 @@ fn shared_spawn_args(
     cookies_file: Option<&Path>,
     gapless: bool,
     audio: &MpvAudioRuntimeConfig,
-    managed_cache_args: &[String],
     environment_extra: Option<&str>,
 ) -> Vec<String> {
     let mut args = vec![
@@ -253,12 +237,6 @@ fn shared_spawn_args(
         format!("--input-ipc-server={ipc_path}"),
     ];
     args.extend(structured_audio_args(audio));
-
-    // Capability-selected current-media cache lifecycle options. They precede both raw user
-    // layers so the existing last-option-wins escape hatch remains authoritative.
-    for arg in managed_cache_args {
-        args.push(arg.clone());
-    }
 
     for arg in crate::tools::mpv_ytdl_raw_option_args(cookies_file) {
         args.push(arg);
@@ -289,49 +267,6 @@ fn shared_spawn_args(
         "--audio-display=no".to_owned(),
         "--force-window=no".to_owned(),
     ]);
-    args
-}
-
-pub(crate) fn spawn_standby(
-    ipc_path: &str,
-    cookies_file: Option<&Path>,
-    audio: &MpvAudioRuntimeConfig,
-    managed_cache_args: &[String],
-) -> Result<super::guardian::GuardedSpawn> {
-    super::lifetime::ensure_media_start_allowed()?;
-    ensure_lifeline_supported()?;
-    let environment_extra = std::env::var("YTM_MPV_EXTRA").ok();
-    let args = standby_spawn_args(
-        ipc_path,
-        cookies_file,
-        audio,
-        managed_cache_args,
-        environment_extra.as_deref(),
-    );
-
-    super::guardian::spawn(crate::tools::MPV_PROGRAM, args, false)
-        .context("failed to spawn protected standby mpv")
-}
-
-fn standby_spawn_args(
-    ipc_path: &str,
-    cookies_file: Option<&Path>,
-    audio: &MpvAudioRuntimeConfig,
-    managed_cache_args: &[String],
-    environment_extra: Option<&str>,
-) -> Vec<String> {
-    let mut args = shared_spawn_args(
-        ipc_path,
-        cookies_file,
-        false,
-        audio,
-        managed_cache_args,
-        environment_extra,
-    );
-    if flag_supported("--audio-exclusive=no") {
-        args.push("--audio-exclusive=no".to_owned());
-    }
-    args.push("--volume=0".to_owned());
     args
 }
 
@@ -389,7 +324,7 @@ fn split_shell_like(s: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{shared_spawn_args, split_shell_like, standby_spawn_args, structured_audio_args};
+    use super::{shared_spawn_args, split_shell_like, structured_audio_args};
     use crate::config::MpvAudioRuntimeConfig;
     use std::path::Path;
 
@@ -419,7 +354,6 @@ mod tests {
             device: Some("pipewire/42".to_owned()),
             cache_forward: "64MiB".to_owned(),
             cache_back: "16MiB".to_owned(),
-            long_form_seek_optimization: crate::config::LongFormSeekOptimization::Off,
             extra_args: vec!["--ao=null".to_owned()],
         };
 
@@ -441,7 +375,6 @@ mod tests {
             device: None,
             cache_forward: "32MiB".to_owned(),
             cache_back: "8MiB".to_owned(),
-            long_form_seek_optimization: crate::config::LongFormSeekOptimization::Off,
             extra_args: Vec::new(),
         };
 
@@ -457,65 +390,36 @@ mod tests {
     }
 
     #[test]
-    fn standby_uses_the_primary_shared_arguments_and_stays_muted() {
+    fn user_arguments_come_before_the_forced_audio_only_flags() {
         let audio = MpvAudioRuntimeConfig {
             output: None,
             device: None,
             cache_forward: "32MiB".to_owned(),
             cache_back: "8MiB".to_owned(),
-            long_form_seek_optimization: crate::config::LongFormSeekOptimization::Off,
-            extra_args: vec!["--audio-client-name=yututui".to_owned()],
+            extra_args: vec!["--audio-client-name=rossignol".to_owned()],
         };
-        let managed_cache_args = vec!["--cache-on-disk=no".to_owned()];
-        let common = shared_spawn_args(
+        let args = shared_spawn_args(
             "/tmp/primary.sock",
             Some(Path::new("/tmp/cookies.txt")),
             false,
             &audio,
-            &managed_cache_args,
-            Some("--demuxer-lavf-o=timeout=10 --vid=auto --force-window=yes"),
-        );
-        let standby = standby_spawn_args(
-            "/tmp/standby.sock",
-            Some(Path::new("/tmp/cookies.txt")),
-            &audio,
-            &managed_cache_args,
             Some("--demuxer-lavf-o=timeout=10 --vid=auto --force-window=yes"),
         );
 
-        assert!(standby.contains(&"--volume=0".to_owned()));
-        assert!(standby.contains(&"--audio-client-name=yututui".to_owned()));
-        assert!(standby.contains(&"--demuxer-lavf-o=timeout=10".to_owned()));
-        for args in [&common, &standby] {
-            assert!(
-                args.iter().position(|arg| arg == "--vid=auto").unwrap()
-                    < args.iter().position(|arg| arg == "--no-video").unwrap()
-            );
-            assert!(
-                args.iter()
-                    .position(|arg| arg == "--force-window=yes")
+        assert!(args.contains(&"--audio-client-name=rossignol".to_owned()));
+        assert!(args.contains(&"--demuxer-lavf-o=timeout=10".to_owned()));
+        assert!(
+            args.iter().position(|arg| arg == "--vid=auto").unwrap()
+                < args.iter().position(|arg| arg == "--no-video").unwrap()
+        );
+        assert!(
+            args.iter()
+                .position(|arg| arg == "--force-window=yes")
+                .unwrap()
+                < args
+                    .iter()
+                    .position(|arg| arg == "--force-window=no")
                     .unwrap()
-                    < args
-                        .iter()
-                        .position(|arg| arg == "--force-window=no")
-                        .unwrap()
-            );
-        }
-        for argument in common
-            .iter()
-            .filter(|argument| !argument.starts_with("--input-ipc-server="))
-        {
-            assert!(
-                standby.contains(argument),
-                "standby omitted shared primary argument {argument}"
-            );
-        }
-        for argument in crate::tools::mpv_ytdl_raw_option_args(Some(Path::new("/tmp/cookies.txt")))
-        {
-            assert!(
-                standby.contains(&argument),
-                "standby omitted yt-dlp argument {argument}"
-            );
-        }
+        );
     }
 }

@@ -146,10 +146,8 @@ pub fn cmd_seek_relative(seconds: f64, request_id: u64) -> String {
 
 /// `seek <seconds> <mode>` — interaction intent stays typed even while the wire fails closed.
 ///
-/// The long-form plan permits `absolute+keyframes` only after the compressed-fixture landing
-/// accuracy gate passes. That evidence is not ship-eligible yet, so both intents currently use
-/// the release-only exact fallback. Keeping the intent here lets the actor preserve latest-wins
-/// semantics without silently promoting the unverified keyframe wire.
+/// `absolute+keyframes` is not used: both intents currently use the exact `absolute` mode.
+/// Keeping the intent here lets the actor preserve latest-wins semantics.
 pub fn cmd_seek_absolute(seconds: f64, precision: super::SeekPrecision, request_id: u64) -> String {
     let mode = match precision {
         super::SeekPrecision::InteractiveFast | super::SeekPrecision::Exact => "absolute",

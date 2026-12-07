@@ -89,14 +89,12 @@ where
 
 pub(super) fn spawn_audio_player(
     worker_tx: runtime::RuntimeSender,
-    data_dir: Option<std::path::PathBuf>,
     cfg: &config::PlayerRuntimeConfig,
     shutdown: player::lifetime::ShutdownLatch,
 ) -> PlayerStartup {
     let cookies_file = cfg.cookies_file.clone();
     let gapless = cfg.gapless;
     let audio = cfg.audio.clone();
-    let overlap_enabled = cfg.overlap_enabled;
     spawn_player_startup(async move {
         if shutdown.is_triggered() {
             return Err(
@@ -107,11 +105,9 @@ pub(super) fn spawn_audio_player(
             PLAYER_START_TIMEOUT,
             player::spawn(
                 runtime::sink(worker_tx, RuntimeEvent::Player),
-                data_dir,
                 cookies_file,
                 gapless,
                 audio,
-                overlap_enabled,
             ),
         )
         .await

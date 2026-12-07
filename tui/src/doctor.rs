@@ -17,8 +17,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod audio_report;
 #[path = "doctor/directory_probe.rs"]
 mod directory_probe;
-#[path = "doctor/long_form_seek.rs"]
-mod long_form_seek;
 #[path = "doctor/potoken.rs"]
 mod potoken;
 #[path = "doctor/terminal.rs"]
@@ -53,14 +51,11 @@ pub fn run_with_args(args: &[String]) -> i32 {
         return 0;
     }
     if matches!(args, [cmd] if cmd == "audio") {
-        return run_audio(false);
-    }
-    if matches!(args, [cmd, flag] if cmd == "audio" && (flag == "--verbose" || flag == "-v")) {
-        return run_audio(true);
+        return run_audio();
     }
     if matches!(args, [cmd, flag] if cmd == "audio" && (flag == "--help" || flag == "-h")) {
-        println!("Usage: rossignol doctor audio [--verbose]");
-        println!("       Report the active audio backend, mpv settings, and capabilities");
+        println!("Usage: rossignol doctor audio");
+        println!("       Report the mpv and yt-dlp setup and mpv settings");
         println!("       Note: mpv output/device/cache/extra_args apply on the next player launch");
         println!(
             "       Config escape hatch: audio.mpv.extra_args (no settings UI; config file only)"
@@ -72,14 +67,14 @@ pub fn run_with_args(args: &[String]) -> i32 {
         [arg] if arg == "--verbose" || arg == "-v" => true,
         [arg] if arg == "--help" || arg == "-h" => {
             println!("Usage: rossignol doctor [--verbose]");
-            println!("       rossignol doctor audio [--verbose]");
+            println!("       rossignol doctor audio");
             println!("       rossignol doctor privacy [--cleanup]");
             println!("       rossignol doctor terminal --json");
             return 0;
         }
         _ => {
             eprintln!("usage: rossignol doctor [--verbose]");
-            eprintln!("       rossignol doctor audio [--verbose]");
+            eprintln!("       rossignol doctor audio");
             eprintln!("       rossignol doctor privacy [--cleanup]");
             eprintln!("       rossignol doctor terminal --json");
             return 2;

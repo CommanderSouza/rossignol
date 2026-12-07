@@ -40,9 +40,6 @@ pub enum Action {
     OpenSearch,
     /// Open the collection-wide Local Find surface while dedicated Local Deck mode is active.
     OpenLocalFind,
-    /// Nudge the local-file crossfade length without leaving Local Deck.
-    LocalCrossfadeDown,
-    LocalCrossfadeUp,
     Quit,
     Home,
     // Shared navigation (interpreted per context).
@@ -246,16 +243,6 @@ const ACTION_META: &[(Action, &str, &str)] = &[
         "Search songs / playlists / artists",
     ),
     (Action::OpenLocalFind, "open_local_find", "Open Local Find"),
-    (
-        Action::LocalCrossfadeDown,
-        "local_crossfade_down",
-        "Shorten local crossfade",
-    ),
-    (
-        Action::LocalCrossfadeUp,
-        "local_crossfade_up",
-        "Lengthen local crossfade",
-    ),
     (Action::QueueRemove, "queue_remove", "Remove from queue"),
     (Action::LibraryRemove, "library_remove", "Remove / delete"),
     (Action::LibraryFilter, "library_filter", "Filter library"),
@@ -415,8 +402,6 @@ impl Action {
             (KeyContext::Library, Action::LibraryRemove) => "Remove / delete",
             (KeyContext::Library, Action::ToggleLocalMode) => "Open Local Library",
             (KeyContext::LocalDeck, Action::OpenLocalFind) => "Find across Local Deck",
-            (KeyContext::LocalDeck, Action::LocalCrossfadeDown) => "Crossfade −0.1s",
-            (KeyContext::LocalDeck, Action::LocalCrossfadeUp) => "Crossfade +0.1s",
             (KeyContext::Playlists, Action::Confirm) => "Open / play selected",
             (KeyContext::Playlists, Action::PlayAll) => "Play playlist",
             (KeyContext::Playlists, Action::Enqueue) => "Enqueue playlist / song",

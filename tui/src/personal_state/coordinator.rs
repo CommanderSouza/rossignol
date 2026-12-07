@@ -4,12 +4,11 @@ use super::legacy::{
     LegacyPlaylist, LegacyPlaylistEntry, LegacyProjection, rating_from_legacy, stable_hash,
 };
 use super::{
-    CausalStamp, DeviceId, Dot, EngagementKind, Operation, OperationEnvelope, OperationOrigin,
-    PERSONAL_STATE_LISTENING_SCHEMA_VERSION, PersonalStateError, PersonalStateV2, PlaylistEntryId,
-    PlaylistId, PortableTrack, PortableTrackKey, project, refresh_device_registry,
+    CausalStamp, Dot, EngagementKind, Operation, OperationEnvelope, PersonalStateError,
+    PersonalStateV2, PlaylistEntryId, PlaylistId, PortableTrack, PortableTrackKey, project,
 };
 
-/// Convert mutations visible in the four runtime projections into causal v2 operations.
+/// Convert mutations visible in the four runtime projections into causal operations.
 pub(crate) fn reconcile_runtime(
     state: &PersonalStateV2,
     library: &crate::library::Library,
@@ -17,180 +16,11 @@ pub(crate) fn reconcile_runtime(
     signals: &crate::signals::Signals,
     station: &crate::station::StationStore,
 ) -> Result<PersonalStateV2, PersonalStateError> {
-    let device = local_device(state)?;
-    reconcile_runtime_for_device(state, device, library, playlists, signals, station, false)
-}
-
-/// Reconcile runtime mutations using the device explicitly bound to this process.
-///
-/// Synced ledgers must never guess which active device owns a new causal dot.
-pub fn reconcile_runtime_as(
-    state: &PersonalStateV2,
-    local_device_id: &DeviceId,
-    library: &crate::library::Library,
-    playlists: &crate::playlists::Playlists,
-    signals: &crate::signals::Signals,
-    station: &crate::station::StationStore,
-) -> Result<PersonalStateV2, PersonalStateError> {
-    reconcile_runtime_for_device(
-        state,
-        local_device_id.clone(),
-        library,
-        playlists,
-        signals,
-        station,
-        true,
-    )
-}
-
-/// Append one local operation under an explicit device binding.
-pub fn append_operation_as(
-    state: &PersonalStateV2,
-    local_device_id: &DeviceId,
-    operation: Operation,
-    recorded_at_unix: i64,
-) -> Result<PersonalStateV2, PersonalStateError> {
-    append_operation_with_origin_as(
-        state,
-        local_device_id,
-        None,
-        OperationOrigin::Local,
-        operation,
-        recorded_at_unix,
-    )
-}
-
-/// Resolve the causal author used by a listening mutation.
-pub fn listening_device_id(
-    state: &PersonalStateV2,
-    local_device_id: Option<&DeviceId>,
-) -> Result<DeviceId, PersonalStateError> {
-    match local_device_id {
-        Some(device_id) => {
-            validate_local_device_binding(state, device_id, true)?;
-            Ok(device_id.clone())
-        }
-        None => local_device(state),
-    }
-}
-
-/// Append one listening-memory mutation, upgrading the ledger to schema 3 atomically.
-pub fn append_listening(
-    state: &PersonalStateV2,
-    local_device_id: Option<&DeviceId>,
-    change: crate::listening::ListeningOperation,
-    recorded_at_unix: i64,
-) -> Result<PersonalStateV2, PersonalStateError> {
-    append_local_operation(
-        state,
-        local_device_id,
-        Operation::Listening { change },
-        recorded_at_unix,
-    )
-}
-
-pub(crate) fn append_local_operation(
-    state: &PersonalStateV2,
-    local_device_id: Option<&DeviceId>,
-    operation: Operation,
-    recorded_at_unix: i64,
-) -> Result<PersonalStateV2, PersonalStateError> {
-    let device_id = listening_device_id(state, local_device_id)?;
-    append_operation_with_origin_as_inner(
-        state,
-        &device_id,
-        None,
-        OperationOrigin::Local,
-        operation,
-        recorded_at_unix,
-        local_device_id.is_some(),
-    )
-}
-
-fn append_operation_with_origin_as(
-    state: &PersonalStateV2,
-    local_device_id: &DeviceId,
-    operation_id: Option<String>,
-    origin: OperationOrigin,
-    operation: Operation,
-    recorded_at_unix: i64,
-) -> Result<PersonalStateV2, PersonalStateError> {
-    append_operation_with_origin_as_inner(
-        state,
-        local_device_id,
-        operation_id,
-        origin,
-        operation,
-        recorded_at_unix,
-        true,
-    )
-}
-
-fn append_operation_with_origin_as_inner(
-    state: &PersonalStateV2,
-    local_device_id: &DeviceId,
-    operation_id: Option<String>,
-    origin: OperationOrigin,
-    operation: Operation,
-    recorded_at_unix: i64,
-    require_keyed: bool,
-) -> Result<PersonalStateV2, PersonalStateError> {
     state.validate()?;
-    let enrollment = matches!(
-        &operation,
-        Operation::AddDevice { device }
-            if &device.device_id == local_device_id
-                && device.public_identity.is_some()
-                && state
-                    .device_registry
-                    .get(local_device_id)
-                    .is_some_and(|current| current.public_identity.is_none())
-    );
-    validate_local_device_binding(state, local_device_id, require_keyed && !enrollment)?;
-
-    if let Some(operation_id) = operation_id.as_deref()
-        && let Some(existing) = state
-            .operations
-            .iter()
-            .find(|existing| existing.operation_id == operation_id)
-    {
-        return if existing.origin == origin && existing.operation == operation {
-            Ok(state.clone())
-        } else {
-            Err(PersonalStateError::ConflictingOperationId)
-        };
-    }
-
-    let mut candidate = state.clone();
-    if matches!(operation, Operation::Listening { .. }) {
-        candidate.schema_version = PERSONAL_STATE_LISTENING_SCHEMA_VERSION;
-    }
-    OperationAppender::new(&mut candidate, local_device_id.clone()).append_with_metadata(
-        operation_id,
-        origin,
-        operation,
-        recorded_at_unix,
-    )?;
-    refresh_device_registry(&mut candidate)?;
-    candidate.normalize()?;
-    Ok(candidate)
-}
-
-fn reconcile_runtime_for_device(
-    state: &PersonalStateV2,
-    device: DeviceId,
-    library: &crate::library::Library,
-    playlists: &crate::playlists::Playlists,
-    signals: &crate::signals::Signals,
-    station: &crate::station::StationStore,
-    require_keyed_binding: bool,
-) -> Result<PersonalStateV2, PersonalStateError> {
-    state.validate()?;
-    validate_local_device_binding(state, &device, require_keyed_binding)?;
     let mut candidate = state.clone();
     let base = project(state)?.legacy;
     let current = LegacyProjection::from_runtime(library, playlists, signals, station);
-    let mut appender = OperationAppender::new(&mut candidate, device);
+    let mut appender = OperationAppender::new(&mut candidate);
 
     reconcile_ratings(&base, &current, &mut appender)?;
     reconcile_radio(&base, &current, &mut appender)?;
@@ -202,20 +32,49 @@ fn reconcile_runtime_for_device(
     Ok(candidate)
 }
 
+/// Build the ledger for a device whose runtime stores already hold data, by recording that
+/// data as operations on a fresh ledger.
+pub(crate) fn state_from_runtime(
+    library: &crate::library::Library,
+    playlists: &crate::playlists::Playlists,
+    signals: &crate::signals::Signals,
+    station: &crate::station::StationStore,
+) -> Result<PersonalStateV2, PersonalStateError> {
+    reconcile_runtime(
+        &PersonalStateV2::default(),
+        library,
+        playlists,
+        signals,
+        station,
+    )
+}
+
+/// Append one local operation.
+pub(crate) fn append_local_operation(
+    state: &PersonalStateV2,
+    operation: Operation,
+    recorded_at_unix: i64,
+) -> Result<PersonalStateV2, PersonalStateError> {
+    state.validate()?;
+    let mut candidate = state.clone();
+    OperationAppender::new(&mut candidate).append(operation, recorded_at_unix)?;
+    candidate.normalize()?;
+    Ok(candidate)
+}
+
 struct OperationAppender<'a> {
     state: &'a mut PersonalStateV2,
-    device: DeviceId,
 }
 
 impl<'a> OperationAppender<'a> {
-    fn new(state: &'a mut PersonalStateV2, device: DeviceId) -> Self {
-        Self { state, device }
+    fn new(state: &'a mut PersonalStateV2) -> Self {
+        Self { state }
     }
 
     fn next_sequence(&self) -> Result<u64, PersonalStateError> {
         self.state
             .version_vector
-            .observed(&self.device)
+            .observed(&self.state.device_id)
             .checked_add(1)
             .ok_or(PersonalStateError::InvalidOperation(
                 "local operation sequence exhausted",
@@ -227,35 +86,23 @@ impl<'a> OperationAppender<'a> {
         operation: Operation,
         recorded_at_unix: i64,
     ) -> Result<Dot, PersonalStateError> {
-        self.append_with_metadata(None, OperationOrigin::Local, operation, recorded_at_unix)
-    }
-
-    fn append_with_metadata(
-        &mut self,
-        operation_id: Option<String>,
-        origin: OperationOrigin,
-        operation: Operation,
-        recorded_at_unix: i64,
-    ) -> Result<Dot, PersonalStateError> {
         // A different durable state must never reuse the terminal revision. The transaction
         // coordinator advances this revision when it publishes the candidate; rejecting here
-        // keeps a MAX-valued imported ledger immutable instead of manufacturing same-revision
-        // content which a detached sync worker could mistake for its original snapshot.
+        // keeps a MAX-valued ledger immutable instead of manufacturing same-revision content.
         let _ = self.state.next_revision()?;
         let sequence = self.next_sequence()?;
+        let device = self.state.device_id.clone();
         let dot = Dot {
-            device_id: self.device.clone(),
+            device_id: device.clone(),
             sequence,
         };
         let envelope = OperationEnvelope {
-            operation_id: operation_id
-                .unwrap_or_else(|| format!("{}:{sequence}", self.device.as_str())),
+            operation_id: format!("{}:{sequence}", device.as_str()),
             stamp: CausalStamp {
                 dot: dot.clone(),
                 observed: self.state.version_vector.clone(),
                 recorded_at_unix,
             },
-            origin,
             operation,
         };
         self.state.version_vector.observe(&dot);
@@ -277,7 +124,7 @@ impl<'a> OperationAppender<'a> {
         let played_duration_ms = total_duration_ms
             .map(|total| (total as f64 * f64::from(completion.clamp(0.0, 1.0))).round() as u64);
         let sequence = self.next_sequence()?;
-        let event_id = format!("event-{}-{sequence}", self.device.as_str());
+        let event_id = format!("event-{}-{sequence}", self.state.device_id.as_str());
         let artist_key = crate::signals::normalize_artist(&track.artist);
         self.append(
             Operation::RecordEngagement {
@@ -292,54 +139,6 @@ impl<'a> OperationAppender<'a> {
         )?;
         Ok(())
     }
-}
-
-pub(super) fn local_device(state: &PersonalStateV2) -> Result<DeviceId, PersonalStateError> {
-    state.validate()?;
-    let mut active = state
-        .device_registry
-        .values()
-        .filter(|device| !device.revoked && device.device_id.as_str() != "legacy")
-        .map(|device| device.device_id.clone());
-    let device = active.next().ok_or(PersonalStateError::InvalidOperation(
-        "personal state has no active local device",
-    ))?;
-    if active.next().is_some() {
-        return Err(PersonalStateError::InvalidOperation(
-            "multiple active devices require an explicit local device binding",
-        ));
-    }
-    Ok(device)
-}
-
-pub(super) fn validate_local_device_binding(
-    state: &PersonalStateV2,
-    local_device_id: &DeviceId,
-    require_keyed: bool,
-) -> Result<(), PersonalStateError> {
-    let device =
-        state
-            .device_registry
-            .get(local_device_id)
-            .ok_or(PersonalStateError::InvalidOperation(
-                "local device binding is not in the registry",
-            ))?;
-    if device.revoked {
-        return Err(PersonalStateError::InvalidOperation(
-            "local device binding is revoked",
-        ));
-    }
-    if device.device_id.as_str() == "legacy" {
-        return Err(PersonalStateError::InvalidOperation(
-            "legacy migration device cannot own local operations",
-        ));
-    }
-    if require_keyed && device.public_identity.is_none() {
-        return Err(PersonalStateError::InvalidOperation(
-            "local device binding has no public identity",
-        ));
-    }
-    Ok(())
 }
 
 fn reconcile_ratings(

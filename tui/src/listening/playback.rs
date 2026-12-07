@@ -444,37 +444,31 @@ fn local_safe_label(value: &str, fallback: &str) -> String {
 pub fn format_listening_projection(projection: &ListeningProjection) -> String {
     const ROW_LIMIT: usize = 256;
     let mut rows = Vec::new();
-    for (id, revisions) in &projection.bookmarks {
-        for bookmark in revisions {
-            rows.push(format!(
-                "bookmark\t{}\t{}ms\t{}\t{}",
-                id.as_str(),
-                bookmark.position_ms,
-                wire_label(&bookmark.label),
-                wire_label(&bookmark.track.title),
-            ));
-        }
+    for (id, bookmark) in &projection.bookmarks {
+        rows.push(format!(
+            "bookmark\t{}\t{}ms\t{}\t{}",
+            id.as_str(),
+            bookmark.position_ms,
+            wire_label(&bookmark.label),
+            wire_label(&bookmark.track.title),
+        ));
     }
-    for (id, revisions) in &projection.dj_presets {
-        for preset in revisions {
-            rows.push(format!(
-                "preset\t{}\t{}",
-                id.as_str(),
-                wire_label(&preset.name)
-            ));
-        }
+    for (id, preset) in &projection.dj_presets {
+        rows.push(format!(
+            "preset\t{}\t{}",
+            id.as_str(),
+            wire_label(&preset.name)
+        ));
     }
-    for state in projection.resumes.values() {
-        for candidate in &state.candidates {
-            match candidate {
-                ResumeCandidate::Position(point) => rows.push(format!(
-                    "resume\t{}ms\t{}",
-                    point.position_ms,
-                    wire_label(&point.track.title)
-                )),
-                ResumeCandidate::Clear(clear) => {
-                    rows.push(format!("resume-clear\t{}", wire_label(&clear.track.title)))
-                }
+    for candidate in projection.resumes.values() {
+        match candidate {
+            ResumeCandidate::Position(point) => rows.push(format!(
+                "resume\t{}ms\t{}",
+                point.position_ms,
+                wire_label(&point.track.title)
+            )),
+            ResumeCandidate::Clear(clear) => {
+                rows.push(format!("resume-clear\t{}", wire_label(&clear.track.title)))
             }
         }
     }

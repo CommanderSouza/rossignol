@@ -149,10 +149,9 @@ impl App {
         let result = self
             .reconcile_personal_state(&self.playlists)
             .and_then(|state| {
-                crate::personal_state::append_listening(
+                crate::personal_state::append_local_operation(
                     &state,
-                    self.personal_state.device_id.as_ref(),
-                    change,
+                    crate::personal_state::Operation::Listening { change },
                     crate::signals::unix_now(),
                 )
             });

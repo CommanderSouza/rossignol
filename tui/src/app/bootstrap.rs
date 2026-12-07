@@ -4,13 +4,7 @@ use super::*;
 
 impl App {
     pub fn new(volume: i64) -> Self {
-        let personal_state = crate::personal_state::legacy_state(
-            &Library::default(),
-            &Playlists::default(),
-            &Signals::default(),
-            &StationStore::default(),
-        )
-        .unwrap_or_default();
+        let personal_state = crate::personal_state::PersonalStateV2::default();
         Self {
             should_quit: false,
             dirty: true,

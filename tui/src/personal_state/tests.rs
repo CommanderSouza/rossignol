@@ -1,7 +1,4 @@
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
-use std::sync::{Mutex, OnceLock};
-
-use base64::Engine;
 
 use super::transaction::{CommitPoint, TargetFile};
 use super::*;
@@ -22,165 +19,6 @@ fn track(id: &str) -> PortableTrack {
     }
 }
 
-fn public_identity(seed: u8) -> DevicePublicIdentity {
-    static AGE_RECIPIENTS: OnceLock<Mutex<Vec<(u8, String)>>> = OnceLock::new();
-    let recipients = AGE_RECIPIENTS.get_or_init(|| Mutex::new(Vec::new()));
-    let mut recipients = recipients.lock().unwrap();
-    let age_recipient = recipients
-        .iter()
-        .find(|(existing_seed, _)| *existing_seed == seed)
-        .map(|(_, recipient)| recipient.clone())
-        .unwrap_or_else(|| {
-            let recipient = age::x25519::Identity::generate().to_public().to_string();
-            recipients.push((seed, recipient.clone()));
-            recipient
-        });
-    let signing_key = ed25519_dalek::SigningKey::from_bytes(&[seed; 32]);
-    assert!(!signing_key.verifying_key().is_weak());
-    DevicePublicIdentity {
-        age_recipient,
-        ed25519_verifying_key: base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(signing_key.verifying_key().as_bytes()),
-    }
-}
-
-fn membership_operation(
-    author: &str,
-    sequence: u64,
-    operation_id: &str,
-    operation: Operation,
-) -> OperationEnvelope {
-    OperationEnvelope {
-        operation_id: operation_id.to_owned(),
-        stamp: CausalStamp {
-            dot: Dot {
-                device_id: DeviceId::new(author).unwrap(),
-                sequence,
-            },
-            observed: VersionVector::default(),
-            recorded_at_unix: 0,
-        },
-        origin: OperationOrigin::Local,
-        operation,
-    }
-}
-
-pub(super) fn state_with_keyed_devices(device_ids: &[&str]) -> PersonalStateV2 {
-    let mut state = PersonalStateV2::empty("device-test".to_owned()).unwrap();
-    for (index, device_id) in device_ids.iter().enumerate() {
-        let device_id = DeviceId::new(*device_id).unwrap();
-        let dot = Dot {
-            device_id: DeviceId::new("membership").unwrap(),
-            sequence: index as u64 + 1,
-        };
-        state.operations.push(OperationEnvelope {
-            operation_id: format!("add-device-{}", device_id.as_str()),
-            stamp: CausalStamp {
-                dot: dot.clone(),
-                observed: VersionVector::default(),
-                recorded_at_unix: 0,
-            },
-            origin: OperationOrigin::Local,
-            operation: Operation::AddDevice {
-                device: DeviceRecord {
-                    device_id,
-                    name: format!("Device {}", index + 1),
-                    revoked: false,
-                    public_identity: Some(public_identity(index as u8 + 1)),
-                },
-            },
-        });
-        state.version_vector.observe(&dot);
-    }
-    refresh_device_registry(&mut state).unwrap();
-    state.normalize().unwrap();
-    state
-}
-
-fn rating_state(
-    device: &str,
-    sequence: u64,
-    observed: VersionVector,
-    rating: Rating,
-    recorded_at_unix: i64,
-) -> PersonalStateV2 {
-    let device_id = DeviceId::new(device).unwrap();
-    let dot = Dot {
-        device_id,
-        sequence,
-    };
-    let mut state = PersonalStateV2::empty("dataset".to_owned()).unwrap();
-    state.version_vector = observed.clone();
-    state.operations.push(OperationEnvelope {
-        operation_id: format!("{device}:{sequence}"),
-        stamp: CausalStamp {
-            dot: dot.clone(),
-            observed,
-            recorded_at_unix,
-        },
-        origin: OperationOrigin::Local,
-        operation: Operation::SetRating {
-            track: track("same"),
-            rating,
-        },
-    });
-    state.version_vector.observe(&dot);
-    state.normalize().unwrap();
-    state
-}
-
-#[test]
-fn merge_is_idempotent_commutative_and_associative() {
-    let a = rating_state("a", 1, VersionVector::default(), Rating::Liked, 10);
-    let b = rating_state("b", 1, VersionVector::default(), Rating::Disliked, 20);
-    let c = rating_state("c", 1, VersionVector::default(), Rating::Neutral, 30);
-
-    let (aa, _) = merge(&a, &a).unwrap();
-    assert_eq!(aa.operations, a.operations);
-
-    let (ab, _) = merge(&a, &b).unwrap();
-    let (ba, _) = merge(&b, &a).unwrap();
-    assert_eq!(ab.operations, ba.operations);
-    assert_eq!(
-        project(&ab).unwrap().fingerprint,
-        project(&ba).unwrap().fingerprint
-    );
-
-    let (ab, _) = merge(&a, &b).unwrap();
-    let (left, _) = merge(&ab, &c).unwrap();
-    let (bc, _) = merge(&b, &c).unwrap();
-    let (right, _) = merge(&a, &bc).unwrap();
-    assert_eq!(left.operations, right.operations);
-    assert_eq!(
-        project(&left).unwrap().fingerprint,
-        project(&right).unwrap().fingerprint
-    );
-}
-
-#[test]
-fn causal_order_wins_and_concurrent_ties_ignore_wall_clock() {
-    let liked = rating_state("z", 1, VersionVector::default(), Rating::Liked, 9_999);
-    let mut observed = VersionVector::default();
-    observed.observe(&liked.operations[0].stamp.dot);
-    let neutral = rating_state("a", 1, observed, Rating::Neutral, 1);
-    let (merged, _) = merge(&liked, &neutral).unwrap();
-    assert!(project(&merged).unwrap().legacy.favorites.is_empty());
-
-    let early_high_dot = rating_state("z", 1, VersionVector::default(), Rating::Liked, 1);
-    let late_low_dot = rating_state("a", 1, VersionVector::default(), Rating::Disliked, 9_999);
-    let (merged, _) = merge(&early_high_dot, &late_low_dot).unwrap();
-    let projection = project(&merged).unwrap();
-    assert_eq!(projection.legacy.favorites.len(), 1);
-    assert!(
-        !projection
-            .legacy
-            .signals
-            .tracks
-            .values()
-            .any(|signal| signal.disliked)
-    );
-}
-
 #[test]
 fn contradictory_legacy_rating_repairs_to_disliked() {
     let song = crate::api::Song::remote(
@@ -193,7 +31,7 @@ fn contradictory_legacy_rating_repairs_to_disliked() {
     library.toggle_favorite(&song);
     let mut signals = crate::signals::Signals::default();
     signals.toggle_dislike("same", "artist", 10);
-    let state = legacy_state(
+    let state = state_from_runtime(
         &library,
         &crate::playlists::Playlists::default(),
         &signals,
@@ -212,254 +50,6 @@ fn contradictory_legacy_rating_repairs_to_disliked() {
 }
 
 #[test]
-fn validation_rejects_private_claims_and_deserialized_identifier_bypasses() {
-    let mut state = PersonalStateV2::empty("dataset".to_owned()).unwrap();
-    state.metadata.filesystem_paths_included = true;
-    assert!(state.validate().is_err());
-
-    let mut state = PersonalStateV2::empty("dataset".to_owned()).unwrap();
-    let invalid_device = DeviceId("x".repeat(513));
-    state.version_vector.0.insert(invalid_device.clone(), 1);
-    state.operations.push(OperationEnvelope {
-        operation_id: "invalid-device".to_owned(),
-        stamp: CausalStamp {
-            dot: Dot {
-                device_id: invalid_device,
-                sequence: 1,
-            },
-            observed: VersionVector::default(),
-            recorded_at_unix: 0,
-        },
-        origin: OperationOrigin::Local,
-        operation: Operation::SetRating {
-            track: track("same"),
-            rating: Rating::Liked,
-        },
-    });
-    assert!(state.validate().is_err());
-}
-
-#[test]
-fn device_registry_is_derived_and_rejects_an_injected_snapshot() {
-    let state = state_with_keyed_devices(&["device-a"]);
-    let mut injected = state.clone();
-    let injected_id = DeviceId::new("injected").unwrap();
-    injected.device_registry.insert(
-        injected_id.clone(),
-        DeviceRecord {
-            device_id: injected_id,
-            name: "Injected".to_owned(),
-            revoked: false,
-            public_identity: Some(public_identity(9)),
-        },
-    );
-    assert!(matches!(
-        injected.validate(),
-        Err(PersonalStateError::InvalidOperation(
-            "device registry does not match membership operations"
-        ))
-    ));
-}
-
-#[test]
-fn membership_derivation_is_order_independent_and_revocation_is_grow_only() {
-    let device_id = DeviceId::new("device").unwrap();
-    let unkeyed = membership_operation(
-        "author-a",
-        1,
-        "unkeyed",
-        Operation::AddDevice {
-            device: DeviceRecord {
-                device_id: device_id.clone(),
-                name: "Alpha legacy placeholder".to_owned(),
-                revoked: false,
-                public_identity: None,
-            },
-        },
-    );
-    let keyed = membership_operation(
-        "author-b",
-        1,
-        "keyed",
-        Operation::AddDevice {
-            device: DeviceRecord {
-                device_id: device_id.clone(),
-                name: "Zulu enrolled device".to_owned(),
-                revoked: false,
-                public_identity: Some(public_identity(1)),
-            },
-        },
-    );
-    let revoke = membership_operation(
-        "author-c",
-        1,
-        "revoke",
-        Operation::RevokeDevice {
-            device_id: device_id.clone(),
-        },
-    );
-
-    let forward =
-        derive_device_registry(&[unkeyed.clone(), keyed.clone(), revoke.clone()]).unwrap();
-    let reverse = derive_device_registry(&[revoke, keyed, unkeyed]).unwrap();
-    assert_eq!(forward, reverse);
-    let derived = &forward[&device_id];
-    assert_eq!(derived.name, "Zulu enrolled device");
-    assert!(derived.revoked);
-    assert_eq!(derived.public_identity, Some(public_identity(1)));
-}
-
-#[test]
-fn conflicting_device_public_identities_are_a_hard_error() {
-    let device_id = DeviceId::new("device").unwrap();
-    let add = |author: &str, seed: u8| {
-        membership_operation(
-            author,
-            1,
-            author,
-            Operation::AddDevice {
-                device: DeviceRecord {
-                    device_id: device_id.clone(),
-                    name: "Device".to_owned(),
-                    revoked: false,
-                    public_identity: Some(public_identity(seed)),
-                },
-            },
-        )
-    };
-    assert_eq!(
-        derive_device_registry(&[add("author-a", 1), add("author-b", 2)]),
-        Err(PersonalStateError::ConflictingDeviceIdentity)
-    );
-}
-
-#[test]
-fn device_public_identity_and_add_device_shape_are_validated() {
-    let mut invalid_identity = public_identity(1);
-    invalid_identity.age_recipient = "age1short".to_owned();
-    let device = DeviceRecord {
-        device_id: DeviceId::new("device").unwrap(),
-        name: "Device".to_owned(),
-        revoked: false,
-        public_identity: Some(invalid_identity),
-    };
-    assert!(
-        derive_device_registry(&[membership_operation(
-            "author",
-            1,
-            "invalid-key",
-            Operation::AddDevice { device },
-        )])
-        .is_err()
-    );
-
-    let revoked_device = DeviceRecord {
-        device_id: DeviceId::new("revoked").unwrap(),
-        name: "Revoked".to_owned(),
-        revoked: true,
-        public_identity: Some(public_identity(2)),
-    };
-    assert!(
-        derive_device_registry(&[membership_operation(
-            "author",
-            1,
-            "invalid-add",
-            Operation::AddDevice {
-                device: revoked_device,
-            },
-        )])
-        .is_err()
-    );
-}
-
-#[test]
-fn device_public_identity_rejects_bad_age_checksum_and_weak_ed25519_key() {
-    let mut bad_checksum = public_identity(3);
-    let final_character = bad_checksum.age_recipient.pop().unwrap();
-    bad_checksum
-        .age_recipient
-        .push(if final_character == 'q' { 'p' } else { 'q' });
-    let invalid_age = DeviceRecord {
-        device_id: DeviceId::new("invalid-age").unwrap(),
-        name: "Invalid age".to_owned(),
-        revoked: false,
-        public_identity: Some(bad_checksum),
-    };
-    assert!(
-        derive_device_registry(&[membership_operation(
-            "author",
-            1,
-            "bad-age-checksum",
-            Operation::AddDevice {
-                device: invalid_age,
-            },
-        )])
-        .is_err()
-    );
-
-    let mut weak_key = public_identity(4);
-    let mut identity_point = [0_u8; 32];
-    identity_point[0] = 1;
-    weak_key.ed25519_verifying_key =
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(identity_point);
-    let invalid_key = DeviceRecord {
-        device_id: DeviceId::new("invalid-key").unwrap(),
-        name: "Invalid key".to_owned(),
-        revoked: false,
-        public_identity: Some(weak_key),
-    };
-    assert!(
-        derive_device_registry(&[membership_operation(
-            "author",
-            1,
-            "weak-ed25519-key",
-            Operation::AddDevice {
-                device: invalid_key,
-            },
-        )])
-        .is_err()
-    );
-}
-
-#[test]
-fn explicit_device_bindings_produce_distinct_dots() {
-    let state = state_with_keyed_devices(&["device-a", "device-b"]);
-    let mut library = crate::library::Library::default();
-    library.toggle_favorite(&crate::api::Song::remote(
-        "explicit".to_owned(),
-        "Explicit".to_owned(),
-        "Artist".to_owned(),
-        "3:00".to_owned(),
-    ));
-    let reconcile = |device: &str| {
-        reconcile_runtime_as(
-            &state,
-            &DeviceId::new(device).unwrap(),
-            &library,
-            &crate::playlists::Playlists::default(),
-            &crate::signals::Signals::default(),
-            &crate::station::StationStore::default(),
-        )
-        .unwrap()
-    };
-    let from_a = reconcile("device-a");
-    let from_b = reconcile("device-b");
-    let new_dot = |candidate: &PersonalStateV2| {
-        candidate
-            .operations
-            .iter()
-            .find(|operation| matches!(operation.operation, Operation::SetRating { .. }))
-            .unwrap()
-            .stamp
-            .dot
-            .clone()
-    };
-    assert_eq!(new_dot(&from_a).device_id.as_str(), "device-a");
-    assert_eq!(new_dot(&from_b).device_id.as_str(), "device-b");
-    assert_ne!(new_dot(&from_a), new_dot(&from_b));
-}
-
-#[test]
 fn rating_reconciliation_retains_metadata_and_affinity_across_projection_round_trips() {
     let song = crate::api::Song::remote("track", "Track", "Artist", "3:00");
     let artist_key = crate::signals::normalize_artist(&song.artist);
@@ -467,7 +57,7 @@ fn rating_reconciliation_retains_metadata_and_affinity_across_projection_round_t
     let empty_playlists = crate::playlists::Playlists::default();
     let empty_signals = crate::signals::Signals::default();
     let empty_station = crate::station::StationStore::default();
-    let baseline = legacy_state(
+    let baseline = state_from_runtime(
         &empty_library,
         &empty_playlists,
         &empty_signals,
@@ -521,8 +111,8 @@ fn engagement_projection_keeps_only_the_recent_twenty_thousand_events() {
     const DAY: i64 = 24 * 60 * 60;
     const NOW: i64 = 400 * DAY;
 
-    let device = DeviceId::new("events").unwrap();
-    let mut state = PersonalStateV2::empty("event-retention".to_owned()).unwrap();
+    let device = DeviceId::new(LOCAL_DEVICE_ID).unwrap();
+    let mut state = PersonalStateV2::default();
     let mut observed = VersionVector::default();
     for index in 0..20_002_u64 {
         let dot = Dot {
@@ -541,8 +131,7 @@ fn engagement_projection_keeps_only_the_recent_twenty_thousand_events() {
                 observed: observed.clone(),
                 recorded_at_unix,
             },
-            origin: OperationOrigin::Local,
-            operation: Operation::RecordEngagement {
+                operation: Operation::RecordEngagement {
                 event_id: format!("event-{index}"),
                 track: track("same"),
                 engagement: EngagementKind::Play,
@@ -577,7 +166,7 @@ fn engagement_projection_keeps_only_the_recent_twenty_thousand_events() {
 
 #[test]
 fn duplicate_playlist_entries_survive_and_cycles_are_repaired_deterministically() {
-    let device = DeviceId::new("device").unwrap();
+    let device = DeviceId::new(LOCAL_DEVICE_ID).unwrap();
     let playlist_id = PlaylistId::new("playlist").unwrap();
     let first = PlaylistEntryId::new("first").unwrap();
     let second = PlaylistEntryId::new("second").unwrap();
@@ -599,7 +188,7 @@ fn duplicate_playlist_entries_survive_and_cycles_are_repaired_deterministically(
             after_entry_id: Some(first),
         },
     ];
-    let mut state = PersonalStateV2::empty("playlist-dataset".to_owned()).unwrap();
+    let mut state = PersonalStateV2::default();
     let mut observed = VersionVector::default();
     for (index, operation) in operations.into_iter().enumerate() {
         let dot = Dot {
@@ -613,8 +202,7 @@ fn duplicate_playlist_entries_survive_and_cycles_are_repaired_deterministically(
                 observed: observed.clone(),
                 recorded_at_unix: 10,
             },
-            origin: OperationOrigin::Local,
-            operation,
+                operation,
         });
         observed.observe(&dot);
         state.version_vector.observe(&dot);
@@ -648,7 +236,7 @@ fn crash_recovery_returns_only_the_old_or_complete_new_snapshot() {
         let root = temp_root("transaction");
         let paths = PersonalStatePaths::for_data_root(root.clone());
         let old = PersonalStateCommit::prepare(
-            legacy_state(
+            state_from_runtime(
                 &crate::library::Library::default(),
                 &crate::playlists::Playlists::default(),
                 &crate::signals::Signals::default(),
@@ -674,11 +262,12 @@ fn crash_recovery_returns_only_the_old_or_complete_new_snapshot() {
             &crate::station::StationStore::default(),
         )
         .unwrap();
-        let candidate = append_listening(
+        let candidate = append_local_operation(
             &candidate,
-            None,
-            crate::listening::ListeningOperation::DeleteBookmark {
-                bookmark_id: crate::listening::BookmarkId::new("one").unwrap(),
+            Operation::Listening {
+                change: crate::listening::ListeningOperation::DeleteBookmark {
+                    bookmark_id: crate::listening::BookmarkId::new("one").unwrap(),
+                },
             },
             1,
         )
@@ -695,15 +284,6 @@ fn crash_recovery_returns_only_the_old_or_complete_new_snapshot() {
             new_revision
         };
         assert_eq!(recovered.revision, expected_revision, "at {point:?}");
-        assert_eq!(
-            recovered.schema_version,
-            if matches!(point, CommitPoint::Staged | CommitPoint::Manifest) {
-                PERSONAL_STATE_SCHEMA_VERSION
-            } else {
-                PERSONAL_STATE_LISTENING_SCHEMA_VERSION
-            },
-            "schema at {point:?}"
-        );
         assert_projection_files_match(&paths, &recovered);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -714,7 +294,7 @@ fn an_older_commit_cannot_overwrite_a_newer_installed_revision() {
     let root = temp_root("revision-order");
     let paths = PersonalStatePaths::for_data_root(root.clone());
     let empty = PersonalStateCommit::prepare(
-        legacy_state(
+        state_from_runtime(
             &crate::library::Library::default(),
             &crate::playlists::Playlists::default(),
             &crate::signals::Signals::default(),
@@ -775,7 +355,7 @@ fn divergent_commits_at_the_same_revision_are_rejected() {
     let root = temp_root("revision-collision");
     let paths = PersonalStatePaths::for_data_root(root.clone());
     let empty = PersonalStateCommit::prepare(
-        legacy_state(
+        state_from_runtime(
             &crate::library::Library::default(),
             &crate::playlists::Playlists::default(),
             &crate::signals::Signals::default(),
@@ -820,11 +400,9 @@ fn divergent_commits_at_the_same_revision_are_rejected() {
 
 #[test]
 fn terminal_revision_rejects_mutation_and_commit_preparation() {
-    let base = state_with_keyed_devices(&["revision-device"]);
-    let device = DeviceId::new("revision-device").unwrap();
-    let changed = append_operation_as(
+    let base = PersonalStateV2::default();
+    let changed = append_local_operation(
         &base,
-        &device,
         Operation::SetRating {
             track: track("revision-exhaustion"),
             rating: Rating::Liked,
@@ -836,9 +414,8 @@ fn terminal_revision_rejects_mutation_and_commit_preparation() {
     let mut exhausted = base.clone();
     exhausted.revision = u64::MAX;
     assert!(matches!(
-        append_operation_as(
+        append_local_operation(
             &exhausted,
-            &device,
             Operation::SetRating {
                 track: track("blocked-mutation"),
                 rating: Rating::Liked,
@@ -888,134 +465,13 @@ fn temp_root(label: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn local_device_binding_rejects_missing_revoked_unkeyed_and_ambiguous_states() {
-    let empty_library = crate::library::Library::default();
-    let empty_playlists = crate::playlists::Playlists::default();
-    let empty_signals = crate::signals::Signals::default();
-    let empty_station = crate::station::StationStore::default();
-    let keyed = state_with_keyed_devices(&["device-a"]);
-    assert!(
-        reconcile_runtime_as(
-            &keyed,
-            &DeviceId::new("missing").unwrap(),
-            &empty_library,
-            &empty_playlists,
-            &empty_signals,
-            &empty_station,
-        )
-        .is_err()
-    );
-
-    let revoked = append_operation_as(
-        &keyed,
-        &DeviceId::new("device-a").unwrap(),
-        Operation::RevokeDevice {
-            device_id: DeviceId::new("device-a").unwrap(),
-        },
-        1,
-    )
-    .unwrap();
-    assert!(
-        reconcile_runtime_as(
-            &revoked,
-            &DeviceId::new("device-a").unwrap(),
-            &empty_library,
-            &empty_playlists,
-            &empty_signals,
-            &empty_station,
-        )
-        .is_err()
-    );
-
-    let unkeyed = legacy_state(
-        &empty_library,
-        &empty_playlists,
-        &empty_signals,
-        &empty_station,
-    )
-    .unwrap();
-    let unkeyed_id = unkeyed.device_registry.keys().next().unwrap();
-    assert!(
-        reconcile_runtime_as(
-            &unkeyed,
-            unkeyed_id,
-            &empty_library,
-            &empty_playlists,
-            &empty_signals,
-            &empty_station,
-        )
-        .is_err()
-    );
-
-    let ambiguous = state_with_keyed_devices(&["device-a", "device-b"]);
-    assert!(
-        reconcile_runtime(
-            &ambiguous,
-            &empty_library,
-            &empty_playlists,
-            &empty_signals,
-            &empty_station,
-        )
-        .is_err()
-    );
-}
-
-#[test]
 fn legacy_single_device_wrapper_keeps_existing_behavior() {
     let library = crate::library::Library::default();
     let playlists = crate::playlists::Playlists::default();
     let signals = crate::signals::Signals::default();
     let station = crate::station::StationStore::default();
-    let state = legacy_state(&library, &playlists, &signals, &station).unwrap();
+    let state = state_from_runtime(&library, &playlists, &signals, &station).unwrap();
     let reconciled = reconcile_runtime(&state, &library, &playlists, &signals, &station).unwrap();
     assert_eq!(reconciled, state);
 }
 
-#[test]
-fn membership_only_commit_advances_revision() {
-    let state = legacy_state(
-        &crate::library::Library::default(),
-        &crate::playlists::Playlists::default(),
-        &crate::signals::Signals::default(),
-        &crate::station::StationStore::default(),
-    )
-    .unwrap();
-    let prepared = PersonalStateCommit::prepare(state).unwrap();
-    let before = prepared.state().clone();
-    let local_device = before.device_registry.values().next().unwrap().clone();
-    let local_device_id = local_device.device_id.clone();
-    let candidate = append_operation_as(
-        &before,
-        &local_device_id,
-        Operation::AddDevice {
-            device: DeviceRecord {
-                public_identity: Some(public_identity(3)),
-                ..local_device
-            },
-        },
-        1,
-    )
-    .unwrap();
-    let after = PersonalStateCommit::prepare(candidate).unwrap();
-    assert!(after.state().revision > before.revision);
-}
-
-#[test]
-fn legacy_artist_affinity_is_preserved_once_without_migration_reweighting() {
-    let mut baseline = LegacyProjection::default();
-    baseline
-        .signals
-        .artist_affinity
-        .insert("artist".to_owned(), 0.7);
-    let state = super::legacy::legacy_state_from_projection(baseline).unwrap();
-    let first = project(&state).unwrap();
-    assert_eq!(first.legacy.signals.artist_affinity["artist"], 0.7);
-
-    let (library, playlists, signals, station) = first.into_runtime();
-    let reconciled = reconcile_runtime(&state, &library, &playlists, &signals, &station).unwrap();
-    assert_eq!(reconciled.operations, state.operations);
-    assert_eq!(
-        project(&reconciled).unwrap().legacy.signals.artist_affinity["artist"],
-        0.7
-    );
-}

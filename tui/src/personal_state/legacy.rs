@@ -3,11 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::{
-    CausalStamp, DeviceId, DeviceRecord, Dot, Operation, OperationEnvelope, OperationOrigin,
-    PersonalStateError, PersonalStateV2, PlaylistEntryId, PlaylistId, PortableTrack,
-    PortableTrackKey, Rating, VersionVector,
-};
+use super::{PlaylistEntryId, PlaylistId, PortableTrack, PortableTrackKey, Rating};
 
 pub(crate) const FAVORITES_MAX: usize = 999;
 pub(crate) const AVOID_ARTISTS_MAX: usize = 200;
@@ -37,56 +33,6 @@ pub struct LegacyProjection {
     pub station: LegacyStation,
 }
 
-impl LegacyProjection {
-    pub fn validate(&self) -> Result<(), PersonalStateError> {
-        if self.favorites.len() > FAVORITES_MAX.saturating_mul(4)
-            || self.history.len() > HISTORY_MAX.saturating_mul(4)
-            || self.radio_favorites.len() > RADIO_MAX.saturating_mul(4)
-            || self.radio_history.len() > RADIO_MAX.saturating_mul(4)
-            || self.playlists.len() > PLAYLISTS_MAX.saturating_mul(4)
-            || self.signals.tracks.len() > SIGNAL_TRACKS_MAX.saturating_mul(4)
-            || self.signals.play_log.len() > ENGAGEMENT_EVENTS_MAX.saturating_mul(4)
-        {
-            return Err(PersonalStateError::InvalidOperation(
-                "legacy baseline exceeds collection limits",
-            ));
-        }
-        for track in self
-            .favorites
-            .iter()
-            .chain(&self.history)
-            .chain(&self.radio_favorites)
-            .chain(&self.radio_history)
-        {
-            track.validate()?;
-        }
-        for playlist in &self.playlists {
-            playlist.validate()?;
-        }
-        for (key, signal) in &self.signals.tracks {
-            key.validate()?;
-            signal.track.validate()?;
-            if !signal.last_completion.is_finite() || !(0.0..=1.0).contains(&signal.last_completion)
-            {
-                return Err(PersonalStateError::InvalidOperation(
-                    "legacy completion is not finite",
-                ));
-            }
-        }
-        if self
-            .signals
-            .artist_affinity
-            .values()
-            .any(|weight| !weight.is_finite())
-        {
-            return Err(PersonalStateError::InvalidOperation(
-                "legacy artist affinity is not finite",
-            ));
-        }
-        Ok(())
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LegacyPlaylist {
     pub playlist_id: PlaylistId,
@@ -94,24 +40,6 @@ pub struct LegacyPlaylist {
     pub name: String,
     #[serde(default)]
     pub entries: Vec<LegacyPlaylistEntry>,
-}
-
-impl LegacyPlaylist {
-    fn validate(&self) -> Result<(), PersonalStateError> {
-        super::model::validate_id("playlist id", self.playlist_id.as_str(), 512)?;
-        super::model::validate_id("playlist slug", &self.slug, 512)?;
-        super::model::validate_text("playlist name", &self.name)?;
-        if self.entries.len() > PLAYLIST_ENTRIES_MAX.saturating_mul(4) {
-            return Err(PersonalStateError::InvalidOperation(
-                "legacy playlist exceeds entry limit",
-            ));
-        }
-        for entry in &self.entries {
-            super::model::validate_id("playlist entry id", entry.entry_id.as_str(), 512)?;
-            entry.track.validate()?;
-        }
-        Ok(())
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,72 +121,6 @@ pub struct LegacyStation {
     pub explore: crate::station::Explore,
     #[serde(default)]
     pub avoid_artist_keys: Vec<String>,
-}
-
-/// Build the one-time v2 baseline from the four existing runtime projections.
-pub fn legacy_state(
-    library: &crate::library::Library,
-    playlists: &crate::playlists::Playlists,
-    signals: &crate::signals::Signals,
-    station: &crate::station::StationStore,
-) -> Result<PersonalStateV2, PersonalStateError> {
-    let projection = LegacyProjection::from_runtime(library, playlists, signals, station);
-    legacy_state_from_projection(projection)
-}
-
-pub(crate) fn legacy_state_from_projection(
-    projection: LegacyProjection,
-) -> Result<PersonalStateV2, PersonalStateError> {
-    projection.validate()?;
-    let baseline_bytes = serde_json::to_vec(&projection)?;
-    let baseline_hash = sha256_hex(&baseline_bytes);
-    let dataset_id = format!("ds-{}", &baseline_hash[..32]);
-    let legacy_device = DeviceId::new("legacy")?;
-    let stamp = CausalStamp {
-        dot: Dot {
-            device_id: legacy_device.clone(),
-            sequence: 1,
-        },
-        observed: VersionVector::default(),
-        recorded_at_unix: 0,
-    };
-    let mut state = PersonalStateV2::empty(dataset_id)?;
-    state.operations.push(OperationEnvelope {
-        operation_id: format!("legacy-{baseline_hash}"),
-        stamp: stamp.clone(),
-        origin: OperationOrigin::Imported,
-        operation: Operation::LegacyBaseline {
-            baseline: Box::new(projection),
-        },
-    });
-    state.version_vector.observe(&stamp.dot);
-    let local_device = DeviceId::new(format!("local-{}", &baseline_hash[..24]))?;
-    let mut observed = VersionVector::default();
-    observed.observe(&stamp.dot);
-    let device_stamp = CausalStamp {
-        dot: Dot {
-            device_id: local_device.clone(),
-            sequence: 1,
-        },
-        observed,
-        recorded_at_unix: 0,
-    };
-    let device = DeviceRecord {
-        device_id: local_device.clone(),
-        name: "This device".to_owned(),
-        revoked: false,
-        public_identity: None,
-    };
-    state.device_registry.insert(local_device, device.clone());
-    state.operations.push(OperationEnvelope {
-        operation_id: format!("device-{}", &baseline_hash[..32]),
-        stamp: device_stamp.clone(),
-        origin: OperationOrigin::Local,
-        operation: Operation::AddDevice { device },
-    });
-    state.version_vector.observe(&device_stamp.dot);
-    state.normalize()?;
-    Ok(state)
 }
 
 impl LegacyProjection {

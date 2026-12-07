@@ -41,7 +41,7 @@ fn load_startup_store_set_after_preflight() -> Result<StartupStoreSet, StartupRe
         }
         None => {
             let state =
-                crate::personal_state::legacy_state(&library, &playlists, &signals, &station)
+                crate::personal_state::state_from_runtime(&library, &playlists, &signals, &station)
                     .map_err(personal_state_startup_error)?;
             let commit = crate::personal_state::PersonalStateCommit::prepare(state)
                 .map_err(personal_state_startup_error)?;

@@ -530,61 +530,55 @@ impl App {
             && let Ok(projection) = ListeningProjection::from_ledger(&self.personal_state.ledger)
         {
             let current_video_id = self.queue.current().map(|s| s.video_id.as_str());
-            for list in projection.bookmarks.values() {
-                for bookmark in list {
-                    let is_current =
-                        current_video_id.is_some_and(|vid| match &bookmark.track.key {
-                            crate::personal_state::PortableTrackKey::Catalog {
-                                exact_catalog_id,
-                                ..
-                            } => exact_catalog_id == vid,
-                            crate::personal_state::PortableTrackKey::LocalPlaceholder {
-                                portable_placeholder_id,
-                            } => portable_placeholder_id == vid,
-                        });
-                    let ts = crate::util::format::time(bookmark.position_ms as f64 / 1000.0);
-                    let subtitle = format!("{} · {}", ts, bookmark.track.title);
-                    let search_text = format!(
-                        "{} {} {} {}",
-                        bookmark.label,
-                        bookmark.track.title,
-                        ts,
-                        PaletteCategory::Bookmark.search_aliases()
-                    )
-                    .to_lowercase();
-                    entries.push(PaletteEntry {
-                        category: PaletteCategory::Bookmark,
-                        title: bookmark.label.clone(),
-                        subtitle: Some(subtitle),
-                        shortcut: None,
-                        enabled: true,
-                        disabled_reason: None,
-                        priority: if is_current { 1 } else { 5 },
-                        search_text,
-                        target: PaletteTarget::Bookmark(bookmark.clone()),
-                    });
-                }
+            for bookmark in projection.bookmarks.values() {
+                let is_current = current_video_id.is_some_and(|vid| match &bookmark.track.key {
+                    crate::personal_state::PortableTrackKey::Catalog {
+                        exact_catalog_id, ..
+                    } => exact_catalog_id == vid,
+                    crate::personal_state::PortableTrackKey::LocalPlaceholder {
+                        portable_placeholder_id,
+                    } => portable_placeholder_id == vid,
+                });
+                let ts = crate::util::format::time(bookmark.position_ms as f64 / 1000.0);
+                let subtitle = format!("{} · {}", ts, bookmark.track.title);
+                let search_text = format!(
+                    "{} {} {} {}",
+                    bookmark.label,
+                    bookmark.track.title,
+                    ts,
+                    PaletteCategory::Bookmark.search_aliases()
+                )
+                .to_lowercase();
+                entries.push(PaletteEntry {
+                    category: PaletteCategory::Bookmark,
+                    title: bookmark.label.clone(),
+                    subtitle: Some(subtitle),
+                    shortcut: None,
+                    enabled: true,
+                    disabled_reason: None,
+                    priority: if is_current { 1 } else { 5 },
+                    search_text,
+                    target: PaletteTarget::Bookmark(bookmark.clone()),
+                });
             }
-            for list in projection.dj_presets.values() {
-                for preset in list {
-                    let search_text = format!(
-                        "{} {}",
-                        preset.name,
-                        PaletteCategory::Preset.search_aliases()
-                    )
-                    .to_lowercase();
-                    entries.push(PaletteEntry {
-                        category: PaletteCategory::Preset,
-                        title: preset.name.clone(),
-                        subtitle: Some("Load DJ preset".to_owned()),
-                        shortcut: None,
-                        enabled: true,
-                        disabled_reason: None,
-                        priority: 4,
-                        search_text,
-                        target: PaletteTarget::DjPreset(preset.clone()),
-                    });
-                }
+            for preset in projection.dj_presets.values() {
+                let search_text = format!(
+                    "{} {}",
+                    preset.name,
+                    PaletteCategory::Preset.search_aliases()
+                )
+                .to_lowercase();
+                entries.push(PaletteEntry {
+                    category: PaletteCategory::Preset,
+                    title: preset.name.clone(),
+                    subtitle: Some("Load DJ preset".to_owned()),
+                    shortcut: None,
+                    enabled: true,
+                    disabled_reason: None,
+                    priority: 4,
+                    search_text,
+                    target: PaletteTarget::DjPreset(preset.clone()),
+                });
             }
         }
 

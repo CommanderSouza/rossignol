@@ -6,7 +6,7 @@ fn app() -> App {
     let mut app = App::new(50);
     app.config.listening_records_enabled = Some(true);
     app.config.listening_local_scope = Some("listening-ui-tests".to_owned());
-    let state = crate::personal_state::legacy_state(
+    let state = crate::personal_state::state_from_runtime(
         &app.library,
         &app.playlists,
         &app.signals,
@@ -80,7 +80,7 @@ fn preset_editor_saves_a_snapshot_without_touching_playback() {
     );
     let records = ListeningProjection::from_ledger(&app.personal_state.ledger).unwrap();
     assert_eq!(
-        records.dj_presets.values().next().unwrap()[0].name,
+        records.dj_presets.values().next().unwrap().name,
         "집중 시간"
     );
     assert_eq!(
@@ -118,7 +118,7 @@ fn incoming_change_rejects_a_stale_editor_and_mouse_action() {
             .dj_presets
             .values()
             .next()
-            .unwrap()[0]
+            .unwrap()
             .name,
         "Changed elsewhere"
     );
@@ -227,9 +227,9 @@ fn same_name_preset_details_expose_the_saved_preferences_without_loading_them() 
     second.snapshot.seeds[0].term = crate::streaming::taste::SeedTerm::new("piano").unwrap();
     let first = ListeningRow::Preset(first);
     let second = ListeningRow::Preset(second);
-    assert_ne!(first.full_detail(&app), second.full_detail(&app));
-    assert!(first.full_detail(&app).contains("+ jazz"));
-    assert!(second.full_detail(&app).contains("+ piano"));
+    assert_ne!(first.full_detail(), second.full_detail());
+    assert!(first.full_detail().contains("+ jazz"));
+    assert!(second.full_detail().contains("+ piano"));
     let before = app.streaming.taste.snapshot();
     app.overlays.listening = Some(ListeningDialog {
         rows: vec![first, second],

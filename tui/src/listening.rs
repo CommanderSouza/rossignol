@@ -12,7 +12,7 @@ pub use playback::{
     ListeningLoadReason, ListeningPlaybackState, PendingListeningSeek, PendingSeekOutcome,
     PlaybackMemoryAction, format_listening_projection, portable_track, resolve_portable_track,
 };
-pub use projection::{ListeningProjection, ResumeState};
+pub use projection::ListeningProjection;
 
 #[cfg(test)]
 mod tests;

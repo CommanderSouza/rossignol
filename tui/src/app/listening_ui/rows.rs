@@ -8,27 +8,18 @@ pub(super) fn project_rows(
         ListeningTab::Bookmarks => projection
             .bookmarks
             .into_values()
-            .flatten()
             .map(ListeningRow::Bookmark)
             .chain(
                 projection
                     .resumes
                     .into_values()
-                    .filter(|resume| {
-                        resume.candidates.len() > 1
-                            || matches!(
-                                resume.candidates.first(),
-                                Some(ResumeCandidate::Position(_))
-                            )
-                    })
-                    .flat_map(|resume| resume.candidates)
+                    .filter(|resume| matches!(resume, ResumeCandidate::Position(_)))
                     .map(ListeningRow::Resume),
             )
             .collect(),
         ListeningTab::Presets => projection
             .dj_presets
             .into_values()
-            .flatten()
             .map(ListeningRow::Preset)
             .collect(),
     };
@@ -37,15 +28,6 @@ pub(super) fn project_rows(
 }
 
 impl ListeningRow {
-    pub fn same_record(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Bookmark(left), Self::Bookmark(right)) => left.bookmark_id == right.bookmark_id,
-            (Self::Resume(left), Self::Resume(right)) => left.track().key == right.track().key,
-            (Self::Preset(left), Self::Preset(right)) => left.preset_id == right.preset_id,
-            _ => false,
-        }
-    }
-
     pub fn label(&self) -> String {
         match self {
             Self::Bookmark(bookmark) => format!(
@@ -67,23 +49,11 @@ impl ListeningRow {
         }
     }
 
-    pub fn detail(&self, app: &App) -> String {
-        let device_name = |id: &crate::personal_state::DeviceId| {
-            app.personal_state
-                .ledger
-                .device_registry
-                .get(id)
-                .map(|device| device.name.clone())
-                .unwrap_or_else(|| "Another device".to_owned())
-        };
+    pub fn detail(&self) -> String {
         match self {
             Self::Bookmark(bookmark) => bookmark.track.artist.clone(),
-            Self::Resume(ResumeCandidate::Position(point)) => format!(
-                "{} · {}",
-                point.track.artist,
-                device_name(&point.provenance.device_id)
-            ),
-            Self::Resume(ResumeCandidate::Clear(clear)) => device_name(&clear.provenance.device_id),
+            Self::Resume(ResumeCandidate::Position(point)) => point.track.artist.clone(),
+            Self::Resume(ResumeCandidate::Clear(clear)) => clear.track.artist.clone(),
             Self::Preset(preset) => format!(
                 "{} {} · {} {} · {} {}",
                 "Seeds",
@@ -96,8 +66,8 @@ impl ListeningRow {
         }
     }
 
-    pub fn full_detail(&self, app: &App) -> String {
-        let mut lines = vec![self.label(), self.detail(app)];
+    pub fn full_detail(&self) -> String {
+        let mut lines = vec![self.label(), self.detail()];
         if let Self::Preset(preset) = self {
             for seed in &preset.snapshot.seeds {
                 lines.push(format!(

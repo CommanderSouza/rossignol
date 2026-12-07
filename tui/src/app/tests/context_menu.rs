@@ -116,9 +116,11 @@ fn history_context_menu_removes_and_persists_the_clicked_track() {
     app.library_ui.tab = LibraryTab::History;
     for song in songs(3) {
         app.library_mut().record_play(&song);
+        app.signals_mut()
+            .record_play(&song.video_id, "a", 0.0, crate::signals::unix_now());
     }
     app.personal_state.replace_ledger(
-        crate::personal_state::legacy_state(
+        crate::personal_state::state_from_runtime(
             &app.library,
             &app.playlists,
             &app.signals,
@@ -180,7 +182,7 @@ fn history_context_menu_removes_and_persists_the_clicked_track() {
 fn history_removes_a_projected_local_track_with_an_old_catalog_alias() {
     use crate::personal_state::legacy::portable_track;
     use crate::personal_state::{
-        EngagementKind, Operation, PersonalStateCommit, append_local_operation, legacy_state,
+        EngagementKind, Operation, PersonalStateCommit, append_local_operation, state_from_runtime,
     };
 
     let mut app = App::new(100);
@@ -193,15 +195,17 @@ fn history_removes_a_projected_local_track_with_an_old_catalog_alias() {
         app.signals_mut()
             .record_play(&local.video_id, "local", 0.0, now);
     }
-    for song in songs(2) {
+    for (index, song) in songs(2).into_iter().enumerate() {
         app.library_mut().record_play(&song);
+        app.signals_mut()
+            .record_play(&song.video_id, "a", 0.0, now + 1 + index as i64);
     }
-    let state = legacy_state(&app.library, &app.playlists, &app.signals, &app.station).unwrap();
+    let state =
+        state_from_runtime(&app.library, &app.playlists, &app.signals, &app.station).unwrap();
     let path_free = crate::personal_state::legacy::portable_track_to_song(portable_track(&local));
     let alias = portable_track(&path_free);
     let state = append_local_operation(
         &state,
-        None,
         Operation::RecordEngagement {
             event_id: "old-local-catalog-play".to_owned(),
             track: alias.clone(),
@@ -215,7 +219,6 @@ fn history_removes_a_projected_local_track_with_an_old_catalog_alias() {
     .unwrap();
     let state = append_local_operation(
         &state,
-        None,
         Operation::ForgetHistory {
             tracks: [alias.key].into(),
         },

@@ -109,7 +109,6 @@ impl PersonalStateCommit {
         if state.projection_fingerprint.as_deref() != Some(projection.fingerprint.as_str()) {
             state.revision = state.next_revision()?;
         }
-        state.device_registry = projection.device_registry.clone();
         state.version_vector = projection.version_vector.clone();
         state.projection_fingerprint = Some(projection.fingerprint.clone());
         let (library, mut playlists, signals, station) = projection.clone().into_runtime();

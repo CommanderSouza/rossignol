@@ -620,7 +620,6 @@ impl App {
                             |state, tracks| {
                                 crate::personal_state::append_local_operation(
                                     &state,
-                                    self.personal_state.device_id.as_ref(),
                                     crate::personal_state::Operation::ForgetHistory {
                                         tracks: tracks.iter().cloned().collect(),
                                     },

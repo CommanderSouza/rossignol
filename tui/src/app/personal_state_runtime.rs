@@ -8,7 +8,6 @@ use super::*;
 #[derive(Default)]
 pub(crate) struct PersonalStateRuntime {
     pub(crate) ledger: crate::personal_state::PersonalStateV2,
-    pub(crate) device_id: Option<crate::personal_state::DeviceId>,
     pub(crate) listening: crate::listening::ListeningPlaybackState,
 }
 

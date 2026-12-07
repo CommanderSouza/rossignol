@@ -1,37 +1,24 @@
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::compaction::{
-    operation_survives_checkpoint, retained_engagement_operation_ids, select_checkpoint,
-};
+use super::compaction::retained_engagement_operation_ids;
 use super::legacy::{
     AVOID_ARTISTS_MAX, ENGAGEMENT_EVENTS_MAX, FAVORITES_MAX, HISTORY_MAX, LegacyPlayEvent,
     LegacyPlaylist, LegacyPlaylistEntry, LegacyProjection, LegacySignals, LegacyStation,
     LegacyTrackSignal, PLAYLIST_ENTRIES_MAX, PLAYLISTS_MAX, RADIO_MAX, SIGNAL_TRACKS_MAX,
-    rating_from_legacy, sha256_hex,
+    sha256_hex,
 };
-use super::model::{derive_device_registry, operation_set};
 use super::{
-    CausalStamp, DeviceRegistry, EngagementKind, Operation, OperationEnvelope, PersonalStateError,
-    PersonalStateV2, PlaylistEntryId, PlaylistId, PortableTrack, PortableTrackKey, Rating,
-    VersionVector,
+    CausalStamp, EngagementKind, Operation, OperationEnvelope, PersonalStateError, PersonalStateV2,
+    PlaylistEntryId, PlaylistId, PortableTrack, PortableTrackKey, Rating, VersionVector,
 };
 
 const ARTIST_WEIGHT_MIN: f32 = -2.0;
 const ARTIST_WEIGHT_MAX: f32 = 2.0;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct MergeSummary {
-    pub local_operations: usize,
-    pub remote_operations: usize,
-    pub added_operations: usize,
-    pub duplicate_operations: usize,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct PersonalProjection {
     pub legacy: LegacyProjection,
-    pub device_registry: DeviceRegistry,
     pub version_vector: VersionVector,
     pub revision: u64,
     pub fingerprint: String,
@@ -55,7 +42,6 @@ impl PersonalProjection {
 struct Register<T> {
     stamp: CausalStamp,
     operation_id: String,
-    from_baseline: bool,
     value: T,
 }
 
@@ -64,24 +50,11 @@ impl<T> Register<T> {
         Self {
             stamp: envelope.stamp.clone(),
             operation_id: envelope.operation_id.clone(),
-            from_baseline: false,
-            value,
-        }
-    }
-
-    fn baseline(envelope: &OperationEnvelope, value: T) -> Self {
-        Self {
-            stamp: envelope.stamp.clone(),
-            operation_id: envelope.operation_id.clone(),
-            from_baseline: true,
             value,
         }
     }
 
     fn accepts(&self, envelope: &OperationEnvelope) -> bool {
-        if self.from_baseline {
-            return true;
-        }
         stamp_order(
             &envelope.stamp,
             &envelope.operation_id,
@@ -98,14 +71,13 @@ impl<T> Register<T> {
     }
 
     fn merge(&mut self, candidate: Self) {
-        if self.from_baseline
-            || stamp_order(
-                &candidate.stamp,
-                &candidate.operation_id,
-                &self.stamp,
-                &self.operation_id,
-            )
-            .is_gt()
+        if stamp_order(
+            &candidate.stamp,
+            &candidate.operation_id,
+            &self.stamp,
+            &self.operation_id,
+        )
+        .is_gt()
         {
             *self = candidate;
         }
@@ -144,66 +116,6 @@ struct EngagementEvent {
     artist_key: String,
 }
 
-pub fn merge(
-    local: &PersonalStateV2,
-    remote: &PersonalStateV2,
-) -> Result<(PersonalStateV2, MergeSummary), PersonalStateError> {
-    local.validate()?;
-    remote.validate()?;
-    if local.dataset_id != remote.dataset_id {
-        return Err(PersonalStateError::InvalidOperation(
-            "different datasets require an explicit import",
-        ));
-    }
-
-    let mut merged = local.clone();
-    merged.schema_version = local.schema_version.max(remote.schema_version);
-    let local_ids = operation_set(local);
-    let mut operations = local
-        .operations
-        .iter()
-        .map(|operation| (operation.operation_id.clone(), operation.clone()))
-        .collect::<BTreeMap<_, _>>();
-    let mut summary = MergeSummary {
-        local_operations: local.operations.len(),
-        remote_operations: remote.operations.len(),
-        ..MergeSummary::default()
-    };
-    for operation in &remote.operations {
-        match operations.get(&operation.operation_id) {
-            Some(existing) if existing == operation => {
-                summary.duplicate_operations += 1;
-            }
-            Some(_) => return Err(PersonalStateError::ConflictingOperationId),
-            None => {
-                if local_ids.contains(operation.operation_id.as_str()) {
-                    summary.duplicate_operations += 1;
-                } else {
-                    summary.added_operations += 1;
-                }
-                operations.insert(operation.operation_id.clone(), operation.clone());
-            }
-        }
-    }
-    let checkpoint = select_checkpoint(
-        merged.compaction_checkpoint.as_ref(),
-        remote.compaction_checkpoint.as_ref(),
-    )?;
-    operations.retain(|_, operation| operation_survives_checkpoint(checkpoint.as_ref(), operation));
-    summary.added_operations = operations
-        .values()
-        .filter(|operation| !local_ids.contains(operation.operation_id.as_str()))
-        .count();
-    merged.operations = operations.into_values().collect();
-    merged.version_vector.merge(&remote.version_vector);
-    merged.device_registry = derive_device_registry(&merged.operations)?;
-    merged.compaction_checkpoint = checkpoint;
-    merged.revision = local.revision.max(remote.revision);
-    merged.projection_fingerprint = None;
-    merged.normalize()?;
-    Ok((merged, summary))
-}
-
 pub fn project(state: &PersonalStateV2) -> Result<PersonalProjection, PersonalStateError> {
     project_at(state, crate::signals::unix_now())
 }
@@ -214,12 +126,7 @@ pub(crate) fn project_at(
 ) -> Result<PersonalProjection, PersonalStateError> {
     state.validate()?;
 
-    let baseline = winning_baseline(&state.operations);
-    let mut legacy = baseline
-        .as_ref()
-        .map(|(_, baseline)| baseline.clone())
-        .unwrap_or_else(empty_legacy);
-    let baseline_ratings = rating_from_legacy(&legacy.favorites, &legacy.signals);
+    let mut legacy = empty_legacy();
 
     let mut ratings = BTreeMap::<PortableTrackKey, Register<(PortableTrack, Rating)>>::new();
     let mut radio = BTreeMap::<PortableTrackKey, Register<(PortableTrack, bool)>>::new();
@@ -230,59 +137,7 @@ pub(crate) fn project_at(
     let mut avoided = BTreeMap::<String, Register<bool>>::new();
     let mut events = BTreeMap::<String, EngagementEvent>::new();
     let mut forgotten_history = BTreeMap::<PortableTrackKey, Register<()>>::new();
-    let devices = derive_device_registry(&state.operations)?;
     let mut bindings = BTreeMap::<PortableTrackKey, Register<PortableTrackKey>>::new();
-
-    if let Some((baseline_envelope, baseline_value)) = &baseline {
-        for (key, (track, rating)) in
-            rating_from_legacy(&baseline_value.favorites, &baseline_value.signals)
-        {
-            ratings.insert(key, Register::baseline(baseline_envelope, (track, rating)));
-        }
-        for station in &baseline_value.radio_favorites {
-            radio.insert(
-                station.key.clone(),
-                Register::baseline(baseline_envelope, (station.clone(), true)),
-            );
-        }
-        for playlist in &baseline_value.playlists {
-            let mut entry_registers = BTreeMap::new();
-            let mut previous = None;
-            for entry in &playlist.entries {
-                entry_registers.insert(
-                    entry.entry_id.clone(),
-                    EntryRegisters {
-                        track: Register::baseline(baseline_envelope, entry.track.clone()),
-                        removed: Register::baseline(baseline_envelope, false),
-                        position: Register::baseline(baseline_envelope, previous.clone()),
-                    },
-                );
-                previous = Some(entry.entry_id.clone());
-            }
-            playlists.insert(
-                playlist.playlist_id.clone(),
-                PlaylistRegisters {
-                    slug: playlist.slug.clone(),
-                    name: Register::baseline(baseline_envelope, playlist.name.clone()),
-                    deleted: Register::baseline(baseline_envelope, false),
-                    entries: entry_registers,
-                },
-            );
-        }
-        station_profile = Some(Register::baseline(
-            baseline_envelope,
-            (
-                baseline_value.station.query.clone(),
-                baseline_value.station.explore,
-            ),
-        ));
-        for artist_key in &baseline_value.station.avoid_artist_keys {
-            avoided.insert(
-                artist_key.clone(),
-                Register::baseline(baseline_envelope, true),
-            );
-        }
-    }
 
     for envelope in &state.operations {
         match &envelope.operation {
@@ -441,8 +296,6 @@ pub(crate) fn project_at(
             } => {
                 update_register(&mut bindings, placeholder.clone(), envelope, target.clone());
             }
-            Operation::AddDevice { .. } | Operation::RevokeDevice { .. } => {}
-            Operation::LegacyBaseline { .. } => {}
             Operation::Listening { .. } => {}
         }
     }
@@ -455,7 +308,7 @@ pub(crate) fn project_at(
     let retained_operation_ids = retained_engagement_operation_ids(&state.operations, now_unix);
     let retained_events = retained_events(events.into_values(), &retained_operation_ids);
     apply_engagement_projection(&mut legacy, &retained_events, &forgotten_history);
-    apply_rating_affinity_delta(&mut legacy.signals, &baseline_ratings, &ratings);
+    apply_rating_affinity(&mut legacy.signals, &ratings);
 
     let (projected_playlists, repaired_playlist_cycles) = project_playlists(playlists);
     legacy.playlists = projected_playlists;
@@ -478,7 +331,6 @@ pub(crate) fn project_at(
     let fingerprint = projection_fingerprint(&legacy)?;
     Ok(PersonalProjection {
         legacy,
-        device_registry: devices,
         version_vector: state.version_vector.clone(),
         revision: state.revision,
         fingerprint,
@@ -495,30 +347,6 @@ pub(crate) fn runtime_fingerprint(
     projection_fingerprint(&LegacyProjection::from_runtime(
         library, playlists, signals, station,
     ))
-}
-
-fn winning_baseline(
-    operations: &[OperationEnvelope],
-) -> Option<(OperationEnvelope, LegacyProjection)> {
-    let mut winner = None::<(OperationEnvelope, LegacyProjection)>;
-    for envelope in operations {
-        let Operation::LegacyBaseline { baseline } = &envelope.operation else {
-            continue;
-        };
-        let replace = winner.as_ref().is_none_or(|(current, _)| {
-            stamp_order(
-                &envelope.stamp,
-                &envelope.operation_id,
-                &current.stamp,
-                &current.operation_id,
-            )
-            .is_gt()
-        });
-        if replace {
-            winner = Some((envelope.clone(), baseline.as_ref().clone()));
-        }
-    }
-    winner
 }
 
 fn update_register<K: Ord, T>(
@@ -718,45 +546,18 @@ fn apply_disliked_projection(
     }
 }
 
-fn apply_rating_affinity_delta(
+fn apply_rating_affinity(
     signals: &mut LegacySignals,
-    baseline: &BTreeMap<PortableTrackKey, (PortableTrack, Rating)>,
-    final_ratings: &BTreeMap<PortableTrackKey, Register<(PortableTrack, Rating)>>,
+    ratings: &BTreeMap<PortableTrackKey, Register<(PortableTrack, Rating)>>,
 ) {
-    let keys = baseline
-        .keys()
-        .chain(final_ratings.keys())
-        .cloned()
-        .collect::<BTreeSet<_>>();
-    for key in keys {
-        let before = baseline
-            .get(&key)
-            .map(|(_, rating)| *rating)
-            .unwrap_or_default();
-        let (track, after) = final_ratings.get(&key).map_or_else(
-            || {
-                baseline
-                    .get(&key)
-                    .map(|(track, _)| (track.clone(), Rating::Neutral))
-                    .unwrap_or_else(|| {
-                        (
-                            PortableTrack {
-                                key: key.clone(),
-                                title: String::new(),
-                                artist: String::new(),
-                                album: None,
-                                duration_secs: None,
-                                isrc: None,
-                            },
-                            Rating::Neutral,
-                        )
-                    })
-            },
-            |register| (register.value.0.clone(), register.value.1),
-        );
-        let delta = rating_affinity(after) - rating_affinity(before);
+    for register in ratings.values() {
+        let (track, rating) = &register.value;
         let artist_key = crate::signals::normalize_artist(&track.artist);
-        bump_artist(&mut signals.artist_affinity, &artist_key, delta);
+        bump_artist(
+            &mut signals.artist_affinity,
+            &artist_key,
+            rating_affinity(*rating),
+        );
     }
 }
 

@@ -1,17 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 
 pub const PERSONAL_STATE_KIND: &str = "yututui_personal_state";
 pub const PERSONAL_STATE_SCHEMA_VERSION: u32 = 2;
-pub const PERSONAL_STATE_LISTENING_SCHEMA_VERSION: u32 = 3;
 pub(crate) const MAX_OPERATIONS: usize = 250_000;
-pub(crate) const MAX_DEVICES: usize = 256;
 pub(crate) const MAX_TEXT_CHARS: usize = 1_024;
 pub(crate) const MAX_TRACK_ID_CHARS: usize = 512;
-const ED25519_VERIFYING_KEY_BYTES: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PersonalStateError {
@@ -22,9 +18,7 @@ pub enum PersonalStateError {
     InvalidVersionVector,
     DuplicateDot,
     ConflictingOperationId,
-    ConflictingDeviceIdentity,
     TooManyOperations,
-    TooManyDevices,
     InvalidOperation(&'static str),
     Serialization(String),
     Io(String),
@@ -45,11 +39,7 @@ impl fmt::Display for PersonalStateError {
             Self::ConflictingOperationId => {
                 write!(f, "different operations reuse the same operation id")
             }
-            Self::ConflictingDeviceIdentity => {
-                write!(f, "device id is bound to different public identities")
-            }
             Self::TooManyOperations => write!(f, "personal-state operation limit exceeded"),
-            Self::TooManyDevices => write!(f, "personal-state device limit exceeded"),
             Self::InvalidOperation(reason) => {
                 write!(f, "invalid personal-state operation: {reason}")
             }
@@ -238,14 +228,6 @@ pub enum EngagementKind {
     Completion,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", tag = "kind")]
-pub enum OperationOrigin {
-    Local,
-    WebDav,
-    Imported,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "type")]
 pub enum Operation {
@@ -304,15 +286,6 @@ pub enum Operation {
         placeholder: PortableTrackKey,
         target: PortableTrackKey,
     },
-    AddDevice {
-        device: DeviceRecord,
-    },
-    RevokeDevice {
-        device_id: DeviceId,
-    },
-    LegacyBaseline {
-        baseline: Box<crate::personal_state::LegacyProjection>,
-    },
     Listening {
         change: crate::listening::ListeningOperation,
     },
@@ -322,111 +295,23 @@ pub enum Operation {
 pub struct OperationEnvelope {
     pub operation_id: String,
     pub stamp: CausalStamp,
-    pub origin: OperationOrigin,
     pub operation: Operation,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DevicePublicIdentity {
-    pub age_recipient: String,
-    pub ed25519_verifying_key: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DeviceRecord {
-    pub device_id: DeviceId,
-    pub name: String,
-    #[serde(default)]
-    pub revoked: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub public_identity: Option<DevicePublicIdentity>,
-}
-
-pub type DeviceRegistry = BTreeMap<DeviceId, DeviceRecord>;
-
-/// Vault-authenticated authorization for one engagement compaction transition.
-///
-/// The signature is created by the lowest device id active in the recorded membership epoch.
-/// Keeping the historical epoch and membership head with the portable checkpoint lets later
-/// vault checkpoints retain and verify the authorization even after membership changes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CompactionLeaderAuthorization {
-    pub membership_epoch: u64,
-    pub membership_head_hash: String,
-    pub leader_device_id: DeviceId,
-    pub introducing_checkpoint_sequence: u64,
-    pub introducing_checkpoint_parent_hash: String,
-    pub signature: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CompactionCheckpoint {
-    pub checkpoint_id: String,
-    /// Monotonic generation in the engagement-compaction lineage.
-    ///
-    /// This advances exactly once per compaction, allowing a portable replica to recognize a
-    /// valid newer checkpoint even when intermediate generations are no longer present.
-    pub compaction_generation: u64,
-    pub coverage: VersionVector,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub previous_checkpoint_hash: Option<String>,
-    /// Raw engagement operations deliberately retained by this checkpoint.
-    ///
-    /// Coverage is a version vector, so it can cover both pruned events and newer events that
-    /// remain useful as the bounded recent-history window. Keeping their operation ids in the
-    /// checkpoint lets merge discard only the covered events that were actually compacted.
-    #[serde(default)]
-    pub retained_engagement_operations: BTreeSet<String>,
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub retained_listening_operations: BTreeSet<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub leader_authorization: Option<CompactionLeaderAuthorization>,
-    #[serde(default)]
-    pub acknowledged_by: BTreeSet<DeviceId>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PersonalStateMetadata {
-    pub source_app_version: String,
-    #[serde(default)]
-    pub contains_listening_history: bool,
-    #[serde(default)]
-    pub credentials_included: bool,
-    #[serde(default)]
-    pub filesystem_paths_included: bool,
-    #[serde(default)]
-    pub playable_urls_included: bool,
-}
-
-impl Default for PersonalStateMetadata {
-    fn default() -> Self {
-        Self {
-            source_app_version: env!("CARGO_PKG_VERSION").to_owned(),
-            contains_listening_history: true,
-            credentials_included: false,
-            filesystem_paths_included: false,
-            playable_urls_included: false,
-        }
-    }
-}
+/// The one device a ledger is bound to. Operation dots and resume provenance use it.
+pub const LOCAL_DEVICE_ID: &str = "local";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PersonalStateV2 {
     pub kind: String,
     pub schema_version: u32,
-    pub dataset_id: String,
+    pub device_id: DeviceId,
     #[serde(default)]
     pub revision: u64,
-    #[serde(default)]
-    pub device_registry: DeviceRegistry,
     #[serde(default)]
     pub version_vector: VersionVector,
     #[serde(default)]
     pub operations: Vec<OperationEnvelope>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub compaction_checkpoint: Option<CompactionCheckpoint>,
-    #[serde(default)]
-    pub metadata: PersonalStateMetadata,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection_fingerprint: Option<String>,
 }
@@ -436,13 +321,10 @@ impl Default for PersonalStateV2 {
         Self {
             kind: PERSONAL_STATE_KIND.to_owned(),
             schema_version: PERSONAL_STATE_SCHEMA_VERSION,
-            dataset_id: "uninitialized".to_owned(),
+            device_id: DeviceId(LOCAL_DEVICE_ID.to_owned()),
             revision: 0,
-            device_registry: DeviceRegistry::new(),
             version_vector: VersionVector::default(),
             operations: Vec::new(),
-            compaction_checkpoint: None,
-            metadata: PersonalStateMetadata::default(),
             projection_fingerprint: None,
         }
     }
@@ -465,131 +347,35 @@ impl PersonalStateV2 {
         Ok(super::legacy::sha256_hex(&serde_json::to_vec(self)?))
     }
 
-    pub fn empty(dataset_id: String) -> Result<Self, PersonalStateError> {
-        validate_id("dataset id", &dataset_id, 128)?;
-        Ok(Self {
-            kind: PERSONAL_STATE_KIND.to_owned(),
-            schema_version: PERSONAL_STATE_SCHEMA_VERSION,
-            dataset_id,
-            revision: 0,
-            device_registry: DeviceRegistry::new(),
-            version_vector: VersionVector::default(),
-            operations: Vec::new(),
-            compaction_checkpoint: None,
-            metadata: PersonalStateMetadata::default(),
-            projection_fingerprint: None,
-        })
-    }
-
     pub fn validate(&self) -> Result<(), PersonalStateError> {
         if self.kind != PERSONAL_STATE_KIND {
             return Err(PersonalStateError::UnsupportedKind);
         }
-        if !matches!(
-            self.schema_version,
-            PERSONAL_STATE_SCHEMA_VERSION | PERSONAL_STATE_LISTENING_SCHEMA_VERSION
-        ) {
+        if self.schema_version != PERSONAL_STATE_SCHEMA_VERSION {
             return Err(PersonalStateError::UnsupportedSchema(self.schema_version));
         }
-        validate_id("dataset id", &self.dataset_id, 128)?;
-        validate_id("source app version", &self.metadata.source_app_version, 128)?;
-        if self.metadata.credentials_included
-            || self.metadata.filesystem_paths_included
-            || self.metadata.playable_urls_included
-        {
-            return Err(PersonalStateError::InvalidOperation(
-                "portable metadata includes private machine data",
-            ));
-        }
+        validate_id("device id", self.device_id.as_str(), MAX_TRACK_ID_CHARS)?;
         if self.operations.len() > MAX_OPERATIONS {
             return Err(PersonalStateError::TooManyOperations);
         }
-        if self.device_registry.len() > MAX_DEVICES || self.version_vector.0.len() > MAX_DEVICES {
-            return Err(PersonalStateError::TooManyDevices);
-        }
-        validate_version_vector(&self.version_vector)?;
-        for (device_id, device) in &self.device_registry {
-            validate_id("device id", device_id.as_str(), MAX_TRACK_ID_CHARS)?;
-            if device_id != &device.device_id {
-                return Err(PersonalStateError::InvalidOperation(
-                    "device registry key does not match its record",
-                ));
-            }
-            validate_device_record(device, true)?;
-        }
-        if let Some(checkpoint) = &self.compaction_checkpoint {
-            if checkpoint.compaction_generation == 0 {
-                return Err(PersonalStateError::InvalidOperation(
-                    "compaction generation is invalid",
-                ));
-            }
-            validate_id("checkpoint id", &checkpoint.checkpoint_id, 256)?;
-            if checkpoint.coverage.0.len() > MAX_DEVICES
-                || checkpoint.acknowledged_by.len() > MAX_DEVICES
-            {
-                return Err(PersonalStateError::TooManyDevices);
-            }
-            validate_version_vector(&checkpoint.coverage)?;
-            for device_id in &checkpoint.acknowledged_by {
-                validate_id(
-                    "checkpoint device id",
-                    device_id.as_str(),
-                    MAX_TRACK_ID_CHARS,
-                )?;
-            }
-            if let Some(previous_hash) = &checkpoint.previous_checkpoint_hash {
-                validate_id("previous checkpoint hash", previous_hash, 128)?;
-            }
-            if let Some(authorization) = &checkpoint.leader_authorization {
-                if authorization.membership_epoch == 0
-                    || authorization.introducing_checkpoint_sequence < 2
-                {
-                    return Err(PersonalStateError::InvalidOperation(
-                        "compaction authorization sequence is invalid",
-                    ));
-                }
-                validate_id(
-                    "compaction authorization membership head",
-                    &authorization.membership_head_hash,
-                    128,
-                )?;
-                validate_id(
-                    "compaction authorization leader device",
-                    authorization.leader_device_id.as_str(),
-                    MAX_TRACK_ID_CHARS,
-                )?;
-                validate_id(
-                    "compaction authorization checkpoint parent",
-                    &authorization.introducing_checkpoint_parent_hash,
-                    128,
-                )?;
-                validate_id(
-                    "compaction authorization signature",
-                    &authorization.signature,
-                    256,
-                )?;
-            }
-        }
+        validate_version_vector(&self.version_vector, &self.device_id)?;
 
         let mut dots = BTreeMap::<&Dot, &str>::new();
         let mut ids = BTreeMap::<&str, &OperationEnvelope>::new();
         let mut observed = VersionVector::default();
         for envelope in &self.operations {
             validate_id("operation id", &envelope.operation_id, 256)?;
-            validate_id(
-                "operation device id",
-                envelope.stamp.dot.device_id.as_str(),
-                MAX_TRACK_ID_CHARS,
-            )?;
+            if envelope.stamp.dot.device_id != self.device_id {
+                return Err(PersonalStateError::InvalidOperation(
+                    "operation was not written by the local device",
+                ));
+            }
             if envelope.stamp.dot.sequence == 0 {
                 return Err(PersonalStateError::InvalidOperation(
                     "dot sequence must be positive",
                 ));
             }
-            if envelope.stamp.observed.0.len() > MAX_DEVICES {
-                return Err(PersonalStateError::TooManyDevices);
-            }
-            validate_version_vector(&envelope.stamp.observed)?;
+            validate_version_vector(&envelope.stamp.observed, &self.device_id)?;
             if envelope
                 .stamp
                 .observed
@@ -617,15 +403,7 @@ impl PersonalStateV2 {
             {
                 return Err(PersonalStateError::ConflictingOperationId);
             }
-            if self.schema_version == PERSONAL_STATE_SCHEMA_VERSION
-                && matches!(envelope.operation, Operation::Listening { .. })
-            {
-                return Err(PersonalStateError::InvalidOperation(
-                    "listening operations require personal-state schema 3",
-                ));
-            }
             validate_operation(&envelope.operation)?;
-            validate_listening_author(envelope)?;
             observed.observe(&envelope.stamp.dot);
         }
         if observed
@@ -634,14 +412,6 @@ impl PersonalStateV2 {
             .any(|(device, sequence)| self.version_vector.observed(device) < *sequence)
         {
             return Err(PersonalStateError::InvalidVersionVector);
-        }
-        if derive_device_registry(&self.operations)? != self.device_registry {
-            return Err(PersonalStateError::InvalidOperation(
-                "device registry does not match membership operations",
-            ));
-        }
-        if let Some(checkpoint) = &self.compaction_checkpoint {
-            super::compaction::validate_checkpoint(self, checkpoint)?;
         }
         Ok(())
     }
@@ -656,8 +426,7 @@ impl PersonalStateV2 {
         });
         self.operations
             .dedup_by(|left, right| left.operation_id == right.operation_id);
-        // Keep covered history that is no longer present as a raw operation (for example after
-        // compaction), while ensuring every retained operation and causal dependency is covered.
+        // Every retained operation and causal dependency must be covered by the vector.
         for operation in &self.operations {
             self.version_vector.merge(&operation.stamp.observed);
             self.version_vector.observe(&operation.stamp.dot);
@@ -773,199 +542,20 @@ fn validate_operation(operation: &Operation) -> Result<(), PersonalStateError> {
             placeholder.validate()?;
             target.validate()
         }
-        Operation::AddDevice { device } => {
-            if device.revoked {
-                return Err(PersonalStateError::InvalidOperation(
-                    "AddDevice cannot add a revoked device",
-                ));
-            }
-            validate_device_record(device, false)
-        }
-        Operation::RevokeDevice { device_id } => {
-            validate_id("device id", device_id.as_str(), MAX_TRACK_ID_CHARS)
-        }
-        Operation::LegacyBaseline { baseline } => baseline.validate(),
         Operation::Listening { change } => change.validate(),
     }
 }
 
-fn validate_listening_author(envelope: &OperationEnvelope) -> Result<(), PersonalStateError> {
-    let Operation::Listening { change } = &envelope.operation else {
-        return Ok(());
-    };
-    let provenance = match change {
-        crate::listening::ListeningOperation::SetResume { point } => Some(&point.provenance),
-        crate::listening::ListeningOperation::ClearResume { clear } => Some(&clear.provenance),
-        _ => None,
-    };
-    if provenance.is_some_and(|provenance| provenance.device_id != envelope.stamp.dot.device_id) {
-        return Err(PersonalStateError::InvalidOperation(
-            "resume provenance does not match its causal device",
-        ));
-    }
-    Ok(())
-}
-
-pub(crate) fn derive_device_registry(
-    operations: &[OperationEnvelope],
-) -> Result<DeviceRegistry, PersonalStateError> {
-    let mut additions = DeviceRegistry::new();
-    let mut revoked = BTreeSet::new();
-
-    for envelope in operations {
-        match &envelope.operation {
-            Operation::AddDevice { device } => {
-                if device.revoked {
-                    return Err(PersonalStateError::InvalidOperation(
-                        "AddDevice cannot add a revoked device",
-                    ));
-                }
-                validate_device_record(device, false)?;
-                match additions.get_mut(&device.device_id) {
-                    Some(existing) => merge_device_addition(existing, device)?,
-                    None => {
-                        additions.insert(device.device_id.clone(), device.clone());
-                    }
-                }
-            }
-            Operation::RevokeDevice { device_id } => {
-                validate_id("device id", device_id.as_str(), MAX_TRACK_ID_CHARS)?;
-                revoked.insert(device_id.clone());
-            }
-            _ => {}
-        }
-    }
-
-    for device_id in revoked {
-        additions
-            .entry(device_id.clone())
-            .and_modify(|device| device.revoked = true)
-            .or_insert_with(|| DeviceRecord {
-                device_id,
-                name: "Revoked device".to_owned(),
-                revoked: true,
-                public_identity: None,
-            });
-    }
-    if additions.len() > MAX_DEVICES {
-        return Err(PersonalStateError::TooManyDevices);
-    }
-    Ok(additions)
-}
-
-pub(crate) fn refresh_device_registry(
-    state: &mut PersonalStateV2,
+fn validate_version_vector(
+    vector: &VersionVector,
+    device: &DeviceId,
 ) -> Result<(), PersonalStateError> {
-    let derived = derive_device_registry(&state.operations)?;
-    if state.device_registry != derived {
-        state.device_registry = derived;
-        // A prepared ledger uses this as its durable-change marker. Membership-only operations do
-        // not alter the legacy runtime projection, so clearing it is what advances the revision.
-        state.projection_fingerprint = None;
-    }
-    Ok(())
-}
-
-fn merge_device_addition(
-    existing: &mut DeviceRecord,
-    candidate: &DeviceRecord,
-) -> Result<(), PersonalStateError> {
-    match (&existing.public_identity, &candidate.public_identity) {
-        (Some(left), Some(right)) if left != right => {
-            return Err(PersonalStateError::ConflictingDeviceIdentity);
-        }
-        // Attaching the device's public keys is a one-time enrollment transition. Keep the name
-        // from that authenticated record too, rather than retaining a lexical legacy placeholder
-        // that would disagree with the signed membership root.
-        (None, Some(identity)) => {
-            existing.name.clone_from(&candidate.name);
-            existing.public_identity = Some(identity.clone());
-        }
-        (Some(_), None) => {}
-        _ if candidate.name < existing.name => existing.name.clone_from(&candidate.name),
-        _ => {}
-    }
-    Ok(())
-}
-
-fn validate_device_record(
-    device: &DeviceRecord,
-    allow_revoked: bool,
-) -> Result<(), PersonalStateError> {
-    validate_id("device id", device.device_id.as_str(), MAX_TRACK_ID_CHARS)?;
-    validate_text("device name", &device.name)?;
-    if device.revoked && !allow_revoked {
-        return Err(PersonalStateError::InvalidOperation(
-            "AddDevice cannot add a revoked device",
-        ));
-    }
-    if let Some(identity) = &device.public_identity {
-        validate_device_public_identity(identity)?;
-    }
-    Ok(())
-}
-
-fn validate_device_public_identity(
-    identity: &DevicePublicIdentity,
-) -> Result<(), PersonalStateError> {
-    let recipient = identity
-        .age_recipient
-        .parse::<age::x25519::Recipient>()
-        .map_err(|_| PersonalStateError::InvalidOperation("invalid age X25519 recipient"))?;
-    if recipient.to_string() != identity.age_recipient {
-        return Err(PersonalStateError::InvalidOperation(
-            "invalid age X25519 recipient",
-        ));
-    }
-    let encoded_key = identity.ed25519_verifying_key.as_bytes();
-    let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(encoded_key)
-        .map_err(|_| PersonalStateError::InvalidOperation("invalid Ed25519 verifying key"))?;
-    let decoded: [u8; ED25519_VERIFYING_KEY_BYTES] = decoded
-        .try_into()
-        .map_err(|_| PersonalStateError::InvalidOperation("invalid Ed25519 verifying key"))?;
-    if base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(decoded)
-        != identity.ed25519_verifying_key
-    {
-        return Err(PersonalStateError::InvalidOperation(
-            "invalid Ed25519 verifying key",
-        ));
-    }
-    let verifying_key = ed25519_dalek::VerifyingKey::from_bytes(&decoded)
-        .map_err(|_| PersonalStateError::InvalidOperation("invalid Ed25519 verifying key"))?;
-    if verifying_key.to_bytes() != decoded {
-        return Err(PersonalStateError::InvalidOperation(
-            "invalid Ed25519 verifying key",
-        ));
-    }
-    if verifying_key.is_weak() {
-        return Err(PersonalStateError::InvalidOperation(
-            "weak Ed25519 verifying key",
-        ));
-    }
-    Ok(())
-}
-
-fn validate_version_vector(vector: &VersionVector) -> Result<(), PersonalStateError> {
     for (device_id, sequence) in &vector.0 {
-        validate_id(
-            "version-vector device id",
-            device_id.as_str(),
-            MAX_TRACK_ID_CHARS,
-        )?;
-        if *sequence == 0 {
+        if device_id != device || *sequence == 0 {
             return Err(PersonalStateError::InvalidVersionVector);
         }
     }
     Ok(())
-}
-
-pub(crate) fn operation_set(state: &PersonalStateV2) -> HashSet<&str> {
-    state
-        .operations
-        .iter()
-        .map(|operation| operation.operation_id.as_str())
-        .collect()
 }
 
 pub(crate) fn validate_id(

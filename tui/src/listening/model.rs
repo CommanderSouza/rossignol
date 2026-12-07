@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::personal_state::{DeviceId, PersonalStateError, PortableTrack, PortableTrackKey};
+use crate::personal_state::{PersonalStateError, PortableTrack, PortableTrackKey};
 use crate::streaming::TasteSnapshot;
 
 const ID_CHARS_MAX: usize = 256;
@@ -48,7 +48,6 @@ pub struct BookmarkRecord {
 #[serde(deny_unknown_fields)]
 pub struct ResumeProvenance {
     pub playback_session_id: String,
-    pub device_id: DeviceId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,28 +99,12 @@ pub struct DjPreset {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "type", deny_unknown_fields)]
 pub enum ListeningOperation {
-    UpsertBookmark {
-        bookmark: BookmarkRecord,
-    },
-    DeleteBookmark {
-        bookmark_id: BookmarkId,
-    },
-    SetResume {
-        point: ResumePoint,
-    },
-    ClearResume {
-        clear: ResumeClear,
-    },
-    UpsertDjPreset {
-        preset: DjPreset,
-    },
-    DeleteDjPreset {
-        preset_id: DjPresetId,
-    },
-    /// Any operation type this build does not know (for example records written by older
-    /// versions). It is kept in the ledger and has no effect on the projection.
-    #[serde(other)]
-    Ignored,
+    UpsertBookmark { bookmark: BookmarkRecord },
+    DeleteBookmark { bookmark_id: BookmarkId },
+    SetResume { point: ResumePoint },
+    ClearResume { clear: ResumeClear },
+    UpsertDjPreset { preset: DjPreset },
+    DeleteDjPreset { preset_id: DjPresetId },
 }
 
 impl ListeningOperation {
@@ -135,7 +118,6 @@ impl ListeningOperation {
             Self::ClearResume { clear } => clear.validate(),
             Self::UpsertDjPreset { preset } => preset.validate(),
             Self::DeleteDjPreset { preset_id } => validate_id("DJ preset id", preset_id.as_str()),
-            Self::Ignored => Ok(()),
         }
     }
 }
@@ -151,8 +133,7 @@ impl BookmarkRecord {
 
 impl ResumeProvenance {
     pub fn validate(&self) -> Result<(), PersonalStateError> {
-        validate_id("playback session id", &self.playback_session_id)?;
-        validate_id("resume device id", self.device_id.as_str())
+        validate_id("playback session id", &self.playback_session_id)
     }
 }
 

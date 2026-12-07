@@ -154,9 +154,7 @@ impl App {
         if !self.listening_records_enabled() {
             return Vec::new();
         }
-        let Some(provenance) = self.listening_provenance() else {
-            return Vec::new();
-        };
+        let provenance = self.listening_provenance();
         self.commit_listening_change(ListeningOperation::ClearResume {
             clear: ResumeClear { track, provenance },
         })
@@ -192,16 +190,9 @@ impl App {
             && !self.personal_state.listening.has_pending_seek())
         .then(|| ListeningProjection::from_ledger(&self.personal_state.ledger).ok())
         .flatten();
-        let conflicted = projection
-            .as_ref()
-            .and_then(|projection| projection.resumes.get(&track.key))
-            .is_some_and(crate::listening::ResumeState::is_conflicted);
         let resume = projection
             .as_ref()
             .and_then(|projection| projection.automatic_resume(&track.key).cloned());
-        if conflicted && reason == ListeningLoadReason::Deliberate {
-            self.set_status_info("Multiple resume points: open Bookmarks to choose");
-        }
         if let Some(point) = resume {
             self.personal_state
                 .listening
@@ -302,24 +293,25 @@ impl App {
         let change = if !self.listening_records_enabled() {
             None
         } else if pending.reason == ListeningLoadReason::Restart || pending.position_ms == 0 {
-            self.listening_provenance()
-                .map(|provenance| ListeningOperation::ClearResume {
-                    clear: ResumeClear { track, provenance },
-                })
+            Some(ListeningOperation::ClearResume {
+                clear: ResumeClear {
+                    track,
+                    provenance: self.listening_provenance(),
+                },
+            })
         } else if self.config.effective_listening_resume()
             && self
                 .personal_state
                 .listening
                 .resume_position_eligible(pending.position_ms)
         {
-            self.listening_provenance()
-                .map(|provenance| ListeningOperation::SetResume {
-                    point: ResumePoint {
-                        track,
-                        position_ms: pending.position_ms,
-                        provenance,
-                    },
-                })
+            Some(ListeningOperation::SetResume {
+                point: ResumePoint {
+                    track,
+                    position_ms: pending.position_ms,
+                    provenance: self.listening_provenance(),
+                },
+            })
         } else {
             None
         };
@@ -333,23 +325,13 @@ impl App {
         )
     }
 
-    fn listening_provenance(&mut self) -> Option<ResumeProvenance> {
-        match crate::personal_state::listening_device_id(
-            &self.personal_state.ledger,
-            self.personal_state.device_id.as_ref(),
-        ) {
-            Ok(device_id) => Some(ResumeProvenance {
-                playback_session_id: self
-                    .personal_state
-                    .listening
-                    .playback_session_id()
-                    .to_owned(),
-                device_id,
-            }),
-            Err(error) => {
-                self.listening_error(error.to_string());
-                None
-            }
+    fn listening_provenance(&mut self) -> ResumeProvenance {
+        ResumeProvenance {
+            playback_session_id: self
+                .personal_state
+                .listening
+                .playback_session_id()
+                .to_owned(),
         }
     }
 
@@ -400,9 +382,7 @@ impl App {
         for action in actions {
             let change = match action {
                 PlaybackMemoryAction::SaveResume { track, position_ms } => {
-                    let Some(provenance) = self.listening_provenance() else {
-                        continue;
-                    };
+                    let provenance = self.listening_provenance();
                     ListeningOperation::SetResume {
                         point: ResumePoint {
                             track,
@@ -412,9 +392,7 @@ impl App {
                     }
                 }
                 PlaybackMemoryAction::ClearResume { track } => {
-                    let Some(provenance) = self.listening_provenance() else {
-                        continue;
-                    };
+                    let provenance = self.listening_provenance();
                     ListeningOperation::ClearResume {
                         clear: ResumeClear { track, provenance },
                     }

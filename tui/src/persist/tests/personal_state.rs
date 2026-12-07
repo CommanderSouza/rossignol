@@ -12,7 +12,7 @@ fn panic_operation_commits_the_complete_personal_state_transaction() {
             "Artist",
             "3:00",
         ));
-        let state = crate::personal_state::legacy_state(
+        let state = crate::personal_state::state_from_runtime(
             &library,
             &crate::playlists::Playlists::default(),
             &crate::signals::Signals::default(),
@@ -58,7 +58,7 @@ fn actor_emits_a_mutation_only_for_an_ordinary_personal_state_commit() {
             .build()
             .unwrap()
             .block_on(async {
-                let state = crate::personal_state::legacy_state(
+                let state = crate::personal_state::state_from_runtime(
                     &crate::library::Library::default(),
                     &crate::playlists::Playlists::default(),
                     &crate::signals::Signals::default(),

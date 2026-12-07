@@ -176,16 +176,8 @@ impl App {
             return Some(len);
         }
         let fields = st.fields();
-        // `st.sections()` (not `st.tab.sections()`) so the scroll length matches the
-        // visibility-filtered field list in every mode.
-        let sections = st.sections();
-        Some(if sections.is_empty() {
-            fields.len()
-        } else {
-            fields
-                .len()
-                .saturating_add(sections.len())
-                .saturating_add(sections.len().saturating_sub(1))
-        })
+        // One header per section plus a blank row between sections.
+        let sections = crate::settings::sections().len();
+        Some(fields.len() + sections + sections.saturating_sub(1))
     }
 }

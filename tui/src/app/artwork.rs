@@ -362,18 +362,10 @@ impl App {
             }
         }
 
-        // Library tab / Settings tab changes → tab pop.
+        // Library tab changes → tab pop.
         if self.library_ui.tab != self.fx.last_library_tab {
             self.fx.last_library_tab = self.library_ui.tab;
             self.fx.tabbar = Some(self.fx_arm(w::SWITCH_MS));
-        }
-        let settings_tab = self.settings.as_ref().map(|s| s.tab);
-        if settings_tab != self.fx.last_settings_tab {
-            let switched_within = settings_tab.is_some() && self.fx.last_settings_tab.is_some();
-            self.fx.last_settings_tab = settings_tab;
-            if switched_within {
-                self.fx.tabbar = Some(self.fx_arm(w::SWITCH_MS));
-            }
         }
 
         // Any popup/dropdown newly opened → fade-in materialize.

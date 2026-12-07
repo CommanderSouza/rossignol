@@ -461,7 +461,6 @@ fn mouse_help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
         (
             "Settings".to_owned(),
             vec![
-                mouse_row("Tab click", "Switch Settings sections."),
                 mouse_row("Field row", "Click a row or value to focus/activate it."),
                 mouse_row(
                     "Checkbox / arrows",

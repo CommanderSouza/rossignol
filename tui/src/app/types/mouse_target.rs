@@ -102,8 +102,6 @@ pub enum MouseTarget {
     CancelLocalFindRebuild,
     /// The footer mouse-help icon. Mouse-only: no keybinding maps to this overlay.
     MouseHelp,
-    /// A Settings tab header, by index into [`SettingsTab::ALL`].
-    SettingsTab(usize),
     /// A clickable value control on a Settings field row — the checkbox of a toggle or the
     /// `<` / `>` arrow of a Select/Slider. Carries the field-row index and the nudge direction,
     /// so a click is the mouse equivalent of ←/→ on that row.

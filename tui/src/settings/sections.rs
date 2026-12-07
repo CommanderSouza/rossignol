@@ -1,21 +1,47 @@
-//! Section headers for each settings tab, as `(title, field_count)` in field order. The counts
-//! must partition [`super::SettingsTab::fields`]; `SettingsState::sections` adjusts them for
-//! fields hidden by mode.
+//! The Settings page: one scrolling list of titled sections, each with its fields.
 
+use super::Field;
 use crate::eq;
 
-pub(super) fn general_sections() -> Vec<(&'static str, usize)> {
-    vec![("Files & library", 5), ("Behavior", 2), ("Application", 1)]
-}
-
-pub(super) fn playback_sections() -> Vec<(&'static str, usize)> {
+/// The sections in display order. `SettingsState::row` indexes the flattened [`fields`].
+pub fn sections() -> Vec<(&'static str, Vec<Field>)> {
+    let mut playback = vec![
+        Field::Speed,
+        Field::SeekInterval,
+        Field::Gapless,
+        Field::AutoplayStreaming,
+        Field::SkipNonMusic,
+        Field::AudioOutput,
+        Field::EqPreset,
+    ];
+    playback.extend((0..eq::BANDS).map(Field::Band));
+    playback.push(Field::Normalize);
     vec![
-        ("Now Playing", 5),
-        ("Audio output", 1),
-        ("EQ", eq::BANDS + 2),
+        (
+            "General",
+            vec![
+                Field::CookiesFile,
+                Field::DownloadDir,
+                Field::LocalIncludeDownloadDir,
+                Field::LocalMusicRoot,
+                Field::LocalMusicRootRecursive,
+                Field::AutoplayOnStart,
+                Field::EnqueueNext,
+                Field::About,
+            ],
+        ),
+        ("Playback", playback),
+        (
+            "DJAI",
+            vec![Field::AiEnabled, Field::DjAiSignIn, Field::StreamingMode],
+        ),
     ]
 }
 
-pub(super) fn ai_sections() -> Vec<(&'static str, usize)> {
-    vec![("Assistant", 2), ("Curation", 1)]
+/// Every field in display order.
+pub fn fields() -> Vec<Field> {
+    sections()
+        .into_iter()
+        .flat_map(|(_, fields)| fields)
+        .collect()
 }

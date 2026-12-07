@@ -8,7 +8,7 @@ fn focus_current_settings_field(app: &mut App, field: Field) {
         .fields()
         .iter()
         .position(|f| *f == field)
-        .expect("field exists in current settings tab");
+        .expect("field is on the Settings page");
     for _ in 0..row {
         app.update(Msg::Key(key(KeyCode::Down)));
     }
@@ -33,15 +33,11 @@ fn settings_key_opens_and_q_closes_without_quitting() {
 }
 
 #[test]
-fn streaming_mode_cycles_on_the_ai_tab_and_persists() {
+fn streaming_mode_cycles_in_the_djai_section_and_persists() {
     use crate::streaming::StreamingMode;
     let mut app = app_playing(1, 0);
-    app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings (General)
-    for _ in 0..2 {
-        app.update(Msg::Key(key(KeyCode::Tab))); // → DJAI tab (index 2)
-    }
-    assert_eq!(app.settings.as_ref().unwrap().tab, SettingsTab::Ai);
-    // The DJAI tab ends with the streaming fields; StreamingMode is one of them.
+    app.update(Msg::Key(key(KeyCode::Char('o')))); // open settings
+    // DJAI is the last section of the one-page list; walk down to its StreamingMode row.
     focus_current_settings_field(&mut app, Field::StreamingMode);
     app.update(Msg::Key(key(KeyCode::Right))); // Balanced → Discovery
     assert_eq!(
@@ -61,8 +57,8 @@ fn streaming_mode_cycles_on_the_ai_tab_and_persists() {
 #[test]
 fn settings_close_applies_and_persists() {
     let mut app = app_playing(1, 0);
-    app.update(Msg::Key(key(KeyCode::Char('o')))); // open (General)
-    app.update(Msg::Key(key(KeyCode::Tab))); // Playback tab; row 0 = Speed
+    app.update(Msg::Key(key(KeyCode::Char('o')))); // open
+    focus_current_settings_field(&mut app, Field::Speed);
     update_and_admit(&mut app, Msg::Key(key(KeyCode::Right))); // speed 1.0 -> 1.1 (draft)
     assert!(
         (app.playback.speed - 1.0).abs() < 1e-9,
@@ -82,7 +78,7 @@ fn settings_close_applies_and_persists() {
 fn settings_close_persists_live_audio() {
     let mut app = app_playing(1, 0);
     app.update(Msg::Key(key(KeyCode::Char('o')))); // open
-    app.update(Msg::Key(key(KeyCode::Tab))); // Playback; Speed
+    focus_current_settings_field(&mut app, Field::Speed);
     update_and_admit(&mut app, Msg::Key(key(KeyCode::Right))); // draft speed -> 1.1
     let cmds = update_and_admit(&mut app, Msg::Key(key(KeyCode::Esc))); // save+quit
     assert_eq!(app.mode, Mode::Player);

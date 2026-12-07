@@ -432,7 +432,7 @@ fn settings_local_music_root_persists_and_rescans_active_local_deck() {
     app.local_dedicated_mode = true;
     app.open_settings();
 
-    focus_settings_field(&mut app, SettingsTab::General, Field::LocalMusicRoot);
+    focus_settings_field(&mut app, Field::LocalMusicRoot);
     {
         let draft = &mut app.settings.as_mut().unwrap().draft;
         draft.local_music_root = music.display().to_string();

@@ -3,7 +3,6 @@ use super::*;
 fn open_audio_output_picker(app: &mut App) {
     app.open_settings();
     let settings = app.settings.as_mut().expect("settings open");
-    settings.tab = SettingsTab::Playback;
     settings.row = settings
         .fields()
         .iter()

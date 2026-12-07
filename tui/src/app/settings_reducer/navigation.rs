@@ -1,4 +1,4 @@
-//! Settings navigation: the always-honored keys, moving the selection per tab or Sync area,
+//! Settings navigation: the always-honored keys, moving the selection,
 //! scrolling the view past the selection, the mouse wheel, and bringing a scrolled-off cursor
 //! back before an action key acts on it.
 

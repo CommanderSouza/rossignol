@@ -1,9 +1,8 @@
-//! The settings view: a tab bar over a list of editable
+//! The settings view: one scrolling list of titled sections (General, Playback, DJAI) of editable
 //! field rows. State lives in `App.settings`; like the library view, the `ListState`
 //! that highlights the focused row is rebuilt fresh each frame from a `usize` index.
 
 mod footer;
-mod tabs;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -16,7 +15,7 @@ use crate::app::{App, MouseTarget, ScrollSurface};
 use crate::config::{SEEK_SECONDS_MAX, SEEK_SECONDS_MIN, SPEED_MAX, SPEED_MIN};
 use crate::keymap::Action;
 use crate::settings::{BAND_GAIN_MAX, BAND_GAIN_MIN};
-use crate::settings::{Field, FieldKind, SettingsState, SettingsTab};
+use crate::settings::{Field, FieldKind, SettingsState};
 use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 use crate::ui::text::pad_to_width;
@@ -61,17 +60,14 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
             .clamp(1, FOOTER_MAX_ROWS) as u16
     };
     let rows = Layout::vertical([
-        Constraint::Length(1),                                        // tab bar
-        Constraint::Length(1),                                        // spacer
         Constraint::Min(0),                                           // field list
         Constraint::Length(crate::ui::control_box::docked_rows(app)), // docked player bar
         Constraint::Length(footer_rows),                              // help
     ])
     .split(inner);
 
-    render_tabs(frame, app, st, rows[0]);
-    render_fields(frame, app, st, rows[2]);
-    crate::ui::control_box::render_docked(frame, app, rows[3]);
+    render_fields(frame, app, st, rows[0]);
+    crate::ui::control_box::render_docked(frame, app, rows[1]);
 
     // The list was drawn above, so the overflow check reads this frame's numbers.
     let overflowing = app
@@ -90,16 +86,16 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     // With the docked control box on screen its title row already shows the same status, so
     // the footer keeps the keybinding hint instead of doubling the message.
     if crate::ui::status_band_active(app) {
-        crate::ui::render_status_band(frame, app, rows[4]);
+        crate::ui::render_status_band(frame, app, rows[2]);
     } else {
         frame.render_widget(
             Paragraph::new(footer).style(theme::style(R::TextMuted)),
-            rows[4],
+            rows[2],
         );
     }
     // Settings rolls its own footer (no `render_help_button`), so the docked-bar collapse
     // toggle rides the row's right edge here — same target and glyphs as the shared footer.
-    if rows[4].width >= 2 {
+    if rows[2].width >= 2 {
         let glyph = match (app.config.control_box_collapsed(), false) {
             (false, false) => "▼",
             (true, false) => "▲",
@@ -107,8 +103,8 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
             (true, true) => "^",
         };
         let rect = Rect {
-            x: rows[4].right().saturating_sub(2),
-            y: rows[4].y,
+            x: rows[2].right().saturating_sub(2),
+            y: rows[2].y,
             width: 2,
             height: 1,
         };
@@ -120,18 +116,15 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     }
 }
 
-fn render_tabs(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
-    tabs::render(frame, app, st, area);
-}
-
 /// The list's selection marker. `HighlightSpacing::Always` reserves its width on *every* row
 /// (selected or not), so control hit-rects can assume a fixed content x-offset.
 const HL_SYMBOL: &str = "▶ ";
 
-/// Width of the label column: the widest label in the tab, floored at 20, plus a 2-cell gutter. Defined once so `field_row` and the click-target math
-/// agree on where each value column begins.
-fn other_label_width(tab: SettingsTab) -> usize {
-    tab.fields()
+/// Width of the label column: the widest label on the page, floored at 20, plus a 2-cell
+/// gutter. Defined once so `field_row` and the click-target math agree on where each value
+/// column begins.
+fn other_label_width() -> usize {
+    crate::settings::fields()
         .iter()
         .map(|f| UnicodeWidthStr::width(f.label().as_str()))
         .max()
@@ -199,64 +192,43 @@ fn field_value_text(
 
 fn render_fields(frame: &mut Frame, app: &App, st: &SettingsState, area: Rect) {
     let fields = st.fields();
-    // Must use `st.sections()` (not `st.tab.sections()`): it applies the same visibility
-    // filter as `st.fields()`, so the per-section counts stay a valid partition and the
-    // `fields[i]` walk below never runs past the end.
-    let sections = st.sections();
     let focused_field = st.row.min(fields.len().saturating_sub(1));
     let value_width = (area.width as usize)
-        .saturating_sub(UnicodeWidthStr::width(HL_SYMBOL) + other_label_width(st.tab));
+        .saturating_sub(UnicodeWidthStr::width(HL_SYMBOL) + other_label_width());
 
     // Build fields plus unselectable section headers/spacers and retain their index mapping.
     let mut items: Vec<ListItem> = Vec::new();
     let mut display_to_field: Vec<Option<usize>> = Vec::new();
     let mut selected = 0usize;
-
-    if sections.is_empty() {
-        for (i, &field) in fields.iter().enumerate() {
+    let mut i = 0usize;
+    for (si, (title, section_fields)) in crate::settings::sections().into_iter().enumerate() {
+        if si > 0 {
+            items.push(ListItem::new(Line::from("")));
+            display_to_field.push(None);
+        }
+        // The header runs a light rule to the right edge so each group reads as its own
+        // block. The list reserves the marker gutter on this row too.
+        let rule_width = (area.width as usize)
+            .saturating_sub(UnicodeWidthStr::width(HL_SYMBOL))
+            .saturating_sub(UnicodeWidthStr::width(title) + 1);
+        items.push(ListItem::new(Line::from(vec![
+            Span::styled(
+                title.to_owned(),
+                theme::style(R::SettingsGroup).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!(" {}", "─".repeat(rule_width)),
+                theme::style(R::BorderMuted),
+            ),
+        ])));
+        display_to_field.push(None);
+        for field in section_fields {
             if i == focused_field {
                 selected = items.len();
             }
             items.push(field_row(app, st, field, i == focused_field, value_width));
             display_to_field.push(Some(i));
-        }
-    } else {
-        let mut i = 0usize;
-        for (si, (title, count)) in sections.iter().enumerate() {
-            if si > 0 {
-                items.push(ListItem::new(Line::from("")));
-                display_to_field.push(None);
-            }
-            // The header runs a light rule to the right edge so each group reads as its own
-            // block. The list reserves the marker gutter on this row too.
-            let rule_width = (area.width as usize)
-                .saturating_sub(UnicodeWidthStr::width(HL_SYMBOL))
-                .saturating_sub(UnicodeWidthStr::width(*title) + 1);
-            items.push(ListItem::new(Line::from(vec![
-                Span::styled(
-                    (*title).to_owned(),
-                    theme::style(R::SettingsGroup).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(
-                    format!(" {}", "─".repeat(rule_width)),
-                    theme::style(R::BorderMuted),
-                ),
-            ])));
-            display_to_field.push(None);
-            for _ in 0..*count {
-                if i == focused_field {
-                    selected = items.len();
-                }
-                items.push(field_row(
-                    app,
-                    st,
-                    fields[i],
-                    i == focused_field,
-                    value_width,
-                ));
-                display_to_field.push(Some(i));
-                i += 1;
-            }
+            i += 1;
         }
     }
 
@@ -377,7 +349,7 @@ fn register_field_controls(
     let fields = st.fields();
     let focused_field = st.row.min(fields.len().saturating_sub(1));
     let gutter = buttons::text_width(HL_SYMBOL);
-    let other_lw = other_label_width(st.tab) as u16;
+    let other_lw = other_label_width() as u16;
     let right = area.right();
 
     // Register a clamped 1-row rect, skipping anything that starts past the visible width.
@@ -437,10 +409,10 @@ fn field_row<'a>(
     focused: bool,
     value_width: usize,
 ) -> ListItem<'a> {
-    // Pad every label in this tab to the widest one (+ a 2-space gutter, min 20) so the value
+    // Pad every label on the page to the widest one (+ a 2-space gutter, min 20) so the value
     // column lines up regardless of label length. The value text itself is produced by the
     // shared `field_value_text`, so the click-target math stays in lockstep with the glyphs.
-    let label = pad_to_width(&field.label(), other_label_width(st.tab));
+    let label = pad_to_width(&field.label(), other_label_width());
     // An unset text field shows its default or "(none)" as a placeholder, muted so it does not
     // read as a value the user typed. Buttons take an action color; the resets that wipe
     // settings are red.

@@ -1,4 +1,4 @@
-//! The Settings footer: which key hints the current tab or field shows, and how they fit a
+//! The Settings footer: which key hints the page or field shows, and how they fit a
 //! terminal of any width (dropping the least important first, then wrapping onto a second row).
 
 use unicode_width::UnicodeWidthStr;
@@ -7,7 +7,7 @@ use crate::app::App;
 use crate::keymap::{Action, KeyContext};
 use crate::settings::SettingsState;
 
-/// One footer hint. Essential hints (how to open or edit the focused item, switch area or tab,
+/// One footer hint. Essential hints (how to open or edit the focused item
 /// and leave) are never dropped. On a terminal too narrow for all of them the plain arrow hints
 /// go first, then the secondary ones (page scroll, ←/→ change); the `?` key list names them all.
 pub(super) struct Hint {
@@ -43,7 +43,6 @@ pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> 
             true,
         )
     };
-    let switch_tab = || hint(format!("{} {}", k(Action::FocusNext), "switch tab"), true);
     // The page keys scroll the view without moving the selection, which is how detail and
     // Sync text past the edge are read.
     let page_keys = format!("{}/{}", k(Action::PageUp), k(Action::PageDown));
@@ -81,7 +80,6 @@ pub(super) fn footer_hints(app: &App, st: &SettingsState, overflowing: bool) -> 
                 priority: Priority::Secondary,
             },
             hint(format!("{} {}", k(Action::Confirm), "edit/toggle"), true),
-            switch_tab(),
             save_quit(),
         ]);
         hints

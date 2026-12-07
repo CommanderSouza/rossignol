@@ -116,7 +116,6 @@ impl App {
             ai_enabled: self.config.effective_ai_enabled(),
         };
         self.settings = Some(Box::new(SettingsState {
-            tab: SettingsTab::General,
             row: 0,
             draft,
             editing_text: false,
@@ -157,8 +156,6 @@ impl App {
         }
         match action {
             Some(Action::SettingsCancel | Action::Back) => self.close_settings(),
-            Some(Action::FocusNext) => self.settings_switch_tab(true),
-            Some(Action::FocusPrev) => self.settings_switch_tab(false),
             Some(Action::MoveUp) => {
                 self.settings_move_row(-1);
                 Vec::new()
@@ -172,13 +169,6 @@ impl App {
             Some(Action::Confirm) => self.settings_activate(),
             _ => Vec::new(),
         }
-    }
-
-    pub(in crate::app) fn settings_switch_tab(&mut self, forward: bool) -> Vec<Cmd> {
-        let Some(tab) = self.settings.as_ref().map(|st| st.tab.stepped(forward)) else {
-            return Vec::new();
-        };
-        self.settings_select_tab(tab.index())
     }
 
     /// Change the focused field's value with ←/→. Audio fields apply to mpv immediately.

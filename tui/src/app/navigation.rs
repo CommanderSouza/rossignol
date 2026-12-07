@@ -242,21 +242,6 @@ impl App {
         Vec::new()
     }
 
-    /// Select a Settings tab by index into [`SettingsTab::ALL`] (from a tab click).
-    pub(in crate::app) fn settings_select_tab(&mut self, index: usize) -> Vec<Cmd> {
-        if let Some(st) = self.settings.as_mut()
-            && let Some(&tab) = SettingsTab::ALL.get(index)
-        {
-            st.tab = tab;
-            st.row = 0;
-            st.editing_text = false;
-            // The new tab has a different row set; drop the old offset so it starts at the top.
-            self.bridges.reset_settings_scroll();
-            self.dirty = true;
-        }
-        Vec::new()
-    }
-
     /// Move the field cursor to `row` before a mouse-driven change/activate, so the shared
     /// keyboard handlers (`settings_change`/`settings_activate`) act on the clicked row.
     pub(in crate::app) fn settings_focus_row(&mut self, row: usize) {

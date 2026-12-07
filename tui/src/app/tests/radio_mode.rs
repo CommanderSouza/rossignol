@@ -4,8 +4,7 @@ use super::*;
 fn settings_enqueue_next_toggle_persists_on_close() {
     let mut app = App::new(100);
     app.open_settings();
-    let row = SettingsTab::General
-        .fields()
+    let row = crate::settings::fields()
         .iter()
         .position(|f| *f == Field::EnqueueNext)
         .expect("enqueue-next setting");

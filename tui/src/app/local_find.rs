@@ -1012,7 +1012,6 @@ impl App {
             LOCAL_FIND_ADD_FOLDER => {
                 self.open_settings();
                 if let Some(settings) = self.settings.as_mut() {
-                    settings.tab = SettingsTab::General;
                     settings.row = settings
                         .fields()
                         .iter()

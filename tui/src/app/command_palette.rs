@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::listening::{BookmarkRecord, DjPreset, ListeningProjection};
-use crate::settings::{Field, SettingsTab};
+use crate::settings::Field;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteCategory {
@@ -53,7 +53,7 @@ pub(crate) enum PaletteTarget {
     Bookmark(BookmarkRecord),
     DjPreset(DjPreset),
     Playlist { id: String },
-    Setting { tab: SettingsTab, field: Field },
+    Setting(Field),
     GlobalAction(Action),
     PlayerAction(Action),
     ContextAction { ctx: KeyContext, action: Action },
@@ -368,8 +368,8 @@ impl App {
             }
             PaletteTarget::DjPreset(preset) => self.apply_dj_preset(preset),
             PaletteTarget::Playlist { id } => self.jump_to_playlist(id),
-            PaletteTarget::Setting { tab, field } => {
-                self.open_settings_at(tab, field);
+            PaletteTarget::Setting(field) => {
+                self.open_settings_at(field);
                 Vec::new()
             }
             PaletteTarget::GlobalAction(action) => self.execute_global_palette_action(action),
@@ -395,13 +395,12 @@ impl App {
         Vec::new()
     }
 
-    fn open_settings_at(&mut self, tab: SettingsTab, field: Field) {
+    fn open_settings_at(&mut self, field: Field) {
         self.open_settings();
-        if let Some(st) = self.settings.as_deref_mut() {
-            st.tab = tab;
-            if let Some(row) = st.fields().iter().position(|f| *f == field) {
-                st.row = row;
-            }
+        if let Some(st) = self.settings.as_deref_mut()
+            && let Some(row) = st.fields().iter().position(|f| *f == field)
+        {
+            st.row = row;
         }
         self.bridges.reset_settings_scroll();
         self.dirty = true;
@@ -667,32 +666,31 @@ impl App {
             });
         }
 
-        // 5. Settings fields (jump directly to tab + row).
-        for tab in SettingsTab::ALL {
-            for field in tab.fields() {
+        // 5. Settings fields (jump directly to the row).
+        for (section, fields) in crate::settings::sections() {
+            for field in fields {
                 // The EQ bands have dedicated preset entries.
                 if matches!(field, Field::Band(_)) {
                     continue;
                 }
                 let label = field.label();
-                let tab_label = tab.label();
                 let search_text = format!(
                     "{} {} {}",
                     label,
-                    tab_label,
+                    section,
                     PaletteCategory::Setting.search_aliases()
                 )
                 .to_lowercase();
                 entries.push(PaletteEntry {
                     category: PaletteCategory::Setting,
                     title: label,
-                    subtitle: Some(tab_label.to_owned()),
+                    subtitle: Some(section.to_owned()),
                     shortcut: None,
                     enabled: true,
                     disabled_reason: None,
                     priority: 6,
                     search_text,
-                    target: PaletteTarget::Setting { tab, field },
+                    target: PaletteTarget::Setting(field),
                 });
             }
         }

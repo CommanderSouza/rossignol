@@ -172,7 +172,6 @@ pub struct FxState {
     /// bridge to run one-shot mini-entry hygiene; see `App::sync_ui_tier`).
     pub(in crate::app) last_ui_tier: crate::ui::layout::UiTier,
     pub(in crate::app) last_library_tab: LibraryTab,
-    pub(in crate::app) last_settings_tab: Option<SettingsTab>,
     /// Overlay-open bitmask (the art overlay mask's popup bits plus the two it doesn't
     /// track); a bit turning on means "a popup just opened".
     pub(in crate::app) last_popup_mask: u32,
@@ -204,7 +203,6 @@ impl FxState {
             last_mode: Mode::Player,
             last_ui_tier: crate::ui::layout::UiTier::default(),
             last_library_tab: LibraryTab::default(),
-            last_settings_tab: None,
             last_popup_mask: 0,
             last_lyric_index: None,
             last_paused: false,

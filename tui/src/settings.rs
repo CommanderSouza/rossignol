@@ -1,4 +1,4 @@
-//! Settings-screen state: tabs, editable fields, and a draft the user commits on close.
+//! Settings-screen state: sections, editable fields, and a draft the user commits on close.
 //!
 //! The screen edits a [`SettingsDraft`] — a snapshot of the persisted [`Config`] plus the
 //! live audio state — without touching `App`'s committed state until the screen closes.
@@ -24,96 +24,15 @@ mod field_help;
 mod field_meta;
 mod sections;
 pub use actions::FieldKind;
-use sections::{ai_sections, general_sections, playback_sections};
+pub use sections::{fields, sections};
 
 /// Per-band gain keyboard step (dB) for the EQ sliders. The gain limits and the clamp
 /// live in [`crate::eq`] (re-exported below) so band semantics have a single home.
 pub const BAND_GAIN_STEP: f64 = 1.0;
 /// Playback-speed step for the settings slider (←/→).
 pub const SPEED_STEP: f64 = 0.1;
-/// Seek-step slider step (seconds) for the Playback tab (←/→).
+/// Seek-step slider step (seconds) for the Playback section (←/→).
 pub const SEEK_SECONDS_STEP: f64 = 1.0;
-
-/// The settings tabs, in display order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsTab {
-    General,
-    /// Playback controls + the EQ, shown as two sub-categories (see [`Self::sections`]).
-    Playback,
-    Ai,
-}
-
-impl SettingsTab {
-    pub const ALL: [SettingsTab; 3] =
-        [SettingsTab::General, SettingsTab::Playback, SettingsTab::Ai];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            SettingsTab::General => "General",
-            SettingsTab::Playback => "Playback",
-            SettingsTab::Ai => "DJAI",
-        }
-    }
-
-    pub fn index(self) -> usize {
-        Self::ALL.iter().position(|&t| t == self).unwrap_or(0)
-    }
-
-    /// The next/previous tab (wraps), for Tab / BackTab.
-    pub fn stepped(self, forward: bool) -> Self {
-        let n = Self::ALL.len();
-        let i = self.index();
-        let j = if forward {
-            (i + 1) % n
-        } else {
-            (i + n - 1) % n
-        };
-        Self::ALL[j]
-    }
-
-    /// The ordered fields shown under this tab. Merged tabs concatenate their sub-categories'
-    /// fields in display order; [`Self::sections`] supplies the headers drawn between them.
-    pub fn fields(self) -> Vec<Field> {
-        match self {
-            SettingsTab::General => vec![
-                Field::CookiesFile,
-                Field::DownloadDir,
-                Field::LocalIncludeDownloadDir,
-                Field::LocalMusicRoot,
-                Field::LocalMusicRootRecursive,
-                Field::AutoplayOnStart,
-                Field::EnqueueNext,
-                Field::About,
-            ],
-            // "Now Playing" controls then the EQ (preset + ten bands + normalize).
-            SettingsTab::Playback => {
-                let mut f = vec![
-                    Field::Speed,
-                    Field::SeekInterval,
-                    Field::Gapless,
-                    Field::AutoplayStreaming,
-                    Field::SkipNonMusic,
-                ];
-                f.extend([Field::AudioOutput, Field::EqPreset]);
-                f.extend((0..eq::BANDS).map(Field::Band));
-                f.push(Field::Normalize);
-                f
-            }
-            SettingsTab::Ai => vec![Field::AiEnabled, Field::DjAiSignIn, Field::StreamingMode],
-        }
-    }
-
-    /// Sub-category headers for tabs that group their fields, each as `(title, field_count)`
-    /// in field order; the counts partition [`Self::fields`] exactly. An empty result means the
-    /// tab renders as a flat list with no headers.
-    pub fn sections(self) -> Vec<(&'static str, usize)> {
-        match self {
-            SettingsTab::General => general_sections(),
-            SettingsTab::Playback => playback_sections(),
-            SettingsTab::Ai => ai_sections(),
-        }
-    }
-}
 
 /// One editable setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,7 +189,6 @@ fn display_path(path: &Path) -> String {
 /// The whole settings-screen state, boxed in `App` so it costs nothing when closed.
 #[derive(Clone)]
 pub struct SettingsState {
-    pub tab: SettingsTab,
     pub row: usize,
     pub draft: SettingsDraft,
     /// Whether the focused text field is in character-entry mode.
@@ -280,17 +198,9 @@ pub struct SettingsState {
 }
 
 impl SettingsState {
-    /// The current tab's fields after applying draft/mode-dependent visibility rules.
+    /// Every field in display order; see [`sections`].
     pub fn fields(&self) -> Vec<Field> {
-        self.tab.fields()
-    }
-
-    /// Section headers whose counts partition [`Self::fields`] exactly, after applying the
-    /// same visibility rules. `render_fields` and the mouse scroll-length math walk these in
-    /// lockstep with `fields()`, so both MUST go through this (not `self.tab.sections()`) — a
-    /// hidden field otherwise desyncs the counts and `fields[i]` panics.
-    pub fn sections(&self) -> Vec<(&'static str, usize)> {
-        self.tab.sections()
+        fields()
     }
 
     /// The field the cursor is on. `saturating_sub` matches the view's row clamp; `get`

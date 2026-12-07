@@ -34,7 +34,7 @@ use crate::player::PlayerCmd;
 use crate::playlists::Playlists;
 use crate::queue::Queue;
 use crate::search_source::{SearchConfig, SearchSource};
-use crate::settings::{self, Field, FieldKind, SettingsDraft, SettingsState, SettingsTab};
+use crate::settings::{self, Field, FieldKind, SettingsDraft, SettingsState};
 use crate::signals::{self, Signals};
 use crate::station::StationStore;
 use crate::streaming::{self, CandidateSource, Cooc, StationState, StreamingMode};

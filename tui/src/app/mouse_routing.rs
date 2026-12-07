@@ -534,10 +534,6 @@ impl App {
                 self.dirty = true;
                 Vec::new()
             }
-            MouseTarget::SettingsTab(i) if self.mode == Mode::Settings => {
-                self.settings_select_tab(i)
-            }
-            MouseTarget::SettingsTab(_) => Vec::new(),
             MouseTarget::SettingsChange { row, delta } if self.mode == Mode::Settings => {
                 self.settings_focus_row(row);
                 self.settings_change(delta)

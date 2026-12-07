@@ -254,17 +254,16 @@ pub(super) fn save_config(cmds: &[Cmd]) -> Option<&Config> {
     })
 }
 
-pub(super) fn focus_settings_field(app: &mut App, tab: SettingsTab, field: Field) {
+pub(super) fn focus_settings_field(app: &mut App, field: Field) {
     if app.settings.is_none() {
         app.open_settings();
     }
     let st = app.settings.as_mut().expect("settings open");
-    st.tab = tab;
     st.row = st
         .fields()
         .iter()
         .position(|f| *f == field)
-        .unwrap_or_else(|| panic!("{field:?} is visible on {tab:?}"));
+        .unwrap_or_else(|| panic!("{field:?} is on the Settings page"));
     st.editing_text = false;
     assert_eq!(st.current_field(), Some(field));
 }

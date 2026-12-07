@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::app::{App, Msg, ScrollSurface};
 use std::time::{Duration, Instant};

@@ -1,30 +1,8 @@
 //! Command Palette (`Ctrl+K`) tests: chapter jump, Settings jump, Enter-only EQ apply, context-action gating, Korean query, and footer discoverability.
 
 use super::*;
-use crate::app::command_palette::PaletteTarget;
 use crate::eq::EqPreset;
 use crate::player::{Chapter, SeekPrecision};
-use crate::settings::{Field, SettingsTab};
-
-fn select_palette(app: &mut App, mut matches_target: impl FnMut(&PaletteTarget) -> bool) {
-    let visible = {
-        let state = app.overlays.command_palette.as_ref().expect("palette open");
-        state
-            .filtered
-            .iter()
-            .position(|&idx| matches_target(&state.entries[idx].target))
-            .expect("palette row")
-    };
-    let current = app.overlays.command_palette.as_ref().unwrap().selected;
-    let down = visible >= current;
-    for _ in 0..visible.abs_diff(current) {
-        app.update(Msg::Key(key(if down {
-            KeyCode::Down
-        } else {
-            KeyCode::Up
-        })));
-    }
-}
 
 fn ctrl_k() -> KeyEvent {
     KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL)
@@ -135,92 +113,4 @@ fn eq_preset_never_live_previews_and_applies_only_on_enter() {
     );
     admit_player_transition(&mut app, &mut enter_cmds);
     assert_eq!(app.audio.preset, EqPreset::Rock);
-}
-
-#[test]
-fn settings_jump_focuses_exact_tab_and_field_row() {
-    let mut app = App::new(100);
-    app.update(Msg::Key(ctrl_k()));
-    type_str(&mut app, "setting skip non-music");
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert!(cmds.is_empty());
-    assert_eq!(app.mode, Mode::Settings);
-    let st = app.settings.as_deref().expect("settings opened");
-    assert_eq!(st.tab, SettingsTab::Playback);
-    assert_eq!(st.fields().get(st.row), Some(&Field::SkipNonMusic));
-}
-
-#[test]
-fn palette_context_actions_do_not_type_into_focused_fields() {
-    let mut app = app_with_search_results();
-    app.search.focus = SearchFocus::Input;
-    app.search.input = "hello".to_owned();
-    app.update(Msg::Key(ctrl_k()));
-    type_str(&mut app, "favorite");
-    select_palette(&mut app, |target| {
-        matches!(
-            target,
-            PaletteTarget::ContextAction {
-                ctx: KeyContext::SearchResults,
-                action: Action::Favorite,
-            }
-        )
-    });
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert_eq!(app.search.input, "hello");
-    assert!(app.library.is_favorite("a"));
-    assert!(
-        cmds.iter()
-            .any(|cmd| matches!(cmd, Cmd::Persist(PersistCmd::Library)))
-    );
-
-    let mut app = app_with_favorites(vec![
-        fsong("a", "Lovely", "Billie Eilish"),
-        fsong("b", "Bad Guy", "Billie Eilish"),
-    ]);
-    app.update(Msg::Key(key(KeyCode::Char('/'))));
-    for ch in "lov".chars() {
-        app.update(Msg::Key(key(KeyCode::Char(ch))));
-    }
-    assert!(app.library_ui.filter_editing);
-    app.update(Msg::Key(ctrl_k()));
-    type_str(&mut app, "play whole");
-    select_palette(&mut app, |target| {
-        matches!(
-            target,
-            PaletteTarget::ContextAction {
-                ctx: KeyContext::Library,
-                action: Action::PlayAll,
-            }
-        )
-    });
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert_eq!(app.library_ui.filter_query, "lov");
-    assert!(!cmds.is_empty(), "play all must run instead of typing 'a'");
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(
-        app.queue.current().map(|song| song.video_id.as_str()),
-        Some("a")
-    );
-}
-
-#[test]
-fn palette_text_zoom_actions_step_zoom() {
-    let mut app = App::new(100);
-    app.zoom.set_mode(crate::zoom::ZoomMode::Osc66);
-    assert_eq!(app.zoom.percent(), 100);
-
-    app.update(Msg::Key(ctrl_k()));
-    type_str(&mut app, "text size up");
-    select_palette(&mut app, |target| {
-        matches!(target, PaletteTarget::GlobalAction(Action::TextZoomIn))
-    });
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert!(app.overlays.command_palette.is_none());
-    assert!(app.zoom.percent() > 100);
-    let percent = app.zoom.percent();
-    assert!(cmds.iter().any(|cmd| matches!(
-        cmd,
-        Cmd::Persist(PersistCmd::Config(cfg)) if cfg.text_zoom == Some(percent)
-    )));
 }

@@ -1,4 +1,3 @@
-
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::generated;

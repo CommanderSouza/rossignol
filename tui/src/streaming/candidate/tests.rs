@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn song(id: &str, title: &str, artist: &str, dur: &str) -> Song {

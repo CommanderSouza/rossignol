@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn row(label: &str, selectable: bool) -> AudioOutputRow {

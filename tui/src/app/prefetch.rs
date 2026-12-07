@@ -70,11 +70,6 @@ impl PrefetchCache {
     }
 
     #[cfg(test)]
-    pub(in crate::app) fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    #[cfg(test)]
     pub(in crate::app) fn insert_at(
         &mut self,
         video_id: String,

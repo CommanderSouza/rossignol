@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn snapshot(diagnostics: &ProductionDiagnostics) -> Snapshot {

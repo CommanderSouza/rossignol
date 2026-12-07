@@ -1,4 +1,3 @@
-
 use super::*;
 use rossignol::cli_capability::CliPersistenceCapability;
 

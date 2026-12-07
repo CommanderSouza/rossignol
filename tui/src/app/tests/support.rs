@@ -243,13 +243,6 @@ pub(super) fn resolve_track_cmd(cmds: &[Cmd]) -> Option<(u64, &str)> {
     })
 }
 
-pub(super) fn ask_ai_prompt(cmds: &[Cmd]) -> Option<&str> {
-    cmds.iter().find_map(|c| match c {
-        Cmd::AskAi { prompt, .. } => Some(prompt.as_str()),
-        _ => None,
-    })
-}
-
 pub(super) fn resolve_cmd_id(cmds: &[Cmd]) -> Option<&str> {
     cmds.iter().find_map(|c| match c {
         Cmd::Resolve { video_id, .. } | Cmd::ResolveForSelfHeal { video_id, .. } => {
@@ -308,13 +301,6 @@ pub(super) fn streaming_fallback(cmds: &[Cmd]) -> Option<(&str, &str, &[String])
             seed_video_id.as_str(),
             exclude_ids.as_slice(),
         )),
-        _ => None,
-    })
-}
-
-pub(super) fn streaming_fallback_request_id(cmds: &[Cmd]) -> Option<u64> {
-    cmds.iter().find_map(|cmd| match cmd {
-        Cmd::StreamingFallback { request_id, .. } => Some(*request_id),
         _ => None,
     })
 }
@@ -455,112 +441,6 @@ pub(super) fn resolve_cmd<'a>(cmds: &'a [Cmd], id: &str) -> Option<&'a str> {
     })
 }
 
-pub(super) fn rendered_help_cluster(app: &App, width: u16, height: u16) -> Rect {
-    let backend = TestBackend::new(width, height);
-    let mut terminal = Terminal::new(backend).unwrap();
-    terminal.draw(|f| crate::ui::render(f, app)).unwrap();
-
-    let buttons = app.hits.regions();
-    let key = buttons
-        .iter()
-        .find(|b| b.target == MouseTarget::Global(Action::ToggleHelp))
-        .map(|b| b.rect)
-        .expect("rendered key help button");
-    let mouse = buttons
-        .iter()
-        .find(|b| b.target == MouseTarget::MouseHelp)
-        .map(|b| b.rect)
-        .expect("rendered mouse help button");
-    // The footer may carry the docked-bar ▼/▲ toggle right of the mouse hint — the
-    // centering contract covers the whole rendered cluster.
-    let collapse = buttons
-        .iter()
-        .find(|b| b.target == MouseTarget::Global(Action::ToggleControlBox))
-        .map(|b| b.rect);
-    let left = key.left().min(mouse.left());
-    let top = key.top().min(mouse.top());
-    let mut right = key.right().max(mouse.right());
-    let mut bottom = key.bottom().max(mouse.bottom());
-    if let Some(c) = collapse {
-        right = right.max(c.right());
-        bottom = bottom.max(c.bottom());
-    }
-    if let Some(records) = buttons
-        .iter()
-        .find(|button| button.target == MouseTarget::Global(Action::OpenBookmarks))
-    {
-        right = right.max(records.rect.right());
-        bottom = bottom.max(records.rect.bottom());
-    }
-    if let Some(palette) = buttons
-        .iter()
-        .find(|button| button.target == MouseTarget::Global(Action::OpenCommandPalette))
-    {
-        right = right.max(palette.rect.right());
-        bottom = bottom.max(palette.rect.bottom());
-    }
-    Rect {
-        x: left,
-        y: top,
-        width: right.saturating_sub(left),
-        height: bottom.saturating_sub(top),
-    }
-}
-
-pub(super) fn assert_centered_in(rect: Rect, container: Rect) {
-    let left = rect.x.saturating_sub(container.x);
-    let right = container
-        .x
-        .saturating_add(container.width)
-        .saturating_sub(rect.x.saturating_add(rect.width));
-    assert_eq!(
-        left, right,
-        "help button should be centered in {container:?}"
-    );
-}
-
-pub(super) fn configure_test_art_picker(
-    app: &mut App,
-    protocol: ratatui_image::picker::ProtocolType,
-) {
-    let mut picker = ratatui_image::picker::Picker::halfblocks();
-    picker.set_protocol_type(protocol);
-    app.art.picker = Some(picker);
-    let (tx, _rx) = tokio::sync::mpsc::channel(8);
-    app.set_art_resize_tx(tx);
-}
-
-pub(super) fn make_test_art_active(app: &mut App, protocol: ratatui_image::picker::ProtocolType) {
-    configure_test_art_picker(app, protocol);
-    let video_id = app.queue.current().unwrap().video_id.clone();
-    app.set_artwork(video_id, Some(image::DynamicImage::new_rgba8(32, 32)));
-    app.art.overlay_mask = app.art_overlay_mask();
-    app.art.force_clear_next_frame = false;
-    app.art.overlay_refresh_clear_frames = 0;
-    app.dirty = false;
-}
-
-pub(super) fn assert_art_refresh_clear_burst(app: &mut App, context: &str) {
-    for frame in 1..=3 {
-        assert!(
-            app.clear_before_draw_pending(),
-            "{context}: pending flag should keep redraw loop awake before frame {frame}"
-        );
-        assert!(
-            app.take_clear_before_draw(),
-            "{context}: expected reinforced clear frame {frame}"
-        );
-    }
-    assert!(
-        !app.clear_before_draw_pending(),
-        "{context}: pending flag should drop after the burst"
-    );
-    assert!(
-        !app.take_clear_before_draw(),
-        "{context}: reinforced clear burst should be short"
-    );
-}
-
 pub(super) fn render_app(app: &App) {
     let backend = TestBackend::new(80, 24);
     let mut terminal = Terminal::new(backend).unwrap();
@@ -572,106 +452,6 @@ pub(super) fn render_app_buffer(app: &App, width: u16, height: u16) -> ratatui::
     let mut terminal = Terminal::new(backend).unwrap();
     terminal.draw(|f| crate::ui::render(f, app)).unwrap();
     terminal.backend().buffer().clone()
-}
-
-pub(super) fn buffer_contains(buf: &ratatui::buffer::Buffer, needle: &str) -> bool {
-    (0..buf.area.height).any(|y| buffer_row(buf, y).contains(needle))
-}
-
-pub(super) fn assert_opaque_rect(buffer: &ratatui::buffer::Buffer, rect: ratatui::layout::Rect) {
-    for y in rect.top()..rect.bottom() {
-        for x in rect.left()..rect.right() {
-            let cell = buffer.cell((x, y)).expect("cell is inside the buffer");
-            assert_ne!(
-                cell.bg,
-                ratatui::style::Color::Reset,
-                "popup cell at ({x},{y}) kept the default background"
-            );
-        }
-    }
-}
-
-pub(super) fn dropdown_popup_rect(
-    app: &App,
-    mut is_row: impl FnMut(MouseTarget) -> bool,
-) -> ratatui::layout::Rect {
-    let rects: Vec<_> = app
-        .hits
-        .regions()
-        .iter()
-        .filter_map(|b| is_row(b.target.clone()).then_some(b.rect))
-        .collect();
-    assert!(
-        !rects.is_empty(),
-        "dropdown row rects were not registered; targets: {:?}",
-        app.hits
-            .regions()
-            .iter()
-            .map(|b| b.target.clone())
-            .collect::<Vec<_>>()
-    );
-
-    let left = rects.iter().map(|r| r.left()).min().unwrap();
-    let top = rects.iter().map(|r| r.top()).min().unwrap();
-    let right = rects.iter().map(|r| r.right()).max().unwrap();
-    let bottom = rects.iter().map(|r| r.bottom()).max().unwrap();
-    ratatui::layout::Rect::new(
-        left.saturating_sub(1),
-        top.saturating_sub(1),
-        right - left + 2,
-        bottom - top + 2,
-    )
-}
-
-pub(super) fn centered_percent(
-    area: ratatui::layout::Rect,
-    pct_w: u16,
-    pct_h: u16,
-) -> ratatui::layout::Rect {
-    let w = area.width * pct_w / 100;
-    let h = area.height * pct_h / 100;
-    ratatui::layout::Rect {
-        x: area.x + area.width.saturating_sub(w) / 2,
-        y: area.y + area.height.saturating_sub(h) / 2,
-        width: w,
-        height: h,
-    }
-}
-
-pub(super) fn centered_fixed(area: ratatui::layout::Rect, w: u16, h: u16) -> ratatui::layout::Rect {
-    let w = w.min(area.width);
-    let h = h.min(area.height);
-    ratatui::layout::Rect {
-        x: area.x + area.width.saturating_sub(w) / 2,
-        y: area.y + area.height.saturating_sub(h) / 2,
-        width: w,
-        height: h,
-    }
-}
-
-pub(super) fn about_icon_rect(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
-    // Mirrors the About card geometry (ui/views/about.rs: CARD_WIDTH 66, normal height
-    // 27, NORMAL_TEXT_ROWS 13, ICON_ROWS 12) — keep in lockstep with those constants.
-    let popup = centered_fixed(area, 66, 27);
-    let inner = ratatui::layout::Rect {
-        x: popup.x.saturating_add(1),
-        y: popup.y.saturating_add(1),
-        width: popup.width.saturating_sub(2),
-        height: popup.height.saturating_sub(2),
-    };
-    let icon_rows = inner.height.saturating_sub(13).clamp(1, 12);
-    let band = ratatui::layout::Rect {
-        height: icon_rows.min(inner.height),
-        ..inner
-    };
-    let h = band.height.clamp(1, 12);
-    let w = (h * 2).min(band.width);
-    ratatui::layout::Rect {
-        x: band.x + band.width.saturating_sub(w) / 2,
-        y: band.y + band.height.saturating_sub(h) / 2,
-        width: w,
-        height: h,
-    }
 }
 
 /// The center cell of the hit rect registered for `target` in the last render.
@@ -701,22 +481,6 @@ pub(super) fn double_click_target(app: &mut App, target: MouseTarget) -> Vec<Cmd
     app.update(Msg::MouseDoubleClick { col, row })
 }
 
-/// Choose the zero-based item in an already-open context menu using its keyboard controls.
-pub(super) fn choose_context_menu_item(app: &mut App, index: usize) -> Vec<Cmd> {
-    assert!(
-        app.overlays.context_menu.is_some(),
-        "expected an open context menu"
-    );
-    for _ in 0..index {
-        let cmds = app.update(Msg::Key(key(KeyCode::Down)));
-        assert!(
-            cmds.is_empty(),
-            "menu navigation unexpectedly emitted commands"
-        );
-    }
-    app.update(Msg::Key(key(KeyCode::Enter)))
-}
-
 pub(super) fn app_with_playlists() -> App {
     let mut app = App::new(100);
     app.playlists_mut().create("Alpha");
@@ -736,37 +500,5 @@ pub(super) fn app_with_picker_fixture() -> App {
         fsong("s2", "Song Two", "B"),
     ]);
     app.playlists_mut().create("Mix");
-    app
-}
-
-pub(super) fn render_at(app: &App, w: u16, h: u16) -> (Vec<MouseTarget>, String) {
-    let backend = TestBackend::new(w, h);
-    let mut terminal = Terminal::new(backend).unwrap();
-    terminal.draw(|f| crate::ui::render(f, app)).unwrap();
-    let buf = terminal.backend().buffer().clone();
-    let top: String = (0..w)
-        .map(|x| buf.cell((x, 0)).map(|c| c.symbol()).unwrap_or(" "))
-        .collect::<Vec<_>>()
-        .join("");
-    let targets = app
-        .hits
-        .regions()
-        .iter()
-        .map(|b| b.target.clone())
-        .collect();
-    (targets, top)
-}
-
-pub(super) fn app_with_playlist_row() -> App {
-    let mut app = App::new(100);
-    app.mode = Mode::Search;
-    app.search.focus = SearchFocus::Results;
-    app.search.results = vec![Song::remote(
-        "ytpl:PLabcdefgh1234",
-        "Rainy Mix",
-        "Curator",
-        "12 tracks",
-    )];
-    app.search.selected = 0;
     app
 }

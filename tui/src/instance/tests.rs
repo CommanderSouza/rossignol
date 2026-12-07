@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn scratch_socket(name: &str) -> PathBuf {

@@ -1,4 +1,3 @@
-
 use super::*;
 use ratatui_image::picker::Picker;
 

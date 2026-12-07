@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn sink(tx: tokio::sync::mpsc::UnboundedSender<AiEvent>) -> EventSink {

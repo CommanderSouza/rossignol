@@ -50,16 +50,6 @@ fn render_with_snapshot(frame: &mut Frame, app: &App, area: Rect, local_rows: &L
     buttons::render_help_button(frame, app, rows[4]);
 }
 
-#[cfg(test)]
-pub(crate) fn render_test_snapshot(
-    frame: &mut Frame,
-    app: &App,
-    area: Rect,
-    local_rows: &LocalRowsSnapshot,
-) {
-    render_with_snapshot(frame, app, area, local_rows);
-}
-
 fn render_header(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, area: Rect) {
     let controls = if area.width >= 55 {
         let [label, controls] =

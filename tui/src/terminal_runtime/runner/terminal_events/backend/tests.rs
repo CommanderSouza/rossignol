@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::tui::{OutputOperationPhase, OutputOperationSnapshot};
 

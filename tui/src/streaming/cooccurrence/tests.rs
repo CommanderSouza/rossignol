@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn log(events: &[(&str, i64)]) -> VecDeque<(String, i64)> {

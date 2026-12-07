@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::media::{MediaCaps, MediaTrack};
 use crate::queue::Repeat;

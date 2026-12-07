@@ -1,4 +1,3 @@
-
 use crate::test_util::env::{with_var, with_vars};
 use ratatui_image::picker::ProtocolType;
 

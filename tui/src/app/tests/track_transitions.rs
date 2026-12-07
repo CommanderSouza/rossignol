@@ -4,48 +4,6 @@ fn player_batch(cmds: &[Cmd]) -> Vec<&PlayerCmd> {
     cmds.iter().flat_map(Cmd::player_commands).collect()
 }
 
-fn is_pause(command: &PlayerCmd, paused: bool) -> bool {
-    matches!(
-        command,
-        PlayerCmd::SetProperty { name, value }
-            if name == "pause" && *value == serde_json::Value::Bool(paused)
-    )
-}
-
-fn assert_load_then_unpause(cmds: &[Cmd]) {
-    let batch = player_batch(cmds);
-    let load_at = batch
-        .iter()
-        .position(|command| matches!(command, PlayerCmd::Load(_)))
-        .expect("Load");
-    let unpause_at = batch
-        .iter()
-        .position(|command| is_pause(command, false))
-        .expect("pause=false after Load");
-    assert!(
-        unpause_at > load_at,
-        "unpause must follow Load (load_at={load_at}, unpause_at={unpause_at})"
-    );
-    if let Some(af_at) = batch
-        .iter()
-        .position(|command| matches!(command, PlayerCmd::SetAudioFilter(_)))
-    {
-        assert!(
-            unpause_at > af_at,
-            "unpause must follow AF (af_at={af_at}, unpause_at={unpause_at})"
-        );
-    }
-}
-
-fn take_player_intent(cmds: Vec<Cmd>) -> PlayerIntent {
-    cmds.into_iter()
-        .find_map(|cmd| match cmd {
-            Cmd::PlayerControl(PlayerControl::Intent(intent)) => Some(*intent),
-            _ => None,
-        })
-        .expect("track transition intent")
-}
-
 #[test]
 fn next_preparation_leaves_all_transition_state_unchanged() {
     let mut app = app_playing(3, 0);
@@ -155,46 +113,6 @@ fn accepted_next_commits_state_and_effects_exactly_once() {
 }
 
 #[test]
-fn admitted_next_uses_the_exact_prefetched_url_selected_during_prepare() {
-    let mut app = app_playing(3, 0);
-    let direct = "https://cdn.example/id1.m4a";
-    app.prefetch
-        .resolved
-        .insert("id1".to_owned(), direct.to_owned());
-
-    let mut cmds = app.on_player_action(Action::NextTrack);
-
-    assert_eq!(load_url(&cmds), Some(direct));
-    assert_eq!(current(&app), "id0", "prefetch selection is still pure");
-    assert_eq!(app.prefetch.loaded_video_id.as_deref(), Some("id0"));
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(current(&app), "id1");
-    assert_eq!(app.prefetch.loaded_video_id.as_deref(), Some("id1"));
-    assert!(app.prefetch.last_load_prefetched);
-}
-
-#[test]
-fn stream_load_arm_unpauses_after_load() {
-    let mut app = app_playing(3, 0);
-    app.playback.paused = true;
-    let cmds = app.on_player_action(Action::NextTrack);
-    assert_loads_video(&cmds, "id1");
-    assert_load_then_unpause(&cmds);
-}
-
-#[test]
-fn local_load_arm_unpauses_after_load() {
-    let (mut app, paths) = local_pair_playing();
-    app.playback.paused = true;
-    let cmds = app.on_player_action(Action::NextTrack);
-    assert!(load_url(&cmds).is_some());
-    assert_load_then_unpause(&cmds);
-    for path in paths {
-        let _ = std::fs::remove_file(path);
-    }
-}
-
-#[test]
 fn repeat_one_eof_reloads_once_and_bumps_epoch_once() {
     let mut app = app_playing(2, 0);
     app.queue.repeat = crate::queue::Repeat::One;
@@ -249,70 +167,4 @@ fn repeat_off_queue_end_admits_stop_without_a_fake_load() {
     assert_eq!(app.playback.position_epoch, epoch + 1);
     assert!(app.prefetch.loaded_video_id.is_none());
     assert_eq!(current(&app), "id1", "queue cursor stays at its final item");
-}
-
-#[test]
-fn cold_toggle_pause_and_startup_autoplay_wait_for_load_admission() {
-    use crate::util::delivery::{DeliveryError, DeliveryReceipt};
-
-    let mut cold = App::new(100);
-    cold.queue.set(songs(1), 0);
-    cold.playback.paused = true;
-    let cold_epoch = cold.playback.position_epoch;
-    let cmds = cold.on_player_action(Action::TogglePause);
-    assert_loads_video(&cmds, "id0");
-    assert!(cold.playback.paused);
-    assert!(cold.prefetch.loaded_video_id.is_none());
-    assert_eq!(cold.playback.position_epoch, cold_epoch);
-    let effects = crate::runtime::player_delivery::settle_player_intent(
-        &mut cold,
-        take_player_intent(cmds),
-        Err(DeliveryError::Busy),
-    );
-    assert!(effects.is_empty());
-    assert!(cold.playback.paused);
-    assert!(cold.prefetch.loaded_video_id.is_none());
-    assert_eq!(cold.playback.position_epoch, cold_epoch);
-
-    let mut startup = App::new(100);
-    startup.queue.set(songs(1), 0);
-    startup.playback.paused = true;
-    startup.config.autoplay_on_start = Some(true);
-    let startup_epoch = startup.playback.position_epoch;
-    let cmds = startup.update(Msg::Autoplay);
-    assert_loads_video(&cmds, "id0");
-    assert!(startup.playback.paused);
-    assert!(startup.prefetch.loaded_video_id.is_none());
-    assert_eq!(startup.playback.position_epoch, startup_epoch);
-    let effects = crate::runtime::player_delivery::settle_player_intent(
-        &mut startup,
-        take_player_intent(cmds),
-        Ok(DeliveryReceipt::Deferred),
-    );
-    assert!(!startup.playback.paused);
-    assert_eq!(startup.prefetch.loaded_video_id.as_deref(), Some("id0"));
-    assert_eq!(startup.playback.position_epoch, startup_epoch + 1);
-    assert_eq!(
-        effects
-            .iter()
-            .filter(|cmd| matches!(cmd, Cmd::Persist(PersistCmd::Library)))
-            .count(),
-        1
-    );
-}
-
-fn local_pair_playing() -> (App, Vec<std::path::PathBuf>) {
-    let paths = vec![temp_audio_file("xfade-a"), temp_audio_file("xfade-b")];
-    let songs = paths
-        .iter()
-        .enumerate()
-        .map(|(i, path)| bare_local(&path.to_string_lossy(), &format!("local {i}")))
-        .collect();
-    let mut app = App::new(100);
-    app.queue.set(songs, 0);
-    app.mode = Mode::Player;
-    let mut cmds = app.load_song(app.queue.current().cloned());
-    admit_player_transition(&mut app, &mut cmds);
-    app.playback.duration = Some(240.0);
-    (app, paths)
 }

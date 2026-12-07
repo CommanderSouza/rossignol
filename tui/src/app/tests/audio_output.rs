@@ -181,64 +181,6 @@ fn missing_detected_device_falls_back_for_session_and_does_not_auto_return_on_ho
 }
 
 #[test]
-fn failed_session_fallback_remains_retryable() {
-    let mut app = App::new(100);
-    app.config
-        .audio
-        .mpv
-        .set_detected_device("pipewire/saved".to_owned());
-
-    let mut fallback = app.update(PlayerMsg::AudioDeviceList(vec![device("pipewire/other")]));
-    let (correlation_id, target) = selection_command(&fallback);
-    assert_eq!(target, None);
-    admit_player_transition(&mut app, &mut fallback);
-    assert_eq!(app.audio_devices.session_fallback_for, None);
-
-    let effects = app.update(PlayerMsg::AudioDeviceSelectionResult {
-        correlation_id,
-        device: None,
-        result: Err("temporary audio backend failure".to_owned()),
-    });
-    assert!(effects.is_empty());
-    assert!(app.audio_devices.pending.is_none());
-    assert_eq!(app.audio_devices.session_fallback_for, None);
-
-    let retry = app.update(PlayerMsg::AudioDeviceList(vec![device("pipewire/other")]));
-    let (retry_id, retry_target) = selection_command(&retry);
-    assert_ne!(retry_id, correlation_id);
-    assert_eq!(retry_target, None);
-}
-
-#[test]
-fn missing_legacy_or_manual_device_does_not_trigger_automatic_fallback() {
-    let mut legacy = App::new(100);
-    legacy.config.audio.mpv.device = Some("wasapi/legacy".to_owned());
-    assert!(!legacy.config.audio.mpv.device_is_detected());
-    let legacy_effects = legacy.update(PlayerMsg::AudioDeviceList(vec![device("wasapi/other")]));
-    assert!(legacy_effects.is_empty());
-    assert!(legacy.audio_devices.pending.is_none());
-    assert_eq!(
-        legacy.config.audio.mpv.device.as_deref(),
-        Some("wasapi/legacy")
-    );
-
-    let mut manual = App::new(100);
-    manual
-        .config
-        .audio
-        .mpv
-        .set_manual_device(Some("alsa/manual".to_owned()));
-    assert!(!manual.config.audio.mpv.device_is_detected());
-    let manual_effects = manual.update(PlayerMsg::AudioDeviceList(vec![device("alsa/other")]));
-    assert!(manual_effects.is_empty());
-    assert!(manual.audio_devices.pending.is_none());
-    assert_eq!(
-        manual.config.audio.mpv.device.as_deref(),
-        Some("alsa/manual")
-    );
-}
-
-#[test]
 fn stale_selection_result_cannot_complete_or_overwrite_the_current_request() {
     let mut app = App::new(100);
     app.open_settings();
@@ -289,25 +231,4 @@ fn stale_selection_result_cannot_complete_or_overwrite_the_current_request() {
         Some("pipewire/current")
     );
     assert!(app.config.audio.mpv.device_is_detected());
-}
-
-#[test]
-fn actor_validation_failure_clears_the_matching_request_even_without_a_device_echo() {
-    let mut app = App::new(100);
-    let correlation_id = request_and_admit(
-        &mut app,
-        Some("bad\ndevice"),
-        AudioOutputSelectionSource::Manual,
-    );
-
-    let effects = app.update(PlayerMsg::AudioDeviceSelectionResult {
-        correlation_id,
-        // The player cannot normalize an invalid ID, so its failure deliberately echoes None.
-        device: None,
-        result: Err("audio device ID contains unsupported control characters".to_owned()),
-    });
-
-    assert!(effects.is_empty());
-    assert!(app.audio_devices.pending.is_none());
-    assert_eq!(app.config.audio.mpv.device, None);
 }

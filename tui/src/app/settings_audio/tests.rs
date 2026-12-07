@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::util::delivery::{DeliveryError, DeliveryReceipt};
 

@@ -1,4 +1,3 @@
-
 use super::PlaybackModeState;
 use crate::queue::Repeat;
 

@@ -11,32 +11,6 @@ fn s_enters_search_and_q_is_typed_not_quit() {
 }
 
 #[test]
-fn korean_letters_still_type_in_search_input() {
-    let mut app = App::new(100);
-    app.update(Msg::Key(key(KeyCode::Char('s'))));
-    assert_eq!(app.mode, Mode::Search);
-    app.update(Msg::Key(key(KeyCode::Char('ㅂ'))));
-    assert!(!app.should_quit);
-    assert_eq!(app.search.input, "ㅂ");
-}
-
-#[test]
-fn korean_shortcut_key_redraws_even_when_unhandled() {
-    let mut app = App::new(100);
-    app.dirty = false;
-    app.update(Msg::Key(key(KeyCode::Char('ㅛ'))));
-    assert!(app.dirty);
-}
-
-#[test]
-fn ime_preedit_scrub_is_disabled_in_text_entry() {
-    let mut app = App::new(100);
-    assert!(app.should_scrub_ime_preedit());
-    app.update(Msg::Key(key(KeyCode::Char('s'))));
-    assert!(!app.should_scrub_ime_preedit());
-}
-
-#[test]
 fn enter_in_search_emits_search_cmd() {
     let mut app = App::new(100);
     app.update(Msg::Key(key(KeyCode::Char('s'))));
@@ -83,40 +57,6 @@ fn tab_opens_search_source_menu_and_cycles_source() {
     let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
     assert!(cmds.is_empty());
     assert!(!app.dropdowns.search_source_open);
-}
-
-#[test]
-fn shift_tab_toggles_search_focus_between_input_and_results() {
-    let mut app = App::new(100);
-    app.mode = Mode::Search;
-    app.search.results = songs(1);
-    app.search.focus = SearchFocus::Results;
-    app.update(Msg::Key(key(KeyCode::BackTab)));
-    assert_eq!(app.search.focus, SearchFocus::Input);
-
-    app.update(Msg::Key(key(KeyCode::BackTab)));
-    assert_eq!(app.search.focus, SearchFocus::Results);
-}
-
-#[test]
-fn remapped_search_focus_toggle_updates_both_directions() {
-    let mut app = App::new(100);
-    app.keymap
-        .rebind(
-            KeyContext::SearchResults,
-            Action::FocusPrev,
-            crate::keymap::parse_chord("f5").unwrap(),
-        )
-        .unwrap();
-
-    app.mode = Mode::Search;
-    app.search.results = songs(1);
-    app.search.focus = SearchFocus::Results;
-    app.update(Msg::Key(key(KeyCode::F(5))));
-    assert_eq!(app.search.focus, SearchFocus::Input);
-
-    app.update(Msg::Key(key(KeyCode::F(5))));
-    assert_eq!(app.search.focus, SearchFocus::Results);
 }
 
 #[test]

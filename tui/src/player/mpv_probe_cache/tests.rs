@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn temp_cache_path(label: &str) -> PathBuf {

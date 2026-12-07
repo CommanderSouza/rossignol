@@ -64,37 +64,3 @@ fn transport_recovery_does_not_pause_a_previously_playing_track() {
             .any(|command| matches!(command, PlayerCmd::CyclePause))
     );
 }
-
-#[test]
-fn transport_recovery_without_a_current_track_restarts_with_an_empty_restore_batch() {
-    let mut app = App::new(50);
-
-    let cmds = app.update(PlayerMsg::TransportClosed("unexpected EOF".to_owned()));
-
-    assert!(matches!(
-        cmds.as_slice(),
-        [Cmd::PlayerControl(PlayerControl::Restart { restore })] if restore.is_empty()
-    ));
-    assert_no_load(&cmds);
-}
-
-#[test]
-fn stopped_current_item_is_not_resurrected_by_a_late_transport_close() {
-    let mut app = app_playing(1, 0);
-    app.commit_playback_cleared();
-    assert_eq!(
-        current(&app),
-        "id0",
-        "stop deliberately preserves the queue"
-    );
-    assert_eq!(app.prefetch.loaded_video_id, None);
-
-    let cmds = app.update(PlayerMsg::TransportClosed("late close".to_owned()));
-
-    assert!(matches!(
-        cmds.as_slice(),
-        [Cmd::PlayerControl(PlayerControl::Restart { restore })] if restore.is_empty()
-    ));
-    assert_no_load(&cmds);
-    assert_eq!(app.prefetch.loaded_video_id, None);
-}

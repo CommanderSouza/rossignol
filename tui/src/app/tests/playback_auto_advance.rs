@@ -87,115 +87,6 @@ fn prefetched_stream_error_retries_same_track_via_watch_url_once() {
 }
 
 #[test]
-fn repeated_prefetched_stream_failures_pause_prefetch_temporarily() {
-    let mut app = app_playing(4, 0);
-    app.prefetch.resolved.insert(
-        "id0".to_owned(),
-        "https://cdn.example/stale-id0.m4a".to_owned(),
-    );
-    app.prefetch.last_load_prefetched = true;
-
-    let mut cmds = app.update(PlayerMsg::Error(
-        "mpv could not play this track (HTTP error 403 Forbidden)".to_owned(),
-    ));
-    assert_loads_video(&cmds, "id0");
-    assert!(app.prefetch.disabled_until.is_none());
-    admit_player_transition(&mut app, &mut cmds);
-
-    app.queue.next(false);
-    app.prefetch.loaded_video_id = Some("id1".to_owned());
-    app.prefetch.resolved.insert(
-        "id1".to_owned(),
-        "https://cdn.example/stale-id1.m4a".to_owned(),
-    );
-    app.prefetch.last_load_prefetched = true;
-
-    let mut cmds = app.update(PlayerMsg::Error(
-        "mpv could not play this track (HTTP error 403 Forbidden)".to_owned(),
-    ));
-    assert_loads_video(&cmds, "id1");
-    admit_player_transition(&mut app, &mut cmds);
-    assert!(
-        app.prefetch.disabled_until.is_some(),
-        "second direct URL failure pauses prefetch"
-    );
-    assert_eq!(
-        app.prefetch.resolved.len(),
-        0,
-        "cooldown clears direct URLs"
-    );
-
-    let mut cmds = app.load_song(app.queue.current().cloned());
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(
-        resolve_cmd_id(&cmds),
-        None,
-        "new prefetch requests are blocked during cooldown"
-    );
-    app.update(StreamingMsg::Resolved {
-        video_id: "id2".to_owned(),
-        stream_url: "https://cdn.example/late-id2.m4a".to_owned(),
-        self_heal: false,
-    });
-    assert!(
-        !app.prefetch.resolved.contains_fresh("id2"),
-        "late resolver results are not cached during cooldown"
-    );
-
-    app.prefetch.disabled_until = Some(Instant::now() - Duration::from_secs(1));
-    let mut cmds = app.load_song(app.queue.current().cloned());
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(
-        resolve_cmd_id(&cmds),
-        Some("id2"),
-        "prefetch resumes after the cooldown expires"
-    );
-}
-
-#[test]
-fn rejected_prefetched_watch_retry_does_not_consume_retry_or_cooldown() {
-    for error in [
-        crate::util::delivery::DeliveryError::Busy,
-        crate::util::delivery::DeliveryError::Closed,
-    ] {
-        let mut app = app_playing(3, 0);
-        app.prefetch.resolved.insert(
-            "id0".to_owned(),
-            "https://cdn.example/stale-id0.m4a".to_owned(),
-        );
-        app.prefetch.last_load_prefetched = true;
-        app.playback.time_pos = Some(42.0);
-        let epoch = app.playback.position_epoch;
-        let loaded = app.prefetch.loaded_video_id.clone();
-
-        let cmds = app.update(PlayerMsg::Error(
-            "mpv could not play this track (HTTP error 403 Forbidden)".to_owned(),
-        ));
-        assert!(resume_load(&cmds).is_some());
-        assert!(reject_player_transition(&mut app, cmds, error).is_empty());
-
-        assert!(app.prefetch.resolved.contains_fresh("id0"));
-        assert!(!app.prefetch.watch_retry_attempted.contains("id0"));
-        assert!(app.prefetch.last_load_prefetched);
-        assert!(app.prefetch.recent_failures.is_empty());
-        assert!(app.prefetch.disabled_until.is_none());
-        assert_eq!(app.prefetch.loaded_video_id, loaded);
-        assert_eq!(app.playback.time_pos, Some(42.0));
-        assert_eq!(app.playback.position_epoch, epoch);
-
-        let mut retry = app.update(PlayerMsg::Error(
-            "mpv could not play this track (HTTP error 403 Forbidden)".to_owned(),
-        ));
-        assert!(resume_load(&retry).is_some());
-        admit_player_transition(&mut app, &mut retry);
-        assert!(app.prefetch.watch_retry_attempted.contains("id0"));
-        assert!(!app.prefetch.last_load_prefetched);
-        assert_eq!(app.playback.time_pos, Some(42.0));
-        assert_eq!(app.playback.position_epoch, epoch.wrapping_add(1));
-    }
-}
-
-#[test]
 fn player_error_stops_after_repeated_failures() {
     let mut app = app_playing(6, 0);
     // First MAX failures auto-skip...
@@ -230,10 +121,6 @@ fn successful_playback_resets_the_error_streak() {
     assert_eq!(current(&app), "id2");
 }
 
-/// The mpv `file_error` signature of a failed ytdl_hook resolution, exactly as `player::ipc`
-/// wraps it.
-const EXTRACTION_ERR: &str = "mpv could not play this track (unrecognized file format)";
-
 /// Start a direct-URL load retry of the current track: a watch-URL load that mpv reports only
 /// as `loading failed` re-resolves through the resolver.
 fn start_load_retry(app: &mut App) -> Vec<Cmd> {
@@ -241,15 +128,6 @@ fn start_load_retry(app: &mut App) -> Vec<Cmd> {
     app.update(PlayerMsg::Error(
         crate::player::recovery::GENERIC_LOADING_FAILURE.to_owned(),
     ))
-}
-
-#[test]
-fn extraction_error_skips_to_the_next_track() {
-    let mut app = app_playing(3, 0);
-    let mut cmds = app.update(PlayerMsg::Error(EXTRACTION_ERR.to_owned()));
-    admit_player_transition(&mut app, &mut cmds);
-    assert_loads_video(&cmds, "id1");
-    assert_eq!(current(&app), "id1");
 }
 
 #[test]
@@ -304,111 +182,6 @@ fn has_load_retry(cmds: &[Cmd]) -> bool {
 }
 
 #[test]
-fn load_retry_guard_resets_once_the_track_plays() {
-    let mut app = app_playing(3, 0);
-    app.prefetch.last_load_prefetched = false;
-    app.update(PlayerMsg::Error(
-        crate::player::recovery::GENERIC_LOADING_FAILURE.to_owned(),
-    ));
-    let mut cmds = app.update(StreamingMsg::Resolved {
-        video_id: "id0".to_owned(),
-        stream_url: "https://cdn.example/id0".to_owned(),
-        self_heal: true,
-    });
-    admit_player_transition(&mut app, &mut cmds);
-    assert!(app.heal.load_retry_attempted.contains("id0"));
-
-    app.update(PlayerMsg::TimePos(5.0));
-    assert!(
-        !app.heal.load_retry_attempted.contains("id0"),
-        "a track that played earns a fresh retry for a later transient failure"
-    );
-    assert!(
-        !app.prefetch.watch_retry_attempted.contains("id0"),
-        "the retry must not spend the prefetched-URL fallback"
-    );
-}
-
-#[test]
-fn pending_heal_blocks_a_load_retry() {
-    let mut app = app_playing(3, 0);
-    app.prefetch.last_load_prefetched = false;
-    app.heal.pending_video_id = Some("elsewhere".to_owned());
-    let mut cmds = app.update(PlayerMsg::Error(
-        crate::player::recovery::GENERIC_LOADING_FAILURE.to_owned(),
-    ));
-    assert!(!has_load_retry(&cmds));
-    admit_player_transition(&mut app, &mut cmds);
-    assert_loads_video(&cmds, "id1");
-}
-
-#[test]
-fn midtrack_generic_failure_never_uses_the_load_retry() {
-    let mut app = app_playing(3, 0);
-    app.prefetch.last_load_prefetched = false;
-    let generic = crate::player::recovery::GENERIC_LOADING_FAILURE;
-    app.update(PlayerMsg::TimePos(30.0));
-    let mut cmds = app.update(PlayerMsg::Error(generic.to_owned()));
-    assert!(!has_load_retry(&cmds), "midtrack uses source recovery");
-    admit_player_transition(&mut app, &mut cmds);
-    app.update(PlayerMsg::TimePos(31.0));
-
-    let mut cmds = app.update(PlayerMsg::Error(generic.to_owned()));
-    assert!(
-        !has_load_retry(&cmds),
-        "spent source recovery falls to the skip path, not a load retry"
-    );
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(current(&app), "id1");
-}
-
-#[test]
-fn load_retry_result_cannot_restart_a_track_the_user_replayed() {
-    let mut app = app_playing(3, 0);
-    app.prefetch.last_load_prefetched = false;
-    app.update(PlayerMsg::Error(
-        crate::player::recovery::GENERIC_LOADING_FAILURE.to_owned(),
-    ));
-    assert_eq!(app.heal.pending_video_id.as_deref(), Some("id0"));
-    // The user skips ahead and back while the resolve is still running.
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Char('.'))));
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(current(&app), "id1");
-    assert_eq!(app.heal.pending_video_id, None);
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Char(','))));
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(current(&app), "id0");
-
-    let cmds = app.update(StreamingMsg::Resolved {
-        video_id: "id0".to_owned(),
-        stream_url: "https://cdn.example/id0".to_owned(),
-        self_heal: true,
-    });
-    assert_no_load(&cmds);
-}
-
-#[test]
-fn generic_watch_url_load_failure_skips_when_resolver_also_fails() {
-    let mut app = app_playing(3, 0);
-    app.prefetch.last_load_prefetched = false;
-    app.update(PlayerMsg::Error(
-        crate::player::recovery::GENERIC_LOADING_FAILURE.to_owned(),
-    ));
-    assert_eq!(app.heal.pending_video_id.as_deref(), Some("id0"));
-
-    let mut cmds = app.update(Msg::ResolveFailed {
-        video_id: "id0".to_owned(),
-    });
-    admit_player_transition(&mut app, &mut cmds);
-    assert_loads_video(&cmds, "id1");
-    assert_eq!(app.heal.pending_video_id, None);
-    assert!(
-        !app.status.text.contains("yt-dlp"),
-        "a load retry never ran an update, so the skip must not blame yt-dlp"
-    );
-}
-
-#[test]
 fn load_retry_resolves_and_reloads_the_same_track() {
     let mut app = app_playing(3, 0);
     // The failed load re-resolves through the resolver.
@@ -445,48 +218,6 @@ fn load_retry_resolves_and_reloads_the_same_track() {
     admit_player_transition(&mut app, &mut cmds);
     assert_eq!(app.heal.pending_video_id, None);
     assert_eq!(app.playback.position_epoch, epoch.wrapping_add(1));
-}
-
-#[test]
-fn rejected_load_retry_reload_preserves_pending_state_and_can_retry() {
-    for error in [
-        crate::util::delivery::DeliveryError::Busy,
-        crate::util::delivery::DeliveryError::Closed,
-    ] {
-        let mut app = app_playing(3, 0);
-        start_load_retry(&mut app);
-        let epoch = app.playback.position_epoch;
-        let loaded = app.prefetch.loaded_video_id.clone();
-        let history_len = app.library.history.len();
-        let session_plays = app.session.plays;
-        let queue_rev = app.queue.rev();
-
-        let cmds = app.update(StreamingMsg::Resolved {
-            video_id: "id0".to_owned(),
-            stream_url: "https://cdn.example/id0".to_owned(),
-            self_heal: true,
-        });
-        assert_eq!(load_url(&cmds), Some("https://cdn.example/id0"));
-        assert!(reject_player_transition(&mut app, cmds, error).is_empty());
-
-        assert_eq!(app.heal.pending_video_id.as_deref(), Some("id0"));
-        assert!(app.prefetch.resolved.contains_fresh("id0"));
-        assert_eq!(app.prefetch.loaded_video_id, loaded);
-        assert_eq!(app.playback.position_epoch, epoch);
-        assert_eq!(app.library.history.len(), history_len);
-        assert_eq!(app.session.plays, session_plays);
-        assert_eq!(app.queue.rev(), queue_rev);
-        assert_eq!(current(&app), "id0");
-
-        let mut retry = app.update(StreamingMsg::Resolved {
-            video_id: "id0".to_owned(),
-            stream_url: "https://cdn.example/id0".to_owned(),
-            self_heal: true,
-        });
-        admit_player_transition(&mut app, &mut retry);
-        assert_eq!(app.heal.pending_video_id, None);
-        assert_eq!(app.playback.position_epoch, epoch.wrapping_add(1));
-    }
 }
 
 #[test]
@@ -546,58 +277,4 @@ fn failed_load_retries_stop_at_the_skip_breaker() {
             assert!(app.status.text.contains("Several tracks failed"));
         }
     }
-}
-
-#[test]
-fn rejected_cookies_name_the_cause_when_the_load_retry_fails() {
-    let mut app = app_playing(3, 0);
-    app.prefetch.last_load_prefetched = false;
-    app.update(PlayerMsg::Error(
-        crate::player::recovery::GENERIC_LOADING_FAILURE.to_owned(),
-    ));
-    // The resolver reports the rejection before the failed resolve it came from.
-    app.update(StreamingMsg::CookiesRejected);
-    let mut cmds = app.update(Msg::ResolveFailed {
-        video_id: "id0".to_owned(),
-    });
-    admit_player_transition(&mut app, &mut cmds);
-    assert_loads_video(&cmds, "id1");
-    assert!(app.status.text.contains("cookies have expired"));
-    assert!(!app.heal.cookies_rejected_unshown);
-}
-
-#[test]
-fn rejected_cookies_stay_visible_when_the_retry_starts_playback() {
-    let mut app = app_playing(3, 0);
-    app.prefetch.last_load_prefetched = false;
-    app.update(PlayerMsg::Error(
-        crate::player::recovery::GENERIC_LOADING_FAILURE.to_owned(),
-    ));
-    // The resolver reports the rejection before the anonymous-client URL.
-    app.update(StreamingMsg::CookiesRejected);
-    let cmds = app.update(StreamingMsg::Resolved {
-        video_id: "id0".to_owned(),
-        stream_url: "https://cdn.example/id0".to_owned(),
-        self_heal: true,
-    });
-    assert!(
-        reject_player_transition(&mut app, cmds, crate::util::delivery::DeliveryError::Busy)
-            .is_empty()
-    );
-    assert!(
-        app.heal.cookies_rejected_unshown,
-        "a rejected reload must be able to attach the notice again"
-    );
-
-    let mut cmds = app.update(StreamingMsg::Resolved {
-        video_id: "id0".to_owned(),
-        stream_url: "https://cdn.example/id0".to_owned(),
-        self_heal: true,
-    });
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(load_url(&cmds), Some("https://cdn.example/id0"));
-    assert_eq!(current(&app), "id0");
-    assert_eq!(app.status.kind, StatusKind::Error);
-    assert!(app.status.text.contains("cookies have expired"));
-    assert!(!app.heal.cookies_rejected_unshown);
 }

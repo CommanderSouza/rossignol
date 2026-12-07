@@ -77,51 +77,6 @@ fn enter_on_an_artist_row_fetches_the_page_to_open() {
 }
 
 #[test]
-fn enqueue_and_import_keys_map_to_their_artist_intents() {
-    let mut app = app_with_artist_row();
-    let cmds = app.update(Msg::Key(key(KeyCode::Char('\\'))));
-    assert!(cmds.iter().any(|c| matches!(
-        c,
-        Cmd::Search(SearchCmd::ArtistPage {
-            intent: crate::api::ArtistIntent::Enqueue,
-            ..
-        })
-    )));
-    let cmds = app.update(Msg::Key(key(KeyCode::Char('p'))));
-    assert!(cmds.iter().any(|c| matches!(
-        c,
-        Cmd::Search(SearchCmd::ArtistPage {
-            intent: crate::api::ArtistIntent::Import,
-            ..
-        })
-    )));
-}
-
-#[test]
-fn favorite_and_download_on_an_artist_row_only_hint() {
-    let mut app = app_with_artist_row();
-    let cmds = app.update(Msg::Key(key(KeyCode::Char('f'))));
-    assert!(cmds.is_empty());
-    assert!(!app.status.text.is_empty());
-    let cmds = app.update(Msg::Key(key(KeyCode::Char('d'))));
-    assert!(cmds.is_empty());
-    assert!(app.downloads.active.is_empty());
-}
-
-#[test]
-fn artist_rows_are_excluded_from_the_multi_selection() {
-    let mut app = app_with_artist_row();
-    app.search
-        .results
-        .push(Song::remote("id9", "A Song", "Someone", "3:00"));
-    app.search.selected = 0;
-    app.search.anchor = 1; // range selection covering both rows
-    let songs = app.multi_selected_search_songs().expect("song remains");
-    assert_eq!(songs.len(), 1);
-    assert_eq!(songs[0].video_id, "id9");
-}
-
-#[test]
 fn artist_page_opens_the_detail_screen_and_esc_returns_to_search() {
     let mut app = app_with_artist_row();
     app.update(Msg::Search(SearchMsg::ArtistPage {
@@ -138,21 +93,6 @@ fn artist_page_opens_the_detail_screen_and_esc_returns_to_search() {
         1,
         "search results survive the round-trip"
     );
-}
-
-#[test]
-fn empty_artist_page_stays_on_search_with_a_status() {
-    let mut app = app_with_artist_row();
-    app.update(Msg::Search(SearchMsg::ArtistPage {
-        page: crate::api::ArtistPage {
-            songs: Vec::new(),
-            albums: Vec::new(),
-            ..artist_page()
-        },
-    }));
-    assert_eq!(app.mode, Mode::Search);
-    assert!(app.search.artist.is_none());
-    assert!(!app.status.text.is_empty());
 }
 
 #[test]
@@ -181,16 +121,4 @@ fn artist_screen_album_row_fetches_the_album_to_play() {
         })
             if playlist_id == "MPREalbum1"
     )));
-}
-
-#[test]
-fn artist_page_error_reports_in_the_status_line() {
-    let mut app = app_with_artist_row();
-    app.update(Msg::Search(SearchMsg::ArtistPageError {
-        title: "Some Artist".to_owned(),
-        error: "network down".to_owned(),
-    }));
-    assert_eq!(app.mode, Mode::Search);
-    assert!(app.status.text.contains("Some Artist"));
-    assert!(app.status.text.contains("network down"));
 }

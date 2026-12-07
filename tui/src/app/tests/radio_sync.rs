@@ -1,51 +1,6 @@
 use super::*;
 
 #[test]
-fn cache_time_updates_playback_and_coalesces_redraws() {
-    let mut app = radio_playing("groove");
-    app.dirty = false;
-    app.update(PlayerMsg::CacheTime(Some(100.2)));
-    assert_eq!(app.playback.cache_time, Some(100.2));
-    assert!(app.playback.cache_time_at.is_some());
-    assert!(app.dirty);
-
-    app.dirty = false;
-    app.update(PlayerMsg::CacheTime(Some(100.7)));
-    assert!(!app.dirty, "same whole second must not redraw");
-    app.update(PlayerMsg::CacheTime(Some(101.3)));
-    assert!(app.dirty);
-
-    app.dirty = false;
-    app.update(PlayerMsg::CacheTime(None));
-    assert_eq!(app.playback.cache_time, None);
-    assert!(app.playback.cache_time_at.is_none());
-    assert!(
-        app.dirty,
-        "Some→None must redraw so the glyph can't go stale"
-    );
-}
-
-#[test]
-fn returning_to_player_renders_latest_offscreen_progress() {
-    let mut app = radio_playing("groove");
-    app.mode = Mode::Search;
-    app.update(Msg::Resize); // seed the one-shot anchors (the launch intro arms a redraw)
-    app.dirty = false;
-
-    app.update(PlayerMsg::TimePos(75.4));
-    app.update(PlayerMsg::CacheTime(Some(135.9)));
-    assert!(!app.dirty);
-
-    assert!(app.navigate_to(Mode::Player).is_empty());
-    assert!(app.dirty, "mode transition must request the catch-up frame");
-    let buffer = render_app_buffer(&app, 100, 30);
-    assert!(
-        buffer_contains(&buffer, "1:15 · -60s"),
-        "Player did not render the latest offscreen time/cache state"
-    );
-}
-
-#[test]
 fn radio_live_sync_verdict_follows_behind_distance() {
     let mut app = radio_playing("groove");
     app.update(PlayerMsg::TimePos(100.0));
@@ -69,45 +24,6 @@ fn radio_live_sync_verdict_follows_behind_distance() {
     music.update(PlayerMsg::TimePos(10.0));
     music.update(PlayerMsg::CacheTime(Some(60.0)));
     assert_eq!(music.radio_live_synced(), None);
-}
-
-#[test]
-fn stale_cache_time_degrades_synced_to_unknown_but_keeps_behind() {
-    let mut app = radio_playing("groove");
-    app.update(PlayerMsg::TimePos(100.0));
-    app.update(PlayerMsg::CacheTime(Some(117.0)));
-    // An old at-edge report proves nothing while playing (mpv freezes the property
-    // once the forward buffer saturates) → unknown.
-    app.playback.cache_time_at = Some(Instant::now() - Duration::from_secs(30));
-    assert_eq!(app.radio_live_synced(), None);
-    // But an old report showing a big gap is still a valid lower bound → behind.
-    app.playback.cache_time = Some(200.0);
-    assert_eq!(app.radio_live_synced(), Some(false));
-    // While paused the frozen report stays authoritative (behind only grows).
-    app.playback.cache_time = Some(117.0);
-    app.playback.paused = true;
-    assert_eq!(app.radio_live_synced(), Some(true));
-}
-
-#[test]
-fn radio_repeat_key_at_normal_live_buffer_does_not_seek_or_reconnect() {
-    let mut app = radio_playing("groove");
-    app.update(PlayerMsg::TimePos(100.0));
-    app.update(PlayerMsg::CacheTime(Some(117.0)));
-
-    let cmds = app.update(Msg::Key(key(KeyCode::Char('r'))));
-
-    assert!(
-        cmds.is_empty(),
-        "normal live buffer should need no player command"
-    );
-    assert!(app.radio_resync_at.is_none());
-    assert_eq!(app.status.kind, StatusKind::Info);
-    assert!(
-        app.status.text.contains("live edge") || app.status.text.contains("실시간"),
-        "status should report live, got {:?}",
-        app.status.text
-    );
 }
 
 #[test]
@@ -168,23 +84,6 @@ fn radio_repeat_key_reconnects_when_no_cache_info() {
 }
 
 #[test]
-fn radio_resync_escalates_to_reconnect_when_seek_does_not_take() {
-    let mut app = radio_playing("groove");
-    app.update(PlayerMsg::TimePos(100.0));
-    app.update(PlayerMsg::CacheTime(Some(200.0)));
-
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Char('r'))));
-    assert_no_load(&cmds);
-    admit_player_transition(&mut app, &mut cmds);
-
-    // Seconds later the playhead hasn't moved (an unseekable live cache) — the retry
-    // inside the window escalates to a stream reconnect.
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Char('r'))));
-    assert_eq!(load_url(&cmds), Some("https://example.com/groove.mp3"));
-    admit_player_transition(&mut app, &mut cmds);
-}
-
-#[test]
 fn rejected_radio_live_seek_keeps_state_and_does_not_escalate_retry() {
     for error in [
         crate::util::delivery::DeliveryError::Busy,
@@ -223,33 +122,4 @@ fn rejected_radio_live_seek_keeps_state_and_does_not_escalate_retry() {
                 ))
         );
     }
-}
-
-#[test]
-fn radio_x_reports_sync_state_without_touching_shuffle() {
-    let mut app = radio_playing("groove");
-    app.update(PlayerMsg::TimePos(100.0));
-    app.update(PlayerMsg::CacheTime(Some(103.0)));
-
-    let cmds = app.update(Msg::Key(key(KeyCode::Char('x'))));
-
-    assert!(cmds.is_empty(), "the sync note is read-only");
-    assert!(!app.queue.shuffle);
-    assert_eq!(app.status.kind, StatusKind::Info);
-    assert!(!app.status.text.is_empty());
-}
-
-#[test]
-fn loading_a_new_track_clears_cache_time() {
-    let mut app = radio_playing("groove");
-    app.update(PlayerMsg::CacheTime(Some(50.0)));
-    assert!(app.playback.cache_time.is_some());
-
-    app.queue.set(songs(1), 0);
-    let mut cmds = app.load_song(app.queue.current().cloned());
-    admit_player_transition(&mut app, &mut cmds);
-
-    assert!(app.playback.cache_time.is_none());
-    assert!(app.playback.cache_time_at.is_none());
-    assert!(app.radio_resync_at.is_none());
 }

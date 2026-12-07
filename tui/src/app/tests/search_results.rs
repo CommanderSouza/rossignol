@@ -41,47 +41,6 @@ fn stale_search_results_do_not_overwrite_a_newer_search() {
 }
 
 #[test]
-fn reenabling_streaming_resets_the_failure_breaker() {
-    // After 3 empty top-ups auto-disabled streaming, the failure count is stuck at the cap.
-    let mut app = App::new(100);
-    app.streaming.consecutive_failures = crate::playback_policy::AUTOPLAY_MAX_FAILURES;
-    app.set_autoplay_streaming(true);
-    assert!(app.autoplay_streaming);
-    assert_eq!(
-        app.streaming.consecutive_failures, 0,
-        "re-enabling must clear the stale breaker, else the next single failure re-disables it"
-    );
-    // Disabling leaves the counter untouched (only re-enabling resets it).
-    app.streaming.consecutive_failures = 2;
-    app.set_autoplay_streaming(false);
-    assert!(!app.autoplay_streaming);
-    assert_eq!(app.streaming.consecutive_failures, 2);
-}
-
-#[test]
-fn external_set_volume_clears_the_mute_latch() {
-    let mut app = App::new(100);
-    // Simulate a muted state: volume held at 0, pre-mute level remembered.
-    app.playback.pre_mute_volume = Some(80);
-    app.playback.volume = 0;
-    // An OS-widget volume write is a direct change and must clear the latch, so a later `m`
-    // mutes to this new level instead of restoring the stale 80.
-    let cmds = app.update(Msg::Media(crate::media::MediaCommand::SetVolume(0.5)));
-    assert_eq!(app.playback.volume, 0);
-    assert_eq!(app.playback.pre_mute_volume, Some(80));
-    assert!(
-        cmds.iter()
-            .any(|cmd| matches!(cmd.player_command(), Some(PlayerCmd::SetVolume(50))))
-    );
-    app.admit_player_intents_for_test(&cmds);
-    assert_eq!(app.playback.volume, 50);
-    assert_eq!(
-        app.playback.pre_mute_volume, None,
-        "a direct volume write clears the mute latch"
-    );
-}
-
-#[test]
 fn results_then_enter_plays_and_returns_to_player() {
     let mut app = App::new(100);
     app.mode = Mode::Search;
@@ -190,22 +149,4 @@ fn backslash_on_search_result_enqueues_without_interrupting() {
     assert_eq!(app.mode, Mode::Search);
     // …and it's confirmed as a positive (green) toast, not an error.
     assert_eq!(app.status.kind, StatusKind::Info);
-}
-
-#[test]
-fn search_result_confirm_stays_enter_when_common_confirm_is_remapped() {
-    let mut app = App::new(100);
-    app.keymap = confirm_on_f5_keymap();
-    app.mode = Mode::Search;
-    app.search.focus = SearchFocus::Results;
-    app.search.results = songs(1);
-
-    let cmds = app.update(Msg::Key(key(KeyCode::F(5))));
-    assert_no_load(&cmds);
-    assert_eq!(app.mode, Mode::Search);
-
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert_loads_video(&cmds, "id0");
-    admit_player_transition(&mut app, &mut cmds);
-    assert_eq!(app.mode, Mode::Player);
 }

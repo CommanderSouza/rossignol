@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::api::ytmusic::{
     AUTH_SEARCH_TEST_LOCK, auth_search_degraded, mark_auth_search_degraded,

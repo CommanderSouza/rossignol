@@ -1,4 +1,3 @@
-
 use std::collections::VecDeque;
 
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent, MouseEventKind};

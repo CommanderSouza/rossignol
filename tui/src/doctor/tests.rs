@@ -1,4 +1,3 @@
-
 use super::terminal::{
     image_protocol_override_supported, terminal_image_override_suggestions,
     terminal_image_probe_timeout_ms, terminal_image_protocol, terminal_keyboard_hint,

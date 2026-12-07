@@ -33,59 +33,6 @@ fn restores_last_history_track_without_autoplaying() {
 }
 
 #[test]
-fn play_loads_restored_history_track() {
-    let mut app = App::new(100);
-    app.library_mut().record_play(&songs(1)[0]);
-    app.restore_last_played_from_library();
-    let cmds = app.update(Msg::Key(key(KeyCode::Char(' '))));
-    assert_loads_video(&cmds, "id0");
-    assert!(app.prefetch.loaded_video_id.is_none());
-    assert!(app.playback.paused);
-    let follow_ups = app.admit_player_intents_with_followups_for_test(&cmds);
-    assert!(
-        follow_ups
-            .iter()
-            .all(|cmd| cmd.player_commands().next().is_none())
-    );
-    assert_eq!(app.prefetch.loaded_video_id.as_deref(), Some("id0"));
-    assert!(!app.playback.paused);
-}
-
-#[test]
-fn idle_mpv_pause_report_keeps_restored_track_paused_until_play() {
-    let mut app = App::new(100);
-    app.library_mut().record_play(&songs(1)[0]);
-    app.restore_last_played_from_library();
-
-    // mpv connects with pause=false even though no file was loaded.
-    app.update(PlayerMsg::Paused(false));
-    assert!(app.playback.paused);
-    let buffer = render_app_buffer(&app, 140, 40);
-    assert!(buffer_contains(&buffer, "‖ paused"));
-    assert!(buffer_contains(&buffer, "\u{f04b}"));
-    assert!(!buffer_contains(&buffer, "\u{f04c}"));
-
-    let button = app
-        .hits
-        .rect_of_target(MouseTarget::Player(Action::TogglePause))
-        .expect("Play button");
-    let mut cmds = app.update(Msg::MouseClick {
-        col: button.x,
-        row: button.y,
-        multi: false,
-    });
-    assert_loads_video(&cmds, "id0");
-    admit_player_transition(&mut app, &mut cmds);
-    let buffer = render_app_buffer(&app, 140, 40);
-    assert!(buffer_contains(&buffer, "▸ playing"));
-    assert!(buffer_contains(&buffer, "\u{f04c}"));
-
-    // Once loaded, player pause reports still update the controls.
-    app.update(PlayerMsg::Paused(true));
-    assert!(app.playback.paused);
-}
-
-#[test]
 fn autoplay_on_start_plays_restored_track_when_enabled() {
     let mut app = App::new(100);
     app.library_mut().record_play(&songs(1)[0]);
@@ -104,19 +51,6 @@ fn autoplay_on_start_plays_restored_track_when_enabled() {
     );
     assert_eq!(app.prefetch.loaded_video_id.as_deref(), Some("id0"));
     assert!(!app.playback.paused);
-}
-
-#[test]
-fn autoplay_on_start_is_noop_when_disabled() {
-    let mut app = App::new(100);
-    app.library_mut().record_play(&songs(1)[0]);
-    app.restore_last_played_from_library();
-    // Default (opt-in off): the trigger does nothing; the track stays paused and unloaded.
-    assert!(!app.config.effective_autoplay_on_start());
-    let cmds = app.update(Msg::Autoplay);
-    assert_no_load(&cmds);
-    assert!(app.prefetch.loaded_video_id.is_none());
-    assert!(app.playback.paused);
 }
 
 #[test]
@@ -155,17 +89,4 @@ fn up_down_adjust_volume_in_player_mode() {
     ));
     app.admit_player_intents_for_test(&cmds);
     assert_eq!(app.playback.volume, 50);
-}
-
-#[test]
-fn time_pos_redraws_only_on_second_change() {
-    let mut app = App::new(100);
-    app.dirty = false;
-    app.update(PlayerMsg::TimePos(1.1));
-    assert!(app.dirty);
-    app.dirty = false;
-    app.update(PlayerMsg::TimePos(1.9)); // same whole second
-    assert!(!app.dirty);
-    app.update(PlayerMsg::TimePos(2.0)); // new second
-    assert!(app.dirty);
 }

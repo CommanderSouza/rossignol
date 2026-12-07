@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// Flatten a rendered line's spans back into plain text for width/prefix assertions.

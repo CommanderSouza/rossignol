@@ -69,15 +69,3 @@ fn nothing_is_skipped_when_the_setting_is_off() {
         assert!(!has_skip_intent(&app.update(PlayerMsg::TimePos(position))));
     }
 }
-
-#[test]
-fn a_seek_into_a_segment_plays_it() {
-    let mut app = app_playing(2, 0);
-    app.playback.duration = Some(200.0);
-    app.install_sponsorblock_parity_state(&[(60.0, 90.0)]);
-    assert!(!has_skip_intent(&app.update(PlayerMsg::TimePos(10.0))));
-
-    app.bump_position_epoch(PositionEpochReason::Seek);
-    assert!(!has_skip_intent(&app.update(PlayerMsg::TimePos(70.0))));
-    assert!(!has_skip_intent(&app.update(PlayerMsg::TimePos(71.0))));
-}

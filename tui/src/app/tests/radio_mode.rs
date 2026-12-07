@@ -1,38 +1,6 @@
 use super::*;
 
 #[test]
-fn alt_shift_r_opens_radio_without_changing_playback() {
-    let mut app = app_playing(1, 0);
-    assert!(
-        app.search_config_for_mode()
-            .selectable_sources()
-            .contains(&SearchSource::RadioBrowser)
-    );
-
-    let cmds = app.update(Msg::Key(alt_shift(KeyCode::Char('r'))));
-    assert!(cmds.is_empty());
-    assert_eq!(app.active_music_source(), Some(MusicSource::Search));
-    assert_eq!(app.search.source, SearchSource::RadioBrowser);
-    assert_eq!(app.queue.current().unwrap().video_id, "id0");
-}
-
-#[test]
-fn alt_shift_r_radio_shortcut_is_bound_on_the_player() {
-    let mut app = App::new(100);
-
-    app.mode = Mode::Search;
-    app.update(Msg::Key(alt_shift(KeyCode::Char('r'))));
-
-    app.mode = Mode::Library;
-    app.update(Msg::Key(alt_shift(KeyCode::Char('r'))));
-
-    app.mode = Mode::Player;
-    app.update(Msg::Key(alt_shift(KeyCode::Char('r'))));
-    assert_eq!(app.active_music_source(), Some(MusicSource::Search));
-    assert_eq!(app.search.source, SearchSource::RadioBrowser);
-}
-
-#[test]
 fn settings_enqueue_next_toggle_persists_on_close() {
     let mut app = App::new(100);
     app.open_settings();

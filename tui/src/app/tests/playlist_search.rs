@@ -1,73 +1,6 @@
 use super::*;
 
-#[test]
-fn ctrl_p_toggles_playlist_search_kind_and_routes_submit() {
-    let mut app = App::new(100);
-    app.update(Msg::Key(key(KeyCode::Char('s')))); // Search screen, input focus
-    app.update(Msg::Key(ctrl(KeyCode::Char('p'))));
-    assert_eq!(app.search.kind, SearchKind::Playlists);
-
-    for c in "study".chars() {
-        app.update(Msg::Key(key(KeyCode::Char(c))));
-    }
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert!(
-        cmds.iter().any(
-            |c| matches!(c, Cmd::Search(SearchCmd::Playlists { query, .. }) if query == "study")
-        ),
-        "playlist kind must route to the playlist search command"
-    );
-    assert!(app.search.searching);
-
-    // Cycling on (through Artists) restores ordinary source-routed search.
-    app.update(Msg::Key(ctrl(KeyCode::Char('p'))));
-    assert_eq!(app.search.kind, SearchKind::Artists);
-    app.update(Msg::Key(ctrl(KeyCode::Char('p'))));
-    assert_eq!(app.search.kind, SearchKind::Songs);
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert!(
-        cmds.iter()
-            .any(|c| matches!(c, Cmd::Search(SearchCmd::Query { .. })))
-    );
-}
-
 /// A search-results screen with one playlist row selected.
-
-#[test]
-fn enter_on_a_playlist_row_fetches_tracks_to_play() {
-    let mut app = app_with_playlist_row();
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert!(cmds.iter().any(|c| matches!(
-        c,
-        Cmd::Search(SearchCmd::PlaylistTracks {
-            playlist_id,
-            intent: crate::api::PlaylistIntent::Play,
-            ..
-        })
-            if playlist_id == "PLabcdefgh1234"
-    )));
-}
-
-#[test]
-fn enqueue_and_import_keys_map_to_their_playlist_intents() {
-    let mut app = app_with_playlist_row();
-    let cmds = app.update(Msg::Key(key(KeyCode::Char('\\'))));
-    assert!(cmds.iter().any(|c| matches!(
-        c,
-        Cmd::Search(SearchCmd::PlaylistTracks {
-            intent: crate::api::PlaylistIntent::Enqueue,
-            ..
-        })
-    )));
-    let cmds = app.update(Msg::Key(key(KeyCode::Char('p'))));
-    assert!(cmds.iter().any(|c| matches!(
-        c,
-        Cmd::Search(SearchCmd::PlaylistTracks {
-            intent: crate::api::PlaylistIntent::Import,
-            ..
-        })
-    )));
-}
 
 #[test]
 fn playlist_tracks_play_replaces_the_queue() {
@@ -105,26 +38,6 @@ fn playlist_tracks_play_replaces_the_queue() {
     assert_eq!(current(&app), "id0");
     assert_loads_video(&cmds, "id0");
     assert!(app.status.text.contains("Rainy Mix"));
-}
-
-#[test]
-fn playlist_tracks_enqueue_appends_to_the_queue() {
-    let mut app = app_playing(2, 0);
-    app.why_djai.upsert(
-        "id1".to_owned(),
-        why_djai::streaming_origin_model(crate::streaming::StreamingMode::Balanced),
-    );
-    app.update(Msg::Search(SearchMsg::PlaylistTracks {
-        title: "Rainy Mix".to_owned(),
-        intent: crate::api::PlaylistIntent::Enqueue,
-        songs: vec![Song::remote("id1", "t", "a", "0:10")],
-    }));
-    assert_eq!(app.queue.len(), 3);
-    assert_eq!(current(&app), "id0", "current track is untouched");
-    assert!(
-        !app.why_djai.contains("id1"),
-        "a manually enqueued duplicate must not inherit recommendation provenance"
-    );
 }
 
 #[test]

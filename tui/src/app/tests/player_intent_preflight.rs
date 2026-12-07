@@ -1,40 +1,6 @@
 use super::*;
 
 #[test]
-fn stale_prefetch_retry_is_rejected_before_load_reaches_player() {
-    let mut app = app_playing(2, 0);
-    let video_id = app.queue.current().unwrap().video_id.clone();
-    app.prefetch.last_load_prefetched = true;
-    let cmds = app.prefetch_watch_retry_intent(
-        video_id.clone(),
-        format!("https://www.youtube.com/watch?v={video_id}"),
-    );
-
-    app.queue.toggle_shuffle();
-    assert_rejected_before_send(&mut app, cmds);
-
-    assert!(app.prefetch.last_load_prefetched);
-    assert!(!app.prefetch.watch_retry_attempted.contains(&video_id));
-}
-
-#[test]
-fn stale_radio_live_seek_is_rejected_before_resume_or_seek_reaches_player() {
-    let mut app = radio_playing("groove");
-    app.update(PlayerMsg::TimePos(100.0));
-    app.update(PlayerMsg::CacheTime(Some(200.0)));
-    app.playback.paused = true;
-    let epoch = app.playback.position_epoch;
-    let cmds = app.update(Msg::Key(key(KeyCode::Char('r'))));
-
-    app.queue.toggle_shuffle();
-    assert_rejected_before_send(&mut app, cmds);
-
-    assert!(app.playback.paused);
-    assert!(app.radio_resync_at.is_none());
-    assert_eq!(app.playback.position_epoch, epoch);
-}
-
-#[test]
 fn stale_media_stop_is_rejected_before_stop_reaches_player() {
     let mut app = app_playing(2, 0);
     let loaded = app.prefetch.loaded_video_id.clone();

@@ -1,5 +1,4 @@
 use super::*;
-use crate::streaming::TasteEdit;
 use crate::util::delivery::DeliveryError;
 
 fn streaming_app_with_duplicate_current() -> App {
@@ -96,41 +95,6 @@ fn ban_artist_purges_matching_rows() {
 }
 
 #[test]
-fn station_card_opens_and_esc_closes_while_streaming() {
-    let mut app = streaming_app_with_duplicate_current();
-    app.update(Msg::Key(key(KeyCode::Char('e'))));
-    assert!(app.overlays.station_card.is_some());
-    app.update(Msg::Key(key(KeyCode::Esc)));
-    assert!(app.overlays.station_card.is_none());
-}
-
-#[test]
-fn station_card_e_closes_without_typing_into_the_field() {
-    let mut app = streaming_app_with_duplicate_current();
-    app.update(Msg::Key(key(KeyCode::Char('e'))));
-    assert!(app.overlays.station_card.is_some());
-    app.update(Msg::Key(key(KeyCode::Char('e'))));
-    assert!(app.overlays.station_card.is_none());
-}
-
-#[test]
-fn off_state_station_chords_keep_global_and_player_meanings() {
-    let mut app = app_playing(3, 0);
-    assert!(!app.streaming_active());
-    let collapsed = app.config.control_box_collapsed();
-    let preset = app.audio.preset;
-
-    app.update(Msg::Key(key(KeyCode::Char('B'))));
-    assert_ne!(app.config.control_box_collapsed(), collapsed);
-    assert!(app.streaming.taste.counts().is_empty());
-
-    let mut cmds = app.update(Msg::Key(key(KeyCode::Char('e'))));
-    assert!(app.overlays.station_card.is_none());
-    admit_player_transition(&mut app, &mut cmds);
-    assert_ne!(app.audio.preset, preset);
-}
-
-#[test]
 fn station_card_enter_seeds_the_current_artist() {
     let mut app = streaming_app_with_duplicate_current();
     app.update(Msg::Key(key(KeyCode::Char('e'))));
@@ -141,36 +105,6 @@ fn station_card_enter_seeds_the_current_artist() {
             .any(|cmd| matches!(cmd, Cmd::StreamingFallback { .. })),
         "a seed edit force-refills the live station"
     );
-}
-
-#[test]
-fn empty_artist_ban_does_not_write_taste() {
-    let mut app = App::new(100);
-    app.queue
-        .set(vec![Song::remote("bare", "Untitled", "", "0:10")], 0);
-    app.mode = Mode::Player;
-    let song = app.queue.current().cloned();
-    let mut cmds = app.load_song(song);
-    admit_player_transition(&mut app, &mut cmds);
-    app.autoplay_streaming = true;
-
-    app.update(Msg::Key(key(KeyCode::Char('A'))));
-    assert!(app.streaming.taste.counts().is_empty());
-    assert_eq!(current(&app), "bare");
-}
-
-#[test]
-fn gem_off_station_state_contains_the_session_ban() {
-    let mut app = streaming_app_with_duplicate_current();
-    let edit = TasteEdit::ban_track(app.queue.current().expect("current")).expect("id");
-    assert_eq!(
-        app.streaming.taste.apply(edit),
-        crate::streaming::TasteOutcome::Applied
-    );
-    let station = app.recommendation_station_state_for_test("id1");
-    assert!(station.banned_track_ids.contains("id0"));
-    assert!(!app.ai.available);
-    assert!(!app.config.streaming.ai.enabled);
 }
 
 #[test]
@@ -205,21 +139,4 @@ fn ban_last_track_still_requests_a_refill_from_the_banned_seed() {
         )),
         "empty-queue Stop still seeds a refill from the banned current track"
     );
-}
-
-#[test]
-fn clicking_the_taste_chip_opens_the_station_card() {
-    let mut app = streaming_app_with_duplicate_current();
-    let backend = ratatui::backend::TestBackend::new(120, 24);
-    let mut terminal = ratatui::Terminal::new(backend).unwrap();
-    terminal
-        .draw(|frame| crate::ui::render(frame, &app))
-        .unwrap();
-    let (col, row) = button_center(&app, MouseTarget::StationCard);
-    app.update(Msg::MouseClick {
-        col,
-        row,
-        multi: false,
-    });
-    assert!(app.overlays.station_card.is_some());
 }

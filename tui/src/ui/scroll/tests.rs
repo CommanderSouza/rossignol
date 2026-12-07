@@ -1,4 +1,3 @@
-
 use super::*;
 
 const SO: usize = SCROLLOFF;

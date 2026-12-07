@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn policy_with(id: &str, segments: &[(f64, f64)]) -> SkipPolicy {

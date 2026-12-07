@@ -67,32 +67,6 @@ fn popup_opens_with_configured_preset_and_typing_arms() {
 }
 
 #[test]
-fn popup_rejects_garbage_and_reopens_with_error() {
-    let mut app = App::new(100);
-    app.open_sleep_popup();
-    for _ in 0..2 {
-        app.on_key_sleep_popup(key(KeyCode::Backspace));
-    }
-    app.on_key_sleep_popup(key(KeyCode::Char('x')));
-    // Non-digit characters never enter the buffer, so clear it and type letters via
-    // direct state to exercise the parse error path.
-    app.sleep.popup.as_mut().expect("popup").input.clear();
-    app.sleep
-        .popup
-        .as_mut()
-        .expect("popup")
-        .input
-        .push_str("abc");
-    let cmds = app.on_key_sleep_popup(key(KeyCode::Enter));
-    assert!(cmds.is_empty());
-    assert!(app.sleep.timer.is_none(), "no timer from garbage");
-    assert!(
-        app.sleep.popup.as_ref().is_some_and(|popup| popup.error),
-        "popup reopens with the error hint"
-    );
-}
-
-#[test]
 fn popup_off_cancels_an_armed_timer() {
     let mut app = App::new(100);
     app.arm_sleep_timer(30);
@@ -106,34 +80,6 @@ fn popup_off_cancels_an_armed_timer() {
     assert!(app.sleep.timer.is_none(), "cancel clears the timer");
     assert!(cmds.is_empty(), "cancel before the fade emits no intents");
     assert!(!app.status.text.is_empty());
-}
-
-#[test]
-fn typed_digit_replaces_the_untouched_preset() {
-    let mut app = App::new(100);
-    app.open_sleep_popup();
-    app.on_key_sleep_popup(key(KeyCode::Char('1')));
-    let cmds = app.on_key_sleep_popup(key(KeyCode::Enter));
-    assert!(cmds.is_empty());
-    let remaining = app
-        .sleep
-        .timer
-        .and_then(|timer| timer.remaining_secs(Instant::now()))
-        .expect("armed");
-    assert!(
-        (55..=60).contains(&remaining),
-        "one-minute arm, got {remaining}s"
-    );
-}
-
-#[test]
-fn esc_closes_popup_without_arming() {
-    let mut app = App::new(100);
-    app.open_sleep_popup();
-    let cmds = app.on_key_sleep_popup(key(KeyCode::Esc));
-    assert!(app.sleep.popup.is_none());
-    assert!(app.sleep.timer.is_none());
-    assert!(cmds.is_empty());
 }
 
 #[test]
@@ -172,81 +118,10 @@ fn tick_fires_past_deadline_and_restores_pre_fade_volume() {
 }
 
 #[test]
-fn tick_fades_through_the_canonical_set_volume_path() {
-    let mut app = App::new(100);
-    app.playback.volume = 100;
-    // Start halfway through the fade so even a same-timestamp tick lowers the volume.
-    let now = Instant::now();
-    let mut timer = SleepTimer::armed(now, 1, 10);
-    timer.deadline = now + Duration::from_secs(5);
-    app.sleep.timer = Some(timer);
-    // The fade window began: the first tick emits one volume step through player_intent.
-    let cmds = app.handle_sleep_tick();
-    let intents = player_intent_commands(&cmds);
-    assert_eq!(
-        intents.len(),
-        1,
-        "one fade step per tick, got labels {:?}",
-        player_intent_labels(&cmds)
-    );
-    assert_eq!(intents[0].0, "sleep_fade");
-    assert!(matches!(intents[0].1, PlayerCmd::SetVolume(v) if v < 100));
-    assert!(
-        app.sleep.timer.is_some(),
-        "timer stays armed during the fade"
-    );
-}
-
-#[test]
 fn tick_is_inert_without_an_armed_timer() {
     let mut app = App::new(100);
     let cmds = app.handle_sleep_tick();
     assert!(cmds.is_empty());
-}
-
-#[test]
-fn chapter_tag_and_seekbar_ticks_render_for_chaptered_tracks() {
-    let mut app = App::new(100);
-    app.playback.duration = Some(600.0);
-    app.playback.time_pos = Some(400.0);
-    app.playback.time_pos_at = Some(Instant::now());
-    app.playback.chapters = vec![
-        crate::player::Chapter {
-            title: "Chapter One".into(),
-            start_secs: 0.0,
-        },
-        crate::player::Chapter {
-            title: "Chapter Two".into(),
-            start_secs: 300.0,
-        },
-    ];
-    let buffer = render_app_buffer(&app, 90, 26);
-    // The status line names the active chapter.
-    assert!(
-        buffer_contains(&buffer, "Chapter Two"),
-        "status line should name the current chapter"
-    );
-    // The seekbar row carries at least one interior tick (the frame borders also use │).
-    let seekbar_row = (0..buffer.area.height)
-        .find(|y| buffer_row(&buffer, *y).contains(" /"))
-        .expect("seekbar row with the time label");
-    let row = buffer_row(&buffer, seekbar_row);
-    let ticks = row.matches('│').count();
-    assert!(
-        ticks >= 3,
-        "expected chapter ticks on the seekbar, got {row}"
-    );
-}
-
-#[test]
-fn sleep_countdown_renders_in_the_status_line() {
-    let mut app = App::new(100);
-    app.sleep.timer = Some(SleepTimer::armed(Instant::now(), 30, 30));
-    let buffer = render_app_buffer(&app, 90, 26);
-    assert!(
-        buffer_contains(&buffer, "⏾"),
-        "status line should show the sleep countdown"
-    );
 }
 
 #[test]

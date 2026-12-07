@@ -159,28 +159,6 @@ impl App {
         Arc::clone(&self.local_rows_snapshot().data.rows)
     }
 
-    #[cfg(test)]
-    pub(crate) fn local_uncached_rows_snapshot(&self) -> LocalRowsSnapshot {
-        let query = self.local_mode.ui.filter_query.as_str();
-        let rows = self.local_rows_for_query(query);
-        let total_len = if query.is_empty() {
-            rows.len()
-        } else {
-            self.local_rows_for_query("").len()
-        };
-        LocalRowsSnapshot {
-            data: Rc::new(LocalRowsData {
-                rows: Arc::from(rows),
-                // Empty deliberately routes formatting/details through the exact legacy lookup
-                // paths; equivalence tests compare that surface with the cached projections.
-                kind: LocalRowsKind::Empty,
-                row_text: RefCell::new(HashMap::new()),
-                row_details: RefCell::new(HashMap::new()),
-            }),
-            total_len,
-        }
-    }
-
     /// Classify a rows list by its first entry. Lists are produced one kind at a time, so the
     /// first row decides; any row of another variant maps to [`MISSING_LOCAL_TRACK_INDEX`]
     /// and simply takes the uncached path.
@@ -509,12 +487,6 @@ impl App {
                 .map(|error| format!("{} - {}", error.path.display(), error.message))
                 .unwrap_or_else(|| "Missing scan error".to_owned()),
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn local_details_lines(&self) -> Vec<String> {
-        let snapshot = self.local_rows_snapshot();
-        self.local_details_lines_for_snapshot(&snapshot)
     }
 
     pub(crate) fn local_details_lines_for_snapshot(

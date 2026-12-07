@@ -110,7 +110,7 @@ fn allocate_process_epoch() -> std::io::Result<u64> {
     let parent = config_path
         .parent()
         .ok_or_else(|| std::io::Error::other("invalid persistence ordering directory"))?;
-    allocate_process_epoch_at(&parent.join(".ytt-persist-order.json"))
+    allocate_process_epoch_at(&parent.join(".rossignol-persist-order.json"))
 }
 
 pub(super) fn allocate_process_epoch_at(path: &Path) -> std::io::Result<u64> {
@@ -171,7 +171,7 @@ fn process_epoch_marker_path(counter_path: &Path, epoch: u64) -> std::io::Result
     let parent = counter_path
         .parent()
         .ok_or_else(|| std::io::Error::other("invalid persistence epoch marker directory"))?;
-    Ok(parent.join(format!(".ytt-persist-order.{epoch}.marker")))
+    Ok(parent.join(format!(".rossignol-persist-order.{epoch}.marker")))
 }
 
 fn write_epoch_marker(path: &Path, epoch: u64) -> std::io::Result<()> {
@@ -265,7 +265,7 @@ fn observed_process_epoch_in_dir(directory: &Path) -> std::io::Result<u64> {
 }
 
 fn epoch_from_marker_name(name: &str) -> Option<u64> {
-    name.strip_prefix(".ytt-persist-order.")?
+    name.strip_prefix(".rossignol-persist-order.")?
         .strip_suffix(".marker")?
         .parse()
         .ok()
@@ -323,7 +323,7 @@ pub(super) struct JournalGeneration(pub(super) [u8; 16]);
 impl JournalGeneration {
     fn for_order(process_epoch: u64, sequence: u128) -> Self {
         let mut hasher = Sha256::new();
-        hasher.update(b"ytt-persist-generation-v1");
+        hasher.update(b"rossignol-persist-generation-v1");
         hasher.update(process_epoch.to_be_bytes());
         hasher.update(sequence.to_be_bytes());
         let digest = hasher.finalize();

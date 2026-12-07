@@ -1000,7 +1000,7 @@ async fn radio_browser_search(query: &str, limit: usize) -> Result<Vec<Song>> {
 fn provider_client() -> Result<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(PROVIDER_SEARCH_TIMEOUT)
-        .user_agent(format!("yututui/{}", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("rossignol/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .context("build provider HTTP client")
 }

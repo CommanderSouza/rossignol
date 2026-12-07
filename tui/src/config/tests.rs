@@ -10,7 +10,7 @@ fn defaults_have_full_volume() {
 
 #[test]
 fn load_from_preserves_unloadable_config_before_defaulting() {
-    let dir = std::env::temp_dir().join(format!("ytm-cfg-load-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rossignol-cfg-load-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("config.json");
@@ -400,8 +400,8 @@ fn normalize_user_dir_trims_and_expands_tilde() {
         let home = base.home_dir();
         assert_eq!(normalize_user_dir("~"), Some(home.to_path_buf()));
         assert_eq!(
-            normalize_user_dir("~/Music/ytt"),
-            Some(home.join("Music/ytt"))
+            normalize_user_dir("~/Music/rossignol"),
+            Some(home.join("Music/rossignol"))
         );
     }
     // A bare relative or absolute path is kept as-is.
@@ -413,12 +413,16 @@ fn normalize_user_dir_trims_and_expands_tilde() {
 
 #[test]
 fn env_overrides_download_dir() {
-    with_var("YTM_DOWNLOAD_DIR", Some("/tmp/ytm-dl-test"), || {
-        assert_eq!(
-            Config::default().effective_download_dir(),
-            PathBuf::from("/tmp/ytm-dl-test")
-        );
-    });
+    with_var(
+        "ROSSIGNOL_DOWNLOAD_DIR",
+        Some("/tmp/rossignol-dl-test"),
+        || {
+            assert_eq!(
+                Config::default().effective_download_dir(),
+                PathBuf::from("/tmp/rossignol-dl-test")
+            );
+        },
+    );
 }
 
 #[test]
@@ -431,15 +435,19 @@ fn download_concurrency_defaults_clamps_and_honors_env() {
         .effective_download_concurrency()
     };
 
-    with_var("YTM_DOWNLOAD_CONCURRENCY", None, || {
+    with_var("ROSSIGNOL_DOWNLOAD_CONCURRENCY", None, || {
         assert_eq!(configured(None), DOWNLOAD_CONCURRENCY_DEFAULT);
         assert_eq!(configured(Some(99)), DOWNLOAD_CONCURRENCY_MAX);
         assert_eq!(configured(Some(0)), DOWNLOAD_CONCURRENCY_MIN);
     });
-    with_var("YTM_DOWNLOAD_CONCURRENCY", Some("99"), || {
+    with_var("ROSSIGNOL_DOWNLOAD_CONCURRENCY", Some("99"), || {
         assert_eq!(configured(None), DOWNLOAD_CONCURRENCY_MAX);
     });
-    with_var("YTM_DOWNLOAD_CONCURRENCY", Some("not-a-number"), || {
-        assert_eq!(configured(Some(1)), 1);
-    });
+    with_var(
+        "ROSSIGNOL_DOWNLOAD_CONCURRENCY",
+        Some("not-a-number"),
+        || {
+            assert_eq!(configured(Some(1)), 1);
+        },
+    );
 }

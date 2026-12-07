@@ -78,7 +78,7 @@ pub enum PlayerCommit {
         target: f64,
     },
     AbLoop {
-        state: yututui_core::ab_loop::AbLoopState,
+        state: rossignol_core::ab_loop::AbLoopState,
         seek_to: Option<f64>,
         announce: bool,
     },

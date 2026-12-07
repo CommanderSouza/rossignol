@@ -1,6 +1,6 @@
-//! App owner for non-music segment skipping; it feeds `yututui_core::sponsorblock::SkipPolicy`.
+//! App owner for non-music segment skipping; it feeds `rossignol_core::sponsorblock::SkipPolicy`.
 
-use yututui_core::sponsorblock::Observation;
+use rossignol_core::sponsorblock::Observation;
 
 use super::*;
 use crate::sponsorblock::{SponsorBlockEvent, SponsorBlockRequest, eligible_id};
@@ -24,7 +24,7 @@ impl App {
     }
 
     /// Sanitized SponsorBlock non-music segments for the currently loaded eligible track.
-    pub(crate) fn sponsorblock_segments(&self) -> &[yututui_core::sponsorblock::Segment] {
+    pub(crate) fn sponsorblock_segments(&self) -> &[rossignol_core::sponsorblock::Segment] {
         if !self.sponsorblock_enabled() {
             return &[];
         }

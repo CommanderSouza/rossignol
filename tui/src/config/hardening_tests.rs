@@ -45,7 +45,7 @@ fn configured_cookies_file_overrides_default() {
 #[test]
 fn existing_cookies_file_requires_a_present_file() {
     let missing = std::env::temp_dir().join(format!(
-        "yututui-missing-cookies-{}-{:?}.txt",
+        "rossignol-missing-cookies-{}-{:?}.txt",
         std::process::id(),
         std::thread::current().id()
     ));
@@ -67,7 +67,7 @@ fn existing_cookies_file_requires_a_present_file() {
 #[test]
 fn existing_cookies_file_keeps_a_present_file() {
     let path = std::env::temp_dir().join(format!(
-        "yututui-present-cookies-{}-{:?}.txt",
+        "rossignol-present-cookies-{}-{:?}.txt",
         std::process::id(),
         std::thread::current().id()
     ));
@@ -87,7 +87,7 @@ fn existing_cookies_file_keeps_a_present_file() {
 #[test]
 fn existing_cookies_file_rejects_symlink() {
     let root = std::env::temp_dir().join(format!(
-        "yututui-symlink-cookies-{}-{:?}",
+        "rossignol-symlink-cookies-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));
@@ -117,7 +117,7 @@ fn existing_cookies_file_rejects_symlink() {
 #[test]
 fn existing_cookies_file_rejects_oversized_file() {
     let path = std::env::temp_dir().join(format!(
-        "yututui-oversized-cookies-{}-{:?}.txt",
+        "rossignol-oversized-cookies-{}-{:?}.txt",
         std::process::id(),
         std::thread::current().id()
     ));
@@ -143,7 +143,7 @@ fn existing_cookies_file_rejects_oversized_file() {
 #[test]
 fn external_tool_cookies_are_imported_to_private_data_dir() {
     let root = std::env::temp_dir().join(format!(
-        "yututui-import-cookies-{}-{:?}",
+        "rossignol-import-cookies-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));
@@ -185,7 +185,7 @@ fn external_tool_cookies_are_imported_to_private_data_dir() {
 #[test]
 fn external_tool_cookies_fall_back_to_strict_source_without_data_dir() {
     let path = std::env::temp_dir().join(format!(
-        "yututui-source-cookies-{}-{:?}.txt",
+        "rossignol-source-cookies-{}-{:?}.txt",
         std::process::id(),
         std::thread::current().id()
     ));
@@ -204,7 +204,7 @@ fn external_tool_cookies_fall_back_to_strict_source_without_data_dir() {
 
 #[test]
 fn load_from_rotates_secret_recovery_backups() {
-    let dir = std::env::temp_dir().join(format!("ytm-cfg-rotate-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rossignol-cfg-rotate-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("config.json");

@@ -277,7 +277,7 @@ pub struct App {
     /// (mirrors mpv's current state, distinct from the persisted defaults in `config`).
     pub playback: Playback,
     /// Sleep-timer state: the armed timer (session-scoped; never persisted) plus its popup.
-    /// The state machine lives in `yututui_core::sleep_timer` so it is
+    /// The state machine lives in `rossignol_core::sleep_timer` so it is
     /// testable without the App.
     pub sleep: SleepState,
     /// The media-session artwork cache's resolved local file for the current (or a

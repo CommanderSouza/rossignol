@@ -7,7 +7,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::*;
 use crate::player::PlayerCmd;
-use yututui_core::sleep_timer::SleepTimer;
+use rossignol_core::sleep_timer::SleepTimer;
 
 fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::empty())

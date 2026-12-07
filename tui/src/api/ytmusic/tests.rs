@@ -19,7 +19,7 @@ async fn with_fake_ytdlp() -> FakeYtdlpGuard {
         .get_or_init(|| tokio::sync::Mutex::new(()))
         .lock()
         .await;
-    let dir = std::env::temp_dir().join(format!("ytt-ytmusic-fake-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rossignol-ytmusic-fake-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("fake yt-dlp dir");
     let bin = dir.join("yt-dlp");
     std::fs::write(

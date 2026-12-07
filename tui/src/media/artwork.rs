@@ -408,7 +408,7 @@ mod tests {
 
     fn temp_dir(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
-            "yututui-media-artwork-{name}-{}",
+            "rossignol-media-artwork-{name}-{}",
             std::process::id()
         ))
     }

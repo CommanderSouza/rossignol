@@ -54,7 +54,7 @@ pub fn init_named(dir: &Path, file_name: &str) -> Option<WorkerGuard> {
 }
 
 /// Total log lines dropped after the bounded lossy queue filled. This is intentionally a polling
-/// diagnostic (used by `YTM_PERF`) rather than another log event, which could itself be dropped.
+/// diagnostic (used by `ROSSIGNOL_PERF`) rather than another log event, which could itself be dropped.
 pub fn dropped_lines() -> usize {
     DROPPED_LINES.get().map_or(0, ErrorCounter::dropped_lines)
 }

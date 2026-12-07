@@ -50,7 +50,7 @@ fn settings_text_fields_persist_download_dir() {
     let mut app = App::new(100);
     app.open_settings();
 
-    let new_dir = std::env::temp_dir().join(format!("ytt-downloads-{}", std::process::id()));
+    let new_dir = std::env::temp_dir().join(format!("rossignol-downloads-{}", std::process::id()));
     focus_settings_field(&mut app, SettingsTab::General, Field::DownloadDir);
     app.settings.as_mut().unwrap().draft.download_dir = new_dir.display().to_string();
     let cmds = app.settings_persist_text_field(Field::DownloadDir);

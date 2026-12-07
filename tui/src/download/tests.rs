@@ -779,7 +779,7 @@ fn temp_dir(name: &str) -> PathBuf {
         .unwrap()
         .as_nanos();
     std::env::temp_dir().join(format!(
-        "yututui-{name}-test-{}-{nanos}",
+        "rossignol-{name}-test-{}-{nanos}",
         std::process::id()
     ))
 }

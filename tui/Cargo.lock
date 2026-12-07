@@ -2670,6 +2670,7 @@ dependencies = [
  "ratatui",
  "ratatui-image",
  "reqwest",
+ "rossignol-core",
  "rustix 1.1.6",
  "serde",
  "serde_json",
@@ -2685,7 +2686,13 @@ dependencies = [
  "unicode-segmentation",
  "unicode-width",
  "ytmapi-rs",
- "yututui-core",
+]
+
+[[package]]
+name = "rossignol-core"
+version = "1.8.1"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -4183,13 +4190,6 @@ dependencies = [
  "serde_json",
  "sha1",
  "tokio",
-]
-
-[[package]]
-name = "yututui-core"
-version = "1.8.1"
-dependencies = [
- "serde",
 ]
 
 [[package]]

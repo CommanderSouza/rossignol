@@ -69,8 +69,10 @@ fn copy_link_warns_for_local_only_track() {
 fn downloadable_batch_skips_local_downloaded_and_dupes() {
     let mut app = App::new(100);
     // Remember one track as already downloaded in a past session (manifest keeps its YT id).
-    let root =
-        std::env::temp_dir().join(format!("yututui-downloadable-batch-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "rossignol-downloadable-batch-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&root).unwrap();
     let past_path = root.join("keep.m4a");
     std::fs::write(&past_path, b"audio").unwrap();
@@ -94,7 +96,7 @@ fn downloadable_batch_skips_local_downloaded_and_dupes() {
 fn downloadable_batch_retries_a_manifest_record_whose_file_is_missing() {
     let mut app = App::new(100);
     let missing = std::env::temp_dir().join(format!(
-        "yututui-missing-download-{}-keep.m4a",
+        "rossignol-missing-download-{}-keep.m4a",
         std::process::id()
     ));
     let _ = std::fs::remove_file(&missing);
@@ -778,7 +780,7 @@ fn downloads_delete_confirms_then_removes_file() {
 #[test]
 fn downloads_delete_refuses_file_outside_download_dir() {
     let file = temp_audio_file("outside");
-    let root = std::env::temp_dir().join(format!("yututui-app-test-root-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("rossignol-app-test-root-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let mut app = App::new(100);
     app.config.download_dir = Some(root.clone());
@@ -802,7 +804,7 @@ fn downloads_delete_refuses_symlink() {
     use std::os::unix::fs::symlink;
 
     let root = std::env::temp_dir().join(format!(
-        "yututui-app-test-symlink-root-{}",
+        "rossignol-app-test-symlink-root-{}",
         std::process::id()
     ));
     std::fs::create_dir_all(&root).unwrap();

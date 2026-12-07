@@ -175,7 +175,7 @@ fn clipped_local_deck_rows_end_in_an_ellipsis() {
     let tracks: Vec<_> = (0..3)
         .map(|i| {
             let mut track = crate::local::LocalTrack::untagged(
-                PathBuf::from(format!("/tmp/ytt-fixture/{i}.flac")),
+                PathBuf::from(format!("/tmp/rossignol-fixture/{i}.flac")),
                 7,
                 8,
             );

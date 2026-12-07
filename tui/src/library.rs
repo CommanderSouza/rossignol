@@ -653,7 +653,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir().join(format!(
-            "yututui-library-test-{}-{nanos}",
+            "rossignol-library-test-{}-{nanos}",
             std::process::id()
         ))
     }

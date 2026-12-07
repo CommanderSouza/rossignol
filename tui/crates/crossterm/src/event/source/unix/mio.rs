@@ -167,7 +167,7 @@ impl EventSource for UnixInternalEventSource {
                     return Ok(Some(event));
                 }
                 if self.drain_pending {
-                    // yututui patch: one event-source call drains at most 64 KiB when no
+                    // rossignol patch: one event-source call drains at most 64 KiB when no
                     // complete event exists. Returning control here lets the application mark
                     // watchdog progress during a long, still-incomplete bracketed paste.
                     return Ok(None);
@@ -227,7 +227,7 @@ impl EventSource for UnixInternalEventSource {
             if tty_ready || tty_closed {
                 self.drain_tty(tty_closed, &timeout, &mut drain_budget)?;
             }
-            // yututui patch: give a continuation already queued in the TTY one nonblocking
+            // rossignol patch: give a continuation already queued in the TTY one nonblocking
             // drain opportunity before expiring its pending prefix after a scheduler stall.
             self.parser.expire_stale();
             let mut saw_winch = false;

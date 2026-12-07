@@ -373,10 +373,10 @@ impl Config {
         }
     }
 
-    /// The concrete directory downloads are saved to. Precedence: `YTM_DOWNLOAD_DIR`
+    /// The concrete directory downloads are saved to. Precedence: `ROSSIGNOL_DOWNLOAD_DIR`
     /// env override, then the configured `download_dir`, then `~/Music/_downloads`.
     pub fn effective_download_dir(&self) -> PathBuf {
-        if let Ok(env) = std::env::var("YTM_DOWNLOAD_DIR")
+        if let Ok(env) = std::env::var("ROSSIGNOL_DOWNLOAD_DIR")
             && let Some(dir) = normalize_user_dir(&env)
         {
             return dir;
@@ -393,7 +393,7 @@ impl Config {
 
     /// Concurrent downloads, with an env override for quick one-off throttling.
     pub fn effective_download_concurrency(&self) -> usize {
-        if let Ok(env) = std::env::var("YTM_DOWNLOAD_CONCURRENCY")
+        if let Ok(env) = std::env::var("ROSSIGNOL_DOWNLOAD_CONCURRENCY")
             && let Ok(n) = env.trim().parse::<usize>()
         {
             return n.clamp(DOWNLOAD_CONCURRENCY_MIN, DOWNLOAD_CONCURRENCY_MAX);

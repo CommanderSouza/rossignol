@@ -47,12 +47,12 @@ pub enum Capability {
 }
 
 const STDIN_READ_TIMEOUT_MILLIS: u64 = 2000;
-// yututui patch: late query cleanup must not turn continuous terminal input into an unbounded
+// rossignol patch: late query cleanup must not turn continuous terminal input into an unbounded
 // startup drain.
 const MAX_PENDING_INPUT_DRAIN_BYTES: usize = 64 * 1024;
 // Reserve a small tail of the caller's one absolute deadline for a nonblocking late-reply drain.
 const PENDING_INPUT_DRAIN_RESERVE: Duration = Duration::from_millis(10);
-// yututui patch: a cancellable query re-enters its admission fence at this cadence while waiting
+// rossignol patch: a cancellable query re-enters its admission fence at this cadence while waiting
 // for input. This bounds how long cancellation normally waits behind an in-flight readiness poll.
 const CANCELLATION_POLL_SLICE: Duration = Duration::from_millis(10);
 
@@ -64,7 +64,7 @@ fn query_work_deadline(deadline: Instant) -> Instant {
 
 /// One-way cancellation and I/O-admission fence for a terminal capability query.
 ///
-/// yututui patch: startup runs the synchronous terminal query on a worker. A timeout or signal
+/// rossignol patch: startup runs the synchronous terminal query on a worker. A timeout or signal
 /// must be able to prove that the worker cannot subsequently enter raw mode, write another query,
 /// or consume shell input before the startup owner restores the inherited terminal state.
 ///
@@ -221,7 +221,7 @@ fn with_query_admission<T>(
     operation()
 }
 
-// yututui patch: allow a conservative, capability-gated Sixel probe on KDE 26.04+.
+// rossignol patch: allow a conservative, capability-gated Sixel probe on KDE 26.04+.
 const KONSOLE_SIXEL_TUI_MIN_VERSION: u32 = 260_400;
 
 #[derive(Clone, Debug)]
@@ -305,7 +305,7 @@ impl Picker {
         cancellation: &QueryCancellation,
     ) -> Result<Self> {
         cancellation.check_active_until(deadline)?;
-        // yututui patch: never put O_NONBLOCK on inherited stdout; the independently reopened
+        // rossignol patch: never put O_NONBLOCK on inherited stdout; the independently reopened
         // query descriptor has its own absolute output deadline. Keep the cleanup tail outside
         // that write budget as well: a partially written query can still produce a late reply.
         #[cfg(not(windows))]
@@ -554,7 +554,7 @@ impl Picker {
 
     /// Returns a new *stateful* protocol, overriding Kitty's z-index when Kitty is selected.
     ///
-    /// yututui uses album art as a background layer with a very low Kitty z-index, but small
+    /// rossignol uses album art as a background layer with a very low Kitty z-index, but small
     /// foreground graphics inside opaque popups need the normal text layer instead.
     pub fn new_resize_protocol_with_kitty_z_index(
         &self,
@@ -589,7 +589,7 @@ impl Picker {
     }
 }
 
-// yututui patch: keep older/unknown Konsole versions conservative, and capability-gate 26.04+.
+// rossignol patch: keep older/unknown Konsole versions conservative, and capability-gate 26.04+.
 fn terminal_protocol_blacklist(
     wezterm_executable: Option<&str>,
     konsole_version: Option<&str>,
@@ -658,7 +658,7 @@ fn detect_tmux_and_outer_protocol_from_env() -> (bool, Option<ProtocolType>) {
         return (false, None);
     }
 
-    // yututui patch: capability detection is read-only and bounded. Do not launch a `tmux set`
+    // rossignol patch: capability detection is read-only and bounded. Do not launch a `tmux set`
     // subprocess here: waiting for the server could hang startup, and detection should not mutate
     // the pane's configuration. Passthrough probes work when the user's tmux configuration allows
     // them and otherwise fall back conservatively.
@@ -709,7 +709,7 @@ fn enable_raw_mode() -> Result<impl FnOnce() -> Result<()>> {
     // Disable canonical mode to read without waiting for Enter, disable echoing.
     termios.local_modes &= !LocalModes::ICANON;
     termios.local_modes &= !LocalModes::ECHO;
-    // yututui patch: `Drain` can wait forever behind a stopped terminal emulator. Input mode
+    // rossignol patch: `Drain` can wait forever behind a stopped terminal emulator. Input mode
     // changes do not require output-drain ordering, so apply them immediately.
     termios::tcsetattr(&stdin, OptionalActions::Now, &termios)?;
 
@@ -796,7 +796,7 @@ fn font_size_fallback() -> Option<FontSize> {
     None
 }
 
-/// yututui patch: query-only output which cannot mutate stdout's shared
+/// rossignol patch: query-only output which cannot mutate stdout's shared
 /// open-file-description flags or wait forever for a stalled terminal emulator.
 #[cfg(not(windows))]
 struct BoundedTtyWriter {
@@ -894,7 +894,7 @@ impl BoundedTtyWriter {
 
         use rustix::event::{PollFd, PollFlags, poll};
 
-        // yututui patch: use readiness as a hint on Apple too. A missed notification reaches this
+        // rossignol patch: use readiness as a hint on Apple too. A missed notification reaches this
         // short timeout and retries exactly like the old bounded sleep, while the nonblocking
         // write and absolute deadline remain authoritative after a spurious notification.
         let millis: i32 = remaining
@@ -1013,7 +1013,7 @@ fn query_stdio_capabilities(
     cancellation: &QueryCancellation,
 ) -> Result<(Option<ProtocolType>, Option<FontSize>, Vec<Capability>)> {
     let query = Parser::query(is_tmux, options);
-    // yututui patch: keep the complete write_all/flush transaction inside one admission. A
+    // rossignol patch: keep the complete write_all/flush transaction inside one admission. A
     // cancellation barrier therefore cannot return between a short write and a later retry.
     with_query_admission(cancellation, query_work_deadline(deadline), || {
         output.write_all(query.as_bytes())?;
@@ -1035,7 +1035,7 @@ fn query_stdio_capabilities(
         }
 
         let mut charbuf: [u8; 50] = [0; 50];
-        // yututui patch: readiness waits use short slices, and poll + read share one admission.
+        // rossignol patch: readiness waits use short slices, and poll + read share one admission.
         // Cancellation published during the poll is rechecked before read; cancellation published
         // after that check is ordered before cleanup by the coordinator's barrier.
         let read = poll_and_read_input_until(
@@ -1142,7 +1142,7 @@ fn drain_available_input_until_cancellable(
     let mut drained = 0;
     let mut buf = [0u8; 256];
     while drained < MAX_PENDING_INPUT_DRAIN_BYTES && Instant::now() < deadline {
-        // yututui patch: drain readiness and consumption are fenced just like the response path.
+        // rossignol patch: drain readiness and consumption are fenced just like the response path.
         // Once cancel + barrier completes, the detached query worker cannot steal shell input.
         let result = with_query_admission(cancellation, deadline, || {
             if !readable()? || cancellation.is_cancelled() {
@@ -1266,7 +1266,7 @@ fn query_until(
     // that was still raw. That left the app running in cooked mode (every keystroke echoed and
     // line-buffered) and the user's shell in raw mode after exit. A detached reader could also
     // outlive a timeout and keep stealing bytes from the event loop; there is none now.
-    // yututui patch: raw-mode activation is an admitted operation. If cancellation wins first it
+    // rossignol patch: raw-mode activation is an admitted operation. If cancellation wins first it
     // never starts; if activation wins, cancel + barrier waits for tcsetattr to return before the
     // coordinator performs its exact inherited-termios restore.
     let disable_raw_mode = with_query_admission(cancellation, deadline, enable_raw_mode)?;

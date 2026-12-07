@@ -1,8 +1,8 @@
-# yututui crossterm Patch Notes
+# rossignol crossterm Patch Notes
 
 This directory vendors `crossterm` 0.29.0 through the root `[patch.crates-io]` entry. The fork is
 intentionally narrow. Most changes live in the Unix event source and parser; one additive cursor
-probe API is exposed so yututui can distinguish recent user input from terminal loss.
+probe API is exposed so rossignol can distinguish recent user input from terminal loss.
 
 ## Upstream Base
 
@@ -25,7 +25,7 @@ probe API is exposed so yututui can distinguish recent user input from terminal 
   remains warning-free under the repository's newer `-D warnings` toolchain.
 - Keep the vendored crate's upstream standalone `Cargo.lock` visible to Git.
 - Keep an empty local `[workspace]` boundary so standalone fmt/clippy/test commands do not inherit
-  yututui's parent workspace while the fork remains excluded from its members.
+  rossignol's parent workspace while the fork remains excluded from its members.
 - Serialize the upstream ANSI formatting/round-trip tests around their process-global color flag,
   and mutate `NO_COLOR` through the shared test environment guard so inherited state is restored.
 - Propagate keyboard-enhancement polling errors instead of retrying forever, keeping terminal
@@ -76,7 +76,7 @@ surrogates rather than emitting invalid text; Konsole sends IME and multi-charac
 its normal Unicode path. Supporting paired surrogate records would require state in both upstream
 Unix event-source implementations and is intentionally outside this patch.
 
-All local source changes include a nearby `yututui patch` comment. CI runs
+All local source changes include a nearby `rossignol patch` comment. CI runs
 `scripts/check-crossterm-patch.sh` to catch path-patch drift, base-version drift, or removal of the
 parser and its core regression test. The same check hashes every vendored file (excluding ignored
 `target/` build artifacts), including upstream base files and the documented local patches, so

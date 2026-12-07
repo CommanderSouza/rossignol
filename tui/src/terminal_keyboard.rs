@@ -74,8 +74,8 @@ impl KeyboardEnvironment {
         let konsole_value = string(get("KONSOLE_VERSION"));
         let konsole_version = konsole_value.parse::<u32>().ok();
         let konsole = !konsole_value.is_empty() || term.contains("konsole");
-        let kitty_override = string(get("YTM_TUI_KEYBOARD_ENHANCEMENT"));
-        let win32_override = string(get("YTM_TUI_WIN32_INPUT"));
+        let kitty_override = string(get("ROSSIGNOL_KEYBOARD_ENHANCEMENT"));
+        let win32_override = string(get("ROSSIGNOL_WIN32_INPUT"));
 
         Self {
             term,
@@ -274,8 +274,8 @@ mod tests {
             ("TERM_PROGRAM", "Ghostty"),
             ("WT_SESSION", "session"),
             ("TMUX", "present"),
-            ("YTM_TUI_KEYBOARD_ENHANCEMENT", "ON"),
-            ("YTM_TUI_WIN32_INPUT", "true"),
+            ("ROSSIGNOL_KEYBOARD_ENHANCEMENT", "ON"),
+            ("ROSSIGNOL_WIN32_INPUT", "true"),
         ]);
         assert!(plan.probe_kitty());
         assert!(plan.win32_fallback());
@@ -286,8 +286,8 @@ mod tests {
     fn disabling_protocols_and_invalid_overrides_are_deterministic() {
         let disabled = plan(&[
             ("TERM_PROGRAM", "Ghostty"),
-            ("YTM_TUI_KEYBOARD_ENHANCEMENT", "false"),
-            ("YTM_TUI_WIN32_INPUT", "0"),
+            ("ROSSIGNOL_KEYBOARD_ENHANCEMENT", "false"),
+            ("ROSSIGNOL_WIN32_INPUT", "0"),
         ]);
         assert!(!disabled.probe_kitty());
         assert!(!disabled.win32_fallback());
@@ -295,7 +295,7 @@ mod tests {
 
         let invalid = plan(&[
             ("TERM_PROGRAM", "Ghostty"),
-            ("YTM_TUI_KEYBOARD_ENHANCEMENT", "maybe"),
+            ("ROSSIGNOL_KEYBOARD_ENHANCEMENT", "maybe"),
         ]);
         assert!(invalid.probe_kitty());
 

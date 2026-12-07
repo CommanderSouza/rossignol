@@ -102,7 +102,7 @@ pub enum DownloadAudioProfile {
 
 impl DownloadAudioProfile {
     fn from_env() -> Self {
-        match std::env::var("YTM_DOWNLOAD_AUDIO_PROFILE")
+        match std::env::var("ROSSIGNOL_DOWNLOAD_AUDIO_PROFILE")
             .ok()
             .as_deref()
             .map(str::trim)
@@ -112,7 +112,7 @@ impl DownloadAudioProfile {
             Some(other) if !other.is_empty() => {
                 tracing::warn!(
                     profile = other,
-                    "unknown YTM_DOWNLOAD_AUDIO_PROFILE; using compatible-m4a"
+                    "unknown ROSSIGNOL_DOWNLOAD_AUDIO_PROFILE; using compatible-m4a"
                 );
                 Self::CompatibleM4a
             }
@@ -412,7 +412,7 @@ fn spawn_download_command_drainer(
     pending: Arc<SyncMutex<PendingDownloadCommands>>,
 ) -> bool {
     std::thread::Builder::new()
-        .name("ytt-download-admission".to_owned())
+        .name("rossignol-download-admission".to_owned())
         .spawn(move || {
             loop {
                 let cmd = {

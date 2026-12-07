@@ -25,7 +25,7 @@ fn test_dir(label: &str) -> std::path::PathBuf {
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
     std::env::temp_dir().join(format!(
-        "yututui-runner-all-store-fallback-{}-{label}-{suffix}",
+        "rossignol-runner-all-store-fallback-{}-{label}-{suffix}",
         std::process::id()
     ))
 }

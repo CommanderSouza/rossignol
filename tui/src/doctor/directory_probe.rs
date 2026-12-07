@@ -36,7 +36,7 @@ pub(super) fn dir_is_writable(dir: &Path) -> bool {
         .into_iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
-    let probe = anchor.join(format!(".ytt-doctor-write-probe-{suffix}"));
+    let probe = anchor.join(format!(".rossignol-doctor-write-probe-{suffix}"));
     match std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

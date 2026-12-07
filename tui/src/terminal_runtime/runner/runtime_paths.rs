@@ -31,7 +31,7 @@ mod tests {
     #[test]
     fn overrides_are_used_and_read_only_owners_receive_no_write_root() {
         let base =
-            std::env::temp_dir().join(format!("yututui-runtime-paths-{}", std::process::id()));
+            std::env::temp_dir().join(format!("rossignol-runtime-paths-{}", std::process::id()));
         let data = base.join("data-override");
         let cache = base.join("cache-override");
         let data_env = data.to_string_lossy().into_owned();
@@ -39,8 +39,8 @@ mod tests {
 
         crate::test_util::env::with_vars(
             &[
-                ("YTM_DATA_DIR", Some(data_env.as_str())),
-                ("YTM_CACHE_DIR", Some(cache_env.as_str())),
+                ("ROSSIGNOL_DATA_DIR", Some(data_env.as_str())),
+                ("ROSSIGNOL_CACHE_DIR", Some(cache_env.as_str())),
             ],
             || {
                 assert_eq!(

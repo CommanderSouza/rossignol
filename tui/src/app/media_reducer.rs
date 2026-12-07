@@ -319,7 +319,7 @@ impl App {
             "loaded track changed before media Stop commit"
         );
         self.playback.paused = true;
-        self.playback.ab_loop = yututui_core::ab_loop::AbLoopState::Off;
+        self.playback.ab_loop = rossignol_core::ab_loop::AbLoopState::Off;
         self.playback.time_pos = None;
         self.playback.time_pos_at = None;
         self.bump_position_epoch(PositionEpochReason::Stop);

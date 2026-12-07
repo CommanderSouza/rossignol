@@ -456,7 +456,7 @@ mod tests {
         getrandom::fill(&mut bytes).unwrap();
         let suffix = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
         std::env::temp_dir().join(format!(
-            "ytm-tui-local-scan-test-{}-{suffix}",
+            "rossignol-local-scan-test-{}-{suffix}",
             std::process::id()
         ))
     }

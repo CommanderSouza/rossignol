@@ -702,7 +702,7 @@ impl<E: Send + 'static> DeferredQueue<E> {
         // count bounded to one.
         let queue = Arc::clone(self);
         let spawn = std::thread::Builder::new()
-            .name(format!("ytt-{}-delivery", self.owner))
+            .name(format!("rossignol-{}-delivery", self.owner))
             .spawn(move || {
                 while let Some(item) = queue.pop_or_stop() {
                     let send_failed = tx.blocking_send(item.event).is_err();

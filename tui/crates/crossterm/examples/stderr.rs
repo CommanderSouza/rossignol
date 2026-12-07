@@ -55,7 +55,7 @@ where
         Hide                  // hide the cursor
     )?;
 
-    // yututui patch: keep the vendored crate warning-free on the repository toolchain.
+    // rossignol patch: keep the vendored crate warning-free on the repository toolchain.
     for (y, line) in (1..).zip(TEXT.split('\n')) {
         queue!(write, MoveTo(1, y), Print(line.to_string()))?;
     }

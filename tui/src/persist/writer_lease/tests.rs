@@ -9,7 +9,7 @@ fn test_dir(label: &str) -> PathBuf {
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
     std::env::temp_dir().join(format!(
-        "yututui-writer-lease-{}-{label}-{suffix}",
+        "rossignol-writer-lease-{}-{label}-{suffix}",
         std::process::id()
     ))
 }

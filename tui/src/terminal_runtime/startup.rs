@@ -11,7 +11,7 @@ pub struct StartupTrace {
 impl StartupTrace {
     pub fn from_env() -> Self {
         Self {
-            enabled: std::env::var_os("YTM_STARTUP_TRACE").is_some(),
+            enabled: std::env::var_os("ROSSIGNOL_STARTUP_TRACE").is_some(),
             start: Instant::now(),
             events: Vec::new(),
             flushed: 0,
@@ -38,7 +38,7 @@ impl StartupTrace {
         }
         for (label, elapsed) in &self.events[self.flushed..] {
             tracing::info!(
-                target: "ytt::startup",
+                target: "rossignol::startup",
                 label,
                 elapsed_ms = elapsed.as_secs_f64() * 1000.0,
                 "startup"

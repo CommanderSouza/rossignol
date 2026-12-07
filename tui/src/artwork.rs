@@ -234,7 +234,7 @@ mod tests {
                     "missing-local".to_owned(),
                     ArtSource::Local(
                         std::env::temp_dir()
-                            .join(format!("yututui-missing-artwork-{}", std::process::id())),
+                            .join(format!("rossignol-missing-artwork-{}", std::process::id())),
                     ),
                 )
                 .is_ok()

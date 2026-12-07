@@ -1,7 +1,7 @@
 //! Player/playback reducer methods.
 
 use super::*;
-use yututui_core::chapters::{self, ChapterDirection, ChapterJumpRefusal};
+use rossignol_core::chapters::{self, ChapterDirection, ChapterJumpRefusal};
 
 /// Audio-engine property changes, end of track, and playback errors.
 /// Runtime maps leaf events into this type for [`Msg::Player`].
@@ -554,10 +554,10 @@ impl App {
             Action::ChapterPrev => self.jump_chapter(false),
             Action::ChapterNext => self.jump_chapter(true),
             Action::AbLoopCycle => {
-                self.handle_ab_loop_action(yututui_core::ab_loop::AbLoopAction::Cycle)
+                self.handle_ab_loop_action(rossignol_core::ab_loop::AbLoopAction::Cycle)
             }
             Action::AbLoopClear => {
-                self.handle_ab_loop_action(yututui_core::ab_loop::AbLoopAction::Clear)
+                self.handle_ab_loop_action(rossignol_core::ab_loop::AbLoopAction::Clear)
             }
             Action::OpenSettings => {
                 self.open_settings();

@@ -275,12 +275,12 @@ fn push_ab_loop_tag(parts: &mut StatusLineParts, app: &App, gap: &'static str, m
         return;
     }
     let label = match app.ab_loop() {
-        yututui_core::ab_loop::AbLoopState::Off => return,
-        yututui_core::ab_loop::AbLoopState::PointA { a_secs } => {
+        rossignol_core::ab_loop::AbLoopState::Off => return,
+        rossignol_core::ab_loop::AbLoopState::PointA { a_secs } => {
             let a = crate::util::format::time(a_secs);
             format!("A {a}–…")
         }
-        yututui_core::ab_loop::AbLoopState::Active { a_secs, b_secs } => {
+        rossignol_core::ab_loop::AbLoopState::Active { a_secs, b_secs } => {
             let a = crate::util::format::time(a_secs);
             let b = crate::util::format::time(b_secs);
             format!("A-B {a}–{b}")
@@ -386,7 +386,7 @@ pub(super) fn render_ab_loop_markers(
     area: ratatui::layout::Rect,
     label_width: u16,
 ) {
-    use yututui_core::ab_loop::AbLoopState;
+    use rossignol_core::ab_loop::AbLoopState;
 
     if app.current_is_radio_stream() || area.width < 2 || area.height == 0 {
         return;

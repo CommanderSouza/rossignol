@@ -14,7 +14,7 @@ categories = ["command-line-utilities", "multimedia::audio"]
 default-run = "rossignol"
 
 [workspace]
-members = [".", "crates/yututui-core"]
+members = [".", "crates/rossignol-core"]
 default-members = ["."]
 exclude = ["crates/crossterm", "crates/ratatui-image"]
 resolver = "3"
@@ -93,7 +93,7 @@ unicode-normalization = "0.1"
 # Extended-grapheme boundaries for every TUI text editor. Cursor offsets remain UTF-8 byte
 # indices, but movement/deletion must never split combining sequences or emoji clusters.
 unicode-segmentation = "1.13"
-yututui-core = { path = "crates/yututui-core" }
+rossignol-core = { path = "crates/rossignol-core" }
 # Unix process groups, Linux parent-death signals/pidfds, and non-reaping child observation power
 # the guardian lifetime boundary and collateral-safe recovery. Out-of-band teardown sends a
 # cooperative SIGTERM only to the still-owned guardian pid; next-start recovery never signals a
@@ -115,7 +115,7 @@ rustix = { version = "1", default-features = false, features = ["pty"] }
 
 # Local forks travel with the repo so `cargo install --path .` and CI need no external fork.
 # Their narrow patches and upgrade procedures are documented in each crate's `PATCHES.md`.
-# Re-apply the patches on any bump (grep each fork for `yututui patch`).
+# Re-apply the patches on any bump (grep each fork for `rossignol patch`).
 [patch.crates-io]
 ratatui-image = { path = "crates/ratatui-image" }
 crossterm = { path = "crates/crossterm" }

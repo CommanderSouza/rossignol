@@ -291,7 +291,7 @@ mod tests {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
         std::env::temp_dir().join(format!(
-            "ytm-tui-local-index-test-{label}-{}-{sequence}",
+            "rossignol-local-index-test-{label}-{}-{sequence}",
             std::process::id()
         ))
     }

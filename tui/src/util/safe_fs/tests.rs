@@ -89,7 +89,7 @@ fn temp_root(name: &str) -> PathBuf {
     let mut bytes = [0u8; 8];
     getrandom::fill(&mut bytes).unwrap();
     let suffix = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    std::env::temp_dir().join(format!("yututui-{name}-{}-{suffix}", std::process::id()))
+    std::env::temp_dir().join(format!("rossignol-{name}-{}-{suffix}", std::process::id()))
 }
 
 #[test]

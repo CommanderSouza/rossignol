@@ -390,7 +390,7 @@ pub struct SetTitle<T>(pub T);
 
 impl<T: fmt::Display> Command for SetTitle<T> {
     fn write_ansi(&self, f: &mut impl fmt::Write) -> fmt::Result {
-        // yututui patch: keep the vendored crate warning-free on the repository toolchain.
+        // rossignol patch: keep the vendored crate warning-free on the repository toolchain.
         write!(f, "\x1B]0;{}\x07", self.0)
     }
 

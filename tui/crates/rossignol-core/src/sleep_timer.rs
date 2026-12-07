@@ -1,4 +1,4 @@
-//! Pure sleep-timer policy shared by yututui's interactive and headless playback owners.
+//! Pure sleep-timer policy shared by rossignol's interactive and headless playback owners.
 //!
 //! Like the rest of this crate the state machine is side-effect-free: owners feed it the
 //! current wall-clock time and their own live volume, and translate the returned steps into

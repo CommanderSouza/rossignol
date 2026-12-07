@@ -94,7 +94,7 @@ struct DispatchState {
     /// Property notifications can race ahead of the `loadfile` reply. Hold a small bounded set
     /// until the start-file entry is correlated instead of tagging them as the newest track.
     quarantined_file_events: VecDeque<PlayerEvent>,
-    /// Raw mpv numeric-property traffic for the opt-in `YTM_PERF` trace. Kept behind an
+    /// Raw mpv numeric-property traffic for the opt-in `ROSSIGNOL_PERF` trace. Kept behind an
     /// `Option` so normal runs pay only one predictable branch per incoming IPC line.
     numeric_perf: Option<NumericPerfWindow>,
     audio_output: audio_output::State,
@@ -275,7 +275,7 @@ fn log_numeric_perf(state: &mut DispatchState, force: bool) {
     if raw_total > 0 {
         let seconds = elapsed.as_secs_f64().max(f64::EPSILON);
         tracing::info!(
-            target: "ytt::perf",
+            target: "rossignol::perf",
             window_ms = elapsed.as_millis() as u64,
             raw_time_pos_lines = perf.raw_time_pos,
             raw_cache_time_lines = perf.raw_cache_time,
@@ -336,7 +336,7 @@ pub(super) async fn run_actor(input: ActorInput) {
     } = input;
     let mut state = DispatchState::default();
     inherit_owner_file_generation(&mut state, *file_generation_rx.borrow());
-    if std::env::var_os("YTM_PERF").is_some() {
+    if std::env::var_os("ROSSIGNOL_PERF").is_some() {
         state.numeric_perf = Some(NumericPerfWindow::new());
     }
 

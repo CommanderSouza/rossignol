@@ -97,7 +97,7 @@ mod tests {
                 .unwrap();
         });
         let client =
-            build_no_redirect_client("yututui-test", std::time::Duration::from_secs(1)).unwrap();
+            build_no_redirect_client("rossignol-test", std::time::Duration::from_secs(1)).unwrap();
 
         let response = client
             .get(format!("http://{address}/redirect"))
@@ -124,7 +124,7 @@ mod tests {
                 .unwrap();
         });
         let client =
-            build_no_redirect_client("yututui-test", std::time::Duration::from_secs(1)).unwrap();
+            build_no_redirect_client("rossignol-test", std::time::Duration::from_secs(1)).unwrap();
         let response = client
             .get(format!("http://{address}/chunked"))
             .send()

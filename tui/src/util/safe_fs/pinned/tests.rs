@@ -152,7 +152,7 @@ fn temp_root(label: &str) -> PathBuf {
         .unwrap()
         .as_nanos();
     std::env::temp_dir().join(format!(
-        "ytt-safe-fs-pinned-{label}-{}-{nonce}",
+        "rossignol-safe-fs-pinned-{label}-{}-{nonce}",
         std::process::id()
     ))
 }

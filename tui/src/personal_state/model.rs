@@ -3,7 +3,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-pub const PERSONAL_STATE_KIND: &str = "yututui_personal_state";
+pub const PERSONAL_STATE_KIND: &str = "rossignol_personal_state";
 pub const PERSONAL_STATE_SCHEMA_VERSION: u32 = 2;
 pub(crate) const MAX_OPERATIONS: usize = 250_000;
 pub(crate) const MAX_TEXT_CHARS: usize = 1_024;

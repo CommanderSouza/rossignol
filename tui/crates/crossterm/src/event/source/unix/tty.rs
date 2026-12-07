@@ -205,7 +205,7 @@ impl EventSource for UnixInternalEventSource {
                     return Ok(Some(event));
                 }
                 if self.drain_pending {
-                    // yututui patch: keep a single source call bounded even while an incomplete
+                    // rossignol patch: keep a single source call bounded even while an incomplete
                     // paste remains continuously readable, so the owner can report progress.
                     return Ok(None);
                 }
@@ -277,7 +277,7 @@ impl EventSource for UnixInternalEventSource {
             if tty_ready || tty_closed {
                 self.drain_tty(tty_closed, &timeout, &mut drain_budget)?;
             }
-            // yututui patch: give a continuation already queued in the TTY one nonblocking
+            // rossignol patch: give a continuation already queued in the TTY one nonblocking
             // drain opportunity before expiring its pending prefix after a scheduler stall.
             self.parser.expire_stale();
             if signal_ready {

@@ -1,9 +1,9 @@
 [package]
-name = "yututui-core"
+name = "rossignol-core"
 version = "1.8.1"
 edition = "2024"
 publish = false
-description = "Pure playback policies shared by yututui playback owners."
+description = "Pure playback policies shared by rossignol playback owners."
 license = "MIT"
 
 [features]

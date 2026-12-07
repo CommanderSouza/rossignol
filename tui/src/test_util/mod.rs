@@ -1,6 +1,6 @@
 pub mod env;
 
-/// Runs `f` with `YTM_DATA_DIR` and `YTM_CACHE_DIR` pointed at directories no other test uses.
+/// Runs `f` with `ROSSIGNOL_DATA_DIR` and `ROSSIGNOL_CACHE_DIR` pointed at directories no other test uses.
 ///
 /// Under `#[cfg(test)]` every store resolves inside one process-wide sandbox, so each test that
 /// writes through a real store shares the same files — `<data dir>/playlists.json` and
@@ -20,8 +20,8 @@ pub fn with_isolated_data_dir<T>(label: &str, f: impl FnOnce() -> T) -> T {
     let (data, cache) = isolated_dir_pair(label);
     env::with_vars(
         &[
-            ("YTM_DATA_DIR", Some(&*data.to_string_lossy())),
-            ("YTM_CACHE_DIR", Some(&*cache.to_string_lossy())),
+            ("ROSSIGNOL_DATA_DIR", Some(&*data.to_string_lossy())),
+            ("ROSSIGNOL_CACHE_DIR", Some(&*cache.to_string_lossy())),
         ],
         f,
     )
@@ -59,7 +59,7 @@ const MAX_SOCKET_PATH_LEN: usize = 100;
 /// the counter are what make the path unique, so they are never the part that gives way.
 #[cfg(test)]
 pub fn isolated_socket_path(label: &str) -> String {
-    const PREFIX: &str = "ytt-";
+    const PREFIX: &str = "rossignol-";
 
     let dir = std::env::temp_dir();
     let suffix = format!("-{}.sock", unique_socket_tag(""));

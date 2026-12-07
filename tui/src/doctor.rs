@@ -599,8 +599,8 @@ mod tests {
         ("SSH_CONNECTION", None),
         ("SSH_CLIENT", None),
         ("SSH_TTY", None),
-        ("YTM_TUI_KEYBOARD_ENHANCEMENT", None),
-        ("YTM_TUI_WIN32_INPUT", None),
+        ("ROSSIGNOL_KEYBOARD_ENHANCEMENT", None),
+        ("ROSSIGNOL_WIN32_INPUT", None),
     ];
 
     fn with_terminal_env<T>(vars: &[(&str, Option<&str>)], f: impl FnOnce() -> T) -> T {
@@ -611,7 +611,7 @@ mod tests {
 
     #[test]
     fn terminal_doctor_detects_common_protocol_hints_without_probing() {
-        with_var("YTM_TUI_TEXT_SIZING", None, || {
+        with_var("ROSSIGNOL_TEXT_SIZING", None, || {
             assert_eq!(
                 terminal_image_protocol(Some("xterm-kitty"), None, false, None),
                 "kitty"
@@ -641,7 +641,7 @@ mod tests {
 
     #[test]
     fn terminal_doctor_covers_protocol_keyboard_and_zoom_edges() {
-        with_var("YTM_TUI_TEXT_SIZING", None, || {
+        with_var("ROSSIGNOL_TEXT_SIZING", None, || {
             assert_eq!(
                 terminal_image_protocol(Some("foot"), None, false, None),
                 "sixel"
@@ -706,13 +706,13 @@ mod tests {
                 assert_eq!(terminal_keyboard_hint(), Some(true));
             },
         );
-        with_var("YTM_TUI_TEXT_SIZING", Some("false"), || {
+        with_var("ROSSIGNOL_TEXT_SIZING", Some("false"), || {
             assert_eq!(terminal_zoom_mode(None, None, false), "none_forced");
         });
-        with_var("YTM_TUI_TEXT_SIZING", Some("DHL"), || {
+        with_var("ROSSIGNOL_TEXT_SIZING", Some("DHL"), || {
             assert_eq!(terminal_zoom_mode(None, None, false), "decdhl_forced");
         });
-        with_var("YTM_TUI_TEXT_SIZING", Some("probe"), || {
+        with_var("ROSSIGNOL_TEXT_SIZING", Some("probe"), || {
             assert_eq!(terminal_zoom_mode(None, None, false), "probe_requested");
         });
     }
@@ -741,7 +741,7 @@ mod tests {
             assert_eq!(terminal_image_probe_timeout_ms(true), 700);
             assert_eq!(
                 terminal_image_override_suggestions(Some("foot"), None, false),
-                vec!["YTM_TUI_IMAGE_PROTOCOL=sixel"]
+                vec!["ROSSIGNOL_IMAGE_PROTOCOL=sixel"]
             );
         });
 
@@ -749,7 +749,7 @@ mod tests {
             assert!(terminal_native_image_hint(Some("ghostty"), None, false));
             assert_eq!(
                 terminal_image_override_suggestions(Some("ghostty"), None, false),
-                vec!["YTM_TUI_IMAGE_PROTOCOL=kitty"]
+                vec!["ROSSIGNOL_IMAGE_PROTOCOL=kitty"]
             );
         });
 
@@ -757,7 +757,7 @@ mod tests {
             assert!(terminal_native_image_hint(None, None, false));
             assert_eq!(
                 terminal_image_override_suggestions(None, None, false),
-                vec!["YTM_TUI_IMAGE_PROTOCOL=sixel"]
+                vec!["ROSSIGNOL_IMAGE_PROTOCOL=sixel"]
             );
         });
 
@@ -766,9 +766,9 @@ mod tests {
             assert_eq!(
                 terminal_image_override_suggestions(None, None, false),
                 vec![
-                    "YTM_TUI_IMAGE_PROTOCOL=iterm2",
-                    "YTM_TUI_IMAGE_PROTOCOL=kitty",
-                    "YTM_TUI_IMAGE_PROTOCOL=sixel"
+                    "ROSSIGNOL_IMAGE_PROTOCOL=iterm2",
+                    "ROSSIGNOL_IMAGE_PROTOCOL=kitty",
+                    "ROSSIGNOL_IMAGE_PROTOCOL=sixel"
                 ]
             );
         });
@@ -807,7 +807,7 @@ mod tests {
     #[test]
     fn a_missing_dir_under_a_writable_parent_is_writable() {
         // The app creates these on demand, so "doesn't exist yet" must still read as usable.
-        let nested = std::env::temp_dir().join("ytt-doctor-nonexistent-xyzzy/sub/dir");
+        let nested = std::env::temp_dir().join("rossignol-doctor-nonexistent-xyzzy/sub/dir");
         assert!(!nested.exists());
         assert!(dir_is_writable(&nested));
         // The probe must not have created the target tree.
@@ -816,8 +816,10 @@ mod tests {
 
     #[test]
     fn a_missing_dir_below_a_file_is_not_writable() {
-        let path =
-            std::env::temp_dir().join(format!("ytt-doctor-file-anchor-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "rossignol-doctor-file-anchor-{}",
+            std::process::id()
+        ));
         std::fs::write(&path, b"file").expect("write temp file");
 
         assert!(!dir_is_writable(&path.join("child")));
@@ -830,7 +832,7 @@ mod tests {
         let Some(base) = directories::BaseDirs::new() else {
             return;
         };
-        let path = base.home_dir().join(".config/yututui/config.json");
+        let path = base.home_dir().join(".config/rossignol/config.json");
         let display = privacy_path(&path);
         let home = base.home_dir().to_string_lossy();
         assert!(display.starts_with("~/"), "{display}");

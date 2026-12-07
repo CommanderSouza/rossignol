@@ -892,7 +892,7 @@ fn mpv_identity_matches_args(args: &[String], record: &Lifeline) -> bool {
         return false;
     }
     args.iter().any(|arg| {
-        arg.strip_prefix("--script-opts-append=yututui-lifeline=")
+        arg.strip_prefix("--script-opts-append=rossignol-lifeline=")
             == Some(record.identity_marker.as_str())
     })
 }

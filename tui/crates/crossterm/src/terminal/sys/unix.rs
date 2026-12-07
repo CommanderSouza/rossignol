@@ -69,7 +69,7 @@ pub(crate) fn window_size() -> io::Result<WindowSize> {
         ws_ypixel: 0,
     };
 
-    // yututui patch: keep the vendored crate warning-free on the repository toolchain.
+    // rossignol patch: keep the vendored crate warning-free on the repository toolchain.
     let file = File::open("/dev/tty").map(|file| FileDesc::new(file.into_raw_fd(), true));
     let fd = if let Ok(file) = &file {
         file.raw_fd()
@@ -87,7 +87,7 @@ pub(crate) fn window_size() -> io::Result<WindowSize> {
 
 #[cfg(not(feature = "libc"))]
 pub(crate) fn window_size() -> io::Result<WindowSize> {
-    // yututui patch: keep the vendored crate warning-free on the repository toolchain.
+    // rossignol patch: keep the vendored crate warning-free on the repository toolchain.
     let file = File::open("/dev/tty").map(|file| FileDesc::Owned(file.into()));
     let fd = if let Ok(file) = &file {
         file.as_fd()
@@ -101,7 +101,7 @@ pub(crate) fn window_size() -> io::Result<WindowSize> {
 
 #[allow(clippy::useless_conversion)]
 pub(crate) fn size() -> io::Result<(u16, u16)> {
-    // yututui patch: SIGWINCH and liveness-sensitive callers must never spawn an unbounded
+    // rossignol patch: SIGWINCH and liveness-sensitive callers must never spawn an unbounded
     // `tput` subprocess. Interactive crossterm callers already require a real TTY, so propagate
     // the ioctl error directly.
     let window_size = window_size()?;
@@ -270,7 +270,7 @@ fn query_keyboard_enhancement_flags_raw<W: io::Write>(
     // ESC [ ? u        Query progressive keyboard enhancement flags (kitty protocol).
     // ESC [ c          Query primary device attributes.
     const QUERY: &[u8] = b"\x1B[?u\x1B[c";
-    // yututui patch: let the application supply a bounded writer and an absolute startup budget.
+    // rossignol patch: let the application supply a bounded writer and an absolute startup budget.
     if Instant::now() >= deadline {
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
@@ -306,7 +306,7 @@ fn query_keyboard_enhancement_flags_raw<W: io::Write>(
             io::ErrorKind::TimedOut,
             "The keyboard enhancement status could not be read within a normal duration",
         )),
-        // yututui patch: a failed event poll must not be retried forever. The caller can
+        // rossignol patch: a failed event poll must not be retried forever. The caller can
         // conservatively select its legacy keyboard path when probing fails.
         Err(error) => Err(error),
     }

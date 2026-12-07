@@ -65,7 +65,7 @@ fn probe_position_raw<W: Write>(
     writer: &mut W,
     timeout: Duration,
 ) -> io::Result<CursorPositionProbe> {
-    // yututui patch: propagate poll/read errors and use one absolute query deadline rather than
+    // rossignol patch: propagate poll/read errors and use one absolute query deadline rather than
     // restarting a two-second wait after each ignored error (crossterm PR #1067).
     match probe_cursor_position_with(writer, timeout)? {
         CursorPositionQuery::Position(column, row) => {

@@ -22,7 +22,7 @@ use crate::{
     protocol::{StatefulProtocol, StatefulProtocolType},
 };
 
-/// yututui patch: process-global request identity. A response can outlive the [`ThreadProtocol`] that sent it
+/// rossignol patch: process-global request identity. A response can outlive the [`ThreadProtocol`] that sent it
 /// (for example when a track changes while the serial image worker is encoding). Per-instance
 /// counters can collide in that case, so every handoff receives a process-unique generation.
 static NEXT_RESIZE_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
@@ -99,7 +99,7 @@ impl ThreadProtocol {
         }
     }
 
-    /// yututui patch: set the latest desired native render scale.
+    /// rossignol patch: set the latest desired native render scale.
     ///
     /// If a resize is already running, that response still returns ownership of the protocol.
     /// The desired scale is applied as soon as it returns and a follow-up resize supersedes its

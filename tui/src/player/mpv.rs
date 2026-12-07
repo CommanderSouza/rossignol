@@ -173,7 +173,7 @@ pub fn ipc_path() -> Result<String> {
     let pid = std::process::id();
     Ok(runtime::app_runtime_dir()
         .context("prepare mpv IPC runtime dir")?
-        .join(format!("yututui-mpv-{pid}.sock"))
+        .join(format!("rossignol-mpv-{pid}.sock"))
         .to_string_lossy()
         .into_owned())
 }
@@ -196,7 +196,7 @@ pub(crate) fn spawn(
 ) -> Result<super::guardian::GuardedSpawn> {
     super::lifetime::ensure_media_start_allowed()?;
     ensure_lifeline_supported()?;
-    let environment_extra = std::env::var("YTM_MPV_EXTRA").ok();
+    let environment_extra = std::env::var("ROSSIGNOL_MPV_EXTRA").ok();
     let args = shared_spawn_args(
         ipc_path,
         cookies_file,
@@ -243,8 +243,8 @@ fn shared_spawn_args(
     }
 
     // The OS media session is ours (`crate::media`), not mpv's — see the probe
-    // docs. Placed before YTM_MPV_EXTRA so mpv's last-option-wins rule keeps
-    // `YTM_MPV_EXTRA=--media-controls=yes` working as a user override.
+    // docs. Placed before ROSSIGNOL_MPV_EXTRA so mpv's last-option-wins rule keeps
+    // `ROSSIGNOL_MPV_EXTRA=--media-controls=yes` working as a user override.
     if media_controls_flag_supported() {
         args.push("--media-controls=no".to_owned());
     }
@@ -253,7 +253,7 @@ fn shared_spawn_args(
         args.push(arg.clone());
     }
 
-    // Escape hatch for tests/debugging, e.g. `YTM_MPV_EXTRA="--ao=null --volume=0"`.
+    // Escape hatch for tests/debugging, e.g. `ROSSIGNOL_MPV_EXTRA="--ao=null --volume=0"`.
     // Quote-aware so a value with spaces (`--x="/My Music/y"`) survives as one arg; simple
     // space-separated flags behave exactly as the previous `split_whitespace`.
     if let Some(extra) = environment_extra {
@@ -282,7 +282,7 @@ pub(crate) fn structured_audio_args(audio: &MpvAudioRuntimeConfig) -> Vec<String
     args
 }
 
-/// Split a `YTM_MPV_EXTRA`-style string into args, honoring single/double quotes so a value
+/// Split a `ROSSIGNOL_MPV_EXTRA`-style string into args, honoring single/double quotes so a value
 /// with spaces (`--ao-null-device="/My Music/x"`) survives as ONE arg. Unquoted runs split on
 /// whitespace exactly like the previous `split_whitespace`, so simple debug values
 /// (`--ao=null --volume=0`) are unaffected. Not a full shell parser — no escapes or expansion.

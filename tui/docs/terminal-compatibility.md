@@ -52,7 +52,7 @@ emulator, OS session, font, shell, and Rossignol configuration.
 - Sixel on KonsolePart 26.04-26.07 is best-effort: the upstream fix that clears
   lingering non-Kitty image placements during TUI redraws landed for
   [Konsole 26.08](https://github.com/KDE/konsole/commit/a05e38fc6aa28ccb0e7875c82bd4d7a0b4e26cf5).
-  Set `YTM_TUI_IMAGE_PROTOCOL=halfblocks` if an older build leaves fragments.
+  Set `ROSSIGNOL_IMAGE_PROTOCOL=halfblocks` if an older build leaves fragments.
 - Text zoom uses OSC 66 when the probe succeeds, `WT_SESSION` / DECDHL where
   applicable, and otherwise stays at 100%.
 - Keyboard input negotiates one of three modes: Kitty keyboard protocol,
@@ -82,8 +82,8 @@ reservation and lets `Ctrl+H` follow the effective keymap again. This policy is
 derived from the existing key settings; it adds no config field.
 
 Automatic Kitty/Win32 negotiation is disabled inside multiplexers and SSH.
-`YTM_TUI_KEYBOARD_ENHANCEMENT=0|1` can disable or force the Kitty query, and
-`YTM_TUI_WIN32_INPUT=0|1` can disable or force the Win32 fallback. Forced modes
+`ROSSIGNOL_KEYBOARD_ENHANCEMENT=0|1` can disable or force the Kitty query, and
+`ROSSIGNOL_WIN32_INPUT=0|1` can disable or force the Win32 fallback. Forced modes
 are advanced troubleshooting overrides; an unset variable is the recommended
 automatic behavior. Normal exit, errors, and panic restore an enabled mode.
 An uncatchable process termination such as SIGKILL cannot emit a restore
@@ -168,7 +168,7 @@ query, run a multiplexer command, or write user config. Pane/session identifiers
 and TTY paths are never included.
 
 `rossignol doctor terminal --json` also reports native image hints, the probe timeout
-Rossignol will use for that environment, any `YTM_TUI_IMAGE_PROTOCOL` override,
+Rossignol will use for that environment, any `ROSSIGNOL_IMAGE_PROTOCOL` override,
 and override suggestions. Supported override values are `halfblocks`, `sixel`,
 `kitty`, and `iterm2`.
 
@@ -176,18 +176,18 @@ Recommended first override by terminal:
 
 | Terminal hint | First override | Other candidates |
 |---|---|---|
-| Kitty / Ghostty | `YTM_TUI_IMAGE_PROTOCOL=kitty` | None |
-| iTerm2 | `YTM_TUI_IMAGE_PROTOCOL=iterm2` | None |
-| WezTerm | `YTM_TUI_IMAGE_PROTOCOL=iterm2` | `kitty`, `sixel` |
-| foot / mintty / mlterm | `YTM_TUI_IMAGE_PROTOCOL=sixel` | None |
-| Konsole / Yakuake | `YTM_TUI_IMAGE_PROTOCOL=sixel` | None |
-| Unknown native hint | `YTM_TUI_IMAGE_PROTOCOL=kitty` | `iterm2`, `sixel` |
+| Kitty / Ghostty | `ROSSIGNOL_IMAGE_PROTOCOL=kitty` | None |
+| iTerm2 | `ROSSIGNOL_IMAGE_PROTOCOL=iterm2` | None |
+| WezTerm | `ROSSIGNOL_IMAGE_PROTOCOL=iterm2` | `kitty`, `sixel` |
+| foot / mintty / mlterm | `ROSSIGNOL_IMAGE_PROTOCOL=sixel` | None |
+| Konsole / Yakuake | `ROSSIGNOL_IMAGE_PROTOCOL=sixel` | None |
+| Unknown native hint | `ROSSIGNOL_IMAGE_PROTOCOL=kitty` | `iterm2`, `sixel` |
 
 On KonsolePart versions older than 26.04, manually forcing Sixel is an
 experimental escape hatch: it bypasses the conservative default and may leave
 stale or broken image fragments. Do not use Kitty as the normal Konsole or
 Yakuake override. On 26.04 and newer, force
-`YTM_TUI_IMAGE_PROTOCOL=halfblocks` to opt out if Sixel still misbehaves.
+`ROSSIGNOL_IMAGE_PROTOCOL=halfblocks` to opt out if Sixel still misbehaves.
 
 ## Smoke Runbook
 

@@ -593,7 +593,9 @@ mod tests {
     #[test]
     fn zellij_client_listing_requires_header_and_a_client_row() {
         assert_eq!(
-            zellij_has_attached_client(b"CLIENT_ID ZELLIJ_PANE_ID RUNNING_COMMAND\n1 2 ytt\n"),
+            zellij_has_attached_client(
+                b"CLIENT_ID ZELLIJ_PANE_ID RUNNING_COMMAND\n1 2 rossignol\n"
+            ),
             Some(true)
         );
         assert_eq!(

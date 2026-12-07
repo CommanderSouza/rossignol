@@ -31,7 +31,7 @@ pub mod sixel;
 
 const UNIT_WIDTH: CellDiffOption = CellDiffOption::ForcedWidth(NonZeroU16::new(1).unwrap());
 
-/// yututui patch: a process-wide monotonic counter, bumped once per Sixel/iTerm2 (re-)encode.
+/// rossignol patch: a process-wide monotonic counter, bumped once per Sixel/iTerm2 (re-)encode.
 ///
 /// The Sixel and iTerm2 protocols deliver the whole image as a single escape parked in the render
 /// area's top-left ("anchor") cell, with every other covered cell marked [`CellDiffOption::Skip`].
@@ -76,7 +76,7 @@ trait StatefulProtocolTrait: ProtocolTrait {
     /// This can be done in a background thread, and the result is stored in this [StatefulProtocol].
     fn resize_encode(&mut self, img: DynamicImage, size: Size) -> Result<()>;
 
-    /// yututui patch: encode with native-terminal render scaling. Protocols that do not support native scaling
+    /// rossignol patch: encode with native-terminal render scaling. Protocols that do not support native scaling
     /// deliberately keep their scale-one behavior.
     fn resize_encode_scaled(
         &mut self,
@@ -150,7 +150,7 @@ pub struct StatefulProtocol {
     hash: u64,
     protocol_type: StatefulProtocolType,
     last_encoding_result: Option<Result<()>>,
-    // yututui patch: keep desired and encoded native scale separate so threaded responses can
+    // rossignol patch: keep desired and encoded native scale separate so threaded responses can
     // return ownership without allowing stale geometry to render.
     render_scale: RenderScale,
     encoded_render_scale: Option<RenderScale>,

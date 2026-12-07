@@ -50,7 +50,7 @@ fn read_only_download_rejection_settles_the_download_state() {
 #[test]
 fn read_only_confirmed_delete_is_rejected_before_the_file_or_manifest_changes() {
     let root =
-        std::env::temp_dir().join(format!("yututui-read-only-delete-{}", std::process::id()));
+        std::env::temp_dir().join(format!("rossignol-read-only-delete-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let file = root.join("saved.m4a");
     std::fs::write(&file, b"audio").unwrap();

@@ -4,7 +4,7 @@
 //! downloads, …) resolves its base directory here so that **tests never touch the real
 //! user directories**. Two override layers sit in front of the platform default:
 //!
-//! 1. An env override (`YTM_CONFIG_DIR` / `YTM_DATA_DIR` / `YTM_CACHE_DIR`) — used by the
+//! 1. An env override (`ROSSIGNOL_CONFIG_DIR` / `ROSSIGNOL_DATA_DIR` / `ROSSIGNOL_CACHE_DIR`) — used by the
 //!    CLI smoke test and the `verify` skill to run against a throwaway directory, and by
 //!    anyone who wants to relocate their stores. In the unit-test build, only the test thread
 //!    which installed a scoped override through `test_util::env` can observe it; unrelated
@@ -22,7 +22,7 @@ use std::path::PathBuf;
 
 /// A non-empty directory read from env var `name`: surrounding whitespace trimmed and a
 /// leading `~` / `~/` expanded to the home directory (matching the old `config_path`'s
-/// `YTM_CONFIG_DIR` handling, so a literal `~` never creates a directory named `~`).
+/// `ROSSIGNOL_CONFIG_DIR` handling, so a literal `~` never creates a directory named `~`).
 /// Returns `None` when the variable is unset or blank.
 fn env_dir(name: &str) -> Option<PathBuf> {
     // Unit tests share one process. Environment mutation is serialized by test_util, but path
@@ -57,7 +57,7 @@ pub(crate) fn test_base() -> PathBuf {
     use std::sync::OnceLock;
     static BASE: OnceLock<PathBuf> = OnceLock::new();
     BASE.get_or_init(|| {
-        let base = std::env::temp_dir().join(format!("yututui-test-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("rossignol-test-{}", std::process::id()));
         // A recycled pid could inherit a prior test run's files; start clean so no round-trip
         // test can read another run's leftovers.
         let _ = std::fs::remove_dir_all(&base);
@@ -68,7 +68,7 @@ pub(crate) fn test_base() -> PathBuf {
 
 /// Holds `config.json`; `None` when the platform has no resolvable config directory.
 pub fn config_dir() -> Option<PathBuf> {
-    if let Some(dir) = env_dir("YTM_CONFIG_DIR") {
+    if let Some(dir) = env_dir("ROSSIGNOL_CONFIG_DIR") {
         return Some(dir);
     }
     #[cfg(test)]
@@ -84,7 +84,7 @@ pub fn config_dir() -> Option<PathBuf> {
 /// The per-user **data** directory (library, playlists, signals, station, downloads,
 /// AI usage log). `None` when unresolvable.
 pub fn data_dir() -> Option<PathBuf> {
-    if let Some(dir) = env_dir("YTM_DATA_DIR") {
+    if let Some(dir) = env_dir("ROSSIGNOL_DATA_DIR") {
         return Some(dir);
     }
     #[cfg(test)]
@@ -105,7 +105,7 @@ pub fn local_index_data_dir() -> Option<PathBuf> {
 /// The per-user **cache** directory (session resume snapshot, media artwork, art picker).
 /// `None` when unresolvable.
 pub fn cache_dir() -> Option<PathBuf> {
-    if let Some(dir) = env_dir("YTM_CACHE_DIR") {
+    if let Some(dir) = env_dir("ROSSIGNOL_CACHE_DIR") {
         return Some(dir);
     }
     #[cfg(test)]
@@ -153,7 +153,7 @@ mod tests {
         let overridden = base.join("scoped-data-override");
         let value = overridden.to_string_lossy().into_owned();
 
-        crate::test_util::env::with_var("YTM_DATA_DIR", Some(value.as_str()), || {
+        crate::test_util::env::with_var("ROSSIGNOL_DATA_DIR", Some(value.as_str()), || {
             assert_eq!(data_dir(), Some(overridden.clone()));
             assert_eq!(local_index_data_dir(), Some(overridden.clone()));
 

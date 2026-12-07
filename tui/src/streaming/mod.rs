@@ -44,7 +44,7 @@ use crate::playback_policy::RefillSeedTrack;
 /// Decide whether an autoplay refill may start, and capture the current track as its seed.
 ///
 /// Thin `Song` adapter over the owner-neutral admission rule in
-/// `yututui_core::playback::plan_autoplay_refill` (via [`crate::playback_policy`]) — the
+/// `rossignol_core::playback::plan_autoplay_refill` (via [`crate::playback_policy`]) — the
 /// decision itself lives in core so the two playback owners cannot drift on it. Forced
 /// refills bypass only the queue-length and cooldown gates; disabled streaming, an
 /// in-flight refill, a missing current track, and a live-radio pseudo-track remain hard

@@ -530,7 +530,7 @@ impl super::RuntimeHandles {
                             .send(PlayerCmd::SetAudioFilter(af)),
                     );
                 }
-                if !was_recovery && let Ok(url) = std::env::var("YTM_PLAY_URL") {
+                if !was_recovery && let Ok(url) = std::env::var("ROSSIGNOL_PLAY_URL") {
                     report_player_delivery(
                         app,
                         "load",

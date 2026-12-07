@@ -1,7 +1,7 @@
 //! Local, on-disk playlists — the backend behind the DJAI assistant's playlist tools
 //! (`get_user_playlists`, `create_playlist`, `add_to_playlist`, `play_playlist`).
 //!
-//! yututui has no account-sourced playlists, so these are *ours*: created and edited
+//! rossignol has no account-sourced playlists, so these are *ours*: created and edited
 //! locally, persisted to `<data dir>/playlists.json`. Persistence mirrors [`crate::config`]
 //! and [`crate::library`]: pretty JSON written atomically (temp file + rename), with both
 //! the playlist count and per-playlist track count bounded at write time (priority #1:

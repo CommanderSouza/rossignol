@@ -17,7 +17,7 @@ pub(super) struct PerfStats {
 
 impl PerfStats {
     pub(super) fn from_env() -> Self {
-        let enabled = std::env::var_os("YTM_PERF").is_some();
+        let enabled = std::env::var_os("ROSSIGNOL_PERF").is_some();
         Self {
             enabled,
             last_log: Instant::now(),
@@ -60,7 +60,7 @@ impl PerfStats {
             self.draw_total.as_secs_f64() * 1000.0 / self.frames as f64
         };
         tracing::info!(
-            target: "ytt::perf",
+            target: "rossignol::perf",
             full_frames = self.frames,
             ime_fast_scrubs = self.ime_fast_scrubs,
             avg_draw_ms,

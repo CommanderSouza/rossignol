@@ -108,7 +108,7 @@ pub(super) fn run_json() -> i32 {
     let term_program = std::env::var("TERM_PROGRAM").ok();
     let konsole_version = std::env::var("KONSOLE_VERSION").ok();
     let wt_session = env_nonempty("WT_SESSION");
-    let image_protocol_override = std::env::var("YTM_TUI_IMAGE_PROTOCOL").ok();
+    let image_protocol_override = std::env::var("ROSSIGNOL_IMAGE_PROTOCOL").ok();
     let image_protocol_override_supported = image_protocol_override
         .as_deref()
         .map(image_protocol_override_supported);
@@ -144,7 +144,7 @@ pub(super) fn run_json() -> i32 {
     }
     if image_protocol_override_supported == Some(false) {
         warnings.push(
-            "unsupported YTM_TUI_IMAGE_PROTOCOL; accepted values are halfblocks, sixel, kitty, iterm2"
+            "unsupported ROSSIGNOL_IMAGE_PROTOCOL; accepted values are halfblocks, sixel, kitty, iterm2"
                 .to_owned(),
         );
     }
@@ -363,32 +363,32 @@ pub(super) fn terminal_image_override_suggestions(
         || term.contains("ghostty")
         || term_program.contains("ghostty")
     {
-        return vec!["YTM_TUI_IMAGE_PROTOCOL=kitty"];
+        return vec!["ROSSIGNOL_IMAGE_PROTOCOL=kitty"];
     }
     if term_program == "iterm.app" {
-        return vec!["YTM_TUI_IMAGE_PROTOCOL=iterm2"];
+        return vec!["ROSSIGNOL_IMAGE_PROTOCOL=iterm2"];
     }
     if env_nonempty("WEZTERM_EXECUTABLE")
         || term_program.contains("wezterm")
         || term.contains("wezterm")
     {
         return vec![
-            "YTM_TUI_IMAGE_PROTOCOL=iterm2",
-            "YTM_TUI_IMAGE_PROTOCOL=kitty",
-            "YTM_TUI_IMAGE_PROTOCOL=sixel",
+            "ROSSIGNOL_IMAGE_PROTOCOL=iterm2",
+            "ROSSIGNOL_IMAGE_PROTOCOL=kitty",
+            "ROSSIGNOL_IMAGE_PROTOCOL=sixel",
         ];
     }
     if env_nonempty("KONSOLE_VERSION") || term.contains("konsole") {
-        return vec!["YTM_TUI_IMAGE_PROTOCOL=sixel"];
+        return vec!["ROSSIGNOL_IMAGE_PROTOCOL=sixel"];
     }
     if wt_session || term.contains("foot") || term.contains("mintty") || term.contains("mlterm") {
-        return vec!["YTM_TUI_IMAGE_PROTOCOL=sixel"];
+        return vec!["ROSSIGNOL_IMAGE_PROTOCOL=sixel"];
     }
     if terminal_native_image_hint(Some(&term), Some(&term_program), wt_session) {
         return vec![
-            "YTM_TUI_IMAGE_PROTOCOL=kitty",
-            "YTM_TUI_IMAGE_PROTOCOL=iterm2",
-            "YTM_TUI_IMAGE_PROTOCOL=sixel",
+            "ROSSIGNOL_IMAGE_PROTOCOL=kitty",
+            "ROSSIGNOL_IMAGE_PROTOCOL=iterm2",
+            "ROSSIGNOL_IMAGE_PROTOCOL=sixel",
         ];
     }
     Vec::new()
@@ -436,7 +436,7 @@ pub(super) fn terminal_zoom_mode(
     term_program: Option<&str>,
     wt_session: bool,
 ) -> &'static str {
-    if let Ok(value) = std::env::var("YTM_TUI_TEXT_SIZING") {
+    if let Ok(value) = std::env::var("ROSSIGNOL_TEXT_SIZING") {
         return match value.as_str() {
             "0" | "false" | "False" | "FALSE" | "off" | "Off" | "OFF" => "none_forced",
             "dhl" | "DHL" | "decdhl" => "decdhl_forced",
@@ -480,8 +480,8 @@ mod tests {
         ("SSH_CONNECTION", None),
         ("SSH_CLIENT", None),
         ("SSH_TTY", None),
-        ("YTM_TUI_KEYBOARD_ENHANCEMENT", None),
-        ("YTM_TUI_WIN32_INPUT", None),
+        ("ROSSIGNOL_KEYBOARD_ENHANCEMENT", None),
+        ("ROSSIGNOL_WIN32_INPUT", None),
     ];
 
     fn with_terminal_env<T>(vars: &[(&str, Option<&str>)], f: impl FnOnce() -> T) -> T {
@@ -492,7 +492,7 @@ mod tests {
 
     #[test]
     fn detects_protocol_zoom_and_keyboard_hints_without_probing() {
-        with_var("YTM_TUI_TEXT_SIZING", None, || {
+        with_var("ROSSIGNOL_TEXT_SIZING", None, || {
             assert_eq!(
                 terminal_image_protocol(Some("xterm-kitty"), None, false, None),
                 "kitty"
@@ -522,7 +522,7 @@ mod tests {
             assert_eq!(terminal_image_probe_timeout_ms(true), 700);
             assert_eq!(
                 terminal_image_override_suggestions(None, None, false),
-                vec!["YTM_TUI_IMAGE_PROTOCOL=sixel"]
+                vec!["ROSSIGNOL_IMAGE_PROTOCOL=sixel"]
             );
         });
         assert!(image_protocol_override_supported("  SIXEL  "));

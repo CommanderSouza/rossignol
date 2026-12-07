@@ -28,7 +28,7 @@ struct KittyProtoState {
     transmitted: Arc<AtomicBool>,
     transmit_str: Option<String>,
     id: (u32, String, u16), // Full ID, Formatted color ID, ID extra part for diacritic
-    // yututui patch: zoomed Kitty uses one explicit transmit-and-place anchor instead of Unicode
+    // rossignol patch: zoomed Kitty uses one explicit transmit-and-place anchor instead of Unicode
     // placeholders; scale one keeps the upstream-compatible virtual path byte-identical.
     direct: bool,
 }
@@ -75,7 +75,7 @@ impl KittyProtoState {
         }
     }
 
-    // yututui patch: ALWAYS return the transmit sequence (upstream returned it only on the first
+    // rossignol patch: ALWAYS return the transmit sequence (upstream returned it only on the first
     // render, gated by `transmitted`). The transmit blob is prepended to image-row 0's first cell;
     // dropping it on the 2nd render made that cell's string *change*, so ratatui re-flushed it and
     // re-planted the row's unicode placeholders across the full width — resurfacing the image
@@ -170,7 +170,7 @@ impl StatefulKitty {
     }
 
     pub(crate) fn mark_rows_for_redraw(&self, area: Rect, damage: Rect, buf: &mut Buffer) {
-        // yututui patch: direct placements are complete at their single transmit anchor.
+        // rossignol patch: direct placements are complete at their single transmit anchor.
         if self.proto_state.direct {
             return;
         }
@@ -206,7 +206,7 @@ impl StatefulProtocolTrait for StatefulKitty {
         size: Size,
         render_scale: RenderScale,
     ) -> Result<()> {
-        // yututui patch: scaled state chooses explicit direct placement; Normal delegates to the
+        // rossignol patch: scaled state chooses explicit direct placement; Normal delegates to the
         // exact virtual-placement constructor used before native zoom support.
         self.size = size;
         // If resized then we must transmit again.
@@ -255,7 +255,7 @@ fn render(
     mut seq: Option<&str>,
     skip_line_count: usize,
 ) {
-    // yututui patch: clamp the width to the diacritic table too (upstream only clamps height).
+    // rossignol patch: clamp the width to the diacritic table too (upstream only clamps height).
     // Every cell below now carries an *explicit* column diacritic, and the table caps at
     // `DIACRITICS.len()`; beyond that a column can't be addressed, so don't emit it.
     let full_width = area.width.min(size.width).min(DIACRITICS.len() as u16);
@@ -263,7 +263,7 @@ fn render(
 
     let estimated_placeholder_row_size = id_color.len() +
         30 +  // diacritics
-        (width_usize * 16) +  // yututui patch: explicit per-cell diacritics (~4 chars/cell)
+        (width_usize * 16) +  // rossignol patch: explicit per-cell diacritics (~4 chars/cell)
         30; // restore cursor dance
     let estimated_transmit_row_size =
         estimated_placeholder_row_size + if let Some(seq) = seq { seq.len() } else { 0 };
@@ -302,7 +302,7 @@ fn render(
         // persists across the placeholders that follow).
         write!(symbol, "\x1b[s{id_color}").unwrap();
 
-        // yututui patch: give EVERY placeholder cell its own explicit (row, col) diacritics
+        // rossignol patch: give EVERY placeholder cell its own explicit (row, col) diacritics
         // instead of only the first, with the rest inheriting their column from the left
         // neighbour. Inheriting placeholders break whenever another widget draws over the middle
         // of an image row (e.g. the `eq:`/`radio:` status-line dropdowns): the placeholders to the
@@ -429,7 +429,7 @@ fn transmit_virtual(img: &DynamicImage, id: u32, is_tmux: bool, z_index: i32) ->
     data
 }
 
-/// yututui patch: create a Kitty transmit-and-place command with an explicit physical-cell footprint.
+/// rossignol patch: create a Kitty transmit-and-place command with an explicit physical-cell footprint.
 ///
 /// This path is used only while the terminal grid itself is zoomed. `C=1` keeps the cursor at the
 /// ratatui anchor, so the backend's logical-to-physical cursor mapping remains authoritative.

@@ -157,7 +157,7 @@ mod tests {
     use crate::style::{Color, Colored};
     use std::sync::{Mutex, MutexGuard};
 
-    // yututui patch: these upstream tests exercise one process-global color switch in parallel.
+    // rossignol patch: these upstream tests exercise one process-global color switch in parallel.
     // Serialize only that shared state while leaving the rest of the crate's tests concurrent.
     static COLOR_STATE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn test_no_color() {
         let _guard = color_state_guard();
-        // yututui patch: initialize the display memo before this test mutates NO_COLOR. Without
+        // rossignol patch: initialize the display memo before this test mutates NO_COLOR. Without
         // this, a parallel formatting test can memoize the temporary value and become flaky.
         Colored::set_ansi_color_disabled(false);
         temp_env::with_vars([("NO_COLOR", Some("1"))], || {

@@ -992,7 +992,7 @@ mod tests {
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
         let directory = std::env::temp_dir().join(format!(
-            "yututui-recovery-startup-abort-{}-{suffix}",
+            "rossignol-recovery-startup-abort-{}-{suffix}",
             std::process::id()
         ));
         std::fs::create_dir_all(&directory).unwrap();
@@ -1135,7 +1135,7 @@ mod tests {
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
         let directory = std::env::temp_dir().join(format!(
-            "yututui-recovery-{label}-{}-{suffix}",
+            "rossignol-recovery-{label}-{}-{suffix}",
             std::process::id()
         ));
         std::fs::create_dir_all(&directory).unwrap();

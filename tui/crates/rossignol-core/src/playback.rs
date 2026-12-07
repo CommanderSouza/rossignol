@@ -1,4 +1,4 @@
-//! Playback rules shared by yututui's interactive and headless playback owners.
+//! Playback rules shared by rossignol's interactive and headless playback owners.
 //!
 //! The owners keep separate playback-state structs but must apply the same clamps and policies;
 //! anything hand-mirrored between them can silently drift. Everything here is pure and

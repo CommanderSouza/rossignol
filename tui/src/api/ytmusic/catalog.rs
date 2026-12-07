@@ -23,11 +23,11 @@ fn filtered_search_missing_music_shelf(error: &str) -> bool {
 /// Reuse the anonymous handle: constructing it fetches YTM visitor configuration and the
 /// underlying HTTP client owns a connection pool. Failed construction is deliberately not
 /// cached, so a later call can recover.
-static ANONYMOUS_YTM_CLIENT: tokio::sync::OnceCell<YtMusic<NoAuthToken>> =
+static ANONYMOUS_ROSSIGNOL_CLIENT: tokio::sync::OnceCell<YtMusic<NoAuthToken>> =
     tokio::sync::OnceCell::const_new();
 
 pub(super) async fn anonymous_ytmusic_client() -> Result<&'static YtMusic<NoAuthToken>> {
-    ANONYMOUS_YTM_CLIENT
+    ANONYMOUS_ROSSIGNOL_CLIENT
         .get_or_try_init(|| async {
             YtMusic::new_unauthenticated()
                 .await

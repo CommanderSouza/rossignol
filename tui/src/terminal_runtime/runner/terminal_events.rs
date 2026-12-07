@@ -243,7 +243,7 @@ pub(super) fn start(
     let watchdog_kill_media = Arc::clone(&kill_media);
     let watchdog_output_lock = output_lock.clone();
     let watchdog_thread = std::thread::Builder::new()
-        .name("ytt-terminal-watchdog".to_owned())
+        .name("rossignol-terminal-watchdog".to_owned())
         .spawn(move || {
             let result = catch_unwind(AssertUnwindSafe(|| {
                 run_watchdog(
@@ -274,7 +274,7 @@ pub(super) fn start(
     let thread_kill_media = Arc::clone(&kill_media);
     let input_shutdown = shutdown.clone();
     let input_thread = match std::thread::Builder::new()
-        .name("ytt-terminal-input".to_owned())
+        .name("rossignol-terminal-input".to_owned())
         .spawn(move || {
             let worker_output = thread_output_lock.clone();
             let worker_shutdown = input_shutdown.clone();

@@ -7,7 +7,7 @@ the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher
 
 ## Layout
 
-- `tui/` the crate (`rossignol` bin + lib, workspace member `tui/crates/yututui-core`, shared
+- `tui/` the crate (`rossignol` bin + lib, workspace member `tui/crates/rossignol-core`, shared
   playback/sponsorblock/sleep-timer types). `tui/crates/{crossterm,ratatui-image}` are vendored forks:
   do not lint or edit them.
 - `assets/` desktop entry template + icon; `packaging/arch/` PKGBUILD; `docs/screenshot.png`.
@@ -33,7 +33,7 @@ the `claude` CLI), autoplay, downloads, SponsorBlock and MPRIS. Desktop launcher
   `ui/control_box/` transport bar and status line, `ui/layout.rs` size tiers, `ui/mascot/` Clawd,
   `theme.rs` the fixed Noctalia palette (ANSI colors, no presets or overrides), `ui/anim/` animations
   (always on, fixed at 60 fps; no toggles, no config section).
-- `player/` mpv control (spawn, IPC, guardian, cache, long-form seek); `queue/`, `queue.rs`.
+- `player/` mpv control (spawn, IPC actor, guardian, recovery, audio output); `queue/`, `queue.rs`.
 - `api/` YouTube Music (`ytmusic/`) and Radio Browser (`radio_browser.rs`), `Song` model in
   `api/domain.rs`; `resolver.rs` stream URLs; `search_source.rs`; `station.rs`, `streaming/` local
   autoplay engine (Focused/Balanced/Discovery) and `why_djai.rs`.
@@ -60,7 +60,7 @@ Rust comes from mise, not pacman: if `cargo` is missing,
 - `cargo clippy --release --locked --all-targets` (clean for our own code)
 - Target one test: `cargo test --release --locked --lib <filter>`.
 - Manual runs never touch the real profile. Use scratch dirs:
-  `YTM_CONFIG_DIR=$d/c YTM_DATA_DIR=$d/d YTM_CACHE_DIR=$d/k XDG_RUNTIME_DIR=$d/r tui/target/release/rossignol`.
+  `ROSSIGNOL_CONFIG_DIR=$d/c ROSSIGNOL_DATA_DIR=$d/d ROSSIGNOL_CACHE_DIR=$d/k XDG_RUNTIME_DIR=$d/r tui/target/release/rossignol`.
   Never run the installed `/usr/bin/rossignol` against `~/.config/rossignol`, `~/.local/share/rossignol`
   or `~/.cache/rossignol`.
 
@@ -78,9 +78,12 @@ Rust is not a pacman package, so put mise's cargo on PATH first.
 
 - No code exists only to read data written by removed features. serde ignores unknown fields
   (never add `deny_unknown_fields` to the config); removed settings disappear on the next save.
-- Keep the current on-disk and wire names even when they say yututui/ytt: `.ytt.json` download
-  sidecars, `.ytt-tag-backup`, the personal-state ledger kind (`yututui_personal_state`), digest
-  salts, all `YTM_*` / `YTM_TUI_*` env vars, `yututui-core` crate name.
+- Names are Rossignol's only: env vars are `ROSSIGNOL_*`, markers and sidecars are `.rossignol-*`
+  and `.rossignol.json`, the crate is `rossignol-core`. The upstream name appears only in the README
+  Credits, the About card ("Based on") and `LICENSE.yututui` in the package.
+- One way to do each thing: a removed option leaves no setting, config key, UI row, help text,
+  keymap action, test or code path behind (fixed behavior: always-on mouse, album art at 768 px,
+  OS media controls, wheel volume; no crossfade, no audio backend choice, no long-form seek cache).
 - Keep Windows Terminal detection (`WT_SESSION`, Win32 input mode); it is used under WSL.
 - Deleting a feature means deleting its code, settings, keymap actions, help text, docs and tests.
   No stubs, no `#[allow]`, no commented-out code.

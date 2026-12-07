@@ -172,7 +172,7 @@ mod tests {
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
         std::env::temp_dir()
-            .join(format!("yututui-config-recovery-{name}-{suffix}"))
+            .join(format!("rossignol-config-recovery-{name}-{suffix}"))
             .join("config.json")
     }
 

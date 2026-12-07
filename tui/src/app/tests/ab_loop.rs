@@ -1,7 +1,7 @@
 //! A–B loop TUI keybinding, seekbar marker, status-line tag, and track-change reset tests.
 
 use super::*;
-use yututui_core::ab_loop::AbLoopState;
+use rossignol_core::ab_loop::AbLoopState;
 
 #[test]
 fn player_b_key_cycles_ab_loop_and_renders_status_and_seekbar_markers() {

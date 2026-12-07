@@ -140,7 +140,7 @@ fn local_deck_renders_download_seed_rows_and_activates_them() {
 #[test]
 fn local_deck_enter_loads_index_then_scans_download_root_when_empty() {
     let mut app = App::new(100);
-    let root = PathBuf::from("/tmp/yututui-local-deck-test-root");
+    let root = PathBuf::from("/tmp/rossignol-local-deck-test-root");
     app.config.download_dir = Some(root.clone());
 
     let enter = app.open_music_source(MusicSource::Local);
@@ -186,8 +186,8 @@ fn local_deck_enter_loads_index_then_scans_download_root_when_empty() {
 #[test]
 fn local_deck_scan_roots_follow_local_config() {
     let mut app = App::new(100);
-    let downloads = PathBuf::from("/tmp/yututui-local-downloads");
-    let music = PathBuf::from("/tmp/yututui-music-root");
+    let downloads = PathBuf::from("/tmp/rossignol-local-downloads");
+    let music = PathBuf::from("/tmp/rossignol-music-root");
     app.config.download_dir = Some(downloads.clone());
     app.config.local.roots = vec![crate::config::LocalRootConfig {
         path: music.clone(),
@@ -213,7 +213,7 @@ fn local_deck_scan_roots_follow_local_config() {
 #[test]
 fn local_deck_scan_roots_merge_duplicate_download_root_recursively() {
     let mut app = App::new(100);
-    let root = PathBuf::from("/tmp/yututui-local-merged-root");
+    let root = PathBuf::from("/tmp/rossignol-local-merged-root");
     app.config.download_dir = Some(root.clone());
     app.config.local.roots = vec![crate::config::LocalRootConfig {
         path: root.clone(),
@@ -1073,8 +1073,8 @@ fn local_deck_session_snapshot_and_restore_use_local_queue() {
 #[test]
 fn settings_local_music_root_persists_and_rescans_active_local_deck() {
     let mut app = App::new(100);
-    let downloads = PathBuf::from("/tmp/ytt-local-downloads");
-    let music = PathBuf::from("/tmp/ytt-local-library");
+    let downloads = PathBuf::from("/tmp/rossignol-local-downloads");
+    let music = PathBuf::from("/tmp/rossignol-local-library");
     app.config.download_dir = Some(downloads.clone());
     app.local_dedicated_mode = true;
     app.open_settings();
@@ -1102,7 +1102,7 @@ fn settings_local_music_root_persists_and_rescans_active_local_deck() {
         &vec![
             crate::local::LocalScanRoot::download(downloads),
             crate::local::LocalScanRoot {
-                path: PathBuf::from("/tmp/ytt-local-library"),
+                path: PathBuf::from("/tmp/rossignol-local-library"),
                 recursive: false,
                 max_depth: None,
             },
@@ -1114,8 +1114,8 @@ fn settings_local_music_root_persists_and_rescans_active_local_deck() {
 #[test]
 fn closing_settings_with_local_root_toggles_rescans_active_local_deck() {
     let mut app = App::new(100);
-    let downloads = PathBuf::from("/tmp/ytt-close-downloads");
-    let music = PathBuf::from("/tmp/ytt-close-library");
+    let downloads = PathBuf::from("/tmp/rossignol-close-downloads");
+    let music = PathBuf::from("/tmp/rossignol-close-library");
     app.config.download_dir = Some(downloads);
     app.config.local.roots = vec![crate::config::LocalRootConfig {
         path: music.clone(),

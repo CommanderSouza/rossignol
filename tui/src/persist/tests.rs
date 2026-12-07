@@ -24,7 +24,7 @@ fn temp_dir(name: &str) -> PathBuf {
     getrandom::fill(&mut bytes).unwrap();
     let suffix = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
     std::env::temp_dir().join(format!(
-        "yututui-persist-{name}-{}-{suffix}",
+        "rossignol-persist-{name}-{}-{suffix}",
         std::process::id()
     ))
 }
@@ -689,7 +689,7 @@ fn process_epoch_orders_equal_and_backward_sequences_without_wall_clock() {
 fn process_epoch_recovers_from_lost_restored_and_corrupt_counters() {
     let dir = temp_dir("epoch-counter-recovery");
     std::fs::create_dir_all(&dir).unwrap();
-    let counter = dir.join(".ytt-persist-order.json");
+    let counter = dir.join(".rossignol-persist-order.json");
 
     assert_eq!(allocate_process_epoch_at(&counter).unwrap(), 1);
     assert_eq!(allocate_process_epoch_at(&counter).unwrap(), 2);
@@ -727,7 +727,7 @@ fn process_epoch_scans_journal_frontiers_and_sidecar_names() {
     let dir = temp_dir("epoch-artifact-recovery");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("tiny.json");
-    let counter = dir.join(".ytt-persist-order.json");
+    let counter = dir.join(".rossignol-persist-order.json");
     let journal_order = journal_order_in_epoch(41, 9, 1);
     append_journal_record(&path, &commit_record(StoreKind::Config, journal_order)).unwrap();
     assert_eq!(allocate_process_epoch_at(&counter).unwrap(), 42);
@@ -747,7 +747,7 @@ fn process_epoch_scans_journal_frontiers_and_sidecar_names() {
 fn process_epoch_and_acceptance_sequence_exhaustion_fail_explicitly() {
     let dir = temp_dir("epoch-exhaustion");
     std::fs::create_dir_all(&dir).unwrap();
-    let counter = dir.join(".ytt-persist-order.json");
+    let counter = dir.join(".rossignol-persist-order.json");
     crate::util::safe_fs::write_private_atomic(
         &counter,
         serde_json::json!({ "v": 1, "last_epoch": u64::MAX.to_string() })

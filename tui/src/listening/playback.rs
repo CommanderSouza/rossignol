@@ -390,7 +390,7 @@ pub fn portable_track(song: &Song, local_scope: Option<&str>) -> PortableTrack {
         }
     } else if song.is_local() {
         let mut digest = Sha256::new();
-        digest.update(b"ytt-listening-local-v1\0");
+        digest.update(b"rossignol-listening-local-v1\0");
         digest.update(song.video_id.as_bytes());
         let digest = format!("{:x}", digest.finalize());
         PortableTrackKey::LocalPlaceholder {
@@ -533,7 +533,7 @@ pub fn resolve_portable_track(track: &PortableTrack, local_scope: Option<&str>) 
 
 fn local_placeholder_prefix(scope: &str) -> String {
     let mut digest = Sha256::new();
-    digest.update(b"ytt-listening-local-owner-v1\0");
+    digest.update(b"rossignol-listening-local-owner-v1\0");
     digest.update(scope.as_bytes());
     format!("{:x}:", digest.finalize())
 }

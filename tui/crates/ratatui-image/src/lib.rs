@@ -172,7 +172,7 @@ pub struct FontSize {
     pub height: u16,
 }
 
-/// yututui patch: rendering scale applied by native terminal protocols.
+/// rossignol patch: rendering scale applied by native terminal protocols.
 ///
 /// The image is still laid out in logical ratatui cells. Native protocols may render those cells
 /// across a larger physical-cell footprint when the terminal itself is zooming the text grid.
@@ -485,7 +485,7 @@ impl Resize {
         size: Size,
         background_color: Option<Rgba<u8>>,
     ) -> DynamicImage {
-        // yututui patch: scaled font metrics can exceed `u16` during multiplication; promote the
+        // rossignol patch: scaled font metrics can exceed `u16` during multiplication; promote the
         // operands before multiplying so native zoom never wraps the target raster dimensions.
         let width = u32::from(size.width) * u32::from(font_size.width);
         let height = u32::from(size.height) * u32::from(font_size.height);

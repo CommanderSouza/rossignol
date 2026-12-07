@@ -129,8 +129,10 @@ mod tests {
 
     #[test]
     fn session_cache_round_trips_the_queue() {
-        let dir =
-            std::env::temp_dir().join(format!("ytm-tui-session-round-trip-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "rossignol-session-round-trip-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         safe_fs::ensure_private_dir(&dir).unwrap();
         let path = dir.join("session.json");

@@ -4,7 +4,7 @@ use super::*;
 fn panic_operation_commits_the_complete_personal_state_transaction() {
     let directory = temp_dir("personal-state-panic");
     let override_value = directory.to_string_lossy().into_owned();
-    crate::test_util::env::with_var("YTM_DATA_DIR", Some(&override_value), || {
+    crate::test_util::env::with_var("ROSSIGNOL_DATA_DIR", Some(&override_value), || {
         let mut library = crate::library::Library::default();
         library.toggle_favorite(&crate::api::Song::remote(
             "panic-track",
@@ -52,7 +52,7 @@ fn panic_operation_commits_the_complete_personal_state_transaction() {
 fn actor_emits_a_mutation_only_for_an_ordinary_personal_state_commit() {
     let directory = temp_dir("personal-state-commit-event");
     let override_value = directory.to_string_lossy().into_owned();
-    crate::test_util::env::with_var("YTM_DATA_DIR", Some(&override_value), || {
+    crate::test_util::env::with_var("ROSSIGNOL_DATA_DIR", Some(&override_value), || {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

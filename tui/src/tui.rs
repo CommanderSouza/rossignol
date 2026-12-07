@@ -784,7 +784,7 @@ fn run_bounded_restore_until(
 ) -> io::Result<()> {
     let (finished_tx, finished_rx) = std::sync::mpsc::sync_channel(1);
     std::thread::Builder::new()
-        .name("ytt-terminal-restore".to_owned())
+        .name("rossignol-terminal-restore".to_owned())
         .spawn(move || {
             let _ = finished_tx.send(restore());
         })

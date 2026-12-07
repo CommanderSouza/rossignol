@@ -18,10 +18,10 @@ use rustix::fs::{CWD, Mode, OFlags, fcntl_getfl, fcntl_setfl, openat};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{LocalModes, Winsize, tcgetattr, tcsetwinsize};
 
-const CHILD_MARKER: &str = "YUTUTUI_TEST_STARTUP_SIGNAL_PTY_CHILD";
-const SUPERVISOR_MARKER: &str = "YUTUTUI_TEST_PTY_SESSION_SUPERVISOR";
-const SUPERVISOR_STATE_DIR: &str = "YUTUTUI_TEST_PTY_SUPERVISOR_STATE_DIR";
-const SUPERVISOR_TARGET_TEST: &str = "YUTUTUI_TEST_PTY_SUPERVISOR_TARGET";
+const CHILD_MARKER: &str = "ROSSIGNOL_TEST_STARTUP_SIGNAL_PTY_CHILD";
+const SUPERVISOR_MARKER: &str = "ROSSIGNOL_TEST_PTY_SESSION_SUPERVISOR";
+const SUPERVISOR_STATE_DIR: &str = "ROSSIGNOL_TEST_PTY_SUPERVISOR_STATE_DIR";
+const SUPERVISOR_TARGET_TEST: &str = "ROSSIGNOL_TEST_PTY_SUPERVISOR_TARGET";
 const SUPERVISOR_TEST_NAME: &str = "pty_session_supervisor";
 const CHILD_TEST_NAME: &str = "startup_signal_pty_child";
 const REPEATED_SIGNAL_CHILD_TEST_NAME: &str = "repeated_signal_art_query_pty_child";
@@ -33,8 +33,8 @@ const HIDE_CURSOR: &[u8] = b"\x1b[?25l";
 const SHOW_CURSOR: &[u8] = b"\x1b[?25h";
 const CURSOR_POSITION_QUERY: &[u8] = b"\x1b[6n";
 const ART_CELL_SIZE_QUERY: &[u8] = b"\x1b[16t";
-const FIRST_SIGNAL_OBSERVED: &[u8] = b"YUTUTUI_TEST_FIRST_SIGTERM_OBSERVED";
-const PANIC_FIXTURE_MARKER: &[u8] = b"YUTUTUI_TEST_TERMINAL_PANIC";
+const FIRST_SIGNAL_OBSERVED: &[u8] = b"ROSSIGNOL_TEST_FIRST_SIGTERM_OBSERVED";
+const PANIC_FIXTURE_MARKER: &[u8] = b"ROSSIGNOL_TEST_TERMINAL_PANIC";
 const RATATUI_CURSOR_DROP_ERROR: &[u8] = b"Failed to show the cursor";
 const UNSCOPED_OUTPUT_ERROR: &[u8] = b"terminal output write attempted without an active operation";
 const ENTER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -218,7 +218,7 @@ fn create_supervisor_state_dir() -> io::Result<PathBuf> {
     for _ in 0..1024 {
         let id = NEXT_SUPERVISOR_ID.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "yututui-pty-supervisor-{}-{id}",
+            "rossignol-pty-supervisor-{}-{id}",
             std::process::id()
         ));
         match fs::create_dir(&path) {
@@ -302,16 +302,16 @@ fn spawn_pty_child_with(
         // With no synthetic CPR reply, SIGTERM is guaranteed to land inside `init_until` rather
         // than racing an initialization path that finishes between two parent polls.
         .env("TERM", "dumb")
-        .env("YTM_TUI_KEYBOARD_ENHANCEMENT", "off")
-        .env("YTM_TUI_WIN32_INPUT", "off")
-        .env("YTM_TUI_TEXT_SIZING", "on")
+        .env("ROSSIGNOL_KEYBOARD_ENHANCEMENT", "off")
+        .env("ROSSIGNOL_WIN32_INPUT", "off")
+        .env("ROSSIGNOL_TEXT_SIZING", "on")
         .env_remove("KITTY_WINDOW_ID")
         .env_remove("KONSOLE_VERSION")
         .env_remove("TERM_PROGRAM")
         .env_remove("WEZTERM_EXECUTABLE")
         .env_remove("WT_SESSION")
         .env_remove("TMUX")
-        .env_remove("YTM_TUI_IMAGE_PROTOCOL")
+        .env_remove("ROSSIGNOL_IMAGE_PROTOCOL")
         .stdin(Stdio::from(slave.try_clone()?))
         .stdout(Stdio::from(slave.try_clone()?))
         .stderr(Stdio::from(slave.try_clone()?));
@@ -357,7 +357,7 @@ fn spawn_pty_child(slave: &File) -> io::Result<KillChildOnDrop> {
 
 fn spawn_repeated_signal_art_query_child(slave: &File) -> io::Result<KillChildOnDrop> {
     let isolated_root = std::env::temp_dir().join(format!(
-        "yututui-terminal-signal-test-{}",
+        "rossignol-terminal-signal-test-{}",
         std::process::id()
     ));
     spawn_pty_child_with(slave, REPEATED_SIGNAL_CHILD_TEST_NAME, |command| {
@@ -372,9 +372,9 @@ fn spawn_repeated_signal_art_query_child(slave: &File) -> io::Result<KillChildOn
             .env("XDG_CACHE_HOME", isolated_root.join("cache"))
             .env("XDG_STATE_HOME", isolated_root.join("state"))
             .env("XDG_RUNTIME_DIR", isolated_root.join("runtime"))
-            .env("YTM_CONFIG_DIR", isolated_root.join("config"))
-            .env("YTM_DATA_DIR", isolated_root.join("data"))
-            .env("YTM_CACHE_DIR", isolated_root.join("cache"));
+            .env("ROSSIGNOL_CONFIG_DIR", isolated_root.join("config"))
+            .env("ROSSIGNOL_DATA_DIR", isolated_root.join("data"))
+            .env("ROSSIGNOL_CACHE_DIR", isolated_root.join("cache"));
     })
 }
 
@@ -383,7 +383,7 @@ fn spawn_terminal_teardown_child(
     child_test_name: &str,
 ) -> io::Result<KillChildOnDrop> {
     spawn_pty_child_with(slave, child_test_name, |command| {
-        command.env("YTM_TUI_TEXT_SIZING", "off");
+        command.env("ROSSIGNOL_TEXT_SIZING", "off");
     })
 }
 

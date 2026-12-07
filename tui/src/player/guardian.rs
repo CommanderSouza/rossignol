@@ -83,7 +83,7 @@ impl NativeMpvLease {
     fn new(mut stream: std::os::unix::net::UnixStream) -> Result<Self> {
         let control = stream.try_clone().context("clone mpv native IPC lease")?;
         let drain = std::thread::Builder::new()
-            .name("ytt-mpv-ipc-drain".to_owned())
+            .name("rossignol-mpv-ipc-drain".to_owned())
             .spawn(move || {
                 let mut buf = [0u8; 4096];
                 while let Ok(n) = stream.read(&mut buf) {
@@ -236,7 +236,7 @@ impl GuardianLease {
         let writer_pulse = Arc::clone(&pulse);
         let (stop, stopped) = mpsc::channel();
         let writer_thread = std::thread::Builder::new()
-            .name("ytt-mpv-runtime-heartbeat".to_owned())
+            .name("rossignol-mpv-runtime-heartbeat".to_owned())
             .spawn(move || {
                 runtime_heartbeat_writer(
                     writer,
@@ -273,7 +273,7 @@ impl GuardianLease {
     ) -> Result<Self> {
         let (stop, stopped) = mpsc::channel();
         let thread = std::thread::Builder::new()
-            .name("ytt-mpv-probe-heartbeat".to_owned())
+            .name("rossignol-mpv-probe-heartbeat".to_owned())
             .spawn(move || heartbeat_writer(writer, request_frame, stopped))
             .context("start bounded mpv probe heartbeat")?;
         Ok(Self {
@@ -391,7 +391,7 @@ pub(crate) fn spawn(program: &str, mut args: Vec<String>, detached: bool) -> Res
     // mpv accepts arbitrary script options even if no matching script is installed. This marker
     // gives next-start recovery a unique command-line identity for audio and IPC-less overlays.
     args.push(format!(
-        "--script-opts-append=yututui-lifeline={identity_marker}"
+        "--script-opts-append=rossignol-lifeline={identity_marker}"
     ));
     let request = GuardianRequest {
         program: program.to_owned(),
@@ -516,7 +516,7 @@ impl PendingGuardian {
             .context("mpv guardian response pipe unavailable")?;
         let (sent, received) = mpsc::sync_channel(1);
         std::thread::Builder::new()
-            .name("ytt-mpv-guardian-reply".to_owned())
+            .name("rossignol-mpv-guardian-reply".to_owned())
             .spawn(move || {
                 let mut line = Vec::new();
                 let mut reader = std::io::BufReader::new(stdout).take((RESPONSE_MAX + 1) as u64);
@@ -849,7 +849,7 @@ fn run_guardian(mut input: std::io::Stdin) -> Result<i32> {
     read_startup_heartbeat(&mut input)?;
     let (lease_tx, lease_rx) = mpsc::channel();
     std::thread::Builder::new()
-        .name("ytt-mpv-owner-lease".to_owned())
+        .name("rossignol-mpv-owner-lease".to_owned())
         .spawn(move || read_owner_lease(input, lease_tx))
         .context("start mpv owner-lease reader")?;
     ensure_guardian_may_spawn()?;
@@ -914,7 +914,7 @@ fn run_guardian(mut input: std::io::Stdin) -> Result<i32> {
                 .take_stdout()
                 .context("mpv probe output pipe missing")?;
             let output = std::thread::Builder::new()
-                .name("ytt-mpv-probe-output".to_owned())
+                .name("rossignol-mpv-probe-output".to_owned())
                 .spawn(move || {
                     let mut bytes = Vec::new();
                     stdout

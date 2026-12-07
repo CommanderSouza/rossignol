@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[cfg(not(test))]
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-const WRITER_LEASE_FILE: &str = ".ytt-persistence-writer.lock";
+const WRITER_LEASE_FILE: &str = ".rossignol-persistence-writer.lock";
 const READ_ONLY_PROCESS_REASON: &str =
     "this command is observational and does not acquire a persistence writer lease";
 

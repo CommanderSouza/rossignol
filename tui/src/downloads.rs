@@ -315,7 +315,7 @@ pub fn sidecar_path(audio_path: &Path) -> PathBuf {
         .map(OsString::from)
         .unwrap_or_else(|| OsString::from("track"));
     let mut sidecar_name = file_name;
-    sidecar_name.push(".ytt.json");
+    sidecar_name.push(".rossignol.json");
     audio_path.with_file_name(sidecar_name)
 }
 
@@ -559,7 +559,7 @@ fn staged_audio_backup_path(path: &Path) -> PathBuf {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("download.audio");
-    path.with_file_name(format!(".{name}.ytt-tag-backup"))
+    path.with_file_name(format!(".{name}.rossignol-tag-backup"))
 }
 
 fn staged_audio_rewrite_with<R, V>(
@@ -845,7 +845,7 @@ mod tests {
         getrandom::fill(&mut bytes).unwrap();
         let suffix = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
         std::env::temp_dir().join(format!(
-            "yututui-downloads-{tag}-{}-{suffix}",
+            "rossignol-downloads-{tag}-{}-{suffix}",
             std::process::id()
         ))
     }
@@ -1005,7 +1005,7 @@ mod tests {
     fn sidecar_path_appends_to_audio_file_name() {
         assert_eq!(
             sidecar_path(&PathBuf::from("/tmp/Track.m4a")),
-            PathBuf::from("/tmp/Track.m4a.ytt.json")
+            PathBuf::from("/tmp/Track.m4a.rossignol.json")
         );
     }
 

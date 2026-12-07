@@ -405,7 +405,7 @@ pub async fn run(
     if shutdown.is_triggered() {
         return finish_interrupted_startup(&app, &persist, None).await;
     }
-    if std::env::var_os("YTM_EXIT_AFTER_FIRST_DRAW").is_some() {
+    if std::env::var_os("ROSSIGNOL_EXIT_AFTER_FIRST_DRAW").is_some() {
         startup.mark("exit_after_first_draw");
         flush_owner_persistence(&app, &persist).await?;
         return Ok(());

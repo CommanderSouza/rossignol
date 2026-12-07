@@ -23,7 +23,7 @@ pub struct Sixel {
     pub data: String,
     pub size: Size,
     pub is_tmux: bool,
-    /// yututui patch: per-encode anchor-cell tag so a freshly built protocol re-emits once. See
+    /// rossignol patch: per-encode anchor-cell tag so a freshly built protocol re-emits once. See
     /// [`crate::protocol::next_redraw_tag`].
     pub redraw_tag: u32,
 }
@@ -52,7 +52,7 @@ fn encode(
     let bytes = img_rgba8.as_raw();
     let (start, escape, end) = Parser::tmux_start_escape_end(is_tmux);
 
-    // yututui patch: a DECDHL raster spans twice the physical rows, while CSI X still counts
+    // rossignol patch: a DECDHL raster spans twice the physical rows, while CSI X still counts
     // logical columns on the double-width line.
     let clear_size = render_scale.clear_size(size);
     let width = clear_size.width;
@@ -90,7 +90,7 @@ impl ProtocolTrait for Sixel {
 
         render(&self.data, render_area, buf);
 
-        // yututui patch: stamp the anchor cell's (invisible) foreground with this protocol's
+        // rossignol patch: stamp the anchor cell's (invisible) foreground with this protocol's
         // redraw tag so a freshly built protocol differs from the displayed frame and ratatui's
         // diff re-flushes the whole sixel exactly once — wiping any popup residue. See
         // `crate::protocol::next_redraw_tag`.
@@ -134,13 +134,13 @@ impl StatefulProtocolTrait for Sixel {
         size: Size,
         render_scale: RenderScale,
     ) -> Result<()> {
-        // yututui patch: the outer state has already resized pixels with scaled font metrics;
+        // rossignol patch: the outer state has already resized pixels with scaled font metrics;
         // carry the scale here for DECDHL-aware clear geometry.
         let data = encode(&img, size, self.is_tmux, render_scale)?;
         *self = Sixel {
             data,
             size,
-            // yututui patch: a re-encode (resize, or a rebuilt protocol) gets a fresh tag so the
+            // rossignol patch: a re-encode (resize, or a rebuilt protocol) gets a fresh tag so the
             // next render re-flushes the anchor cell exactly once.
             redraw_tag: super::next_redraw_tag(),
             ..*self
@@ -153,7 +153,7 @@ impl StatefulProtocolTrait for Sixel {
 mod tests {
     use super::*;
 
-    /// yututui patch regression: two protocols built from the *same* image must stamp DIFFERENT
+    /// rossignol patch regression: two protocols built from the *same* image must stamp DIFFERENT
     /// anchor-cell foregrounds. That's what lets ratatui's frame diff re-flush the whole sixel
     /// when `App::refresh_art` rebuilds the protocol after a popup closes — without it the anchor
     /// cell is byte-identical, the diff skips it, and the art ghosts (Sixel on Windows Terminal).

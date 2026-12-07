@@ -70,7 +70,7 @@ pub fn chapters_for_track<'a>(
 
 /// Build the mpv `ab-loop-a` / `ab-loop-b` property commands representing `state`.
 /// Clearing uses mpv's literal `"no"` value because mpv keeps A–B bounds across `loadfile`.
-pub fn ab_loop_commands(state: yututui_core::ab_loop::AbLoopState) -> Vec<PlayerCmd> {
+pub fn ab_loop_commands(state: rossignol_core::ab_loop::AbLoopState) -> Vec<PlayerCmd> {
     let (a, b) = state.mpv_bounds();
     let prop = |name: &str, bound: Option<f64>| PlayerCmd::SetProperty {
         name: name.to_owned(),
@@ -707,7 +707,7 @@ impl Drop for Mpv {
                 self.child_tree.terminate();
                 let _ = child.kill();
                 let _ = std::thread::Builder::new()
-                    .name("ytt-unguarded-child-reaper".to_owned())
+                    .name("rossignol-unguarded-child-reaper".to_owned())
                     .spawn(move || {
                         let _ = child.wait();
                     });

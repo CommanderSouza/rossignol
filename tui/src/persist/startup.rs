@@ -144,7 +144,7 @@ mod tests {
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
         let directory = std::env::temp_dir().join(format!(
-            "yututui-two-phase-preflight-{}-{suffix}",
+            "rossignol-two-phase-preflight-{}-{suffix}",
             std::process::id()
         ));
         std::fs::create_dir_all(&directory).unwrap();

@@ -1081,7 +1081,7 @@ mod tests {
         assert_eq!(activity_dots(&app).len(), 3);
         assert!(!download_spinner(&app).is_empty());
         assert!(queue_marker(&app).is_some_and(|s| s.chars().count() == 2));
-        assert!(line_text(&about_brand_line(&app, "yututui", "1.2.3")).contains("1.2.3"));
+        assert!(line_text(&about_brand_line(&app, "rossignol", "1.2.3")).contains("1.2.3"));
 
         let base = Style::default()
             .fg(Color::Rgb(200, 200, 200))

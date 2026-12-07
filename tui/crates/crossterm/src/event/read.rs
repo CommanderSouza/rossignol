@@ -69,7 +69,7 @@ impl Default for InternalEventReader {
         #[cfg(unix)]
         let source = UnixInternalEventSource::new();
 
-        // yututui patch: do not erase the kind/raw errno from event-source initialization.
+        // rossignol patch: do not erase the kind/raw errno from event-source initialization.
         let source = Some(match source {
             Ok(source) => Box::new(source) as Box<dyn EventSource>,
             Err(error) => Box::new(FailedEventSource::new(error)) as Box<dyn EventSource>,
@@ -456,7 +456,7 @@ mod tests {
             reader
                 .poll(Some(Duration::from_secs(0)), &InternalEventFilter)
                 .err()
-                // yututui patch: keep the vendored crate warning-free on the repository toolchain.
+                // rossignol patch: keep the vendored crate warning-free on the repository toolchain.
                 .map(|e| format!("{:?}", e.kind())),
             Some(format!("{:?}", io::ErrorKind::Other))
         );
@@ -474,7 +474,7 @@ mod tests {
             reader
                 .read(&InternalEventFilter)
                 .err()
-                // yututui patch: keep the vendored crate warning-free on the repository toolchain.
+                // rossignol patch: keep the vendored crate warning-free on the repository toolchain.
                 .map(|e| format!("{:?}", e.kind())),
             Some(format!("{:?}", io::ErrorKind::Other))
         );

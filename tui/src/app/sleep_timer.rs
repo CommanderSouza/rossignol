@@ -1,12 +1,12 @@
 //! Sleep-timer reducer: the popup, arming, the 1 Hz fade tick, and the fire path.
 //!
-//! The timer state machine itself lives in `yututui_core::sleep_timer` so its fade/fire semantics
+//! The timer state machine itself lives in `rossignol_core::sleep_timer` so its fade/fire semantics
 //! are tested without the App; this module only translates its
 //! [`SleepStep`]s into the App's canonical `player_intent` paths (SetVolume / pause) and
 //! feeds the popup.
 
 use super::*;
-use yututui_core::sleep_timer::{SLEEP_MAX_MINUTES, SleepStep, SleepTimer};
+use rossignol_core::sleep_timer::{SLEEP_MAX_MINUTES, SleepStep, SleepTimer};
 
 /// Grouped sleep-timer state: the armed timer (the shared core machine) and its popup.
 /// Kept as one sub-struct so the flat `App` stays within the architecture gate's field

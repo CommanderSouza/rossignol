@@ -247,7 +247,7 @@ mod tests {
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
         std::env::temp_dir().join(format!(
-            "yututui-owner-only-{name}-{}-{suffix}",
+            "rossignol-owner-only-{name}-{}-{suffix}",
             std::process::id()
         ))
     }

@@ -29,7 +29,7 @@ impl App {
         let mut cmds = Vec::new();
         let restore = Vec::new();
         let Some(song) = self.queue.current().cloned() else {
-            self.playback.ab_loop = yututui_core::ab_loop::AbLoopState::Off;
+            self.playback.ab_loop = rossignol_core::ab_loop::AbLoopState::Off;
             cmds.push(Cmd::PlayerControl(PlayerControl::Restart { restore }));
             return cmds;
         };
@@ -46,7 +46,7 @@ impl App {
                     "Player restarted, but the current track cannot be reloaded",
                     crate::util::sanitize::sanitize_error_text(error.to_string())
                 );
-                self.playback.ab_loop = yututui_core::ab_loop::AbLoopState::Off;
+                self.playback.ab_loop = rossignol_core::ab_loop::AbLoopState::Off;
                 cmds.push(Cmd::PlayerControl(PlayerControl::Restart { restore }));
                 return cmds;
             }

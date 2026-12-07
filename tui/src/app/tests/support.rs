@@ -412,7 +412,7 @@ pub(super) fn temp_audio_file(tag: &str) -> PathBuf {
         .unwrap()
         .as_nanos();
     let path = std::env::temp_dir().join(format!(
-        "yututui-app-test-{}-{tag}-{nanos}.m4a",
+        "rossignol-app-test-{}-{tag}-{nanos}.m4a",
         std::process::id()
     ));
     std::fs::write(&path, b"").unwrap();

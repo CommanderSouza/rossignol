@@ -11,7 +11,7 @@ fn run(args: &[&str]) -> std::process::Output {
 }
 
 fn isolated_root(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("ytt-cli-smoke-{name}-{}", std::process::id()))
+    std::env::temp_dir().join(format!("rossignol-cli-smoke-{name}-{}", std::process::id()))
 }
 
 fn isolated_command(root: &Path, args: &[&str]) -> Command {
@@ -28,9 +28,9 @@ fn isolated_command(root: &Path, args: &[&str]) -> Command {
         .env("HOME", root)
         .env("APPDATA", root.join("config"))
         .env("LOCALAPPDATA", root.join("local"))
-        .env("YTM_CONFIG_DIR", root.join("config"))
-        .env("YTM_DATA_DIR", root.join("data"))
-        .env("YTM_CACHE_DIR", root.join("cache"))
+        .env("ROSSIGNOL_CONFIG_DIR", root.join("config"))
+        .env("ROSSIGNOL_DATA_DIR", root.join("data"))
+        .env("ROSSIGNOL_CACHE_DIR", root.join("cache"))
         .env("XDG_CONFIG_HOME", root.join("config"))
         .env("XDG_DATA_HOME", root.join("data"))
         .env("XDG_CACHE_HOME", root.join("cache"))
@@ -83,7 +83,7 @@ fn observational_cli_does_not_create_persistence_roots_or_writer_locks() {
     let cache = root.join("cache");
 
     let output = isolated_command(&root, &["doctor", "privacy"])
-        .env("YTM_DATA_DIR", &data)
+        .env("ROSSIGNOL_DATA_DIR", &data)
         .output()
         .expect("rossignol doctor privacy should run read-only");
     assert!(
@@ -100,7 +100,7 @@ fn observational_cli_does_not_create_persistence_roots_or_writer_locks() {
         );
         assert!(
             !persistence_root
-                .join(".ytt-persistence-writer.lock")
+                .join(".rossignol-persistence-writer.lock")
                 .exists(),
             "reader created a writer lease at {}",
             persistence_root.display()
@@ -123,7 +123,7 @@ fn doctor_help_does_not_create_persistence_roots() {
         let cache = root.join("cache");
 
         let output = isolated_command(&root, args)
-            .env("YTM_DATA_DIR", &data)
+            .env("ROSSIGNOL_DATA_DIR", &data)
             .output()
             .expect("one-shot command should run");
         assert_eq!(

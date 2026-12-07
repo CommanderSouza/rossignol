@@ -282,9 +282,9 @@ pub struct Playback {
     /// Playback speed multiplier (1.0 = normal).
     pub speed: f64,
     /// Edge-triggered non-music skip decisions for the loaded track.
-    pub(in crate::app) skip_policy: yututui_core::sponsorblock::SkipPolicy,
+    pub(in crate::app) skip_policy: rossignol_core::sponsorblock::SkipPolicy,
     /// Track-scoped A–B loop state; cleared whenever a track loads or playback stops.
-    pub(in crate::app) ab_loop: yututui_core::ab_loop::AbLoopState,
+    pub(in crate::app) ab_loop: rossignol_core::ab_loop::AbLoopState,
     /// Current live-radio now-playing metadata, when the active stream exposes it.
     pub stream_now_playing: Option<StreamNowPlaying>,
     /// mpv `demuxer-cache-time`: the newest demuxed timestamp. On a live radio stream this
@@ -1059,7 +1059,7 @@ pub struct Overlays {
     pub key_conflict: Option<Conflict>,
     /// Hotplug-aware local audio-output chooser opened from Settings › Playback.
     pub audio_output_picker: Option<AudioOutputPicker>,
-    /// Whether the About card overlay is showing. Opened by clicking the `yututui` brand in the
+    /// Whether the About card overlay is showing. Opened by clicking the `rossignol` brand in the
     /// nav bar or via `Action::ToggleAbout` (F1); any key/click (other than the GitHub link)
     /// dismisses it.
     pub about_visible: bool,

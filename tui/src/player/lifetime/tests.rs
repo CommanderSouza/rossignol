@@ -34,7 +34,7 @@ fn temp_dir(name: &str) -> std::path::PathBuf {
     getrandom::fill(&mut bytes).unwrap();
     let suffix = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
     std::env::temp_dir().join(format!(
-        "yututui-lifetime-{name}-{}-{suffix}",
+        "rossignol-lifetime-{name}-{}-{suffix}",
         std::process::id()
     ))
 }
@@ -404,7 +404,7 @@ fn exact_marker_reaper_pins_kills_and_retains_until_gone() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = registry_path(&dir);
     let marker = "0123456789abcdef0123456789abcdef";
-    let marker_arg = format!("--script-opts-append=yututui-lifeline={marker}");
+    let marker_arg = format!("--script-opts-append=rossignol-lifeline={marker}");
 
     // bash's exec -a gives a single-process fixture whose argv contains the exact marker. The
     // replacement shell stops itself with a builtin, avoiding a helper process and avoiding
@@ -504,7 +504,7 @@ fn only_a_full_random_marker_grants_exact_identity() {
         app_pid: 1,
         app_started_at: 0,
         mpv_pid: 2,
-        mpv_socket: "/tmp/ytm-ipc-abc.sock".to_owned(),
+        mpv_socket: "/tmp/rossignol-ipc-abc.sock".to_owned(),
         identity_marker: String::new(),
         written_at: unix_now(),
     };
@@ -516,7 +516,7 @@ fn only_a_full_random_marker_grants_exact_identity() {
     assert!(!mpv_identity_matches_args(
         &[
             "mpv".to_owned(),
-            "--input-ipc-server=/tmp/ytm-ipc-abc.sock".to_owned()
+            "--input-ipc-server=/tmp/rossignol-ipc-abc.sock".to_owned()
         ],
         &record
     ));
@@ -530,15 +530,15 @@ fn only_a_full_random_marker_grants_exact_identity() {
         written_at: 0,
     };
     assert!(mpv_identity_matches_args(
-        &["--script-opts-append=yututui-lifeline=00112233445566778899aabbccddeeff".to_owned()],
+        &["--script-opts-append=rossignol-lifeline=00112233445566778899aabbccddeeff".to_owned()],
         &exact,
     ));
     assert!(!mpv_identity_matches_args(
-        &["--script-opts-append=yututui-lifeline=other".to_owned()],
+        &["--script-opts-append=rossignol-lifeline=other".to_owned()],
         &exact,
     ));
     assert!(!mpv_identity_matches_args(
-        &["--script-opts-append=yututui-lifeline=00112233445566778899aabbccddeeff0".to_owned()],
+        &["--script-opts-append=rossignol-lifeline=00112233445566778899aabbccddeeff0".to_owned()],
         &exact,
     ));
     assert!(!valid_identity_marker("00112233445566778899aabbccddeefg"));

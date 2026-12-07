@@ -177,7 +177,7 @@ pub enum MouseTarget {
     NowPlayingAskAi,
     /// Close button on the "what's playing" overlay.
     CloseNowPlaying,
-    /// The `yututui` brand label at the top-left of the nav bar — opens the About card.
+    /// The `rossignol` brand label at the top-left of the nav bar — opens the About card.
     /// The GitHub link inside the About card — opens the repo in the system browser.
     AboutLink,
     /// Modal backdrop/chrome for the command palette; captures inside clicks without closing.

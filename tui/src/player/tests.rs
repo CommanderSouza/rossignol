@@ -116,7 +116,7 @@ async fn mpv_drop_terminates_media_process_group_descendants() {
 
     let _pid_guard = lifetime::lock_mpv_pid_for_test().await;
     let root = std::env::temp_dir().join(format!(
-        "ytt-mpv-tree-{}-{}",
+        "rossignol-mpv-tree-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

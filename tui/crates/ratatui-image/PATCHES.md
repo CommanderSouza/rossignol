@@ -1,4 +1,4 @@
-# yututui ratatui-image Patch Notes
+# rossignol ratatui-image Patch Notes
 
 This directory vendors `ratatui-image` 11.0.6 through the root `[patch.crates-io]` entry.
 The fork is intentionally narrow and should stay easy to rebase onto a future upstream release.
@@ -21,7 +21,7 @@ The fork is intentionally narrow and should stay easy to rebase onto a future up
 - KonsolePart versions before 26.04 keep Kitty and Sixel capability queries disabled. Konsole and
   Yakuake on 26.04 and newer may select Sixel only after DA1 advertises it and the cell-size query
   returns usable dimensions. This is best-effort on 26.04-26.07 because the upstream placement
-  cleanup landed for 26.08; users can force `YTM_TUI_IMAGE_PROTOCOL=halfblocks` if fragments linger.
+  cleanup landed for 26.08; users can force `ROSSIGNOL_IMAGE_PROTOCOL=halfblocks` if fragments linger.
 - Stateful protocols carry a `RenderScale` with separate desired/encoded values. Native zoom
   enlarges the raster using scaled font metrics while Halfblocks, iTerm2, and every scale-one path
   retain their established behavior.
@@ -32,7 +32,7 @@ The fork is intentionally narrow and should stay easy to rebase onto a future up
 - Threaded resize requests use process-global generations, preserve the latest desired
   `RenderScale` while ownership is in flight, reject previous-track completions, and immediately
   requeue a superseding scale without drawing stale bytes.
-- An empty local `[workspace]` boundary keeps standalone fork gates independent from yututui's
+- An empty local `[workspace]` boundary keeps standalone fork gates independent from rossignol's
   parent workspace while this crate remains excluded from the application workspace members.
 - Unix capability queries reopen the stdout TTY with independent nonblocking flags, validate its
   device identity, and share one absolute deadline across raw-mode setup, partial request writes,
@@ -49,7 +49,7 @@ The fork is intentionally narrow and should stay easy to rebase onto a future up
   next nonblocking write. Tmux detection is now read-only: it never launches or waits on a
   configuration-mutating `tmux set` subprocess.
 
-All local code changes should include a nearby `yututui patch` comment. CI runs
+All local code changes should include a nearby `rossignol patch` comment. CI runs
 `scripts/check-ratatui-image-patch.sh` to catch accidental removal of the path patch, base-version
 drift, or missing patch markers. The check also hashes every vendored file except ignored `target/`
 artifacts, so unreviewed base or patch drift fails even when a marker still exists.
@@ -62,7 +62,7 @@ script. Never rebless the digest merely to make an unexplained check failure pas
 
 1. Replace this directory with the desired upstream `ratatui-image` release.
 2. Reapply every local patch group above.
-3. Keep `yututui patch` comments next to each local behavior change.
+3. Keep `rossignol patch` comments next to each local behavior change.
 4. Update the upstream base version in this file and in `scripts/check-ratatui-image-patch.sh`.
 5. Verify that Kitty scale one still emits virtual-placement bytes, zoomed Kitty emits exactly one
    direct anchor with explicit cell dimensions, and DECDHL Sixel clears logical columns across the

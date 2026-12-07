@@ -117,7 +117,7 @@ impl DrainBudget {
 ///
 /// `dup` is deliberately not used: file status flags such as `O_NONBLOCK` live on the
 /// open-file-description and would otherwise leak back to the invoking shell after a crash.
-/// yututui patch: make Mio's drain-to-WouldBlock contract safe without mutating inherited stdin.
+/// rossignol patch: make Mio's drain-to-WouldBlock contract safe without mutating inherited stdin.
 #[derive(Debug)]
 pub(super) struct InputFd {
     fd: OwnedFd,
@@ -233,7 +233,7 @@ impl Parser {
             let following_input_available = index + 1 < bytes.len() || more;
 
             if self.buffer.as_slice() == b"\x1b" && byte == b'\x1b' {
-                // yututui patch: the first ESC is a complete key while the second ESC can begin a
+                // rossignol patch: the first ESC is a complete key while the second ESC can begin a
                 // new CSI/focus/CPR sequence. Emit the old ambiguity and retain the current byte
                 // as the next prefix instead of letting `parse_event([ESC, ESC])` consume both.
                 self.internal_events
@@ -268,7 +268,7 @@ impl Parser {
                 }
                 Ok(None) => {}
                 Err(_) if had_prefix => {
-                    // yututui patch: a stale partial sequence must not consume the first byte of
+                    // rossignol patch: a stale partial sequence must not consume the first byte of
                     // the next event (notably a cursor-position response). Retry it once as a new
                     // sequence; a second parse failure simply discards the byte.
                     self.buffer.clear();
@@ -344,7 +344,7 @@ impl Parser {
         )
     }
 
-    // yututui patch: source-loop regressions age only the pending timestamp so the production
+    // rossignol patch: source-loop regressions age only the pending timestamp so the production
     // read path still decides whether queued TTY input is drained before the prefix expires.
     #[cfg(test)]
     pub(super) fn age_pending_past_idle_for_test(&mut self) -> bool {

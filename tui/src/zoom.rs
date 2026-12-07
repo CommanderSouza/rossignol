@@ -238,7 +238,7 @@ impl ZoomHandle {
 /// first on the terminal families that ship or answer it quickly; Windows Terminal is
 /// trusted from `WT_SESSION` (its double-size-line support is documented, and the
 /// geometry probe is not needed there);
-/// everything else gets the DECDWL autowrap probe. `YTM_TUI_TEXT_SIZING` overrides:
+/// everything else gets the DECDWL autowrap probe. `ROSSIGNOL_TEXT_SIZING` overrides:
 /// `off` disables zoom entirely, `on` forces the OSC 66 probe, `dhl` forces double-size
 /// lines without probing.
 pub fn detect_mode() -> ZoomMode {
@@ -269,7 +269,7 @@ fn detect_mode_with_output_deadline(
     if remaining_probe_time(deadline).is_some_and(|remaining| remaining.is_zero()) {
         return ZoomMode::None;
     }
-    match std::env::var("YTM_TUI_TEXT_SIZING").ok().as_deref() {
+    match std::env::var("ROSSIGNOL_TEXT_SIZING").ok().as_deref() {
         Some("0" | "false" | "False" | "FALSE" | "off" | "Off" | "OFF") => return ZoomMode::None,
         Some("dhl" | "DHL" | "decdhl") => return ZoomMode::Decdhl,
         _ => {}
@@ -322,11 +322,11 @@ fn probe_osc66_with_output(output: &mut impl Write, deadline: Option<Instant>) -
 /// is 2s per query on one that never answers), so it is gated to terminal families known
 /// to answer CPR promptly — kitty implements the protocol today; ghostty/wezterm answer
 /// the probe correctly (unsupported, for now) and pick the feature up automatically once
-/// they ship it. `YTM_TUI_TEXT_SIZING=on` forces the probe, and tmux (which re-encodes
+/// they ship it. `ROSSIGNOL_TEXT_SIZING=on` forces the probe, and tmux (which re-encodes
 /// escapes for the outer terminal) is deliberately not probed.
 fn should_probe_osc66() -> bool {
     if matches!(
-        std::env::var("YTM_TUI_TEXT_SIZING").ok().as_deref(),
+        std::env::var("ROSSIGNOL_TEXT_SIZING").ok().as_deref(),
         Some("1" | "true" | "True" | "TRUE" | "on" | "On" | "ON")
     ) {
         return true;

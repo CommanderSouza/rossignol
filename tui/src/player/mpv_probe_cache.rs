@@ -230,7 +230,7 @@ mod tests {
         let seq = NEXT.fetch_add(1, Ordering::Relaxed);
         std::env::temp_dir()
             .join(format!(
-                "yututui-mpv-probe-cache-{label}-{}-{seq}",
+                "rossignol-mpv-probe-cache-{label}-{}-{seq}",
                 std::process::id()
             ))
             .join(CACHE_FILE_NAME)

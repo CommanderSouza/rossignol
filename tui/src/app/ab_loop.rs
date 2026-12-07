@@ -1,7 +1,7 @@
 //! App owner for track-scoped A–B loop control; transitions are evaluated by
-//! `yututui_core::ab_loop`.
+//! `rossignol_core::ab_loop`.
 
-use yututui_core::ab_loop::{AbLoopAction, AbLoopRefusal, AbLoopState};
+use rossignol_core::ab_loop::{AbLoopAction, AbLoopRefusal, AbLoopState};
 
 use super::*;
 

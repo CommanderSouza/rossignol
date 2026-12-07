@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Pure domain policy shared by yututui's interactive and headless playback owners.
+//! Pure domain policy shared by rossignol's interactive and headless playback owners.
 //!
 //! This crate deliberately contains no I/O, runtime, UI, or owner state. It is an internal
 //! workspace boundary, not a separately published API.

@@ -13,7 +13,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 
-pub use yututui_core::sponsorblock::{Segment, sanitize};
+pub use rossignol_core::sponsorblock::{Segment, sanitize};
 
 use crate::util::backpressure::{SPONSORBLOCK_QUEUE, bounded_channel};
 use crate::util::delivery::{DeliveryError, DeliveryReceipt, DeliveryResult};

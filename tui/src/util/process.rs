@@ -646,7 +646,7 @@ mod tests {
 
     fn child_tree_test_root(label: &str) -> std::path::PathBuf {
         let root = std::env::temp_dir().join(format!(
-            "ytt-{label}-{}-{}",
+            "rossignol-{label}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -742,9 +742,9 @@ mod tests {
         assert!(should_inherit("USERNAME", ProcessProfile::DesktopOpen));
         assert!(should_inherit("XDG_RUNTIME_DIR", ProcessProfile::Media));
         assert!(should_inherit("HTTPS_PROXY", ProcessProfile::YtDlp));
-        assert!(!should_inherit("YTM_YTDLP", ProcessProfile::YtDlp));
+        assert!(!should_inherit("ROSSIGNOL_YTDLP", ProcessProfile::YtDlp));
         assert!(!should_inherit(
-            "YTM_YTDLP_USER_CONFIG",
+            "ROSSIGNOL_YTDLP_USER_CONFIG",
             ProcessProfile::YtDlp
         ));
         assert!(!should_inherit("HTTPS_PROXY", ProcessProfile::Clipboard));

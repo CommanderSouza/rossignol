@@ -54,7 +54,7 @@ pub async fn build_art_picker_with_access_until_bounded(
     let (cleanup_result_tx, mut cleanup_result_rx) = tokio::sync::oneshot::channel();
     let cleanup_cancellation = query_cancellation.clone();
     let cleanup_worker = std::thread::Builder::new()
-        .name("ytt-terminal-graphics-cleanup".to_owned())
+        .name("rossignol-terminal-graphics-cleanup".to_owned())
         .spawn(move || match cleanup_request_rx.recv() {
             Ok(GraphicsProbeCleanupRequest::Restore(primary)) => {
                 let result = restore_after_failed_probe_blocking(
@@ -81,7 +81,7 @@ pub async fn build_art_picker_with_access_until_bounded(
     let worker_cancellation = query_cancellation.clone();
     let (worker_tx, mut worker_rx) = tokio::sync::oneshot::channel();
     let worker = std::thread::Builder::new()
-        .name("ytt-terminal-graphics-probe".to_owned())
+        .name("rossignol-terminal-graphics-probe".to_owned())
         .spawn(move || {
             let result = try_build_art_picker_with_access_deadline_controlled(
                 &access,
@@ -295,7 +295,7 @@ fn try_build_art_picker_with_access_deadline_controlled(
     use ratatui_image::picker::{Picker, ProtocolType, cap_parser::QueryStdioOptions};
     use std::io::IsTerminal;
     let override_protocol = image_protocol_override();
-    let override_is_set = std::env::var_os("YTM_TUI_IMAGE_PROTOCOL").is_some();
+    let override_is_set = std::env::var_os("ROSSIGNOL_IMAGE_PROTOCOL").is_some();
     if cancellation.is_cancelled() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::Interrupted,
@@ -418,7 +418,7 @@ fn terminal_probe_cache_key() -> u64 {
         "KITTY_WINDOW_ID",
         "WEZTERM_EXECUTABLE",
         "KONSOLE_VERSION",
-        "YTM_TUI_IMAGE_PROTOCOL",
+        "ROSSIGNOL_IMAGE_PROTOCOL",
     ] {
         name.hash(&mut hasher);
         std::env::var_os(name)
@@ -503,7 +503,7 @@ fn unix_seconds() -> Option<u64> {
 }
 
 fn image_protocol_override() -> Option<ratatui_image::picker::ProtocolType> {
-    let value = std::env::var("YTM_TUI_IMAGE_PROTOCOL").ok()?;
+    let value = std::env::var("ROSSIGNOL_IMAGE_PROTOCOL").ok()?;
     parse_image_protocol_override(&value)
 }
 
@@ -519,7 +519,7 @@ fn parse_image_protocol_override(value: &str) -> Option<ratatui_image::picker::P
 }
 
 pub(crate) fn log_art_picker(picker: Option<&ratatui_image::picker::Picker>) {
-    let override_value = std::env::var("YTM_TUI_IMAGE_PROTOCOL").ok();
+    let override_value = std::env::var("ROSSIGNOL_IMAGE_PROTOCOL").ok();
     let term = std::env::var("TERM").ok();
     let term_program = std::env::var("TERM_PROGRAM").ok();
     let wt_session = std::env::var("WT_SESSION").ok();
@@ -585,11 +585,13 @@ mod tests {
             .into_iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
-        let cache =
-            std::env::temp_dir().join(format!("yututui-art-cache-{}-{suffix}", std::process::id()));
+        let cache = std::env::temp_dir().join(format!(
+            "rossignol-art-cache-{}-{suffix}",
+            std::process::id()
+        ));
         let cache_env = cache.to_string_lossy().into_owned();
 
-        with_terminal_env(&[("YTM_CACHE_DIR", Some(cache_env.as_str()))], || {
+        with_terminal_env(&[("ROSSIGNOL_CACHE_DIR", Some(cache_env.as_str()))], || {
             assert_eq!(
                 art_picker_cache_path(),
                 Some(cache.join("art-picker.cache"))
@@ -635,13 +637,13 @@ mod tests {
 
     #[test]
     fn image_protocol_override_reads_environment_exactly() {
-        with_var("YTM_TUI_IMAGE_PROTOCOL", Some("kitty"), || {
+        with_var("ROSSIGNOL_IMAGE_PROTOCOL", Some("kitty"), || {
             assert_eq!(image_protocol_override(), Some(ProtocolType::Kitty));
         });
-        with_var("YTM_TUI_IMAGE_PROTOCOL", Some("unsupported"), || {
+        with_var("ROSSIGNOL_IMAGE_PROTOCOL", Some("unsupported"), || {
             assert_eq!(image_protocol_override(), None);
         });
-        with_var("YTM_TUI_IMAGE_PROTOCOL", None, || {
+        with_var("ROSSIGNOL_IMAGE_PROTOCOL", None, || {
             assert_eq!(image_protocol_override(), None);
         });
     }
@@ -744,22 +746,22 @@ mod tests {
 
     #[test]
     fn terminal_probe_cache_key_changes_with_relevant_environment() {
-        let base = with_var("YTM_TUI_IMAGE_PROTOCOL", None, terminal_probe_cache_key);
-        with_var("YTM_TUI_IMAGE_PROTOCOL", Some("sixel"), || {
+        let base = with_var("ROSSIGNOL_IMAGE_PROTOCOL", None, terminal_probe_cache_key);
+        with_var("ROSSIGNOL_IMAGE_PROTOCOL", Some("sixel"), || {
             assert_ne!(terminal_probe_cache_key(), base);
         });
     }
 
     #[test]
     fn env_nonempty_distinguishes_absent_empty_and_present() {
-        with_var("YTM_TUI_TEST_ENV_NONEMPTY", None, || {
-            assert!(!env_nonempty("YTM_TUI_TEST_ENV_NONEMPTY"));
+        with_var("ROSSIGNOL_TEST_ENV_NONEMPTY", None, || {
+            assert!(!env_nonempty("ROSSIGNOL_TEST_ENV_NONEMPTY"));
         });
-        with_var("YTM_TUI_TEST_ENV_NONEMPTY", Some(""), || {
-            assert!(!env_nonempty("YTM_TUI_TEST_ENV_NONEMPTY"));
+        with_var("ROSSIGNOL_TEST_ENV_NONEMPTY", Some(""), || {
+            assert!(!env_nonempty("ROSSIGNOL_TEST_ENV_NONEMPTY"));
         });
-        with_var("YTM_TUI_TEST_ENV_NONEMPTY", Some("1"), || {
-            assert!(env_nonempty("YTM_TUI_TEST_ENV_NONEMPTY"));
+        with_var("ROSSIGNOL_TEST_ENV_NONEMPTY", Some("1"), || {
+            assert!(env_nonempty("ROSSIGNOL_TEST_ENV_NONEMPTY"));
         });
     }
 }

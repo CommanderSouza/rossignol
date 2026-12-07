@@ -621,7 +621,7 @@ mod tests {
 
     #[test]
     fn settings_exits_commit_inline_when_playback_tool_is_missing() {
-        crate::test_util::env::with_vars(&[("PATH", Some("/nonexistent-ytm-test"))], || {
+        crate::test_util::env::with_vars(&[("PATH", Some("/nonexistent-rossignol-test"))], || {
             let mut app = app_with_settings();
             app.enable_runtime_tool_checks();
             app.settings.as_deref_mut().unwrap().draft.normalize = true;

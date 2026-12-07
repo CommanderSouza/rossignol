@@ -456,7 +456,7 @@ fn assert_projection_files_match(paths: &PersonalStatePaths, state: &PersonalSta
 fn temp_root(label: &str) -> std::path::PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let root = std::env::temp_dir().join(format!(
-        "yututui-personal-state-{label}-{}-{}",
+        "rossignol-personal-state-{label}-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, AtomicOrdering::Relaxed)
     ));

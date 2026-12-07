@@ -472,7 +472,7 @@ fn add_modifier_key_state(code: KeyCode, modifiers: &mut KeyModifiers) {
 
 /// Parse Windows Terminal's `win32-input-mode` representation of a KEY_EVENT_RECORD.
 ///
-/// yututui patch: Konsole 26.04 and Windows Terminal can emit this protocol on Unix PTYs,
+/// rossignol patch: Konsole 26.04 and Windows Terminal can emit this protocol on Unix PTYs,
 /// allowing callers to distinguish physical Ctrl+Backspace from Ctrl+H.
 pub(crate) fn parse_csi_win32_input(buffer: &[u8]) -> io::Result<Option<InternalEvent>> {
     assert!(buffer.starts_with(b"\x1B["));

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::api::Song;
 use serde::{Deserialize, Serialize};
 
-pub use yututui_core::Repeat;
+pub use rossignol_core::Repeat;
 
 pub(crate) mod mutation;
 pub(crate) use mutation::{

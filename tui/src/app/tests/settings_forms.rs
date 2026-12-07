@@ -3,7 +3,6 @@ use super::*;
 #[test]
 fn album_art_quality_cycles_persists_and_refetches_the_current_remote_track() {
     let mut app = app_playing(1, 0);
-    app.config.album_art = Some(true);
     app.art.picker = Some(Picker::halfblocks());
     app.art.video_id = Some("id0".to_owned());
 
@@ -46,7 +45,6 @@ fn remote_album_art_quality_change_does_not_refetch_a_loaded_local_cover() {
     let song = Song::local_file(std::path::PathBuf::from("/music/local.m4a"));
     let video_id = song.video_id.clone();
     app.queue.set(vec![song], 0);
-    app.config.album_art = Some(true);
     app.art.picker = Some(Picker::halfblocks());
     app.art.video_id = Some(video_id.clone());
 
@@ -67,7 +65,6 @@ fn remote_album_art_quality_change_does_not_refetch_a_loaded_local_cover() {
 #[test]
 fn unchanged_album_art_quality_keeps_the_loaded_remote_cover() {
     let mut app = app_playing(1, 0);
-    app.config.album_art = Some(true);
     app.art.picker = Some(Picker::halfblocks());
     app.art.video_id = Some("id0".to_owned());
 
@@ -284,8 +281,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         draft.search.streaming_source = SearchSource::Youtube;
         draft.search.youtube = true;
         draft.search.radio_browser = true;
-        draft.mouse = true;
-        draft.album_art = true;
         draft.autoplay_on_start = false;
         draft.enqueue_next = true;
         draft.seek_seconds = 10.0;
@@ -297,10 +292,6 @@ fn settings_change_updates_stored_selectors_and_toggles_across_tabs() {
         draft.streaming_mode = crate::streaming::StreamingMode::Balanced;
     }
 
-    change_stored!(SettingsTab::General, Field::Mouse);
-    assert!(!app.settings.as_ref().unwrap().draft.mouse);
-    change_stored!(SettingsTab::General, Field::AlbumArt);
-    assert!(!app.settings.as_ref().unwrap().draft.album_art);
     change_stored!(SettingsTab::General, Field::AutoplayOnStart);
     assert!(app.settings.as_ref().unwrap().draft.autoplay_on_start);
     change_stored!(SettingsTab::General, Field::EnqueueNext);

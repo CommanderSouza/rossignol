@@ -133,21 +133,14 @@ impl App {
         if self.local_dedicated_mode && self.local_scan_roots() != old_local_roots {
             cmds.extend(self.request_local_scan(false));
         }
-        // React to an album-art toggle or quality change. Turning it off drops the held image
-        // (frees RAM). Turning it on or selecting a different quality fetches the current track's
-        // art live: the graphics protocol is probed unconditionally at startup, so the picker is
-        // always present and `artwork_source` resolves without a relaunch.
-        if !self.config.effective_album_art() {
+        // A different remote art quality refetches the current track's art live. Local embedded
+        // covers keep the 768px cap, so they are not re-read.
+        if album_art_quality_changed
+            && let Some(song) = self.queue.current().cloned()
+            && song.local_path.is_none()
+        {
             self.clear_artwork();
-        } else if let Some(song) = self.queue.current().cloned() {
-            // Local embedded covers keep the legacy 768px cap, so a remote-quality change must
-            // not re-read and decode the same local file.
-            if album_art_quality_changed && song.local_path.is_none() {
-                self.clear_artwork();
-            }
-            if self.art.video_id.as_deref() != Some(song.video_id.as_str())
-                && let Some(source) = self.artwork_source(&song)
-            {
+            if let Some(source) = self.artwork_source(&song) {
                 self.art.loading = true;
                 cmds.push(Cmd::FetchArtwork {
                     video_id: song.video_id.clone(),

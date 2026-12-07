@@ -1154,7 +1154,6 @@ fn closing_settings_with_local_root_toggles_rescans_active_local_deck() {
 #[test]
 fn local_deck_linked_track_artwork_still_uses_local_file_source() {
     let mut app = App::new(100);
-    app.config.album_art = Some(true);
     app.art.picker = Some(Picker::halfblocks());
     let mut track = crate::local::LocalTrack::untagged(
         std::path::PathBuf::from("/music/linked-song.m4a"),

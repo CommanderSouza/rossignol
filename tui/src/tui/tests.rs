@@ -90,7 +90,7 @@ fn active_restore_writes_all_terminal_controls_around_raw_mode_restore() {
     let keyboard = AtomicU8::new(ACTIVE_KEYBOARD_KITTY);
     let mut output = Vec::new();
     let mut raw_mode_disabled = false;
-    restore_terminal_state_with(&keyboard, &mut output, true, true, || {
+    restore_terminal_state_with(&keyboard, &mut output, true, || {
         raw_mode_disabled = true;
         Ok(())
     })
@@ -290,7 +290,7 @@ fn restore_reports_output_failure_but_still_attempts_raw_mode_and_later_controls
     let keyboard = AtomicU8::new(ACTIVE_KEYBOARD_KITTY);
     let mut output = FailingWriter { attempts: 0 };
     let mut raw_mode_attempted = false;
-    let error = restore_terminal_state_with(&keyboard, &mut output, true, true, || {
+    let error = restore_terminal_state_with(&keyboard, &mut output, true, || {
         raw_mode_attempted = true;
         Ok(())
     })

@@ -112,7 +112,6 @@ fn artwork_resize_completion_under_overlay_reinforces_overlay() {
     let mut app = app_playing(1, 0);
     let mut picker = ratatui_image::picker::Picker::halfblocks();
     picker.set_protocol_type(ratatui_image::picker::ProtocolType::Sixel);
-    app.config.album_art = Some(true);
     app.art.picker = Some(picker);
     let (tx, mut rx) = tokio::sync::mpsc::channel(8);
     app.set_art_resize_tx(tx);

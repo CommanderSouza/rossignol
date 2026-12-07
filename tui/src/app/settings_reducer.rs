@@ -7,8 +7,6 @@ mod persist_text;
 
 fn draft_toggle_flag(field: Field, draft: &mut SettingsDraft) -> Option<&mut bool> {
     Some(match field {
-        Field::Mouse => &mut draft.mouse,
-        Field::AlbumArt => &mut draft.album_art,
         Field::MediaControls => &mut draft.media_controls,
         Field::SkipNonMusic => &mut draft.skip_non_music,
         Field::LocalIncludeDownloadDir => &mut draft.local_include_download_dir,
@@ -102,8 +100,6 @@ impl App {
                 .map(crate::config::LocalRootConfig::recursive)
                 .unwrap_or(true),
             search: self.config.effective_search(),
-            mouse: self.config.effective_mouse(),
-            album_art: self.config.effective_album_art(),
             album_art_quality: self.config.album_art_quality,
             autoplay_on_start: self.config.effective_autoplay_on_start(),
             enqueue_next: self.config.effective_enqueue_next(),
@@ -315,9 +311,7 @@ impl App {
         };
         self.dirty = true;
         match field {
-            Field::Mouse
-            | Field::AlbumArt
-            | Field::MediaControls
+            Field::MediaControls
             | Field::SkipNonMusic
             | Field::LocalIncludeDownloadDir
             | Field::LocalMusicRootRecursive

@@ -12,8 +12,6 @@ impl Field {
             | Field::AudioMpvDevice
             | Field::AudioMpvCacheForward
             | Field::AudioMpvCacheBack => FieldKind::Text,
-            Field::Mouse
-            | Field::AlbumArt
             | Field::LocalIncludeDownloadDir
             | Field::LocalMusicRootRecursive
             | Field::AutoplayOnStart
@@ -53,8 +51,6 @@ impl Field {
             Field::LocalIncludeDownloadDir => "Include downloads".to_owned(),
             Field::LocalMusicRoot => "Music folder".to_owned(),
             Field::LocalMusicRootRecursive => "Scan subfolders".to_owned(),
-            Field::Mouse => "Mouse (next launch)".to_owned(),
-            Field::AlbumArt => "Album art".to_owned(),
             Field::AlbumArtQuality => "Album art quality".to_owned(),
             Field::AutoplayOnStart => "Autoplay on launch".to_owned(),
             Field::EnqueueNext => "Enqueue as next".to_owned(),

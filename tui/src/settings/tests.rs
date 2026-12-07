@@ -9,8 +9,6 @@ fn base_draft() -> SettingsDraft {
         local_music_root: String::new(),
         local_music_root_recursive: true,
         search: SearchConfig::default(),
-        mouse: true,
-        album_art: false,
         album_art_quality: crate::config::AlbumArtQuality::High,
         autoplay_on_start: false,
         enqueue_next: false,
@@ -138,8 +136,6 @@ fn general_tab_has_file_options_and_about() {
             Field::LocalIncludeDownloadDir,
             Field::LocalMusicRoot,
             Field::LocalMusicRootRecursive,
-            Field::Mouse,
-            Field::AlbumArt,
             Field::AutoplayOnStart,
             Field::EnqueueNext,
             Field::About,
@@ -151,7 +147,6 @@ fn general_tab_has_file_options_and_about() {
     assert_eq!(Field::LocalMusicRootRecursive.kind(), FieldKind::Toggle);
     assert_eq!(Field::AutoplayOnStart.kind(), FieldKind::Toggle);
     assert_eq!(Field::EnqueueNext.kind(), FieldKind::Toggle);
-    assert_eq!(Field::AlbumArt.kind(), FieldKind::Toggle);
     let draft = base_draft();
     assert_eq!(draft.value_display(Field::About), "↵ press Enter");
     assert!(!draft.autoplay_on_start);
@@ -208,7 +203,6 @@ fn apply_to_stores_custom_band_array() {
     bands[0] = 5.0;
     let draft = SettingsDraft {
         cookies_file: "/c.txt".to_owned(),
-        mouse: false,
         autoplay_on_start: true,
         speed: 1.5,
         gapless: false,
@@ -223,7 +217,6 @@ fn apply_to_stores_custom_band_array() {
     assert_eq!(cfg.eq_bands, Some(bands));
     assert_eq!(cfg.speed, Some(1.5));
     assert_eq!(cfg.cookies_file, Some(PathBuf::from("/c.txt")));
-    assert_eq!(cfg.mouse, Some(false));
     assert_eq!(cfg.autoplay_on_start, Some(true));
 }
 

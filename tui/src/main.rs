@@ -215,8 +215,6 @@ async fn async_main(
     let persistence_access = initialize_interactive_persistence(new_instance)?;
     let (cfg, persistent_state) = persist::load_verified_startup_state()?;
     startup.mark("config_loaded");
-    let mouse = cfg.effective_mouse();
-    terminal_signals.set_mouse(mouse);
     if terminal_signals.shutdown_requested() {
         terminal_signals.shutdown().await;
         return Ok(());
@@ -232,14 +230,10 @@ async fn async_main(
     // fails startup instead of letting `tui::init` race a detached raw-mode owner. Ordinary
     // unsupported/absent capabilities still fall back to halfblocks.
     //
-    // Unconditional (not gated on `album_art`): the About card's embedded icon needs the
-    // detected protocol to render at full resolution even when album art is off, and the probe
-    // can't be deferred to when About opens (mid-run it would fight the event loop for the
-    // terminal's query replies). Album art itself stays independently gated on
-    // `effective_album_art()` - see `App::art_active` / `App::artwork_source` - so a present
-    // picker never turns the feature on; it only means "a protocol is known." Repeat probes on
-    // terminals without native graphics are cheap: `build_art_picker` short-circuits via the
-    // 24h halfblocks cache.
+    // The About card's embedded icon and album art both need the detected protocol, and the
+    // probe can't be deferred (mid-run it would fight the event loop for the terminal's query
+    // replies). Repeat probes on terminals without native graphics are cheap:
+    // `build_art_picker` short-circuits via the 24h halfblocks cache.
     let terminal_negotiation_deadline = Instant::now() + terminal_runtime::STARTUP_OUTPUT_TIMEOUT;
     let art_picker = match terminal_runtime::build_art_picker_with_access_until_bounded(
         &persistence_access,
@@ -264,7 +258,7 @@ async fn async_main(
     // The player runs at the terminal's normal cell size.
     let zoom = zoom::ZoomHandle::default();
     let (mut terminal, keyboard_input_mode) =
-        match tui::init_until(mouse, zoom.clone(), terminal_negotiation_deadline) {
+        match tui::init_until(zoom.clone(), terminal_negotiation_deadline) {
             Ok(initialized) => initialized,
             Err(_) if terminal_signals.shutdown_requested() => {
                 terminal_signals.shutdown().await;
@@ -276,7 +270,7 @@ async fn async_main(
     zoom.set_mode(zoom::ZoomMode::None);
     if terminal_signals.shutdown_requested() {
         drop(terminal);
-        let restored = tui::restore(mouse);
+        let restored = tui::restore();
         terminal_signals.shutdown().await;
         return restored.map_err(Into::into);
     }
@@ -301,7 +295,7 @@ async fn async_main(
     // drop fence here, so any failed-frame remainder and Ratatui's destructor-time cursor write are
     // discarded before the bounded restore becomes the sole physical terminal-output owner.
     drop(terminal);
-    let restored = tui::restore(mouse);
+    let restored = tui::restore();
     terminal_signals.shutdown().await;
     merge_terminal_restore(result, restored)
 }

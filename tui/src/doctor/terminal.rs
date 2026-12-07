@@ -96,8 +96,6 @@ struct TerminalDoctor {
     zoom_mode_source: &'static str,
     keyboard_enhancement_supported: Option<bool>,
     keyboard_enhancement_source: &'static str,
-    mouse_capture_configured: Option<bool>,
-    mouse_capture_source: &'static str,
     stdout_is_tty: bool,
     stdin_is_tty: bool,
     warnings: Vec<String>,
@@ -185,10 +183,6 @@ pub(super) fn run_json() -> i32 {
         zoom_mode_source: "environment",
         keyboard_enhancement_supported: terminal_keyboard_hint(),
         keyboard_enhancement_source: "environment_hint",
-        // This command intentionally does not load user configuration. `null` is different from
-        // claiming the default is the user's saved effective value.
-        mouse_capture_configured: None,
-        mouse_capture_source: "not_loaded_by_read_only_diagnostic",
         term,
         term_program,
         wt_session,

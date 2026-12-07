@@ -100,12 +100,6 @@ pub struct Config {
     pub local: LocalConfig,
     /// Most simultaneous downloads. `None` -> [`DOWNLOAD_CONCURRENCY_DEFAULT`].
     pub download_concurrency: Option<usize>,
-    /// Capture the mouse for buttons and click-to-seek. `None` → enabled.
-    pub mouse: Option<bool>,
-    /// Show album art / video thumbnail in the player view. `None` → off (opt-in). The
-    /// terminal's graphics protocol is probed unconditionally at startup (the About icon needs
-    /// it regardless), so turning this on takes effect live. See [`crate::artwork`].
-    pub album_art: Option<bool>,
     /// Detail level for remote album art rendered inside the terminal. Defaults to `High`, which
     /// matches the pre-setting 768px cap; local embedded covers retain that existing cap.
     pub album_art_quality: AlbumArtQuality,
@@ -260,8 +254,6 @@ impl Default for Config {
             download_dir: None,
             local: LocalConfig::default(),
             download_concurrency: None,
-            mouse: None,
-            album_art: None,
             album_art_quality: AlbumArtQuality::default(),
             control_box_collapsed: None,
             eq_preset: EqPreset::default(),
@@ -429,16 +421,6 @@ impl Config {
         self.download_concurrency
             .unwrap_or(DOWNLOAD_CONCURRENCY_DEFAULT)
             .clamp(DOWNLOAD_CONCURRENCY_MIN, DOWNLOAD_CONCURRENCY_MAX)
-    }
-
-    /// Whether to capture the mouse (buttons and click-to-seek). Enabled unless set to `false`.
-    pub fn effective_mouse(&self) -> bool {
-        self.mouse.unwrap_or(true)
-    }
-
-    /// Whether to show album art / thumbnails in the player view (default off; opt-in).
-    pub fn effective_album_art(&self) -> bool {
-        self.album_art.unwrap_or(false)
     }
 
     /// Whether the docked control box is collapsed on non-Player screens (default false).

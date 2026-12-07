@@ -20,10 +20,6 @@ impl Field {
             Field::LocalIncludeDownloadDir => "Also list the download folder in the local library.",
             Field::LocalMusicRoot => "Your music folder for the local library.",
             Field::LocalMusicRootRecursive => "Scan folders inside the music folder too.",
-            Field::Mouse => {
-                "Clickable buttons, click-to-seek, and wheel scrolling. Applies after a restart."
-            }
-            Field::AlbumArt => "Draw album art inside the terminal.",
             Field::About => "Show the version, project links, and credits.",
             Field::AutoplayOnStart => "Resume the last track as soon as the app opens.",
             Field::EnqueueNext => {

@@ -59,7 +59,7 @@ emulator, OS session, font, shell, and Rossignol configuration.
   Win32 input mode, or a conservative legacy fallback.
   Kitty enhancement intentionally omits `REPORT_ALL_KEYS_AS_ESCAPE_CODES` so
   Hangul/CJK text input can compose normally in search and DJAI fields.
-- Mouse support is a Rossignol setting plus terminal support for mouse reporting.
+- Mouse support is always on and needs terminal support for mouse reporting.
 
 ## Keyboard Input Modes
 

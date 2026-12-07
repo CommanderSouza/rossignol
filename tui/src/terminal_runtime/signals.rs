@@ -2,8 +2,6 @@
 
 use crate::player::lifetime::{self, ShutdownLatch};
 use crate::util::background_task::BackgroundTask;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 struct InitialTerminalSnapshot {
     input: rustix::fd::OwnedFd,
@@ -18,7 +16,6 @@ type InitialTerminalState = Option<InitialTerminalSnapshot>;
 pub struct InteractiveSignals {
     shutdown: ShutdownLatch,
     handlers: BackgroundTask,
-    mouse: Arc<AtomicBool>,
     query_cancellation: ratatui_image::picker::QueryCancellation,
 }
 
@@ -27,8 +24,6 @@ impl InteractiveSignals {
     #[cfg_attr(not(unix), allow(clippy::let_unit_value))]
     pub fn install() -> std::io::Result<Self> {
         let shutdown = ShutdownLatch::new();
-        let mouse = Arc::new(AtomicBool::new(false));
-        let hard_exit_mouse = Arc::clone(&mouse);
         let query_cancellation = ratatui_image::picker::QueryCancellation::new();
         let hard_exit_query_cancellation = query_cancellation.clone();
         let initial_terminal_state = capture_initial_terminal_state();
@@ -37,7 +32,6 @@ impl InteractiveSignals {
             |_| {},
             move |code| {
                 hard_exit_after_second_signal(
-                    hard_exit_mouse.load(Ordering::Acquire),
                     code,
                     initial_terminal_state,
                     hard_exit_query_cancellation,
@@ -47,17 +41,12 @@ impl InteractiveSignals {
         Ok(Self {
             shutdown,
             handlers,
-            mouse,
             query_cancellation,
         })
     }
 
     pub fn shutdown_requested(&self) -> bool {
         self.shutdown.is_triggered()
-    }
-
-    pub fn set_mouse(&self, mouse: bool) {
-        self.mouse.store(mouse, Ordering::Release);
     }
 
     pub fn shutdown_latch(&self) -> ShutdownLatch {
@@ -94,7 +83,6 @@ fn capture_initial_terminal_state() -> InitialTerminalState {
 
 #[cfg_attr(not(unix), allow(clippy::let_unit_value))]
 fn hard_exit_after_second_signal(
-    mouse: bool,
     code: i32,
     initial_terminal_state: InitialTerminalState,
     query_cancellation: ratatui_image::picker::QueryCancellation,
@@ -127,7 +115,7 @@ fn hard_exit_after_second_signal(
                         &initial.termios,
                     );
                 }
-                let _ = crate::tui::emergency_restore(mouse);
+                let _ = crate::tui::emergency_restore();
             });
         });
     });

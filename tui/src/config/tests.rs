@@ -230,8 +230,6 @@ fn json_round_trips() {
             }],
         },
         download_concurrency: Some(2),
-        mouse: Some(false),
-        album_art: Some(true),
         album_art_quality: AlbumArtQuality::Original,
         control_box_collapsed: Some(true),
         eq_preset: EqPreset::BassBoost,
@@ -289,8 +287,6 @@ fn json_round_trips() {
     assert_eq!(back.local.roots[0].path, PathBuf::from("/music/library"));
     assert!(back.local.roots[0].enabled());
     assert!(!back.local.roots[0].recursive());
-    assert_eq!(back.mouse, Some(false));
-    assert_eq!(back.album_art, Some(true));
     assert_eq!(back.album_art_quality, AlbumArtQuality::Original);
     assert_eq!(back.control_box_collapsed, Some(true));
     assert_eq!(back.eq_preset, EqPreset::BassBoost);
@@ -464,26 +460,6 @@ fn playback_effective_defaults_and_overrides() {
         ..Config::default()
     };
     assert!(enqueue_next.effective_enqueue_next());
-}
-
-#[test]
-fn mouse_enabled_by_default_and_overridable() {
-    assert!(Config::default().effective_mouse());
-    let off = Config {
-        mouse: Some(false),
-        ..Config::default()
-    };
-    assert!(!off.effective_mouse());
-}
-
-#[test]
-fn album_art_off_by_default_and_overridable() {
-    assert!(!Config::default().effective_album_art()); // opt-in
-    let on = Config {
-        album_art: Some(true),
-        ..Config::default()
-    };
-    assert!(on.effective_album_art());
 }
 
 #[test]

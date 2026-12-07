@@ -889,10 +889,9 @@ fn startup_signal_pty_child() {
     runtime.block_on(async {
         // Registration intentionally precedes every raw-mode and alternate-screen operation.
         let signals = InteractiveSignals::install().expect("signal streams should install");
-        signals.set_mouse(false);
+        
 
         let initialized = tui::init_until(
-            false,
             ZoomHandle::default(),
             Instant::now() + STARTUP_OUTPUT_TIMEOUT,
         );
@@ -913,7 +912,7 @@ fn startup_signal_pty_child() {
         // This is the startup caller's ordinary cooperative teardown path. It is safe whether
         // initialization succeeded or already performed its own bounded error restoration.
         drop(terminal);
-        tui::restore(false).expect("cooperative signal teardown should restore the PTY");
+        tui::restore().expect("cooperative signal teardown should restore the PTY");
         signals.shutdown().await;
         assert!(
             observed,
@@ -939,7 +938,7 @@ fn repeated_signal_art_query_pty_child() {
         .expect("Tokio runtime should start for the repeated-signal fixture");
     runtime.block_on(async {
         let signals = InteractiveSignals::install().expect("signal streams should install");
-        signals.set_mouse(false);
+        
 
         let observed_shutdown = signals.shutdown_latch();
         let observer = tokio::spawn(async move {
@@ -980,7 +979,6 @@ fn terminal_drop_pty_child() {
     }
 
     let (mut terminal, _keyboard_mode) = tui::init_until(
-        false,
         ZoomHandle::default(),
         Instant::now() + STARTUP_OUTPUT_TIMEOUT,
     )
@@ -988,7 +986,7 @@ fn terminal_drop_pty_child() {
     tui::draw_frame(&mut terminal, false, false, |_| {})
         .expect("terminal-drop fixture should render one cursorless frame");
     drop(terminal);
-    tui::restore(false).expect("terminal-drop fixture should restore its PTY");
+    tui::restore().expect("terminal-drop fixture should restore its PTY");
 }
 
 /// Panic teardown fixture for [`panic_unwind_does_not_reenter_unbounded_ratatui_cursor_output`].
@@ -1000,7 +998,6 @@ fn terminal_panic_pty_child() {
     }
 
     let (mut terminal, _keyboard_mode) = tui::init_until(
-        false,
         ZoomHandle::default(),
         Instant::now() + STARTUP_OUTPUT_TIMEOUT,
     )

@@ -9,8 +9,6 @@ impl SettingsDraft {
             | Field::LocalIncludeDownloadDir
             | Field::LocalMusicRoot
             | Field::LocalMusicRootRecursive
-            | Field::Mouse
-            | Field::AlbumArt
             | Field::AutoplayOnStart
             | Field::EnqueueNext
             | Field::About => self.value_display_general(field),
@@ -74,8 +72,6 @@ impl SettingsDraft {
                 }
             }
             Field::LocalMusicRootRecursive => toggle_str(self.local_music_root_recursive),
-            Field::Mouse => toggle_str(self.mouse),
-            Field::AlbumArt => toggle_str(self.album_art),
             Field::AutoplayOnStart => toggle_str(self.autoplay_on_start),
             Field::EnqueueNext => toggle_str(self.enqueue_next),
             // Buttons, not values: these rows show how to trigger them.

@@ -88,11 +88,6 @@ fn docked_art_rect_tracks_art_visibility() {
         "Bottom art is actually visible"
     );
 
-    app.config.album_art = Some(false);
-    let _ = render_app_buffer(&app, 100, 30);
-    assert!(app.art.rect.get().is_none(), "art-off publishes no mask");
-
-    app.config.album_art = Some(true);
     app.art.loading = true;
     app.art.protocol.borrow_mut().take();
     let _ = render_app_buffer(&app, 100, 30);

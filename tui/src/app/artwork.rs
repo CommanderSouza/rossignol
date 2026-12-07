@@ -65,11 +65,9 @@ impl App {
         self.art.resize_tx = Some(tx);
     }
 
-    /// Whether album art should drive the layout: the feature is on, a protocol was
-    /// detected, and a decoded image is ready for the current track.
+    /// Whether album art should drive the layout: a protocol was detected, and a decoded image is ready for the current track.
     pub fn art_active(&self) -> bool {
-        self.config.effective_album_art()
-            && self.art.picker.is_some()
+        self.art.picker.is_some()
             && self.art.protocol.borrow().is_some()
             && !self.zoom_suppresses_native_art()
     }
@@ -652,12 +650,10 @@ impl App {
         }
     }
 
-    /// The art's source, if album art is on and a protocol was detected. `None` keeps the
-    /// reducer from emitting a fetch (and the view from reserving space) when off.
+    /// The art's source, if a protocol was detected. `None` keeps the reducer from emitting a
+    /// fetch (and the view from reserving space) otherwise.
     pub(in crate::app) fn artwork_source(&self, song: &Song) -> Option<ArtSource> {
-        if !self.config.effective_album_art() || self.art.picker.is_none() {
-            return None;
-        }
+        self.art.picker.as_ref()?;
         if let Some(path) = &song.local_path {
             return Some(ArtSource::Local(path.clone()));
         }

@@ -7,8 +7,8 @@
 //! downscale off the main thread and hand the UI a ready [`image::DynamicImage`]; the player view
 //! turns it into a terminal graphics protocol via `ratatui-image`.
 //!
-//! This is opt-in (config `album_art`): the reducer only emits a fetch when the feature is
-//! on and a graphics protocol was detected at startup, so nothing here runs otherwise.
+//! The reducer only emits a fetch when a graphics protocol was detected at startup, so nothing
+//! here runs otherwise.
 
 use std::path::PathBuf;
 

@@ -1,5 +1,5 @@
 //! Terminal setup/teardown, using an independently reopened, nonblocking TTY.
-//! Mouse capture is opt-in (config `mouse`, default on) and drives buttons + seekbar.
+//! Mouse capture is always on and drives buttons + seekbar.
 //! `player::lifetime` wraps the panic hook to kill mpv before restoring the terminal.
 
 use std::io::{self, Write};
@@ -173,23 +173,22 @@ static RAW_MODE_INHIBITED: AtomicBool = AtomicBool::new(false);
 const ENABLE_WIN32_INPUT: &[u8] = b"\x1b[?9001h";
 const DISABLE_WIN32_INPUT: &[u8] = b"\x1b[?9001l";
 
-/// Initialise the terminal. When `mouse` is true, mouse events are captured.
+/// Initialise the terminal with mouse events captured.
 ///
 /// Also detects the terminal's text-zoom mechanism into `zoom` — done here because the
 /// probes must run after the alternate screen is entered (so probe glyphs land on a
 /// throwaway screen) and before the exclusive terminal event worker starts reading stdin
 /// (the probes read their own cursor-position replies).
-pub fn init(mouse: bool, zoom: ZoomHandle) -> io::Result<(AppTerminal, KeyboardInputMode)> {
-    init_until(mouse, zoom, Instant::now() + STARTUP_OUTPUT_BUDGET)
+pub fn init(zoom: ZoomHandle) -> io::Result<(AppTerminal, KeyboardInputMode)> {
+    init_until(zoom, Instant::now() + STARTUP_OUTPUT_BUDGET)
 }
 
 /// Share one startup deadline across terminal initialization.
 pub fn init_until(
-    mouse: bool,
     zoom: ZoomHandle,
     deadline: Instant,
 ) -> io::Result<(AppTerminal, KeyboardInputMode)> {
-    init_unix(mouse, zoom, deadline)
+    init_unix(zoom, deadline)
 }
 
 /// Validate the interactive input/output TTY pair before any probe changes termios or emits bytes.
@@ -227,7 +226,6 @@ fn lock_raw_mode_transition() -> MutexGuard<'static, ()> {
 }
 
 fn init_unix(
-    mouse: bool,
     zoom: ZoomHandle,
     deadline: Instant,
 ) -> io::Result<(AppTerminal, KeyboardInputMode)> {
@@ -245,13 +243,12 @@ fn init_unix(
     if let Err(error) = execute!(control, EnterAlternateScreen) {
         let restored = bounded_restore_with(
             writer.emergency(NORMAL_RESTORE_BUDGET),
-            mouse,
             "partial startup terminal restore",
             NORMAL_RESTORE_BUDGET,
         );
         return Err(merge_restore_error(error, restored));
     }
-    install_terminal_panic_hook(mouse, emergency);
+    install_terminal_panic_hook(emergency);
 
     let mut initialized: io::Result<(AppTerminal, KeyboardInputMode)> = (|| {
         let drop_fence = Arc::new(AtomicBool::new(false));
@@ -266,9 +263,7 @@ fn init_unix(
             ))?,
             drop_fence,
         );
-        if mouse {
-            execute!(control, EnableMouseCapture)?;
-        }
+        execute!(control, EnableMouseCapture)?;
         execute!(control, DisableBracketedPaste)?;
         // Focus reports let the reducer park hidden animations; unsupported terminals ignore it.
         let _ = execute!(control, EnableFocusChange);
@@ -287,7 +282,6 @@ fn init_unix(
     if initialized.is_err() {
         let restored = bounded_restore_with(
             writer.emergency(NORMAL_RESTORE_BUDGET),
-            mouse,
             "startup terminal restore",
             NORMAL_RESTORE_BUDGET,
         );
@@ -515,11 +509,10 @@ fn flush_pending_input_until(deadline: Option<Instant>) {
 }
 
 /// Restore the terminal to its original state. Safe to call more than once.
-pub fn restore(mouse: bool) -> io::Result<()> {
+pub fn restore() -> io::Result<()> {
     if let Ok(writer) = terminal_io::active_writer() {
         return bounded_restore_with(
             writer.emergency(NORMAL_RESTORE_BUDGET),
-            mouse,
             "normal terminal restore",
             NORMAL_RESTORE_BUDGET,
         );
@@ -528,11 +521,10 @@ pub fn restore(mouse: bool) -> io::Result<()> {
 }
 
 /// Synchronous second-signal restore: 150 ms on Unix, existing best-effort elsewhere.
-pub(crate) fn emergency_restore(mouse: bool) -> io::Result<()> {
+pub(crate) fn emergency_restore() -> io::Result<()> {
     if let Ok(writer) = terminal_io::active_writer() {
         return bounded_restore_with(
             writer.emergency(EMERGENCY_RESTORE_BUDGET),
-            mouse,
             "signal emergency restore",
             EMERGENCY_RESTORE_BUDGET,
         );
@@ -696,7 +688,6 @@ fn disable_keyboard_input_with(active: &AtomicU8, output: &mut impl Write) -> io
 
 fn emergency_restore_with(
     mut output: terminal_io::EmergencyWriter,
-    mouse: bool,
     label: &'static str,
     deadline: Instant,
 ) -> io::Result<()> {
@@ -730,7 +721,6 @@ fn emergency_restore_with(
     let restored = restore_terminal_state_with(
         &ACTIVE_KEYBOARD_PROTOCOL,
         &mut output,
-        mouse,
         was_active,
         crossterm::terminal::disable_raw_mode,
     );
@@ -744,13 +734,12 @@ fn emergency_restore_with(
 
 fn bounded_restore_with(
     output: terminal_io::EmergencyWriter,
-    mouse: bool,
     label: &'static str,
     budget: Duration,
 ) -> io::Result<()> {
     let deadline = Instant::now() + budget;
     run_bounded_restore_until(label, deadline, budget, move || {
-        emergency_restore_with(output, mouse, label, deadline)
+        emergency_restore_with(output, label, deadline)
     })
 }
 
@@ -823,7 +812,6 @@ fn run_bounded_restore_until(
 fn restore_terminal_state_with(
     keyboard_protocol: &AtomicU8,
     output: &mut impl Write,
-    mouse: bool,
     was_active: bool,
     disable_raw_mode: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<()> {
@@ -838,9 +826,7 @@ fn restore_terminal_state_with(
             &mut first_error,
             execute!(output, DisableFocusChange, DisableBracketedPaste),
         );
-        if mouse {
-            remember_restore_error(&mut first_error, execute!(output, DisableMouseCapture));
-        }
+        remember_restore_error(&mut first_error, execute!(output, DisableMouseCapture));
         remember_restore_error(&mut first_error, execute!(output, crossterm::cursor::Show));
     }
     // Termios restoration is an ioctl on stdin and must not be skipped merely because the
@@ -869,12 +855,11 @@ fn merge_restore_error(primary: io::Error, restored: io::Result<()>) -> io::Erro
     }
 }
 
-fn install_terminal_panic_hook(mouse: bool, emergency: terminal_io::EmergencyWriter) {
+fn install_terminal_panic_hook(emergency: terminal_io::EmergencyWriter) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let _ = bounded_restore_with(
             emergency.clone(),
-            mouse,
             "panic emergency terminal restore",
             EMERGENCY_RESTORE_BUDGET,
         );

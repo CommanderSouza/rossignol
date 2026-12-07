@@ -7,7 +7,6 @@ use crate::eq;
 pub(super) fn general_sections() -> Vec<(&'static str, usize)> {
     vec![
         ("Files & library", 5),
-        ("Display & input", 2),
         ("Behavior", 2),
         ("Application", 1),
     ]

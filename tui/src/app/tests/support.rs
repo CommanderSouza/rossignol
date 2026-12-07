@@ -535,7 +535,6 @@ pub(super) fn configure_test_art_picker(
 ) {
     let mut picker = ratatui_image::picker::Picker::halfblocks();
     picker.set_protocol_type(protocol);
-    app.config.album_art = Some(true);
     app.art.picker = Some(picker);
     let (tx, _rx) = tokio::sync::mpsc::channel(8);
     app.set_art_resize_tx(tx);

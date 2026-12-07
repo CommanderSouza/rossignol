@@ -90,8 +90,6 @@ impl SettingsTab {
                 Field::LocalIncludeDownloadDir,
                 Field::LocalMusicRoot,
                 Field::LocalMusicRootRecursive,
-                Field::Mouse,
-                Field::AlbumArt,
                 Field::AutoplayOnStart,
                 Field::EnqueueNext,
                 Field::About,
@@ -152,8 +150,6 @@ pub enum Field {
     LocalIncludeDownloadDir,
     LocalMusicRoot,
     LocalMusicRootRecursive,
-    Mouse,
-    AlbumArt,
     AutoplayOnStart,
     /// Manual "add to queue" inserts immediately after the current track instead of at the end.
     EnqueueNext,
@@ -219,8 +215,6 @@ pub struct SettingsDraft {
     pub local_music_root: String,
     pub local_music_root_recursive: bool,
     pub search: SearchConfig,
-    pub mouse: bool,
-    pub album_art: bool,
     pub album_art_quality: AlbumArtQuality,
     pub autoplay_on_start: bool,
     pub enqueue_next: bool,
@@ -277,8 +271,6 @@ impl SettingsDraft {
         cfg.local.include_download_dir = Some(self.local_include_download_dir);
         set_first_local_root(cfg, &self.local_music_root, self.local_music_root_recursive);
         cfg.search = self.search.clone().normalized();
-        cfg.mouse = Some(self.mouse);
-        cfg.album_art = Some(self.album_art);
         cfg.album_art_quality = self.album_art_quality;
         cfg.autoplay_on_start = Some(self.autoplay_on_start);
         cfg.enqueue_next = Some(self.enqueue_next);

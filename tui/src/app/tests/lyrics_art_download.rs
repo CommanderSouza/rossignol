@@ -94,7 +94,6 @@ fn album_art_off_emits_no_fetch() {
 #[test]
 fn album_art_on_fetches_remote_then_builds_protocol() {
     let mut app = app_playing(3, 0);
-    app.config.album_art = Some(true);
     app.art.picker = Some(Picker::halfblocks());
     let (resize_tx, _) = tokio::sync::mpsc::channel(8);
     app.set_art_resize_tx(resize_tx);
@@ -177,7 +176,6 @@ fn owned_and_shared_album_art_protocols_render_identically() {
 #[test]
 fn artwork_result_for_stale_track_is_ignored() {
     let mut app = app_playing(3, 0); // current id0
-    app.config.album_art = Some(true);
     app.art.picker = Some(Picker::halfblocks());
     app.update(Msg::ArtworkResult {
         video_id: "stale".to_owned(),
@@ -190,7 +188,6 @@ fn artwork_result_for_stale_track_is_ignored() {
 #[test]
 fn artwork_result_for_previous_quality_is_ignored_on_the_same_track() {
     let mut app = app_playing(1, 0);
-    app.config.album_art = Some(true);
     app.config.album_art_quality = crate::config::AlbumArtQuality::Original;
     app.art.picker = Some(Picker::halfblocks());
     app.art.loading = true;
@@ -216,7 +213,6 @@ fn artwork_result_for_previous_quality_is_ignored_on_the_same_track() {
 #[test]
 fn local_track_uses_local_art_source() {
     let mut app = App::new(100);
-    app.config.album_art = Some(true);
     app.art.picker = Some(Picker::halfblocks());
     let song = Song::local_file(std::path::PathBuf::from("/music/song.m4a"));
     assert!(matches!(

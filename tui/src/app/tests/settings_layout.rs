@@ -242,7 +242,7 @@ fn narrow_footer_keeps_every_essential_hint() {
     let edit = format!("Enter{}", "edit/toggle");
     let keys = format!("?{}", compact("all keys"));
 
-    focus_settings_field(&mut app, SettingsTab::General, Field::Mouse);
+    focus_settings_field(&mut app, SettingsTab::General, Field::EnqueueNext);
     let mut cases: Vec<(&str, Vec<String>)> = vec![(
         "General",
         vec![edit.clone(), tab.clone(), quit.clone(), keys.clone()],
@@ -260,7 +260,7 @@ fn narrow_footer_keeps_every_essential_hint() {
         .filter(|c| !matches!(c, '│' | '▼' | '▲'))
         .collect::<String>()
     };
-    focus_settings_field(&mut app, SettingsTab::General, Field::Mouse);
+    focus_settings_field(&mut app, SettingsTab::General, Field::EnqueueNext);
     let general = footer_of(&app);
     for (name, needles) in cases.drain(..) {
         for needle in needles {

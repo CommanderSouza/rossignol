@@ -36,7 +36,6 @@ impl App {
         self.library_rows_cache.borrow_mut().take();
         self.favorite_index.borrow_mut().take();
         self.playlist_rows_cache.borrow_mut().take();
-        self.all_count_cache.set(None);
         self.clamp_library_selection();
         Ok(())
     }

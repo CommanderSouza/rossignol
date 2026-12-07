@@ -638,21 +638,10 @@ pub fn caret_char(app: &App) -> char {
     }
 }
 
-/// Which tab strip a pop applies to: the top nav bar (armed by a screen switch) or an
-/// in-view tab bar (Library / Settings tabs).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum TabPop {
-    Nav,
-    Inner,
-}
-
-/// The active tab's style right after a switch: a bright accent wash that settles onto the
-/// normal selection colours. Identity when no pop is running.
-pub fn active_tab_style(app: &App, pop: TabPop, base: Style) -> Style {
-    let start = match pop {
-        TabPop::Nav => app.fx.switch.map(|(f, _)| f),
-        TabPop::Inner => app.fx.tabbar,
-    };
+/// The active nav tab's style right after a screen switch: a bright accent wash that settles
+/// onto the normal selection colours. Identity when no pop is running.
+pub fn active_tab_style(app: &App, base: Style) -> Style {
+    let start = app.fx.switch.map(|(f, _)| f);
     let Some(t) = fx_t(app, start, fx_window::SWITCH_MS) else {
         return base;
     };

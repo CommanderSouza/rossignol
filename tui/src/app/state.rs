@@ -154,8 +154,6 @@ pub struct FxState {
     pub seek: Option<u64>,
     /// The screen switched → nav-tab pop. Carries the mode switched *to*.
     pub switch: Option<(u64, Mode)>,
-    /// An in-view tab bar changed (Library tabs / Settings tabs) → tab pop.
-    pub tabbar: Option<u64>,
     /// A popup/dropdown opened → fade-in materialize (applied in `seal_popup_background`).
     pub popup: Option<u64>,
     /// The current synced-lyric line advanced → flash on the newly-current line.
@@ -171,7 +169,6 @@ pub struct FxState {
     /// The responsive tier the reducer last acted on (diffed against the render-side
     /// bridge to run one-shot mini-entry hygiene; see `App::sync_ui_tier`).
     pub(in crate::app) last_ui_tier: crate::ui::layout::UiTier,
-    pub(in crate::app) last_library_tab: LibraryTab,
     /// Overlay-open bitmask (the art overlay mask's popup bits plus the two it doesn't
     /// track); a bit turning on means "a popup just opened".
     pub(in crate::app) last_popup_mask: u32,
@@ -193,7 +190,6 @@ impl FxState {
             like: None,
             seek: None,
             switch: None,
-            tabbar: None,
             popup: None,
             lyric: None,
             pause: None,
@@ -202,7 +198,6 @@ impl FxState {
             last_liked: false,
             last_mode: Mode::Player,
             last_ui_tier: crate::ui::layout::UiTier::default(),
-            last_library_tab: LibraryTab::default(),
             last_popup_mask: 0,
             last_lyric_index: None,
             last_paused: false,
@@ -557,8 +552,10 @@ pub struct StreamingRuntime {
 /// local download-folder rows, and the pending file-delete confirmation.
 #[derive(Default)]
 pub struct LibraryView {
-    /// Which library list is shown (All / Favorites / History / Radio Favorites / Radio / Downloads).
+    /// Which library list is shown (see [`LibraryTab::ALL`]).
     pub tab: LibraryTab,
+    /// Whether the sidebar or the list has keyboard focus.
+    pub pane: SidebarPane,
     /// The highlighted row in the active library list.
     pub selected: usize,
     /// The fixed end of the library list's multi-select range (drag start / last single
@@ -818,7 +815,7 @@ pub struct LocalUi {
     /// Which Local Deck section is shown.
     pub section: LocalSection,
     /// Which Local Deck pane has keyboard focus.
-    pub pane: LocalPane,
+    pub pane: SidebarPane,
     /// The highlighted row in the current Local Deck list.
     pub selected: usize,
     /// Fixed end of a future multi-select range. Kept from the first shell so row

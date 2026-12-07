@@ -357,8 +357,6 @@ pub struct App {
     favorite_index: RefCell<Option<library_reducer::FavoriteIndex>>,
     /// Filtered source indices for the currently opened playlist.
     playlist_rows_cache: RefCell<Option<library_reducer::PlaylistRowsCache>>,
-    /// Same idea for the All-tab dedup count shown in the tab bar every frame.
-    all_count_cache: Cell<Option<(library_reducer::AllCountKey, usize)>>,
     /// Memo for `recover_youtube_id`'s library title scan (per current track + library
     /// state) — media_snapshot re-asks it every second while playing a local/radio track.
     yid_scan_memo: RefCell<Option<player::YidMemo>>,

@@ -170,6 +170,14 @@ fn render_status(frame: &mut Frame, app: &App, area: Rect) {
     );
 }
 
+fn render_sidebar(frame: &mut Frame, app: &App, area: Rect) {
+    let labels: Vec<&str> = LocalSection::ALL.iter().map(|s| s.label()).collect();
+    let selected = LocalSection::ALL
+        .iter()
+        .position(|section| *section == app.local_mode.ui.section);
+    super::sidebar::render(frame, app, area, &labels, selected, MouseTarget::LocalNav);
+}
+
 fn render_body(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, area: Rect) {
     if area.height == 0 || area.width < 4 {
         return;
@@ -178,7 +186,7 @@ fn render_body(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, are
         let panes = Layout::new(
             Direction::Horizontal,
             [
-                Constraint::Length(18),
+                Constraint::Length(super::sidebar::WIDTH),
                 Constraint::Min(32),
                 Constraint::Length(30),
             ],
@@ -191,16 +199,22 @@ fn render_body(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, are
         let rows = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).split(area);
         let panes = Layout::new(
             Direction::Horizontal,
-            [Constraint::Length(18), Constraint::Min(0)],
+            [
+                Constraint::Length(super::sidebar::WIDTH),
+                Constraint::Min(0),
+            ],
         )
         .split(rows[0]);
         render_sidebar(frame, app, panes[0]);
         render_rows(frame, app, local_rows, panes[1]);
         render_details_strip(frame, app, local_rows, rows[1]);
-    } else if area.width >= 72 {
+    } else if area.width >= super::sidebar::MIN_VIEW_WIDTH {
         let panes = Layout::new(
             Direction::Horizontal,
-            [Constraint::Length(18), Constraint::Min(0)],
+            [
+                Constraint::Length(super::sidebar::WIDTH),
+                Constraint::Min(0),
+            ],
         )
         .split(area);
         render_sidebar(frame, app, panes[0]);
@@ -254,67 +268,6 @@ fn render_details_strip(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnap
         Paragraph::new(Line::from(text).style(theme::style(R::TextMuted))),
         area,
     );
-}
-
-fn render_sidebar(frame: &mut Frame, app: &App, area: Rect) {
-    if area.height == 0 || area.width == 0 {
-        return;
-    }
-    const KEYS: [&str; 6] = ["1", "2", "3", "4", "5", "6"];
-    let row_w = area.width.saturating_sub(1);
-    let max_w = usize::from(row_w);
-    let sel_style = crate::ui::selection_highlight(app);
-    let muted_style = theme::style(R::TextMuted);
-    for (i, section) in LocalSection::ALL
-        .iter()
-        .enumerate()
-        .take(area.height as usize)
-    {
-        let y = area.y + i as u16;
-        let selected = *section == app.local_mode.ui.section;
-        let marker = if selected { "> " } else { "  " };
-        let key = KEYS.get(i).copied().unwrap_or("0");
-        let label = section.label();
-        let style = if selected { sel_style } else { muted_style };
-        let row = Rect {
-            x: area.x,
-            y,
-            width: row_w,
-            height: 1,
-        };
-        let buf = frame.buffer_mut();
-        if max_w > 0 {
-            let prefix_w = 4usize; // marker (2) + key (1) + space (1)
-            let label_w = unicode_width::UnicodeWidthStr::width(label);
-            let mut x = row.x;
-            let (m_str, _) = crate::ui::text::truncate_str_to_width(marker, max_w);
-            let (nx, _) = buf.set_stringn(x, y, m_str, max_w, style);
-            x = nx;
-            let rem = usize::from(row.right().saturating_sub(x));
-            if rem > 0 {
-                let (nx, _) = buf.set_stringn(x, y, key, rem, style);
-                x = nx;
-            }
-            let rem = usize::from(row.right().saturating_sub(x));
-            if rem > 0 {
-                let (nx, _) = buf.set_stringn(x, y, " ", rem, style);
-                x = nx;
-            }
-            let rem = usize::from(row.right().saturating_sub(x));
-            if rem > 0 {
-                if prefix_w + label_w <= max_w {
-                    buf.set_stringn(x, y, label, rem, style);
-                } else if rem == 1 {
-                    buf.set_stringn(x, y, "…", 1, style);
-                } else {
-                    let (head, _) = crate::ui::text::truncate_str_to_width(label, rem - 1);
-                    let (nx, _) = buf.set_stringn(x, y, head, rem - 1, style);
-                    buf.set_stringn(nx, y, "…", 1, style);
-                }
-            }
-        }
-        app.register_mouse_button(row, MouseTarget::LocalNav(i));
-    }
 }
 
 fn render_rows(frame: &mut Frame, app: &App, local_rows: &LocalRowsSnapshot, area: Rect) {

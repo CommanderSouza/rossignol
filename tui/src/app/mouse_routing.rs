@@ -489,19 +489,11 @@ impl App {
                 Vec::new()
             }
             MouseTarget::AiTranscriptRow(_) => Vec::new(),
-            // Library tab header.
+            // Collection sidebar entry.
             MouseTarget::LibraryTab(tab) if self.mode == Mode::Library => {
-                self.library_ui.tab = tab;
-                // A tab switch resets the whole list surface — the filter and any playlist
-                // drill-down included, matching the keyboard Tab/BackTab path.
-                self.reset_playlist_ui_state();
-                self.clear_library_filter();
-                if tab == LibraryTab::Playlists {
-                    self.hint_playlist_create();
-                }
+                self.switch_library_tab(tab);
                 self.interaction.drag_selection = None;
                 self.interaction.drag_scrollbar = None;
-                self.dirty = true;
                 Vec::new()
             }
             MouseTarget::LibraryTab(_) => Vec::new(),

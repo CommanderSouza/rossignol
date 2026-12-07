@@ -362,12 +362,6 @@ impl App {
             }
         }
 
-        // Library tab changes → tab pop.
-        if self.library_ui.tab != self.fx.last_library_tab {
-            self.fx.last_library_tab = self.library_ui.tab;
-            self.fx.tabbar = Some(self.fx_arm(w::SWITCH_MS));
-        }
-
         // Any popup/dropdown newly opened → fade-in materialize.
         let popup_mask = self.fx_popup_mask();
         let newly_opened = popup_mask & !self.fx.last_popup_mask;

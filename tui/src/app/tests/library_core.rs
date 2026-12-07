@@ -109,16 +109,44 @@ fn l_opens_library_and_enter_plays_selected() {
 }
 
 #[test]
+fn library_sidebar_takes_focus_with_tab_and_steps_through_the_lists() {
+    let mut app = app_playing(1, 0);
+    app.update(Msg::Key(key(KeyCode::Char('l'))));
+    assert_eq!(app.library_ui.pane, SidebarPane::List);
+
+    // Tab hands Up/Down to the sidebar, which steps through the lists.
+    app.update(Msg::Key(key(KeyCode::Tab)));
+    assert_eq!(app.library_ui.pane, SidebarPane::Sidebar);
+    app.update(Msg::Key(key(KeyCode::Down)));
+    assert_eq!(app.library_ui.tab, LibraryTab::Favorites);
+    assert_eq!(app.library_ui.pane, SidebarPane::Sidebar);
+    app.update(Msg::Key(key(KeyCode::Up)));
+    assert_eq!(app.library_ui.tab, LibraryTab::All);
+    app.update(Msg::Key(key(KeyCode::Up)));
+    assert_eq!(app.library_ui.tab, LibraryTab::All);
+
+    // A number key or a click shows a list and returns focus to the rows.
+    app.update(Msg::Key(key(KeyCode::Char('4'))));
+    assert_eq!(app.library_ui.tab, LibraryTab::Downloads);
+    assert_eq!(app.library_ui.pane, SidebarPane::List);
+    app.update(Msg::Key(key(KeyCode::Tab)));
+    let cmds = click_target(&mut app, MouseTarget::LibraryTab(LibraryTab::Radio));
+    assert!(cmds.is_empty());
+    assert_eq!(app.library_ui.tab, LibraryTab::Radio);
+    assert_eq!(app.library_ui.pane, SidebarPane::List);
+}
+
+#[test]
 fn library_tab_toggles_and_unfavorite_fixes_selection() {
     let mut app = app_playing(1, 0);
     app.library_mut().toggle_favorite(&songs(1)[0]); // favorites = [id0]
     app.update(Msg::Key(key(KeyCode::Char('l'))));
     assert_eq!(app.library_ui.tab, LibraryTab::All);
-    app.update(Msg::Key(key(KeyCode::Tab)));
+    app.update(Msg::Key(key(KeyCode::Char('2'))));
     assert_eq!(app.library_ui.tab, LibraryTab::Favorites);
-    app.update(Msg::Key(key(KeyCode::Tab)));
+    app.update(Msg::Key(key(KeyCode::Char('3'))));
     assert_eq!(app.library_ui.tab, LibraryTab::History);
-    app.update(Msg::Key(key(KeyCode::BackTab)));
+    app.update(Msg::Key(key(KeyCode::Char('2'))));
     assert_eq!(app.library_ui.tab, LibraryTab::Favorites);
     // Unfavorite the only entry: selection clamps to 0, list empties.
     app.update(Msg::Key(key(KeyCode::Char('f'))));

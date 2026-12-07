@@ -267,6 +267,10 @@ fn help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
         if ctx == KeyContext::LocalDeck {
             rows.push(fixed_help_row("F8", "Show scan errors"));
         }
+        if ctx == KeyContext::Library {
+            rows.push(fixed_help_row("Tab", "Focus sidebar / list"));
+            rows.push(fixed_help_row("1-7", "Show list"));
+        }
         out.push((ctx.title().to_owned(), rows));
     }
     if app.mode == Mode::Search && app.active_search_surface() == ActiveSearchSurface::Local {
@@ -422,8 +426,8 @@ fn mouse_help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
             "Library".to_owned(),
             vec![
                 mouse_row(
-                    "Tab click",
-                    "Switch All, Favorites, History, Radio, Downloads, Playlists.",
+                    "Sidebar click",
+                    "Show All, Favorites, History, Downloads, Playlists, Radio Likes or Radio History.",
                 ),
                 mouse_row(
                     "Row click",

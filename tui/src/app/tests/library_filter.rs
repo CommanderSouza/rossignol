@@ -146,10 +146,10 @@ fn filter_clears_when_switching_tabs() {
     let mut app = app_with_favorites(vec![fsong("a", "Lovely", "x"), fsong("b", "Other", "x")]);
     app.update(Msg::Key(key(KeyCode::Char('/'))));
     app.update(Msg::Key(key(KeyCode::Char('l'))));
-    app.update(Msg::Key(key(KeyCode::Enter))); // commit so Tab is dispatched as a tab switch
+    app.update(Msg::Key(key(KeyCode::Enter))); // commit so the digit is a command, not text
     assert!(!app.library_ui.filter_query.is_empty());
 
-    app.update(Msg::Key(key(KeyCode::Tab))); // Favorites -> History, drops the filter
+    app.update(Msg::Key(key(KeyCode::Char('3')))); // Favorites -> History, drops the filter
     assert_eq!(app.library_ui.tab, LibraryTab::History);
     assert!(app.library_ui.filter_query.is_empty());
     assert!(!app.library_ui.filter_editing);

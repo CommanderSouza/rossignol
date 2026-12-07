@@ -115,7 +115,7 @@ impl App {
             Some(Action::Back) => self.local_back_or_exit(),
             Some(Action::MoveUp) => {
                 let step = self.nav_repeat_step(Action::MoveUp);
-                if self.local_mode.ui.pane == LocalPane::Sidebar {
+                if self.local_mode.ui.pane == SidebarPane::Sidebar {
                     self.move_local_sidebar(true);
                 } else {
                     self.move_local_cursor(true, step);
@@ -124,7 +124,7 @@ impl App {
             }
             Some(Action::MoveDown) => {
                 let step = self.nav_repeat_step(Action::MoveDown);
-                if self.local_mode.ui.pane == LocalPane::Sidebar {
+                if self.local_mode.ui.pane == SidebarPane::Sidebar {
                     self.move_local_sidebar(false);
                 } else {
                     self.move_local_cursor(false, step);
@@ -506,16 +506,13 @@ impl App {
         self.local_mode.ui.drill.clear();
         self.local_mode.ui.selected = 0;
         self.local_mode.ui.anchor = 0;
-        self.local_mode.ui.pane = LocalPane::List;
+        self.local_mode.ui.pane = SidebarPane::List;
         self.bridges.library_scroll.reset();
         self.dirty = true;
     }
 
     fn cycle_local_pane(&mut self) {
-        self.local_mode.ui.pane = match self.local_mode.ui.pane {
-            LocalPane::Sidebar => LocalPane::List,
-            LocalPane::List => LocalPane::Sidebar,
-        };
+        self.local_mode.ui.pane = self.local_mode.ui.pane.toggled();
         self.dirty = true;
     }
 
@@ -531,7 +528,7 @@ impl App {
         };
         if let Some(section) = LocalSection::ALL.get(next).copied() {
             self.switch_local_section(section);
-            self.local_mode.ui.pane = LocalPane::Sidebar;
+            self.local_mode.ui.pane = SidebarPane::Sidebar;
         }
     }
 
@@ -916,7 +913,7 @@ impl App {
     fn reset_local_list_cursor(&mut self) {
         self.local_mode.ui.selected = 0;
         self.local_mode.ui.anchor = 0;
-        self.local_mode.ui.pane = LocalPane::List;
+        self.local_mode.ui.pane = SidebarPane::List;
         self.bridges.library_scroll.reset();
         self.dirty = true;
     }

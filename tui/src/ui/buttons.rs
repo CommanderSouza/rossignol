@@ -329,7 +329,7 @@ pub fn render_nav(frame: &mut Frame, app: &App, area: Rect) -> u16 {
         );
         let style = if active_target == *target {
             // A brief accent wash on the tab just switched to (identity when off).
-            crate::ui::anim::active_tab_style(app, crate::ui::anim::TabPop::Nav, active)
+            crate::ui::anim::active_tab_style(app, active)
         } else {
             muted
         };
@@ -436,7 +436,7 @@ fn render_nav_paged(
             target.clone(),
         );
         let style = if target == active_target {
-            crate::ui::anim::active_tab_style(app, crate::ui::anim::TabPop::Nav, active)
+            crate::ui::anim::active_tab_style(app, active)
         } else {
             muted
         };

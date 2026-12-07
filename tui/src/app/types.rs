@@ -554,12 +554,21 @@ impl LocalSection {
     }
 }
 
-/// Focused pane inside the Local Deck shell.
+/// Which pane of a sidebar view (Collection, Local Library) has keyboard focus.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum LocalPane {
+pub enum SidebarPane {
     Sidebar,
     #[default]
     List,
+}
+
+impl SidebarPane {
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Sidebar => Self::List,
+            Self::List => Self::Sidebar,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -84,6 +84,34 @@ impl App {
 
     /// Stop capturing filter input, drop the query, and snap the cursor/scroll back to the top
     /// of the now-unfiltered list. Also used when switching tabs.
+    /// Show another Collection list. The switch resets the whole list surface (the filter and
+    /// any playlist drill-down included) and hands the keyboard to the list.
+    pub(in crate::app) fn switch_library_tab(&mut self, tab: LibraryTab) {
+        self.library_ui.tab = tab;
+        self.library_ui.pane = SidebarPane::List;
+        self.reset_playlist_ui_state();
+        self.clear_library_filter();
+        if tab == LibraryTab::Playlists {
+            self.hint_playlist_create();
+        }
+        self.dirty = true;
+    }
+
+    /// Up/Down in the sidebar pane step to the previous/next list.
+    fn move_library_sidebar(&mut self, up: bool) {
+        let current = LibraryTab::ALL
+            .iter()
+            .position(|tab| *tab == self.library_ui.tab)
+            .unwrap_or_default();
+        let next = if up {
+            current.saturating_sub(1)
+        } else {
+            (current + 1).min(LibraryTab::ALL.len() - 1)
+        };
+        self.switch_library_tab(LibraryTab::ALL[next]);
+        self.library_ui.pane = SidebarPane::Sidebar;
+    }
+
     pub(in crate::app) fn clear_library_filter(&mut self) {
         self.library_ui.filter_query.clear();
         self.library_ui.filter_cursor = TextCursor::default();
@@ -212,6 +240,18 @@ impl App {
         ) {
             return self.open_music_source(MusicSource::Local);
         }
+        if k.code == KeyCode::Tab && k.modifiers.is_empty() {
+            self.library_ui.pane = self.library_ui.pane.toggled();
+            self.dirty = true;
+            return Vec::new();
+        }
+        if let KeyCode::Char(ch) = k.code
+            && k.modifiers.is_empty()
+            && let Some(tab) = LibraryTab::from_digit(ch)
+        {
+            self.switch_library_tab(tab);
+            return Vec::new();
+        }
         let len = self.library_len();
         // The Playlists tab resolves against its own context so its bindings (and the
         // cheat-sheet group) can differ from the song tabs; Common still supplies shared nav.
@@ -246,36 +286,24 @@ impl App {
                 self.should_quit = true;
                 Vec::new()
             }
-            Some(Action::FocusNext) => {
-                self.library_ui.tab = self.next_library_tab(self.library_ui.tab, true);
-                self.reset_playlist_ui_state();
-                self.clear_library_filter();
-                if self.library_ui.tab == LibraryTab::Playlists {
-                    self.hint_playlist_create();
-                }
-                self.dirty = true;
-                Vec::new()
-            }
-            Some(Action::FocusPrev) => {
-                self.library_ui.tab = self.next_library_tab(self.library_ui.tab, false);
-                self.reset_playlist_ui_state();
-                self.clear_library_filter();
-                if self.library_ui.tab == LibraryTab::Playlists {
-                    self.hint_playlist_create();
-                }
-                self.dirty = true;
-                Vec::new()
-            }
             Some(Action::MoveUp) => {
                 // `move_library_cursor` collapses the range to the cursor (like the queue
                 // window). `nav_repeat_step` accelerates the move while the key is held.
                 let step = self.nav_repeat_step(Action::MoveUp);
-                self.move_library_cursor(true, step);
+                if self.library_ui.pane == SidebarPane::Sidebar {
+                    self.move_library_sidebar(true);
+                } else {
+                    self.move_library_cursor(true, step);
+                }
                 Vec::new()
             }
             Some(Action::MoveDown) => {
                 let step = self.nav_repeat_step(Action::MoveDown);
-                self.move_library_cursor(false, step);
+                if self.library_ui.pane == SidebarPane::Sidebar {
+                    self.move_library_sidebar(false);
+                } else {
+                    self.move_library_cursor(false, step);
+                }
                 Vec::new()
             }
             Some(Action::PageUp) => {

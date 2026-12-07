@@ -312,7 +312,7 @@ pub(super) fn app_with_favorites(favs: Vec<Song>) -> App {
     let mut app = App::new(100);
     app.library_mut().favorites = favs;
     app.update(Msg::Key(key(KeyCode::Char('l')))); // open library (All)
-    app.update(Msg::Key(key(KeyCode::Tab))); // All -> Favorites
+    app.update(Msg::Key(key(KeyCode::Char('2')))); // All -> Favorites
     assert_eq!(app.library_ui.tab, LibraryTab::Favorites);
     app
 }
@@ -391,12 +391,13 @@ pub(super) fn temp_audio_file(tag: &str) -> PathBuf {
     path
 }
 
-/// Open the library and switch to `tab` by tab-key presses (All is the entry tab).
+/// Open the library and show `tab` with its number key.
 pub(super) fn open_library_tab(app: &mut App, tab: LibraryTab) {
     app.update(Msg::Key(key(KeyCode::Char('l'))));
-    while app.library_ui.tab != tab {
-        app.update(Msg::Key(key(KeyCode::Tab)));
-    }
+    let index = LibraryTab::ALL.iter().position(|t| *t == tab).unwrap();
+    app.update(Msg::Key(key(KeyCode::Char(
+        char::from_digit(index as u32 + 1, 10).unwrap(),
+    ))));
 }
 
 pub(super) fn lyric_lines() -> std::sync::Arc<[LyricLine]> {

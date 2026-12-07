@@ -20,6 +20,7 @@ mod player_lyrics;
 mod queue_actions;
 pub mod search;
 pub mod settings;
+pub mod sidebar;
 pub mod sleep_timer;
 pub mod station_card;
 pub mod tool_setup;

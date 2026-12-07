@@ -14,7 +14,7 @@ pub enum LibraryTab {
 }
 
 impl LibraryTab {
-    pub const NORMAL: [Self; 7] = [
+    pub const ALL: [Self; 7] = [
         Self::All,
         Self::Favorites,
         Self::History,
@@ -36,15 +36,9 @@ impl LibraryTab {
         }
     }
 
-    pub fn compact_label(self) -> &'static str {
-        match self {
-            Self::All => "All",
-            Self::Favorites => "Fav",
-            Self::History => "Hist",
-            Self::RadioFavorites => "R-Like",
-            Self::Radio => "R-Hist",
-            Self::Downloads => "Down",
-            Self::Playlists => "Lists",
-        }
+    pub fn from_digit(ch: char) -> Option<Self> {
+        let digit = ch.to_digit(10)?;
+        let index = digit.checked_sub(1)? as usize;
+        Self::ALL.get(index).copied()
     }
 }

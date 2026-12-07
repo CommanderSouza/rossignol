@@ -154,28 +154,6 @@ impl App {
             .collect()
     }
 
-    pub fn library_count_for(&self, tab: LibraryTab) -> usize {
-        match tab {
-            LibraryTab::All => self.all_library_count(),
-            LibraryTab::Favorites => self
-                .library
-                .favorites
-                .iter()
-                .filter(|s| !s.is_radio_station())
-                .count(),
-            LibraryTab::History => self
-                .library
-                .history
-                .iter()
-                .filter(|s| !s.is_radio_station())
-                .count(),
-            LibraryTab::RadioFavorites => self.radio_favorites_library_count(),
-            LibraryTab::Radio => self.radio_recent_library_count(),
-            LibraryTab::Downloads => self.library_ui.downloaded.len(),
-            LibraryTab::Playlists => self.playlists.list().len(),
-        }
-    }
-
     pub fn library_rows(&self) -> Vec<&Song> {
         let tab = self.library_ui.tab;
         // Row operations need borrowed songs rather than render indices, so playlist
@@ -447,60 +425,6 @@ impl App {
             slots.retain(matches);
         }
         slots
-    }
-
-    fn all_library_count(&self) -> usize {
-        let key: AllCountKey = (
-            self.library.rev,
-            self.library_ui.downloaded_rev,
-            self.library.favorites.len(),
-            self.library.history.len(),
-            self.library_ui.downloaded.len(),
-        );
-        if let Some((cached_key, count)) = self.all_count_cache.get()
-            && cached_key == key
-        {
-            return count;
-        }
-        let mut count = 0usize;
-        let mut seen_ids = HashSet::new();
-        let mut seen_titles = HashSet::new();
-        for song in self
-            .library
-            .favorites
-            .iter()
-            .chain(self.library.history.iter())
-            .chain(self.library_ui.downloaded.iter())
-            .filter(|song| !song.is_radio_station())
-        {
-            let title_key = song.title.trim().to_lowercase();
-            let fresh_id = seen_ids.insert(song.video_id.as_str());
-            let fresh_title = seen_titles.insert(title_key);
-            if fresh_id && fresh_title {
-                count += 1;
-            }
-        }
-        self.all_count_cache.set(Some((key, count)));
-        count
-    }
-
-    fn radio_favorites_library_count(&self) -> usize {
-        self.library
-            .radio_favorites
-            .iter()
-            .filter(|song| song.is_radio_station())
-            .count()
-    }
-
-    fn radio_recent_library_count(&self) -> usize {
-        let mut seen_ids = HashSet::new();
-        self.library
-            .radios
-            .iter()
-            .filter(|song| song.is_radio_station())
-            .filter(|song| !self.library.is_radio_favorite(&song.video_id))
-            .filter(|song| seen_ids.insert(song.video_id.as_str()))
-            .count()
     }
 
     pub(in crate::app) fn library_songs(&self) -> Vec<Song> {
@@ -831,10 +755,6 @@ pub(in crate::app) struct PlaylistRowsCache {
     rows: Vec<usize>,
     row_text: RefCell<HashMap<usize, Arc<str>>>,
 }
-
-/// (library_rev, downloaded_rev, favorites len, history len, downloaded len) — the All-tab
-/// count reads nothing else.
-pub(in crate::app) type AllCountKey = (u64, u64, usize, usize, usize);
 
 #[cfg(test)]
 mod tests;

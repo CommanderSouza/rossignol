@@ -37,9 +37,9 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     );
 
     let rows = Layout::vertical([
-        Constraint::Length(1),                                        // tab bar
-        Constraint::Length(1),                                        // spacer
-        Constraint::Min(0),                                           // list
+        Constraint::Length(1),                                        // header
+        Constraint::Length(1),                                        // filter / status
+        Constraint::Min(0),                                           // sidebar + list
         Constraint::Length(crate::ui::control_box::docked_rows(app)), // docked player bar
         Constraint::Length(1),                                        // help
     ])
@@ -48,7 +48,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let playlists_root = app.playlists_root();
     let library_rows_len = app.library_rows_len();
 
-    render_tabs(frame, app, rows[0]);
+    render_header(frame, app, rows[0], playlists_root, library_rows_len);
     // The filter prompt rides the spacer row when active, so opening it never reflows the
     // list. At the Playlists root the match count is playlists, not songs.
     if app.library_ui.filter_editing || !app.library_ui.filter_query.is_empty() {
@@ -69,81 +69,63 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         // to the playlist list.
         render_playlist_breadcrumb(frame, app, rows[1]);
     }
+    let list_area = if rows[2].width >= super::sidebar::MIN_VIEW_WIDTH {
+        let panes = Layout::horizontal([
+            Constraint::Length(super::sidebar::WIDTH),
+            Constraint::Min(0),
+        ])
+        .split(rows[2]);
+        render_sidebar(frame, app, panes[0]);
+        panes[1]
+    } else {
+        rows[2]
+    };
     if playlists_root {
-        render_playlist_list(frame, app, rows[2]);
+        render_playlist_list(frame, app, list_area);
     } else {
         let favorite_lookup = app.favorite_lookup();
-        render_list(frame, app, rows[2], library_rows_len, &favorite_lookup);
+        render_list(frame, app, list_area, library_rows_len, &favorite_lookup);
     }
     crate::ui::control_box::render_docked(frame, app, rows[3]);
 
     buttons::render_help_button(frame, app, rows[4]);
 }
 
-fn render_tabs(frame: &mut Frame, app: &App, area: Rect) {
-    // Each tab is a click target. Walk left to right tracking the x cursor with the same
-    // cell-width math ratatui lays the spans out with, so the hit rects line up exactly.
-    let mut spans = Vec::new();
-    let mut x = area.x;
-    let tabs = &LibraryTab::NORMAL;
-    let active_tab = app.library_ui.tab;
-    let counts: Vec<usize> = tabs
+/// The title line: the screen, the open list and how many rows it holds.
+fn render_header(frame: &mut Frame, app: &App, area: Rect, playlists_root: bool, rows: usize) {
+    let count = if playlists_root {
+        app.playlists.list().len()
+    } else {
+        rows
+    };
+    let line = Line::from(vec![
+        Span::styled(
+            " COLLECTION ",
+            theme::style(R::Accent).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled("  ", theme::style(R::TextMuted)),
+        Span::styled(app.library_ui.tab.label(), theme::style(R::TextPrimary)),
+        Span::styled("  -  ", theme::style(R::TextMuted)),
+        Span::styled(
+            if count == 1 {
+                "1 row".to_owned()
+            } else {
+                format!("{count} rows")
+            },
+            theme::style(R::TextMuted),
+        ),
+    ]);
+    frame.render_widget(Paragraph::new(line), area);
+}
+
+fn render_sidebar(frame: &mut Frame, app: &App, area: Rect) {
+    let labels: Vec<&str> = LibraryTab::ALL.iter().map(|tab| tab.label()).collect();
+    let selected = LibraryTab::ALL
         .iter()
-        .copied()
-        .map(|t| app.library_count_for(t))
-        .collect();
-    let full_width: u16 = tabs
-        .iter()
-        .copied()
-        .zip(counts.iter().copied())
-        .enumerate()
-        .map(|(i, (t, count))| {
-            let label = format!(" {} ({count}) ", t.label());
-            buttons::text_width(&label).saturating_add((i > 0) as u16 * 2)
-        })
-        .sum();
-    let compact = full_width > area.width;
-    for (i, (t, count)) in tabs.iter().copied().zip(counts).enumerate() {
-        if i > 0 {
-            spans.push(Span::raw("  "));
-            x = x.saturating_add(2);
-        }
-        let tab_label = if compact {
-            t.compact_label()
-        } else {
-            t.label()
-        };
-        let label = format!(" {tab_label} ({count}) ");
-        let w = buttons::text_width(&label);
-        let area_right = area.x.saturating_add(area.width);
-        if x < area_right {
-            app.register_mouse_button(
-                Rect {
-                    x,
-                    y: area.y,
-                    width: w.min(area_right.saturating_sub(x)),
-                    height: 1,
-                },
-                MouseTarget::LibraryTab(t),
-            );
-        }
-        x = x.saturating_add(w);
-        let style = if active_tab == t {
-            // A brief accent wash right after a tab/screen switch (identity when off).
-            crate::ui::anim::active_tab_style(
-                app,
-                crate::ui::anim::TabPop::Inner,
-                Style::default()
-                    .fg(theme::color(R::SelectionFg))
-                    .bg(theme::color(R::SelectionBg))
-                    .add_modifier(Modifier::BOLD),
-            )
-        } else {
-            theme::style(R::TextMuted)
-        };
-        spans.push(Span::styled(label, style));
-    }
-    frame.render_widget(Paragraph::new(Line::from(spans)), area);
+        .position(|tab| *tab == app.library_ui.tab);
+    super::sidebar::render(frame, app, area, &labels, selected, |i| {
+        MouseTarget::LibraryTab(LibraryTab::ALL[i])
+    });
 }
 
 /// The in-library filter prompt: `filter: <query>█  [N matches]` while typing, or

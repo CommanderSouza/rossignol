@@ -298,12 +298,12 @@ impl Signals {
     }
 
     /// Capture the path-free signal projection for the one-time Personal State v2 baseline.
-    pub(crate) fn personal_state_legacy_signals(
+    pub(crate) fn personal_state_runtime_signals(
         &self,
         catalog: &HashMap<String, crate::personal_state::PortableTrack>,
-    ) -> crate::personal_state::legacy::LegacySignals {
-        use crate::personal_state::legacy::{
-            LegacyPlayEvent, LegacySignals, LegacyTrackSignal, stable_hash,
+    ) -> crate::personal_state::runtime_stores::RuntimeSignals {
+        use crate::personal_state::runtime_stores::{
+            RuntimePlayEvent, RuntimeSignals, RuntimeTrackSignal, stable_hash,
         };
         use crate::personal_state::{PortableTrack, PortableTrackKey};
         use std::collections::BTreeMap;
@@ -329,7 +329,7 @@ impl Signals {
                     .unwrap_or_else(|| fallback(video_id));
                 (
                     track.key.clone(),
-                    LegacyTrackSignal {
+                    RuntimeTrackSignal {
                         track,
                         play_count: signal.play_count,
                         completed_count: signal.completed_count,
@@ -354,9 +354,9 @@ impl Signals {
                     .get(video_id)
                     .cloned()
                     .unwrap_or_else(|| fallback(video_id));
-                LegacyPlayEvent {
+                RuntimePlayEvent {
                     event_id: format!(
-                        "legacy-play-{}",
+                        "play-{}",
                         stable_hash(&format!("{video_id}\u{0}{played_at}\u{0}{occurrence}"))
                     ),
                     track,
@@ -364,7 +364,7 @@ impl Signals {
                 }
             })
             .collect();
-        LegacySignals {
+        RuntimeSignals {
             tracks,
             artist_affinity: self
                 .artist_weight
@@ -377,8 +377,8 @@ impl Signals {
     }
 
     /// Rebuild the runtime signal store from a Personal State v2 projection.
-    pub(crate) fn from_personal_state_legacy(
-        projection: crate::personal_state::legacy::LegacySignals,
+    pub(crate) fn from_personal_state_runtime_signals(
+        projection: crate::personal_state::runtime_stores::RuntimeSignals,
     ) -> Self {
         let mut signals = Self {
             tracks: projection
@@ -386,7 +386,7 @@ impl Signals {
                 .into_values()
                 .map(|signal| {
                     (
-                        crate::personal_state::legacy::portable_track_to_song(signal.track)
+                        crate::personal_state::runtime_stores::portable_track_to_song(signal.track)
                             .video_id,
                         TrackSignals {
                             play_count: signal.play_count,
@@ -410,7 +410,8 @@ impl Signals {
                 .into_iter()
                 .map(|event| {
                     (
-                        crate::personal_state::legacy::portable_track_to_song(event.track).video_id,
+                        crate::personal_state::runtime_stores::portable_track_to_song(event.track)
+                            .video_id,
                         event.played_at,
                     )
                 })

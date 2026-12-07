@@ -344,7 +344,9 @@ impl PersonalStateV2 {
     }
 
     pub(crate) fn identity(&self) -> Result<String, PersonalStateError> {
-        Ok(super::legacy::sha256_hex(&serde_json::to_vec(self)?))
+        Ok(super::runtime_stores::sha256_hex(&serde_json::to_vec(
+            self,
+        )?))
     }
 
     pub fn validate(&self) -> Result<(), PersonalStateError> {

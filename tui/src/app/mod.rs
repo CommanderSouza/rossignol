@@ -273,7 +273,7 @@ pub struct App {
     /// See [`Overlays`].
     pub overlays: Overlays,
     /// Canonical mergeable state plus its enrolled device and manual-sync coordination.
-    /// The legacy stores below remain runtime projections of this domain state.
+    /// The runtime stores below are projections of this domain state.
     pub(crate) personal_state: PersonalStateRuntime,
 
     /// Live playback transport: position, duration, pause state, volume, and speed

@@ -608,9 +608,10 @@ impl App {
                 commands
             }
             LibraryTab::History => {
-                let tracks: Vec<_> = crate::personal_state::legacy::history_deletion_keys(targets)
-                    .into_iter()
-                    .collect();
+                let tracks: Vec<_> =
+                    crate::personal_state::runtime_stores::history_deletion_keys(targets)
+                        .into_iter()
+                        .collect();
                 let state = self
                     .reconcile_personal_state(&self.playlists)
                     .and_then(|state| {

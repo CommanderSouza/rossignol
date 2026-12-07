@@ -4,13 +4,13 @@
 
 mod compaction;
 mod coordinator;
-pub(crate) mod legacy;
+pub(crate) mod runtime_stores;
 mod model;
 mod reducer;
 mod transaction;
 
 pub(crate) use coordinator::{append_local_operation, reconcile_runtime, state_from_runtime};
-pub use legacy::LegacyProjection;
+pub use runtime_stores::RuntimeProjection;
 pub use model::{
     CausalStamp, DeviceId, Dot, EngagementKind, LOCAL_DEVICE_ID, Operation, OperationEnvelope,
     PERSONAL_STATE_KIND, PERSONAL_STATE_SCHEMA_VERSION, PersonalStateError, PersonalStateV2,

@@ -53,7 +53,7 @@ pub fn session_signal(song: &Song, change: RatingChange) -> Option<SessionRating
     }
 }
 
-/// Read the one canonical rating. A contradictory legacy projection resolves to Disliked.
+/// Read the one canonical rating. A contradictory projection resolves to Disliked.
 pub fn current(library: &Library, signals: &Signals, video_id: &str) -> Rating {
     if signals.is_disliked(video_id) {
         Rating::Disliked
@@ -134,7 +134,7 @@ pub fn toggle_disliked(
     set(library, signals, song, target, now)
 }
 
-/// Apply one explicit rating and repair any legacy liked+disliked contradiction.
+/// Apply one explicit rating and repair any liked+disliked contradiction.
 pub fn set(
     library: &mut Library,
     signals: &mut Signals,
@@ -240,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    fn contradictory_legacy_projection_resolves_to_disliked_and_is_repaired() {
+    fn contradictory_projection_resolves_to_disliked_and_is_repaired() {
         let song = song();
         let mut library = Library::default();
         let mut signals = Signals::default();

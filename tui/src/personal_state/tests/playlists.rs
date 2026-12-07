@@ -98,9 +98,9 @@ fn causally_later_remove_survives_every_operation_iteration_order() {
                 .collect(),
         );
         let projection = project(&state).unwrap();
-        assert_eq!(projection.legacy.playlists.len(), 1);
+        assert_eq!(projection.runtime.playlists.len(), 1);
         assert!(
-            projection.legacy.playlists[0].entries.is_empty(),
+            projection.runtime.playlists[0].entries.is_empty(),
             "causally later removal was lost for iteration order {permutation:?}"
         );
     }

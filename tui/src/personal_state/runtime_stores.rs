@@ -16,7 +16,7 @@ pub(crate) const ENGAGEMENT_EVENTS_MAX: usize = 20_000;
 const LOCAL_PLACEHOLDER_PREFIX: &str = "local-placeholder:";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct LegacyProjection {
+pub struct RuntimeProjection {
     #[serde(default)]
     pub favorites: Vec<PortableTrack>,
     #[serde(default)]
@@ -26,36 +26,36 @@ pub struct LegacyProjection {
     #[serde(default)]
     pub radio_history: Vec<PortableTrack>,
     #[serde(default)]
-    pub playlists: Vec<LegacyPlaylist>,
+    pub playlists: Vec<RuntimePlaylist>,
     #[serde(default)]
-    pub signals: LegacySignals,
+    pub signals: RuntimeSignals,
     #[serde(default)]
-    pub station: LegacyStation,
+    pub station: RuntimeStation,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LegacyPlaylist {
+pub struct RuntimePlaylist {
     pub playlist_id: PlaylistId,
     pub slug: String,
     pub name: String,
     #[serde(default)]
-    pub entries: Vec<LegacyPlaylistEntry>,
+    pub entries: Vec<RuntimePlaylistEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LegacyPlaylistEntry {
+pub struct RuntimePlaylistEntry {
     pub entry_id: PlaylistEntryId,
     pub track: PortableTrack,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct LegacySignals {
+pub struct RuntimeSignals {
     #[serde(default, with = "track_signal_map")]
-    pub tracks: BTreeMap<PortableTrackKey, LegacyTrackSignal>,
+    pub tracks: BTreeMap<PortableTrackKey, RuntimeTrackSignal>,
     #[serde(default)]
     pub artist_affinity: BTreeMap<String, f32>,
     #[serde(default)]
-    pub play_log: Vec<LegacyPlayEvent>,
+    pub play_log: Vec<RuntimePlayEvent>,
 }
 
 mod track_signal_map {
@@ -63,10 +63,10 @@ mod track_signal_map {
 
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    use super::{LegacyTrackSignal, PortableTrackKey};
+    use super::{PortableTrackKey, RuntimeTrackSignal};
 
     pub fn serialize<S>(
-        value: &BTreeMap<PortableTrackKey, LegacyTrackSignal>,
+        value: &BTreeMap<PortableTrackKey, RuntimeTrackSignal>,
         serializer: S,
     ) -> Result<S::Ok, S::Error>
     where
@@ -77,11 +77,11 @@ mod track_signal_map {
 
     pub fn deserialize<'de, D>(
         deserializer: D,
-    ) -> Result<BTreeMap<PortableTrackKey, LegacyTrackSignal>, D::Error>
+    ) -> Result<BTreeMap<PortableTrackKey, RuntimeTrackSignal>, D::Error>
     where
         D: Deserializer<'de>,
     {
-        let entries = Vec::<(PortableTrackKey, LegacyTrackSignal)>::deserialize(deserializer)?;
+        let entries = Vec::<(PortableTrackKey, RuntimeTrackSignal)>::deserialize(deserializer)?;
         let mut value = BTreeMap::new();
         for (key, signal) in entries {
             if value.insert(key, signal).is_some() {
@@ -95,7 +95,7 @@ mod track_signal_map {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LegacyTrackSignal {
+pub struct RuntimeTrackSignal {
     pub track: PortableTrack,
     pub play_count: u32,
     pub completed_count: u32,
@@ -107,14 +107,14 @@ pub struct LegacyTrackSignal {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LegacyPlayEvent {
+pub struct RuntimePlayEvent {
     pub event_id: String,
     pub track: PortableTrack,
     pub played_at: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LegacyStation {
+pub struct RuntimeStation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
     #[serde(default)]
@@ -123,7 +123,7 @@ pub struct LegacyStation {
     pub avoid_artist_keys: Vec<String>,
 }
 
-impl LegacyProjection {
+impl RuntimeProjection {
     pub(crate) fn from_runtime(
         library: &crate::library::Library,
         playlists: &crate::playlists::Playlists,
@@ -143,7 +143,7 @@ impl LegacyProjection {
             .enumerate()
             .map(|(playlist_index, playlist)| {
                 let playlist_id = PlaylistId(format!(
-                    "legacy-playlist-{}",
+                    "playlist-{}",
                     stable_hash(&format!(
                         "{}\u{0}{}\u{0}{playlist_index}",
                         playlist.id, playlist.name
@@ -157,9 +157,9 @@ impl LegacyProjection {
                     .map(|(entry_index, song)| {
                         let track = portable_track(song);
                         catalog.insert(song.video_id.clone(), track.clone());
-                        LegacyPlaylistEntry {
+                        RuntimePlaylistEntry {
                             entry_id: PlaylistEntryId(format!(
-                                "legacy-entry-{}",
+                                "entry-{}",
                                 stable_hash(&format!(
                                     "{}\u{0}{entry_index}\u{0}{:?}",
                                     playlist_id.0, track.key
@@ -169,7 +169,7 @@ impl LegacyProjection {
                         }
                     })
                     .collect();
-                LegacyPlaylist {
+                RuntimePlaylist {
                     playlist_id,
                     slug: playlist.id.clone(),
                     name: playlist.name.clone(),
@@ -178,11 +178,11 @@ impl LegacyProjection {
             })
             .collect();
 
-        let signals = signals.personal_state_legacy_signals(&catalog);
+        let signals = signals.personal_state_runtime_signals(&catalog);
         let station = station
             .active
             .as_ref()
-            .map_or_else(LegacyStation::default, |profile| LegacyStation {
+            .map_or_else(RuntimeStation::default, |profile| RuntimeStation {
                 query: (!profile.query.is_empty()).then(|| profile.query.clone()),
                 explore: profile.explore,
                 avoid_artist_keys: profile.avoid_artist_keys.clone(),
@@ -252,7 +252,7 @@ impl LegacyProjection {
                 .collect(),
             ..crate::playlists::Playlists::default()
         };
-        let signals = crate::signals::Signals::from_personal_state_legacy(self.signals);
+        let signals = crate::signals::Signals::from_personal_state_runtime_signals(self.signals);
         let station = crate::station::StationStore {
             active: self
                 .station
@@ -306,7 +306,7 @@ pub(crate) fn history_deletion_keys(songs: &[crate::api::Song]) -> BTreeSet<Port
             PortableTrackKey::LocalPlaceholder {
                 portable_placeholder_id,
             } => Some(portable_placeholder_id.as_str()),
-            _ => legacy_local_placeholder_id(&key),
+            _ => local_placeholder_id(&key),
         };
         if let Some(id) = placeholder_id.filter(|id| !id.trim().is_empty()) {
             // A projected local track has no path. Older reconciliation could record
@@ -330,7 +330,7 @@ pub(crate) fn history_deletion_keys(songs: &[crate::api::Song]) -> BTreeSet<Port
     keys
 }
 
-pub(super) fn legacy_local_placeholder_id(key: &PortableTrackKey) -> Option<&str> {
+pub(super) fn local_placeholder_id(key: &PortableTrackKey) -> Option<&str> {
     match key {
         PortableTrackKey::Catalog {
             provider,
@@ -403,16 +403,16 @@ fn portable_tracks<'a>(
         .collect()
 }
 
-pub(crate) fn rating_from_legacy(
+pub(crate) fn rating_from_runtime(
     favorites: &[PortableTrack],
-    signals: &LegacySignals,
+    signals: &RuntimeSignals,
 ) -> BTreeMap<PortableTrackKey, (PortableTrack, Rating)> {
     let mut ratings = BTreeMap::new();
     for track in favorites {
         ratings.insert(track.key.clone(), (track.clone(), Rating::Liked));
     }
     for signal in signals.tracks.values().filter(|signal| signal.disliked) {
-        // A contradictory legacy state resolves to Disliked.
+        // A contradictory state resolves to Disliked.
         ratings.insert(
             signal.track.key.clone(),
             (signal.track.clone(), Rating::Disliked),

@@ -20,7 +20,7 @@ fn track(id: &str) -> PortableTrack {
 }
 
 #[test]
-fn contradictory_legacy_rating_repairs_to_disliked() {
+fn contradictory_rating_repairs_to_disliked() {
     let song = crate::api::Song::remote(
         "same".to_owned(),
         "title".to_owned(),
@@ -38,7 +38,7 @@ fn contradictory_legacy_rating_repairs_to_disliked() {
         &crate::station::StationStore::default(),
     )
     .unwrap();
-    let projection = project(&state).unwrap().legacy;
+    let projection = project(&state).unwrap().runtime;
     assert!(projection.favorites.is_empty());
     assert!(
         projection
@@ -147,16 +147,16 @@ fn engagement_projection_keeps_only_the_recent_twenty_thousand_events() {
 
     let projection = super::reducer::project_at(&state, NOW).unwrap();
     let signal = projection
-        .legacy
+        .runtime
         .signals
         .tracks
         .get(&track("same").key)
         .unwrap();
     assert_eq!(signal.play_count, 20_000);
-    assert_eq!(projection.legacy.signals.play_log.len(), 20_000);
+    assert_eq!(projection.runtime.signals.play_log.len(), 20_000);
     assert!(
         projection
-            .legacy
+            .runtime
             .signals
             .play_log
             .iter()
@@ -211,10 +211,10 @@ fn duplicate_playlist_entries_survive_and_cycles_are_repaired_deterministically(
 
     let projection = project(&state).unwrap();
     assert_eq!(projection.repaired_playlist_cycles, 1);
-    assert_eq!(projection.legacy.playlists.len(), 1);
-    assert_eq!(projection.legacy.playlists[0].entries.len(), 2);
+    assert_eq!(projection.runtime.playlists.len(), 1);
+    assert_eq!(projection.runtime.playlists[0].entries.len(), 2);
     assert_eq!(
-        projection.legacy.playlists[0].entries[0].entry_id.as_str(),
+        projection.runtime.playlists[0].entries[0].entry_id.as_str(),
         "first",
         "the lowest causal edge is moved to the root"
     );
@@ -465,7 +465,7 @@ fn temp_root(label: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn legacy_single_device_wrapper_keeps_existing_behavior() {
+fn reconciling_unchanged_stores_adds_nothing() {
     let library = crate::library::Library::default();
     let playlists = crate::playlists::Playlists::default();
     let signals = crate::signals::Signals::default();

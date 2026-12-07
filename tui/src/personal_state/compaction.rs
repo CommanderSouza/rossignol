@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use super::legacy::ENGAGEMENT_EVENTS_MAX;
 use super::reducer::stamp_order;
+use super::runtime_stores::ENGAGEMENT_EVENTS_MAX;
 use super::{Operation, OperationEnvelope};
 
 pub(crate) const RAW_EVENT_RETENTION_SECS: i64 = 365 * 24 * 60 * 60;
@@ -35,7 +35,7 @@ pub(crate) fn retained_engagement_operation_ids(
     let mut retained = winners
         .into_iter()
         .filter(|(_, operation)| {
-            // Legacy imports use zero when the original store had no trustworthy event time.
+            // Zero marks an event without a trustworthy time.
             // Preserve those events until the deterministic 20,000-event cap evicts them.
             operation.stamp.recorded_at_unix == 0 || operation.stamp.recorded_at_unix >= cutoff
         })

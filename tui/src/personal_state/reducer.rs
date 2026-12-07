@@ -2,10 +2,10 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::compaction::retained_engagement_operation_ids;
-use super::legacy::{
-    AVOID_ARTISTS_MAX, ENGAGEMENT_EVENTS_MAX, FAVORITES_MAX, HISTORY_MAX, LegacyPlayEvent,
-    LegacyPlaylist, LegacyPlaylistEntry, LegacyProjection, LegacySignals, LegacyStation,
-    LegacyTrackSignal, PLAYLIST_ENTRIES_MAX, PLAYLISTS_MAX, RADIO_MAX, SIGNAL_TRACKS_MAX,
+use super::runtime_stores::{
+    AVOID_ARTISTS_MAX, ENGAGEMENT_EVENTS_MAX, FAVORITES_MAX, HISTORY_MAX, PLAYLIST_ENTRIES_MAX,
+    PLAYLISTS_MAX, RADIO_MAX, RuntimePlayEvent, RuntimePlaylist, RuntimePlaylistEntry,
+    RuntimeProjection, RuntimeSignals, RuntimeStation, RuntimeTrackSignal, SIGNAL_TRACKS_MAX,
     sha256_hex,
 };
 use super::{
@@ -18,7 +18,7 @@ const ARTIST_WEIGHT_MAX: f32 = 2.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PersonalProjection {
-    pub legacy: LegacyProjection,
+    pub runtime: RuntimeProjection,
     pub version_vector: VersionVector,
     pub revision: u64,
     pub fingerprint: String,
@@ -34,7 +34,7 @@ impl PersonalProjection {
         crate::signals::Signals,
         crate::station::StationStore,
     ) {
-        self.legacy.into_runtime()
+        self.runtime.into_runtime()
     }
 }
 
@@ -126,7 +126,7 @@ pub(crate) fn project_at(
 ) -> Result<PersonalProjection, PersonalStateError> {
     state.validate()?;
 
-    let mut legacy = empty_legacy();
+    let mut runtime = empty_runtime();
 
     let mut ratings = BTreeMap::<PortableTrackKey, Register<(PortableTrack, Rating)>>::new();
     let mut radio = BTreeMap::<PortableTrackKey, Register<(PortableTrack, bool)>>::new();
@@ -301,18 +301,18 @@ pub(crate) fn project_at(
     }
 
     apply_track_bindings(&mut ratings, &mut radio, &bindings);
-    legacy.favorites = projected_favorites(&ratings, Rating::Liked);
-    apply_disliked_projection(&mut legacy.signals, &ratings);
-    legacy.radio_favorites = projected_radio(&radio);
+    runtime.favorites = projected_favorites(&ratings, Rating::Liked);
+    apply_disliked_projection(&mut runtime.signals, &ratings);
+    runtime.radio_favorites = projected_radio(&radio);
 
     let retained_operation_ids = retained_engagement_operation_ids(&state.operations, now_unix);
     let retained_events = retained_events(events.into_values(), &retained_operation_ids);
-    apply_engagement_projection(&mut legacy, &retained_events, &forgotten_history);
-    apply_rating_affinity(&mut legacy.signals, &ratings);
+    apply_engagement_projection(&mut runtime, &retained_events, &forgotten_history);
+    apply_rating_affinity(&mut runtime.signals, &ratings);
 
     let (projected_playlists, repaired_playlist_cycles) = project_playlists(playlists);
-    legacy.playlists = projected_playlists;
-    legacy.station = LegacyStation {
+    runtime.playlists = projected_playlists;
+    runtime.station = RuntimeStation {
         query: station_profile
             .as_ref()
             .and_then(|register| register.value.0.clone()),
@@ -326,11 +326,11 @@ pub(crate) fn project_at(
             .take(AVOID_ARTISTS_MAX)
             .collect(),
     };
-    enforce_projection_caps(&mut legacy);
+    enforce_projection_caps(&mut runtime);
 
-    let fingerprint = projection_fingerprint(&legacy)?;
+    let fingerprint = projection_fingerprint(&runtime)?;
     Ok(PersonalProjection {
-        legacy,
+        runtime,
         version_vector: state.version_vector.clone(),
         revision: state.revision,
         fingerprint,
@@ -344,7 +344,7 @@ pub(crate) fn runtime_fingerprint(
     signals: &crate::signals::Signals,
     station: &crate::station::StationStore,
 ) -> Result<String, PersonalStateError> {
-    projection_fingerprint(&LegacyProjection::from_runtime(
+    projection_fingerprint(&RuntimeProjection::from_runtime(
         library, playlists, signals, station,
     ))
 }
@@ -450,13 +450,13 @@ fn retained_events(
 }
 
 fn apply_engagement_projection(
-    legacy: &mut LegacyProjection,
+    runtime: &mut RuntimeProjection,
     events: &[EngagementEvent],
     forgotten_history: &BTreeMap<PortableTrackKey, Register<()>>,
 ) {
-    let mut history_order = std::mem::take(&mut legacy.history);
+    let mut history_order = std::mem::take(&mut runtime.history);
     history_order.retain(|track| !forgotten_history.contains_key(&track.key));
-    let mut known_play_events = legacy
+    let mut known_play_events = runtime
         .signals
         .play_log
         .iter()
@@ -464,11 +464,11 @@ fn apply_engagement_projection(
         .collect::<HashSet<_>>();
     for event in events {
         let completion = completion_fraction(event.played_duration_ms, event.total_duration_ms);
-        let signal = legacy
+        let signal = runtime
             .signals
             .tracks
             .entry(event.track.key.clone())
-            .or_insert_with(|| LegacyTrackSignal {
+            .or_insert_with(|| RuntimeTrackSignal {
                 track: event.track.clone(),
                 play_count: 0,
                 completed_count: 0,
@@ -486,14 +486,18 @@ fn apply_engagement_projection(
             EngagementKind::QuickSkip => {
                 signal.skip_count = signal.skip_count.saturating_add(1);
                 bump_artist(
-                    &mut legacy.signals.artist_affinity,
+                    &mut runtime.signals.artist_affinity,
                     &event.artist_key,
                     skip_delta(completion),
                 );
             }
             EngagementKind::Completion => {
                 signal.completed_count = signal.completed_count.saturating_add(1);
-                bump_artist(&mut legacy.signals.artist_affinity, &event.artist_key, 0.05);
+                bump_artist(
+                    &mut runtime.signals.artist_affinity,
+                    &event.artist_key,
+                    0.05,
+                );
             }
             EngagementKind::Play => {
                 signal.play_count = signal.play_count.saturating_add(1);
@@ -502,7 +506,7 @@ fn apply_engagement_projection(
         if event.engagement == EngagementKind::Play
             && known_play_events.insert(event.event_id.clone())
         {
-            legacy.signals.play_log.push(LegacyPlayEvent {
+            runtime.signals.play_log.push(RuntimePlayEvent {
                 event_id: event.event_id.clone(),
                 track: event.track.clone(),
                 played_at: event.envelope.stamp.recorded_at_unix,
@@ -518,11 +522,11 @@ fn apply_engagement_projection(
         }
     }
     history_order.truncate(HISTORY_MAX);
-    legacy.history = history_order;
+    runtime.history = history_order;
 }
 
 fn apply_disliked_projection(
-    signals: &mut LegacySignals,
+    signals: &mut RuntimeSignals,
     ratings: &BTreeMap<PortableTrackKey, Register<(PortableTrack, Rating)>>,
 ) {
     for signal in signals.tracks.values_mut() {
@@ -532,7 +536,7 @@ fn apply_disliked_projection(
         let signal = signals
             .tracks
             .entry(key.clone())
-            .or_insert_with(|| LegacyTrackSignal {
+            .or_insert_with(|| RuntimeTrackSignal {
                 track: register.value.0.clone(),
                 play_count: 0,
                 completed_count: 0,
@@ -547,7 +551,7 @@ fn apply_disliked_projection(
 }
 
 fn apply_rating_affinity(
-    signals: &mut LegacySignals,
+    signals: &mut RuntimeSignals,
     ratings: &BTreeMap<PortableTrackKey, Register<(PortableTrack, Rating)>>,
 ) {
     for register in ratings.values() {
@@ -611,7 +615,7 @@ fn empty_playlist(
     PlaylistRegisters {
         slug: format!(
             "playlist-{}",
-            super::legacy::stable_hash(playlist_id.as_str())
+            super::runtime_stores::stable_hash(playlist_id.as_str())
         ),
         name: Register::new(envelope, name.to_owned()),
         deleted: Register::new(envelope, false),
@@ -621,7 +625,7 @@ fn empty_playlist(
 
 fn project_playlists(
     playlists: BTreeMap<PlaylistId, PlaylistRegisters>,
-) -> (Vec<LegacyPlaylist>, usize) {
+) -> (Vec<RuntimePlaylist>, usize) {
     let mut repaired = 0;
     let mut result = Vec::new();
     for (playlist_id, playlist) in playlists {
@@ -635,7 +639,7 @@ fn project_playlists(
             .collect::<BTreeMap<_, _>>();
         repaired += repair_cycles(&mut live);
         let ordered = order_entries(&live);
-        result.push(LegacyPlaylist {
+        result.push(RuntimePlaylist {
             playlist_id,
             slug: playlist.slug,
             name: playlist.name.value,
@@ -643,7 +647,7 @@ fn project_playlists(
                 .into_iter()
                 .take(PLAYLIST_ENTRIES_MAX)
                 .filter_map(|entry_id| {
-                    live.remove(&entry_id).map(|entry| LegacyPlaylistEntry {
+                    live.remove(&entry_id).map(|entry| RuntimePlaylistEntry {
                         entry_id,
                         track: entry.track.value,
                     })
@@ -795,33 +799,33 @@ fn apply_track_bindings(
     }
 }
 
-fn enforce_projection_caps(legacy: &mut LegacyProjection) {
-    legacy.favorites.truncate(FAVORITES_MAX);
-    legacy.history.truncate(HISTORY_MAX);
-    legacy.radio_favorites.truncate(RADIO_MAX);
-    legacy.radio_history.truncate(RADIO_MAX);
-    legacy
+fn enforce_projection_caps(runtime: &mut RuntimeProjection) {
+    runtime.favorites.truncate(FAVORITES_MAX);
+    runtime.history.truncate(HISTORY_MAX);
+    runtime.radio_favorites.truncate(RADIO_MAX);
+    runtime.radio_history.truncate(RADIO_MAX);
+    runtime
         .signals
         .artist_affinity
         .retain(|_, weight| *weight != 0.0);
-    legacy.playlists.truncate(PLAYLISTS_MAX);
-    for playlist in &mut legacy.playlists {
+    runtime.playlists.truncate(PLAYLISTS_MAX);
+    for playlist in &mut runtime.playlists {
         playlist.entries.truncate(PLAYLIST_ENTRIES_MAX);
     }
-    legacy.signals.play_log.sort_by(|left, right| {
+    runtime.signals.play_log.sort_by(|left, right| {
         left.played_at
             .cmp(&right.played_at)
             .then(left.event_id.cmp(&right.event_id))
     });
-    if legacy.signals.play_log.len() > ENGAGEMENT_EVENTS_MAX {
-        let remove = legacy.signals.play_log.len() - ENGAGEMENT_EVENTS_MAX;
-        legacy.signals.play_log.drain(..remove);
+    if runtime.signals.play_log.len() > ENGAGEMENT_EVENTS_MAX {
+        let remove = runtime.signals.play_log.len() - ENGAGEMENT_EVENTS_MAX;
+        runtime.signals.play_log.drain(..remove);
     }
-    if legacy.signals.tracks.len() > SIGNAL_TRACKS_MAX {
+    if runtime.signals.tracks.len() > SIGNAL_TRACKS_MAX {
         // Eviction order: never-disliked tracks first, oldest play first among them. A dislike is
         // a deliberate signal the station must keep honouring, so disliked entries outlive stale
         // neutral plays.
-        let mut eviction = legacy
+        let mut eviction = runtime
             .signals
             .tracks
             .iter()
@@ -835,30 +839,30 @@ fn enforce_projection_caps(legacy: &mut LegacyProjection) {
         });
         for (_, _, key) in eviction
             .into_iter()
-            .take(legacy.signals.tracks.len() - SIGNAL_TRACKS_MAX)
+            .take(runtime.signals.tracks.len() - SIGNAL_TRACKS_MAX)
         {
-            legacy.signals.tracks.remove(&key);
+            runtime.signals.tracks.remove(&key);
         }
     }
 }
 
-fn projection_fingerprint(projection: &LegacyProjection) -> Result<String, PersonalStateError> {
-    // Fingerprint the exact sanitized shape that can round-trip through the four legacy runtime
+fn projection_fingerprint(projection: &RuntimeProjection) -> Result<String, PersonalStateError> {
+    // Fingerprint the exact sanitized shape that can round-trip through the four runtime runtime
     // stores. The ledger intentionally retains more raw events and stable playlist IDs than those
     // projections, so hashing the richer in-memory form would report a false mismatch on restart.
     let (library, playlists, signals, station) = projection.clone().into_runtime();
-    let runtime = LegacyProjection::from_runtime(&library, &playlists, &signals, &station);
+    let runtime = RuntimeProjection::from_runtime(&library, &playlists, &signals, &station);
     Ok(sha256_hex(&serde_json::to_vec(&runtime)?))
 }
 
-fn empty_legacy() -> LegacyProjection {
-    LegacyProjection {
+fn empty_runtime() -> RuntimeProjection {
+    RuntimeProjection {
         favorites: Vec::new(),
         history: Vec::new(),
         radio_favorites: Vec::new(),
         radio_history: Vec::new(),
         playlists: Vec::new(),
-        signals: LegacySignals::default(),
-        station: LegacyStation::default(),
+        signals: RuntimeSignals::default(),
+        station: RuntimeStation::default(),
     }
 }

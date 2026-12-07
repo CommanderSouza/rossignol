@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use super::legacy::{
-    LegacyPlaylist, LegacyPlaylistEntry, LegacyProjection, rating_from_legacy, stable_hash,
+use super::runtime_stores::{
+    RuntimePlaylist, RuntimePlaylistEntry, RuntimeProjection, rating_from_runtime, stable_hash,
 };
 use super::{
     CausalStamp, Dot, EngagementKind, Operation, OperationEnvelope, PersonalStateError,
@@ -18,8 +18,8 @@ pub(crate) fn reconcile_runtime(
 ) -> Result<PersonalStateV2, PersonalStateError> {
     state.validate()?;
     let mut candidate = state.clone();
-    let base = project(state)?.legacy;
-    let current = LegacyProjection::from_runtime(library, playlists, signals, station);
+    let base = project(state)?.runtime;
+    let current = RuntimeProjection::from_runtime(library, playlists, signals, station);
     let mut appender = OperationAppender::new(&mut candidate);
 
     reconcile_ratings(&base, &current, &mut appender)?;
@@ -142,12 +142,12 @@ impl<'a> OperationAppender<'a> {
 }
 
 fn reconcile_ratings(
-    base: &LegacyProjection,
-    current: &LegacyProjection,
+    base: &RuntimeProjection,
+    current: &RuntimeProjection,
     appender: &mut OperationAppender<'_>,
 ) -> Result<(), PersonalStateError> {
-    let base_ratings = rating_from_legacy(&base.favorites, &base.signals);
-    let current_ratings = rating_from_legacy(&current.favorites, &current.signals);
+    let base_ratings = rating_from_runtime(&base.favorites, &base.signals);
+    let current_ratings = rating_from_runtime(&current.favorites, &current.signals);
     let keys = base_ratings
         .keys()
         .chain(current_ratings.keys())
@@ -189,7 +189,7 @@ fn reconcile_ratings(
     Ok(())
 }
 
-/// Preserve portable metadata that the legacy signal store cannot represent.
+/// Preserve portable metadata that the signal store cannot represent.
 ///
 /// A disliked track may no longer occur in favorites, history, or playlists. In that case the
 /// runtime-to-v2 adapter can recover its exact key from `Signals`, but only has empty fallback
@@ -217,8 +217,8 @@ fn enrich_portable_track(mut current: PortableTrack, existing: &PortableTrack) -
 }
 
 fn reconcile_radio(
-    base: &LegacyProjection,
-    current: &LegacyProjection,
+    base: &RuntimeProjection,
+    current: &RuntimeProjection,
     appender: &mut OperationAppender<'_>,
 ) -> Result<(), PersonalStateError> {
     let base = base
@@ -259,8 +259,8 @@ fn reconcile_radio(
 }
 
 fn reconcile_engagement(
-    base: &LegacyProjection,
-    current: &LegacyProjection,
+    base: &RuntimeProjection,
+    current: &RuntimeProjection,
     appender: &mut OperationAppender<'_>,
 ) -> Result<(), PersonalStateError> {
     let keys = base
@@ -274,7 +274,7 @@ fn reconcile_engagement(
     for key in keys {
         // Both keys project to the same runtime signal ID, with the local placeholder
         // winning if both exist. Do not emit its old play count as a fresh catalog play.
-        let before = super::legacy::legacy_local_placeholder_id(&key)
+        let before = super::runtime_stores::local_placeholder_id(&key)
             .and_then(|id| {
                 base.signals
                     .tracks
@@ -333,8 +333,8 @@ fn reconcile_engagement(
 }
 
 fn reconcile_playlists(
-    base: &[LegacyPlaylist],
-    current: &[LegacyPlaylist],
+    base: &[RuntimePlaylist],
+    current: &[RuntimePlaylist],
     appender: &mut OperationAppender<'_>,
 ) -> Result<(), PersonalStateError> {
     let base_by_slug = base
@@ -386,8 +386,8 @@ fn reconcile_playlists(
 
 fn reconcile_playlist_entries(
     playlist_id: &PlaylistId,
-    base: &[LegacyPlaylistEntry],
-    current: &[LegacyPlaylistEntry],
+    base: &[RuntimePlaylistEntry],
+    current: &[RuntimePlaylistEntry],
     appender: &mut OperationAppender<'_>,
 ) -> Result<(), PersonalStateError> {
     let mut used = HashSet::<PlaylistEntryId>::new();
@@ -470,8 +470,8 @@ fn reconcile_playlist_entries(
 }
 
 fn reconcile_station(
-    base: &LegacyProjection,
-    current: &LegacyProjection,
+    base: &RuntimeProjection,
+    current: &RuntimeProjection,
     appender: &mut OperationAppender<'_>,
 ) -> Result<(), PersonalStateError> {
     if base.station.query != current.station.query

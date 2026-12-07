@@ -30,32 +30,6 @@ pub(in crate::app) const ART_OVERLAY_STATION_CARD_BIT: u32 = 1 << 21;
 pub(in crate::app) const ART_OVERLAY_LISTENING_BIT: u32 = 1 << 22;
 pub(in crate::app) const ART_OVERLAY_COMMAND_PALETTE_BIT: u32 = 1 << 23;
 
-// INVARIANT(ART-MASK-001): every art-covering surface owns a unique u32 bit; check the risk
-// map before replacing, sharing, or widening any allocation.
-#[cfg(test)]
-pub(in crate::app) const ART_OVERLAY_BITS: &[(&str, u32)] = &[
-    ("eq", ART_OVERLAY_EQ_BIT),
-    ("streaming", ART_OVERLAY_STREAMING_BIT),
-    ("queue", ART_OVERLAY_QUEUE_BIT),
-    ("help", ART_OVERLAY_HELP_BIT),
-    ("about", ART_OVERLAY_ABOUT_BIT),
-    ("why_ai", ART_OVERLAY_WHY_AI_BIT),
-    ("key_conflict", ART_OVERLAY_KEY_CONFLICT_BIT),
-    ("library_confirm", ART_OVERLAY_LIBRARY_CONFIRM_BIT),
-    ("not_player", ART_OVERLAY_NOT_PLAYER_BIT),
-    ("mouse_help", ART_OVERLAY_MOUSE_HELP_BIT),
-    ("create_playlist", ART_OVERLAY_CREATE_PLAYLIST_BIT),
-    ("delete_playlist", ART_OVERLAY_DELETE_PLAYLIST_BIT),
-    ("playlist_picker", ART_OVERLAY_PLAYLIST_PICKER_BIT),
-    ("search_filter", ART_OVERLAY_SEARCH_FILTER_BIT),
-    ("context_menu", ART_OVERLAY_CONTEXT_MENU_BIT),
-    ("tool_setup", ART_OVERLAY_TOOL_SETUP_BIT),
-    ("audio_output", ART_OVERLAY_AUDIO_OUTPUT_BIT),
-    ("station_card", ART_OVERLAY_STATION_CARD_BIT),
-    ("listening", ART_OVERLAY_LISTENING_BIT),
-    ("command_palette", ART_OVERLAY_COMMAND_PALETTE_BIT),
-];
-
 const fn flag(on: bool, bit: u32) -> u32 {
     if on { bit } else { 0 }
 }

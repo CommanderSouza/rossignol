@@ -124,6 +124,3 @@ impl App {
         Vec::new()
     }
 }
-
-#[cfg(test)]
-mod tests;

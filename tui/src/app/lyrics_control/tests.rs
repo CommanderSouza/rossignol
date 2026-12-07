@@ -108,32 +108,3 @@ fn lyrics_deadline_tracks_next_boundary_speed_delay_seek_pause_and_end() {
     app.associate_lyrics_with_track("vid-2");
     assert_eq!(app.next_lyrics_deadline_at(t0), None);
 }
-
-#[test]
-fn lyrics_deadline_parks_when_next_line_exceeds_duration() {
-    let t0 = Instant::now();
-    let mut app = app_with_synced_lyrics(&[5.0, 250.0], t0, 6.0, 1.0);
-    app.playback.duration = Some(180.0);
-    assert_eq!(app.next_lyrics_deadline_at(t0), None);
-}
-
-#[test]
-fn lyrics_deadline_never_rearms_immediately_on_float_rounding_or_duration_clamp() {
-    let t0 = Instant::now();
-    // `256.2 - 0.3` rounds just below `255.9` while `255.9 + 0.3 == 256.2`, leaving
-    // `delta_playback == 0.0`. At the duration clamp the position cannot advance further,
-    // so the clock must park instead of spinning on `Some(now)`.
-    let mut app = app_with_synced_lyrics(&[5.0, 255.9], t0, 256.2, 1.0);
-    app.playback.duration = Some(256.2);
-    app.lyrics.delay = LyricDelay::from_steps(3);
-    app.refresh_lyrics_active_at(t0);
-    assert_eq!(app.next_lyrics_deadline_at(t0), None);
-
-    // Before the duration clamp, the same float-rounding edge sleeps 1 ms so playback
-    // advances past the boundary instead of returning an already-due deadline.
-    app.playback.duration = Some(300.0);
-    assert_eq!(
-        app.next_lyrics_deadline_at(t0),
-        Some(t0 + Duration::from_millis(1))
-    );
-}

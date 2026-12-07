@@ -41,8 +41,8 @@ Rossignol plays audio only, including tracks from YouTube Music.
 ## Arch package
 
 ```sh
-tar -czf packaging/arch/rossignol-0.9.4.tar.gz \
-  --transform='s,^,rossignol-0.9.4/,' --exclude=tui/target \
+tar -czf packaging/arch/rossignol-0.9.5.tar.gz \
+  --transform='s,^,rossignol-0.9.5/,' --exclude=tui/target \
   tui assets/local.rossignol.Player.desktop.in assets/local.rossignol.Player.svg LICENSE README.md
 PKGDEST="$PWD/dist" makepkg -D packaging/arch -Cf
 ```

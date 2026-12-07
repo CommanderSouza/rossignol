@@ -30,13 +30,8 @@ name = "rossignol"
 path = "src/main.rs"
 
 [dependencies]
-age = { version = "0.12.1", default-features = false }
 anyhow = "1.0.103"
-# URL-safe base64 for personal-state identifiers. Pure Rust, tiny.
-base64 = "0.22"
 crossterm = "0.29"
-# Validates the device public keys stored in the personal-state ledger.
-ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std", "zeroize"] }
 directories = "6.0.0"
 # Tiny, dependency-free RNG for queue shuffling (no `rand` pull-in).
 fastrand = "2"

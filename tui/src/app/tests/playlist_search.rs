@@ -1,15 +1,31 @@
 use super::*;
 
-/// A search-results screen with one playlist row selected.
-
 #[test]
 fn playlist_tracks_play_replaces_the_queue() {
     let mut app = app_playing(2, 0);
+    app.mode = Mode::Search;
+    app.search.source = SearchSource::YoutubeMusic;
+    app.search.kind = SearchKind::Playlists;
+    app.search.focus = SearchFocus::Results;
+    app.search.results = vec![Song::remote("ytpl:PLrainy", "Rainy Mix", "Curator", "")];
+    let activated = app.update(Msg::Key(key(KeyCode::Enter)));
+    let [
+        Cmd::Search(SearchCmd::PlaylistTracks {
+            playlist_id,
+            title,
+            intent,
+        }),
+    ] = activated.as_slice()
+    else {
+        panic!("activating a playlist result must fetch its tracks");
+    };
+    assert_eq!(playlist_id, "PLrainy");
+    assert_eq!(*intent, crate::api::PlaylistIntent::Play);
     let before = serde_json::to_value(app.queue.snapshot()).unwrap();
     let before_rev = app.queue.rev();
     let rejected = app.update(Msg::Search(SearchMsg::PlaylistTracks {
-        title: "Rainy Mix".to_owned(),
-        intent: crate::api::PlaylistIntent::Play,
+        title: title.clone(),
+        intent: *intent,
         songs: songs(3),
     }));
     assert_eq!(serde_json::to_value(app.queue.snapshot()).unwrap(), before);
@@ -28,8 +44,8 @@ fn playlist_tracks_play_replaces_the_queue() {
     assert!(!app.status.text.contains("Rainy Mix"));
 
     let mut cmds = app.update(Msg::Search(SearchMsg::PlaylistTracks {
-        title: "Rainy Mix".to_owned(),
-        intent: crate::api::PlaylistIntent::Play,
+        title: title.clone(),
+        intent: *intent,
         songs: songs(3),
     }));
     admit_player_transition(&mut app, &mut cmds);

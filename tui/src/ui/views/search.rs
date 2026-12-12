@@ -11,8 +11,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use crate::app::{App, MouseTarget, ScrollSurface, SearchFocus, SearchKind};
+use crate::app::{App, MouseTarget, ScrollSurface, SearchFocus};
 use crate::library::FavoriteLookup;
+use crate::search_source::SearchSource;
 use crate::theme::{self, ThemeRole as R};
 use crate::ui::buttons;
 
@@ -79,19 +80,38 @@ fn render_input(frame: &mut Frame, app: &App, area: Rect) {
     // A source chip on the left, the input box in the middle, and themed Search + Filter
     // buttons on the right. Enter and the button submit; the chip changes the provider;
     // the filter button opens the results-filter popup.
+    let current_source = app
+        .search_config_for_mode()
+        .normalized_source(app.search.source);
+    let category_width = if current_source == SearchSource::YoutubeMusic {
+        SEARCH_KIND_W
+    } else {
+        0
+    };
     let cols = Layout::horizontal([
         Constraint::Length(SEARCH_SOURCE_W),
+        Constraint::Length(category_width),
         Constraint::Min(0),
         Constraint::Length(SEARCH_BTN_W),
         Constraint::Length(SEARCH_FILTER_BTN_W),
     ])
     .split(area);
     let source_area = cols[0];
-    let input_area = cols[1];
-    let button_area = cols[2];
-    let filter_area = cols[3];
+    let input_area = cols[2];
+    let button_area = cols[3];
+    let filter_area = cols[4];
 
-    render_source_chip(frame, app, source_area);
+    render_source_chip(frame, app, source_area, current_source);
+    if category_width > 0 {
+        render_search_bar_button(
+            frame,
+            app,
+            cols[1],
+            &format!("{} ›", app.search.kind.label()),
+            theme::style(R::Accent).add_modifier(Modifier::BOLD),
+            MouseTarget::SearchKindCycle,
+        );
+    }
 
     let focused = app.search.focus == SearchFocus::Input;
     let border = if focused {
@@ -99,21 +119,10 @@ fn render_input(frame: &mut Frame, app: &App, area: Rect) {
     } else {
         R::BorderMuted
     };
-    // Make it obvious when we're not signed in (anonymous = search + public play only).
-    let current_source = app
-        .search_config_for_mode()
-        .normalized_source(app.search.source);
-    // Playlist/artist kinds fix the provider (YouTube), so their tag replaces the
-    // source code in the title.
-    let tail = match app.search.kind {
-        SearchKind::Playlists => "playlists (^P)".to_owned(),
-        SearchKind::Artists => "artists (^P)".to_owned(),
-        SearchKind::Songs => current_source.code().to_owned(),
-    };
-    let title = if app.authenticated {
-        format!(" Search · {tail} ")
+    let title = if current_source == SearchSource::YoutubeMusic && !app.authenticated {
+        " Search · anonymous "
     } else {
-        format!(" Search · anonymous · {tail} ")
+        " Search "
     };
     // The title is text, not border: in the border's muted color it fell to about 1.8:1.
     let block = Block::default()
@@ -154,8 +163,11 @@ fn render_input(frame: &mut Frame, app: &App, area: Rect) {
     render_filter_button(frame, app, filter_area);
 }
 
-/// Width of the left source chip cluster (border + `ALL▾`).
+/// Width of the source chip (border + `YTM▾`).
 const SEARCH_SOURCE_W: u16 = 6;
+
+/// Width of the category chip (border + `Playlists ›`).
+const SEARCH_KIND_W: u16 = 13;
 
 /// Width of the Search button cluster (border + " Search ").
 const SEARCH_BTN_W: u16 = 10;
@@ -164,22 +176,15 @@ const SEARCH_BTN_W: u16 = 10;
 const SEARCH_FILTER_BTN_W: u16 = 10;
 
 /// The source chip to the left of the input box. Clicking it opens the provider dropdown.
-fn render_source_chip(frame: &mut Frame, app: &App, area: Rect) {
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(theme::style(R::BorderMuted))
-        .style(theme::style(R::TextPrimary));
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
-    let current_source = app
-        .search_config_for_mode()
-        .normalized_source(app.search.source);
-    let label = format!("{}▾", current_source.code());
-    let chip = Line::from(label)
-        .style(theme::style(R::Accent).add_modifier(Modifier::BOLD))
-        .alignment(Alignment::Center);
-    frame.render_widget(Paragraph::new(chip), inner);
-    app.register_mouse_button(area, MouseTarget::SearchSourceMenu);
+fn render_source_chip(frame: &mut Frame, app: &App, area: Rect, source: SearchSource) {
+    render_search_bar_button(
+        frame,
+        app,
+        area,
+        &format!("{}▾", source.code()),
+        theme::style(R::Accent).add_modifier(Modifier::BOLD),
+        MouseTarget::SearchSourceMenu,
+    );
 }
 
 /// A themed, bordered button in the search bar's right cluster: a centered label whose whole
@@ -252,8 +257,12 @@ struct ResultCells<'a> {
 }
 
 fn padded_source_tag(song: &crate::api::Song) -> std::borrow::Cow<'static, str> {
-    if song.youtube_playlist_id().is_some() {
-        return std::borrow::Cow::Borrowed("[PL]  ");
+    if let Some(id) = song.youtube_playlist_id() {
+        return std::borrow::Cow::Borrowed(if id.starts_with("MPRE") {
+            "[ALB] "
+        } else {
+            "[PL]  "
+        });
     }
     if song.youtube_artist_id().is_some() {
         return std::borrow::Cow::Borrowed("[ART] ");

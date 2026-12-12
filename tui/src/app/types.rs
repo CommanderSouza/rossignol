@@ -687,16 +687,6 @@ impl ArtistPageState {
     }
 }
 
-/// What the search box looks for: tracks (default), public YouTube playlists, or
-/// YouTube Music artists. Session-scoped; cycled with [`Action::ToggleSearchKind`].
-#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
-pub enum SearchKind {
-    #[default]
-    Songs,
-    Playlists,
-    Artists,
-}
-
 /// The semantic kind of the transient `status` line, controlling its color in the player
 /// view. Defaults to `Error` (red) so the existing `self.status.text = …` sites keep their styling;
 /// only positive confirmations opt into `Info` (green).

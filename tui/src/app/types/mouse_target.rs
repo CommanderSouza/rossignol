@@ -70,6 +70,7 @@ pub enum MouseTarget {
     ArtistAlbumRow(usize),
     /// Open/close the search-source dropdown.
     SearchSourceMenu,
+    SearchKindCycle,
     /// Pick a source from the search-source dropdown.
     SearchSourceSelect(SearchSource),
     /// A Library tab header.

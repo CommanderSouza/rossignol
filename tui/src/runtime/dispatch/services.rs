@@ -9,41 +9,19 @@ impl RuntimeHandles {
                 request_id,
                 query,
                 source,
+                kind,
                 config,
             } => {
-                if let Err(error) = self.api_handle.search(request_id, query, source, config) {
+                if let Err(error) = self
+                    .api_handle
+                    .search(request_id, query, source, kind, config)
+                {
                     tracing::warn!(%error, "api command enqueue failed");
                     self.reduce_owner_msg(
                         app,
                         Msg::Search(SearchMsg::Error {
                             request_id,
                             source,
-                            error: error.to_string(),
-                        }),
-                    );
-                }
-            }
-            SearchCmd::Playlists { request_id, query } => {
-                if let Err(error) = self.api_handle.search_playlists(request_id, query) {
-                    tracing::warn!(%error, "api command enqueue failed");
-                    self.reduce_owner_msg(
-                        app,
-                        Msg::Search(SearchMsg::Error {
-                            request_id,
-                            source: crate::search_source::SearchSource::Youtube,
-                            error: error.to_string(),
-                        }),
-                    );
-                }
-            }
-            SearchCmd::Artists { request_id, query } => {
-                if let Err(error) = self.api_handle.search_artists(request_id, query) {
-                    tracing::warn!(%error, "api command enqueue failed");
-                    self.reduce_owner_msg(
-                        app,
-                        Msg::Search(SearchMsg::Error {
-                            request_id,
-                            source: crate::search_source::SearchSource::Youtube,
                             error: error.to_string(),
                         }),
                     );

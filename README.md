@@ -13,7 +13,7 @@ cargo build --locked --release --manifest-path tui/Cargo.toml --bin rossignol
 ./tui/target/release/rossignol
 ```
 
-- **Search:** Use the source dropdown (`YT` or `RAD`) to switch between YouTube Music and the Radio Browser directory. Station likes and history are under **Collection**.
+- **Search:** Choose `YT` for regular YouTube, `YTM` for the YouTube Music catalog, or `RAD` for Radio Browser. In `YTM`, click the category chip or press `Ctrl+P` to cycle **Songs**, **Artists**, **Albums**, and **Playlists**. Songs returns catalog tracks without music-video results; search by track, artist, or album name. Press `Enter` on an album or playlist to replace the queue and start from the first track, or on an artist to browse their releases. Station likes and history are under **Collection**.
 - **Local Library:** Opens on Tracks and refreshes its index automatically. Browse albums, artists, genres, folders and smart lists, or use Filters for collection-wide search. Press `F8` for scan errors. The defaults are `~/Music` for the library, `~/Music/_downloads/` for downloads, and `~/.config/rossignol/cookies.txt` for cookies (under `$XDG_CONFIG_HOME` if set). Explicit paths in Settings take precedence. `rossignol -- track.flac music-folder` opens audio files or recursively finds tracks in a folder in a separate player.
 - **Opening files:** `rossignol -- track.flac folder/` plays the files or folders. If Rossignol is already running, they play there instead and the new launch exits. `--new-instance` starts a separate, read-only player.
 - **Lyrics:** Open the tab after Now Playing or press `Shift+L` on the player. Rossignol checks for a sibling `.lrc` file first, then looks for synced lyrics on LRCLIB.
@@ -21,6 +21,8 @@ cargo build --locked --release --manifest-path tui/Cargo.toml --bin rossignol
 | Key | Action |
 | --- | --- |
 | `s` | Open search |
+| `Tab` | Open the search source menu |
+| `Ctrl+P` | Cycle YouTube Music search categories |
 | `/` | Filter a list |
 | `↑` / `↓`, `Enter` | Select and activate |
 | `Space` | Play / pause on the player screen |

@@ -48,10 +48,10 @@ fn tab_opens_search_source_menu_and_cycles_source() {
 
     let cmds = app.update(Msg::Key(key(KeyCode::Down)));
     assert!(app.dropdowns.search_source_open);
-    assert_eq!(app.search.source, SearchSource::RadioBrowser);
+    assert_eq!(app.search.source, SearchSource::YoutubeMusic);
     assert!(matches!(
         cmds.as_slice(),
-        [Cmd::Persist(PersistCmd::Config(cfg))] if cfg.search.source == SearchSource::RadioBrowser
+        [Cmd::Persist(PersistCmd::Config(cfg))] if cfg.search.source == SearchSource::YoutubeMusic
     ));
 
     let cmds = app.update(Msg::Key(key(KeyCode::Enter)));

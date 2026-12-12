@@ -11,29 +11,6 @@ use crate::util::sanitize;
 /// Rows for the artist screen's public yt-dlp top-songs fallback.
 const ARTIST_FALLBACK_SONGS: usize = 15;
 
-pub(super) async fn search_artists(api: &YtMusicApi, query: &str) -> Result<Vec<Song>> {
-    if let YtMusicApi::Browser(client) = api
-        && !auth_search_degraded()
-    {
-        match client.search_artists(query).await {
-            Ok(results) if !results.is_empty() => {
-                return Ok(results.into_iter().map(artist_row).collect());
-            }
-            Ok(_) => {}
-            Err(e) => {
-                let error = sanitize::sanitize_error_text(format!("{e:#}"));
-                tracing::warn!(error = %error, "innertube artist search failed; trying anonymous");
-            }
-        }
-    }
-    let client = catalog::anonymous_ytmusic_client().await?;
-    let results = client
-        .search_artists(query)
-        .await
-        .context("anonymous YouTube Music artist search failed")?;
-    Ok(results.into_iter().map(artist_row).collect())
-}
-
 pub(super) async fn artist_page(api: &YtMusicApi, channel_id: &str) -> Result<ArtistPage> {
     let mut page = 'fetched: {
         if let YtMusicApi::Browser(client) = api
@@ -92,7 +69,7 @@ pub(super) async fn album_tracks(api: &YtMusicApi, album_id: &str) -> Result<Vec
     Ok(album_track_rows(album))
 }
 
-fn artist_row(result: ytmapi_rs::parse::SearchResultArtist) -> Song {
+pub(super) fn artist_row(result: ytmapi_rs::parse::SearchResultArtist) -> Song {
     artist_row_parts(
         result.artist,
         result.subscribers,
@@ -153,12 +130,8 @@ fn artist_page_rows(channel_id: &str, artist: ytmapi_rs::parse::GetArtist) -> Ar
         .chain(artist.top_releases.singles.iter())
         .flat_map(|section| section.results.iter())
         .map(|album| {
-            Song::remote(
-                format!(
-                    "{}{}",
-                    crate::api::PLAYLIST_ID_PREFIX,
-                    album.album_id.get_raw()
-                ),
+            catalog::album_row(
+                album.album_id.get_raw(),
                 album.title.clone(),
                 name.clone(),
                 album.year.clone(),

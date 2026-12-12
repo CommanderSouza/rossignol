@@ -402,6 +402,10 @@ fn mouse_help_groups(app: &App) -> Vec<(String, Vec<(String, String)>)> {
                     "Source chip",
                     "Open the search-source menu; click a menu row to choose it.",
                 ),
+                mouse_row(
+                    "YTM category chip",
+                    "Cycle Songs, Artists, Albums, and Playlists.",
+                ),
                 mouse_row("Search button", "Submit the current query."),
                 mouse_row(
                     "Filter button",

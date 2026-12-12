@@ -32,33 +32,44 @@ fn artist_page() -> crate::api::ArtistPage {
 }
 
 #[test]
-fn ctrl_p_cycles_songs_playlists_artists_and_routes_submit() {
+fn ytm_category_changes_route_queries_and_drop_stale_results() {
     let mut app = App::new(100);
     app.update(Msg::Key(key(KeyCode::Char('s')))); // Search screen, input focus
     app.update(Msg::Key(ctrl(KeyCode::Char('p'))));
-    assert_eq!(app.search.kind, SearchKind::Playlists);
-    app.update(Msg::Key(ctrl(KeyCode::Char('p'))));
-    assert_eq!(app.search.kind, SearchKind::Artists);
+    assert_eq!(app.search.kind, SearchKind::Songs);
 
+    app.select_search_source(SearchSource::YoutubeMusic);
     for c in "iu".chars() {
         app.update(Msg::Key(key(KeyCode::Char(c))));
     }
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert!(
-        cmds.iter()
-            .any(|c| matches!(c, Cmd::Search(SearchCmd::Artists { query, .. }) if query == "iu")),
-        "artist kind must route to the artist search command"
-    );
-    assert!(app.search.searching);
-
-    // A third toggle completes the cycle back to ordinary source-routed search.
-    app.update(Msg::Key(ctrl(KeyCode::Char('p'))));
-    assert_eq!(app.search.kind, SearchKind::Songs);
-    let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
-    assert!(
-        cmds.iter()
-            .any(|c| matches!(c, Cmd::Search(SearchCmd::Query { .. })))
-    );
+    for expected in [
+        SearchKind::Artists,
+        SearchKind::Albums,
+        SearchKind::Playlists,
+        SearchKind::Songs,
+    ] {
+        let stale_request = app.search.request_id;
+        app.update(Msg::Key(ctrl(KeyCode::Char('p'))));
+        let cmds = app.update(Msg::Key(key(KeyCode::Enter)));
+        assert!(matches!(
+            cmds.as_slice(),
+            [Cmd::Search(SearchCmd::Query {
+                query,
+                source: SearchSource::YoutubeMusic,
+                kind,
+                ..
+            })] if query == "iu" && *kind == expected
+        ));
+        app.update(Msg::Search(SearchMsg::Results {
+            request_id: stale_request,
+            query: "iu".to_owned(),
+            source: SearchSource::YoutubeMusic,
+            songs: songs(1),
+            timed_out: false,
+        }));
+        assert!(app.search.searching);
+        assert!(app.search.results.is_empty());
+    }
 }
 
 #[test]

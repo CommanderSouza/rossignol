@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc::{self, Receiver};
 
-use crate::search_source::{SearchConfig, SearchSource};
+use crate::search_source::{SearchConfig, SearchKind, SearchSource};
 use crate::streaming::{CandidateSource, StreamingMode};
 use crate::util::sanitize;
 
@@ -69,9 +69,10 @@ async fn interactive_search_event(
     request_id: u64,
     query: String,
     source: SearchSource,
+    kind: SearchKind,
     config: SearchConfig,
 ) -> ApiEvent {
-    match api.search_songs_reported(&query, source, &config).await {
+    match api.search_reported(&query, source, kind, &config).await {
         Ok((songs, timed_out)) => {
             let query_log = crate::util::query::query_log_preview(&query);
             tracing::info!(
@@ -81,6 +82,7 @@ async fn interactive_search_event(
                 query_preview = %query_log.preview,
                 query_truncated = query_log.truncated,
                 source = %source.code(),
+                ?kind,
                 timed_out,
                 "search results"
             );
@@ -117,15 +119,16 @@ async fn run_interactive_actor<F>(
                 request_id,
                 query,
                 source,
+                kind,
                 config,
             } => {
-                emit(interactive_search_event(&api, request_id, query, source, config).await);
+                emit(interactive_search_event(&api, request_id, query, source, kind, config).await);
             }
             ApiCmd::ResolveTrack { seq, query, config } => {
                 // The same innertube→yt-dlp search as the Search screen, but the answer
                 // stays out of screen state — the caller matches it back up by `seq`.
                 let result = api
-                    .search_songs(&query, SearchSource::Youtube, &config)
+                    .resolve_track(&query, &config)
                     .await
                     .map_err(|e| sanitize::sanitize_error_text(format!("{e:#}")));
                 match &result {
@@ -143,72 +146,6 @@ async fn run_interactive_actor<F>(
                     Err(error) => tracing::warn!(error = %error, "track resolve failed"),
                 }
                 emit(ApiEvent::TrackResolved { seq, result });
-            }
-            ApiCmd::SearchPlaylists { request_id, query } => {
-                let event = match api.search_playlists(&query).await {
-                    Ok(songs) => {
-                        let query_log = crate::util::query::query_log_preview(&query);
-                        tracing::info!(
-                            count = songs.len(),
-                            query_bytes = query_log.bytes,
-                            query_chars = query_log.chars,
-                            query_preview = %query_log.preview,
-                            query_truncated = query_log.truncated,
-                            "playlist search results"
-                        );
-                        ApiEvent::SearchResults {
-                            request_id,
-                            query,
-                            source: SearchSource::Youtube,
-                            songs,
-                            // Playlist search is a single provider; no multi-source deadline.
-                            timed_out: false,
-                        }
-                    }
-                    Err(e) => {
-                        let error = sanitize::sanitize_error_text(format!("{e:#}"));
-                        tracing::warn!(error = %error, "playlist search failed");
-                        ApiEvent::SearchError {
-                            request_id,
-                            source: SearchSource::Youtube,
-                            error,
-                        }
-                    }
-                };
-                emit(event);
-            }
-            ApiCmd::SearchArtists { request_id, query } => {
-                let event = match api.search_artists(&query).await {
-                    Ok(songs) => {
-                        let query_log = crate::util::query::query_log_preview(&query);
-                        tracing::info!(
-                            count = songs.len(),
-                            query_bytes = query_log.bytes,
-                            query_chars = query_log.chars,
-                            query_preview = %query_log.preview,
-                            query_truncated = query_log.truncated,
-                            "artist search results"
-                        );
-                        ApiEvent::SearchResults {
-                            request_id,
-                            query,
-                            source: SearchSource::Youtube,
-                            songs,
-                            // Artist search is a single provider; no multi-source deadline.
-                            timed_out: false,
-                        }
-                    }
-                    Err(e) => {
-                        let error = sanitize::sanitize_error_text(format!("{e:#}"));
-                        tracing::warn!(error = %error, "artist search failed");
-                        ApiEvent::SearchError {
-                            request_id,
-                            source: SearchSource::Youtube,
-                            error,
-                        }
-                    }
-                };
-                emit(event);
             }
             ApiCmd::PlaylistTracks { .. }
             | ApiCmd::ArtistPage { .. }
@@ -443,10 +380,7 @@ where
                     songs,
                 });
             }
-            ApiCmd::Search { .. }
-            | ApiCmd::ResolveTrack { .. }
-            | ApiCmd::SearchPlaylists { .. }
-            | ApiCmd::SearchArtists { .. } => {
+            ApiCmd::Search { .. } | ApiCmd::ResolveTrack { .. } => {
                 tracing::warn!(
                     kind = ?cmd.kind(),
                     "interactive API command arrived on bulk lane"

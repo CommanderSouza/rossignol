@@ -633,21 +633,6 @@ impl App {
         self.search.request_id = self.search.request_id.wrapping_add(1);
         let request_id = self.search.request_id;
         self.status.text.clear();
-        // Playlist/artist kinds are YouTube-only (no other provider has those catalogs),
-        // so they bypass the source selection entirely.
-        if self.search.kind == SearchKind::Playlists && self.search.source == SearchSource::Youtube
-        {
-            return vec![Cmd::Search(SearchCmd::Playlists {
-                request_id,
-                query: q,
-            })];
-        }
-        if self.search.kind == SearchKind::Artists && self.search.source == SearchSource::Youtube {
-            return vec![Cmd::Search(SearchCmd::Artists {
-                request_id,
-                query: q,
-            })];
-        }
         let config = self.search_config_for_mode();
         let source = config.normalized_source(self.search.source);
         self.search.source = source;
@@ -655,6 +640,7 @@ impl App {
             request_id,
             query: q,
             source,
+            kind: self.search.kind,
             config,
         })]
     }
@@ -672,23 +658,17 @@ impl App {
         self.dirty = true;
     }
 
-    /// `Ctrl+P`: cycle the search box between tracks, public YouTube playlists, and
-    /// YouTube Music artists.
+    /// Cycle the YouTube Music category, keeping the query ready to submit.
     pub(in crate::app) fn toggle_search_kind(&mut self) -> Vec<Cmd> {
-        if self.search.source != SearchSource::Youtube {
+        if self.search.source != SearchSource::YoutubeMusic {
             return Vec::new();
         }
-        self.search.kind = match self.search.kind {
-            SearchKind::Songs => SearchKind::Playlists,
-            SearchKind::Playlists => SearchKind::Artists,
-            SearchKind::Artists => SearchKind::Songs,
-        };
+        self.search.kind = self.search.kind.next();
+        self.reset_search_results();
+        self.search.focus = SearchFocus::Input;
+        self.dropdowns.search_source_open = false;
         self.status.kind = StatusKind::Info;
-        self.status.text = match self.search.kind {
-            SearchKind::Songs => "Search: songs".to_owned(),
-            SearchKind::Playlists => "Search: YouTube playlists".to_owned(),
-            SearchKind::Artists => "Search: YouTube artists".to_owned(),
-        };
+        self.status.text = format!("YouTube Music: {}", self.search.kind.label());
         self.dirty = true;
         Vec::new()
     }
@@ -704,7 +684,11 @@ impl App {
             return Vec::new();
         };
         self.status.kind = StatusKind::Info;
-        self.status.text = "Fetching playlist…".to_owned();
+        self.status.text = if id.starts_with("MPRE") {
+            "Fetching album…".to_owned()
+        } else {
+            "Fetching playlist…".to_owned()
+        };
         self.dirty = true;
         vec![Cmd::Search(SearchCmd::PlaylistTracks {
             playlist_id: id.to_owned(),
@@ -819,16 +803,21 @@ impl App {
         if self.search.source != source {
             self.search.source = source;
             self.search.kind = SearchKind::Songs;
-            self.search.request_id = self.search.request_id.wrapping_add(1);
-            self.search.searching = false;
-            self.search.failed = false;
-            self.search.results.clear();
-            self.search.selected = 0;
-            self.collapse_search_selection();
-            self.bridges.search_scroll.reset();
+            self.reset_search_results();
         }
         self.search.focus = SearchFocus::Input;
         self.dirty = true;
+    }
+
+    fn reset_search_results(&mut self) {
+        self.search.request_id = self.search.request_id.wrapping_add(1);
+        self.search.searching = false;
+        self.search.failed = false;
+        self.search.results.clear();
+        self.search.selected = 0;
+        self.collapse_search_selection();
+        self.search_filter.close();
+        self.bridges.search_scroll.reset();
     }
 
     pub(in crate::app) fn toggle_search_source_menu(&mut self) -> Vec<Cmd> {

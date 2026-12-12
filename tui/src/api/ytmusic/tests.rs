@@ -46,12 +46,6 @@ case "$args" in
         ;;
     esac
     ;;
-  *"youtube.com/results"*)
-    printf '%s\n' '{"entries":[
-  {"id":"PLfakeList","url":"https://www.youtube.com/playlist?list=PLfakeList","title":"Fake Playlist","uploader":"Curator","playlist_count":3},
-  {"id":"aaa111bbb22","url":"https://www.youtube.com/watch?v=aaa111bbb22","title":"Plain Video"}
-]}'
-    ;;
   *)
     printf '%s\n' '{"entries":[
   {"id":"aaa111bbb22","title":"Search Song","uploader":"Search Artist","duration":123},
@@ -218,9 +212,10 @@ async fn anonymous_ytdlp_search_uses_selected_binary_and_filters_results() {
     let _guard = with_fake_ytdlp().await;
 
     let (songs, timed_out) = YtMusicApi::Anonymous
-        .search_songs_reported(
+        .search_reported(
             "Search Song",
             SearchSource::Youtube,
+            SearchKind::Songs,
             &SearchConfig::default(),
         )
         .await
@@ -250,9 +245,10 @@ async fn pasted_youtube_urls_use_ytdlp_metadata_without_text_search() {
     let _guard = with_fake_ytdlp().await;
 
     let (songs, timed_out) = YtMusicApi::Anonymous
-        .search_songs_reported(
+        .search_reported(
             "https://youtu.be/aaa111bbb22",
             SearchSource::All,
+            SearchKind::Songs,
             &SearchConfig::default(),
         )
         .await
@@ -270,19 +266,11 @@ async fn pasted_youtube_urls_use_ytdlp_metadata_without_text_search() {
 async fn playlist_ytdlp_boundaries_return_rows_and_tracks() {
     let _guard = with_fake_ytdlp().await;
 
-    let rows = YtMusicApi::Anonymous
-        .search_playlists("lofi focus")
-        .await
-        .expect("playlist search");
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].video_id, "ytpl:PLfakeList");
-    assert_eq!(rows[0].title, "Fake Playlist");
-    assert_eq!(rows[0].duration, "3 tracks");
-
     let (direct, timed_out) = YtMusicApi::Anonymous
-        .search_songs_reported(
+        .search_reported(
             "https://www.youtube.com/playlist?list=PLfakeList",
-            SearchSource::Youtube,
+            SearchSource::YoutubeMusic,
+            SearchKind::Playlists,
             &SearchConfig::default(),
         )
         .await
@@ -324,37 +312,6 @@ async fn related_tracks_dedupes_excluded_ids_from_ytdlp_results() {
     assert_eq!(songs.len(), 1);
     assert_eq!(songs[0].video_id, "bbb222ccc33");
     assert_eq!(songs[0].title, "Second Song");
-}
-
-#[test]
-fn playlist_search_entries_keep_playlists_and_drop_videos() {
-    let json = serde_json::json!({
-        "entries": [
-            {
-                "id": "PLabcdefgh1234567890abcdefgh12345",
-                "url": "https://www.youtube.com/playlist?list=PLabcdefgh1234567890abcdefgh12345",
-                "title": "Chill Mix",
-                "uploader": "Some Curator",
-                "playlist_count": 42
-            },
-            // An interleaved plain video (11-char id, no list=): dropped.
-            { "id": "abc12345678", "url": "https://www.youtube.com/watch?v=abc12345678", "title": "A video" },
-            // Untitled playlist entry: dropped.
-            { "id": "PLzz", "url": "https://www.youtube.com/playlist?list=PLzz", "title": "" }
-        ]
-    });
-    let rows = parse_ytdlp_playlist_search(&json);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].video_id, "ytpl:PLabcdefgh1234567890abcdefgh12345");
-    assert_eq!(rows[0].title, "Chill Mix");
-    assert_eq!(rows[0].artist, "Some Curator");
-    assert_eq!(rows[0].duration, "42 tracks");
-    assert_eq!(
-        rows[0].youtube_playlist_id(),
-        Some("PLabcdefgh1234567890abcdefgh12345")
-    );
-    // A playlist row must never read as a playable YouTube video.
-    assert_eq!(rows[0].youtube_id(), None);
 }
 
 #[test]

@@ -1,4 +1,5 @@
 use super::*;
+use crate::search_source::SearchKind;
 
 #[test]
 fn old_persisted_song_json_still_deserializes() {
@@ -156,10 +157,22 @@ fn api_handle_reports_full_queue() {
     let (handle, _interactive_rx, _bulk_rx) = test_api_handle(1, 1);
 
     handle
-        .search(1, "first", SearchSource::Youtube, SearchConfig::default())
+        .search(
+            1,
+            "first",
+            SearchSource::Youtube,
+            SearchKind::Songs,
+            SearchConfig::default(),
+        )
         .expect("first command should fill the small channel");
     let err = handle
-        .search(2, "second", SearchSource::Youtube, SearchConfig::default())
+        .search(
+            2,
+            "second",
+            SearchSource::Youtube,
+            SearchKind::Songs,
+            SearchConfig::default(),
+        )
         .expect_err("second command should report a full channel");
 
     assert_eq!(
@@ -198,7 +211,15 @@ fn api_handle_enqueues_all_command_kinds_with_payloads() {
     handle
         .resolve_track(9, "Artist Track", SearchConfig::default())
         .unwrap();
-    handle.search_playlists(10, "mix").unwrap();
+    handle
+        .search(
+            10,
+            "mix",
+            SearchSource::YoutubeMusic,
+            SearchKind::Playlists,
+            SearchConfig::default(),
+        )
+        .unwrap();
     handle
         .playlist_tracks("PL123", "Roadtrip", PlaylistIntent::Import)
         .unwrap();
@@ -209,7 +230,12 @@ fn api_handle_enqueues_all_command_kinds_with_payloads() {
     ));
     assert!(matches!(
         interactive_rx.try_recv().unwrap(),
-        ApiCmd::SearchPlaylists { request_id: 10, .. }
+        ApiCmd::Search {
+            request_id: 10,
+            source: SearchSource::YoutubeMusic,
+            kind: SearchKind::Playlists,
+            ..
+        }
     ));
     assert!(matches!(
         bulk_rx.try_recv().unwrap(),

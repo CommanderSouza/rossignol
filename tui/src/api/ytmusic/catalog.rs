@@ -1,15 +1,17 @@
 use anyhow::{Context, Result};
 use futures::StreamExt;
 use ytmapi_rs::YtMusic;
+use ytmapi_rs::auth::AuthToken;
 use ytmapi_rs::auth::noauth::NoAuthToken;
-use ytmapi_rs::auth::{AuthToken, BrowserToken};
 use ytmapi_rs::common::YoutubeID;
 use ytmapi_rs::parse::{SearchResultSong, SearchResults};
 use ytmapi_rs::query::SearchQuery;
 use ytmapi_rs::query::search::{BasicSearch, FilteredSearch, SongsFilter};
 
-use super::SEARCH_RESULT_LIMIT;
-use crate::api::Song;
+use super::{SEARCH_RESULT_LIMIT, YtMusicApi, auth_search_degraded};
+use crate::api::{PLAYLIST_ID_PREFIX, Song};
+use crate::search_source::SearchKind;
+use crate::util::sanitize;
 
 /// ytmapi-rs 0.3.2 treats several legitimate empty filtered-search layouts as parser errors.
 /// Keep this deliberately exact: unrelated parser, authentication, and transport errors must
@@ -54,8 +56,8 @@ fn song_from_catalog_search(row: SearchResultSong) -> Song {
     )
 }
 
-pub(super) async fn search_catalog_songs(
-    client: &YtMusic<BrowserToken>,
+pub(super) async fn search_catalog_songs<A: AuthToken>(
+    client: &YtMusic<A>,
     query: &str,
 ) -> Result<Vec<Song>> {
     let limit = SEARCH_RESULT_LIMIT;
@@ -90,4 +92,53 @@ pub(super) async fn search_catalog_songs(
         }
     }
     Ok(songs)
+}
+
+pub(super) async fn search(api: &YtMusicApi, query: &str, kind: SearchKind) -> Result<Vec<Song>> {
+    if let YtMusicApi::Browser(client) = api
+        && !auth_search_degraded()
+    {
+        match search_category(client, query, kind).await {
+            Ok(rows) if !rows.is_empty() => return Ok(rows),
+            Ok(_) => {}
+            Err(error) => {
+                let error = sanitize::sanitize_error_text(format!("{error:#}"));
+                tracing::warn!(?kind, %error, "authenticated YouTube Music search failed; trying anonymous");
+            }
+        }
+    }
+    let client = anonymous_ytmusic_client().await?;
+    search_category(client, query, kind).await
+}
+
+async fn search_category<A: AuthToken>(
+    client: &YtMusic<A>,
+    query: &str,
+    kind: SearchKind,
+) -> Result<Vec<Song>> {
+    let result = match kind {
+        SearchKind::Songs => return search_catalog_songs(client, query).await,
+        SearchKind::Artists => client
+            .search_artists(query)
+            .await
+            .map(|rows| rows.into_iter().map(super::artist::artist_row).collect()),
+        SearchKind::Albums => client.search_albums(query).await.map(|rows| {
+            rows.into_iter()
+                .map(|row| album_row(row.album_id.get_raw(), row.title, row.artist, row.year))
+                .collect()
+        }),
+        SearchKind::Playlists => client
+            .search_playlists(query)
+            .await
+            .map(|rows| rows.into_iter().filter_map(super::playlist_row).collect()),
+    };
+    match result {
+        Ok(rows) => Ok(rows),
+        Err(error) if filtered_search_missing_music_shelf(&error.to_string()) => Ok(Vec::new()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(super) fn album_row(id: &str, title: String, artist: String, year: String) -> Song {
+    Song::remote(format!("{PLAYLIST_ID_PREFIX}{id}"), title, artist, year)
 }

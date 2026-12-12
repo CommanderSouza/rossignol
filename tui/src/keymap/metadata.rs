@@ -240,7 +240,7 @@ const ACTION_META: &[(Action, &str, &str)] = &[
     (
         Action::ToggleSearchKind,
         "toggle_search_kind",
-        "Search songs / playlists / artists",
+        "Cycle YTM: Songs / Artists / Albums / Playlists",
     ),
     (Action::OpenLocalFind, "open_local_find", "Open Local Find"),
     (Action::QueueRemove, "queue_remove", "Remove from queue"),

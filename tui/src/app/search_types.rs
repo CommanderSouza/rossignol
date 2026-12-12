@@ -1,7 +1,7 @@
 //! Search-domain messages and effects kept behind one top-level reducer wrapper.
 
 use crate::api::{ArtistIntent, ArtistPage, PlaylistIntent, Song};
-use crate::search_source::{SearchConfig, SearchSource};
+use crate::search_source::{SearchConfig, SearchKind, SearchSource};
 
 /// Search-domain results delivered to the app reducer.
 pub enum SearchMsg {
@@ -36,17 +36,14 @@ pub enum SearchMsg {
 
 /// Search-domain effects dispatched by the runtime.
 pub enum SearchCmd {
-    /// Search tracks using the selected source and provider configuration.
+    /// Search the selected source, with a category for YouTube Music.
     Query {
         request_id: u64,
         query: String,
         source: SearchSource,
+        kind: SearchKind,
         config: SearchConfig,
     },
-    /// Search public YouTube playlists by name.
-    Playlists { request_id: u64, query: String },
-    /// Search YouTube Music artists by name.
-    Artists { request_id: u64, query: String },
     /// Fetch a remote playlist's full track list, then apply `intent` to it.
     PlaylistTracks {
         playlist_id: String,

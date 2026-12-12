@@ -2,7 +2,7 @@
 
 use tokio::sync::mpsc::{Sender, error::TrySendError};
 
-use crate::search_source::{SearchConfig, SearchSource};
+use crate::search_source::{SearchConfig, SearchKind, SearchSource};
 use crate::streaming::{CandidateSource, StreamingConfig, StreamingMode};
 
 use super::Song;
@@ -43,6 +43,7 @@ pub enum ApiCmd {
         request_id: u64,
         query: String,
         source: SearchSource,
+        kind: SearchKind,
         config: SearchConfig,
     },
     Streaming {
@@ -70,13 +71,6 @@ pub enum ApiCmd {
         query: String,
         config: SearchConfig,
     },
-    /// Search public YouTube playlists by name (YouTube-only; other providers have no
-    /// playlist catalog here). Results return as ordinary [`ApiEvent::SearchResults`]
-    /// rows whose ids carry [`crate::api::PLAYLIST_ID_PREFIX`].
-    SearchPlaylists { request_id: u64, query: String },
-    /// Search YouTube Music artists by name (YouTube-only). Results return as ordinary
-    /// [`ApiEvent::SearchResults`] rows whose ids carry [`crate::api::ARTIST_ID_PREFIX`].
-    SearchArtists { request_id: u64, query: String },
     /// Fetch a remote playlist's full track list; `title` and `intent` ride along so the
     /// reducer knows what to do with the answer.
     PlaylistTracks {
@@ -100,8 +94,6 @@ pub enum ApiCommandKind {
     Streaming,
     StreamingPreflight,
     ResolveTrack,
-    SearchPlaylists,
-    SearchArtists,
     PlaylistTracks,
     ArtistPage,
 }
@@ -113,8 +105,6 @@ impl ApiCommandKind {
             ApiCommandKind::Streaming => "streaming",
             ApiCommandKind::StreamingPreflight => "streaming preflight",
             ApiCommandKind::ResolveTrack => "track resolve",
-            ApiCommandKind::SearchPlaylists => "playlist search",
-            ApiCommandKind::SearchArtists => "artist search",
             ApiCommandKind::PlaylistTracks => "playlist tracks",
             ApiCommandKind::ArtistPage => "artist page",
         }
@@ -122,10 +112,7 @@ impl ApiCommandKind {
 
     pub(super) fn lane(self) -> ApiLane {
         match self {
-            ApiCommandKind::Search
-            | ApiCommandKind::ResolveTrack
-            | ApiCommandKind::SearchPlaylists
-            | ApiCommandKind::SearchArtists => ApiLane::Interactive,
+            ApiCommandKind::Search | ApiCommandKind::ResolveTrack => ApiLane::Interactive,
             ApiCommandKind::Streaming
             | ApiCommandKind::StreamingPreflight
             | ApiCommandKind::PlaylistTracks
@@ -180,8 +167,6 @@ impl ApiCmd {
             ApiCmd::Streaming { .. } => ApiCommandKind::Streaming,
             ApiCmd::StreamingPreflight { .. } => ApiCommandKind::StreamingPreflight,
             ApiCmd::ResolveTrack { .. } => ApiCommandKind::ResolveTrack,
-            ApiCmd::SearchPlaylists { .. } => ApiCommandKind::SearchPlaylists,
-            ApiCmd::SearchArtists { .. } => ApiCommandKind::SearchArtists,
             ApiCmd::PlaylistTracks { .. } => ApiCommandKind::PlaylistTracks,
             ApiCmd::ArtistPage { .. } => ApiCommandKind::ArtistPage,
         }
@@ -273,12 +258,14 @@ impl ApiHandle {
         request_id: u64,
         query: impl Into<String>,
         source: SearchSource,
+        kind: SearchKind,
         config: SearchConfig,
     ) -> Result<(), ApiEnqueueError> {
         self.enqueue(ApiCmd::Search {
             request_id,
             query: query.into(),
             source,
+            kind,
             config,
         })
     }
@@ -339,17 +326,6 @@ impl ApiHandle {
         })
     }
 
-    pub fn search_playlists(
-        &self,
-        request_id: u64,
-        query: impl Into<String>,
-    ) -> Result<(), ApiEnqueueError> {
-        self.enqueue(ApiCmd::SearchPlaylists {
-            request_id,
-            query: query.into(),
-        })
-    }
-
     pub fn playlist_tracks(
         &self,
         playlist_id: impl Into<String>,
@@ -360,17 +336,6 @@ impl ApiHandle {
             playlist_id: playlist_id.into(),
             title: title.into(),
             intent,
-        })
-    }
-
-    pub fn search_artists(
-        &self,
-        request_id: u64,
-        query: impl Into<String>,
-    ) -> Result<(), ApiEnqueueError> {
-        self.enqueue(ApiCmd::SearchArtists {
-            request_id,
-            query: query.into(),
         })
     }
 

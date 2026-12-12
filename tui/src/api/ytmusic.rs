@@ -1,9 +1,4 @@
-//! Search backends, picked by auth mode.
-//!
-//! - **Authenticated** (browser cookie): ytmapi-rs `search_songs` → the clean YouTube
-//!   Music *song* catalog.
-//! - **Anonymous**: general song search uses `yt-dlp "ytsearch…"` because YTM gates the
-//!   song catalog.
+//! Search and browse YouTube Music via innertube, and regular YouTube via yt-dlp.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -16,7 +11,7 @@ use ytmapi_rs::common::{VideoID, YoutubeID};
 
 use super::Song;
 use super::radio_browser::parse_radio_station;
-use crate::search_source::{SearchConfig, SearchSource};
+use crate::search_source::{SearchConfig, SearchKind, SearchSource};
 use crate::streaming::{self, StreamingConfig, StreamingMode};
 use crate::util::{format, http, sanitize};
 
@@ -86,6 +81,7 @@ const YTDLP_JSON_MAX: usize = 2 * 1024 * 1024;
 /// Flat playlist extraction budget: hundreds of entries and a slower endpoint than a
 /// plain search, so a longer timeout and a larger JSON ceiling.
 const PLAYLIST_FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+const CATALOG_SEARCH_TIMEOUT: Duration = Duration::from_secs(30);
 const PLAYLIST_JSON_MAX: usize = 8 * 1024 * 1024;
 /// Cap imported/enqueued playlist tracks at the local-playlist song cap.
 const PLAYLIST_TRACKS_MAX: usize = 999;
@@ -270,74 +266,50 @@ impl YtMusicApi {
         Ok(())
     }
 
-    /// Search for songs matching `query`, using the backend for this mode. Returns up to
-    /// [`SEARCH_RESULT_LIMIT`] tracks.
-    pub async fn search_songs(
+    /// Resolve a title/artist lookup, preferring catalog tracks when signed in.
+    pub(super) async fn resolve_track(
         &self,
         query: &str,
-        source: SearchSource,
         config: &SearchConfig,
     ) -> Result<Vec<Song>> {
-        Ok(self.search_songs_reported(query, source, config).await?.0)
+        if let Some(row) = direct_search_row(query).await {
+            return Ok(vec![row]);
+        }
+        if !config.youtube {
+            bail!("YouTube is disabled in Settings → General");
+        }
+        Ok(self
+            .search_youtube_classified(query)
+            .await?
+            .into_iter()
+            .map(|(song, _)| song)
+            .collect())
     }
 
-    /// Like [`search_songs`] but also reports whether the multi-source operation deadline
-    /// dropped one or more sources, so the Search screen can surface a subtle "some sources
-    /// timed out" indicator. The flag is always `false` for a single-source search (its own
-    /// request timeout already bounds it) and for a direct URL/id lookup.
-    pub async fn search_songs_reported(
+    /// Search the selected source and report whether a multi-source search timed out.
+    pub async fn search_reported(
         &self,
         query: &str,
         source: SearchSource,
+        kind: SearchKind,
         config: &SearchConfig,
     ) -> Result<(Vec<Song>, bool)> {
-        // A pasted YouTube watch/share URL is not a text query: resolve that exact video
-        // and return it as the only result, whatever source is selected (the URL already
-        // names the provider). Metadata comes from yt-dlp; a failed lookup still yields
-        // a playable bare entry (mpv resolves the id at load time).
-        if let Some(id) = crate::media::parse_youtube_playlist_id(query) {
-            return Ok((vec![lookup_playlist_row(&id).await], false));
-        }
-        if let Some(id) = crate::media::parse_youtube_video_id(query) {
-            return Ok((vec![lookup_video_song(&id).await], false));
+        if let Some(row) = direct_search_row(query).await {
+            return Ok((vec![row], false));
         }
         match source {
+            SearchSource::YoutubeMusic if config.youtube => {
+                let rows = tokio::time::timeout(
+                    CATALOG_SEARCH_TIMEOUT,
+                    catalog::search(self, query, kind),
+                )
+                .await
+                .context("YouTube Music search timed out")??;
+                Ok((rows, false))
+            }
             SearchSource::All => self.search_all_sources(query, config).await,
             source => Ok((self.search_one_source(query, source, config).await?, false)),
         }
-    }
-
-    /// Search public YouTube playlists by name. Authenticated innertube (community
-    /// playlists) answers first; anonymous or degraded sessions fall back to a flat
-    /// yt-dlp extraction of YouTube's own results page with the playlist-type filter.
-    pub async fn search_playlists(&self, query: &str) -> Result<Vec<Song>> {
-        // A pasted playlist URL names the playlist directly — same short-circuit as
-        // `search_songs`, so the kind toggle doesn't change what a URL paste means.
-        if let Some(id) = crate::media::parse_youtube_playlist_id(query) {
-            return Ok(vec![lookup_playlist_row(&id).await]);
-        }
-        if let YtMusicApi::Browser(client) = self
-            && !auth_search_degraded()
-        {
-            match client.search_community_playlists(query).await {
-                Ok(results) if !results.is_empty() => {
-                    return Ok(results.into_iter().filter_map(playlist_row).collect());
-                }
-                Ok(_) => {}
-                Err(e) => {
-                    let error = sanitize::sanitize_error_text(format!("{e:#}"));
-                    tracing::warn!(error = %error, "innertube playlist search failed; trying yt-dlp");
-                }
-            }
-        }
-        ytdlp_playlist_search(query).await
-    }
-
-    /// Search YouTube Music artists by name. Authenticated innertube answers first;
-    /// anonymous or degraded sessions use the shared anonymous innertube client (artist
-    /// search is not login-gated, and yt-dlp has no artist catalog to fall back to).
-    pub async fn search_artists(&self, query: &str) -> Result<Vec<Song>> {
-        artist::search_artists(self, query).await
     }
 
     /// An artist's browse page (top songs + album/single rows). Same client selection as
@@ -436,19 +408,11 @@ impl YtMusicApi {
             bail!("{} is disabled in Settings → General", source.label());
         }
         match source {
-            SearchSource::Youtube => self.search_youtube(query).await,
+            SearchSource::Youtube => ytdlp_search(query, SEARCH_RESULT_LIMIT).await,
             SearchSource::RadioBrowser => radio_browser_search(query, SEARCH_RESULT_LIMIT).await,
+            SearchSource::YoutubeMusic => bail!("YouTube Music search requires a category"),
             SearchSource::All => bail!("internal error: nested ALL source search"),
         }
-    }
-
-    async fn search_youtube(&self, query: &str) -> Result<Vec<Song>> {
-        Ok(self
-            .search_youtube_classified(query)
-            .await?
-            .into_iter()
-            .map(|(song, _)| song)
-            .collect())
     }
 
     async fn search_youtube_classified(
@@ -507,6 +471,17 @@ impl YtMusicApi {
             .map(|t| Song::remote(t.video_id.get_raw(), t.title, t.author, t.duration))
             .collect())
     }
+}
+
+/// Pasted URLs name an exact item regardless of the selected source or category.
+async fn direct_search_row(query: &str) -> Option<Song> {
+    if let Some(id) = crate::media::parse_youtube_playlist_id(query) {
+        return Some(lookup_playlist_row(&id).await);
+    }
+    if let Some(id) = crate::media::parse_youtube_video_id(query) {
+        return Some(lookup_video_song(&id).await);
+    }
+    None
 }
 
 /// Anonymous search via `yt-dlp "ytsearchN:<query>" --flat-playlist --dump-single-json`.
@@ -604,7 +579,9 @@ pub(crate) async fn related_tracks_from_source(
     mode: StreamingMode,
 ) -> Result<Vec<Song>> {
     match source {
-        SearchSource::Youtube => related_tracks(seed, limit, excluded, mode).await,
+        SearchSource::Youtube | SearchSource::YoutubeMusic => {
+            related_tracks(seed, limit, excluded, mode).await
+        }
         SearchSource::RadioBrowser => {
             bail!("Radio Browser streams are not used for track recommendations")
         }
@@ -705,71 +682,6 @@ fn playlist_row(result: ytmapi_rs::parse::SearchResultPlaylist) -> Option<Song> 
         author,
         extra,
     ))
-}
-
-/// Anonymous playlist search: YouTube's own results page with the playlist-type filter
-/// (`sp=EgIQAw==`), flat-extracted by yt-dlp — the only playlist search available
-/// without innertube auth.
-async fn ytdlp_playlist_search(query: &str) -> Result<Vec<Song>> {
-    let url = reqwest::Url::parse_with_params(
-        "https://www.youtube.com/results",
-        &[("search_query", query), ("sp", "EgIQAw==")],
-    )
-    .context("could not build the playlist search URL")?;
-    let mut cmd = ytmusic_ytdlp_command();
-    cmd.arg(url.as_str())
-        .arg("--flat-playlist")
-        .arg("--dump-single-json")
-        .arg("--no-warnings")
-        .arg("--playlist-end")
-        .arg("20");
-    let json =
-        crate::tools::run_ytdlp_json(cmd, YTDLP_SEARCH_TIMEOUT, YTDLP_JSON_MAX, "playlist search")
-            .await?;
-    Ok(parse_ytdlp_playlist_search(&json))
-}
-
-/// Entries of a flat-extracted results page → playlist rows. A filtered results page
-/// can still interleave videos, so entries are kept only when they look like playlists
-/// (a `list=` URL or a playlist-shaped id — video ids are 11 chars).
-fn parse_ytdlp_playlist_search(json: &serde_json::Value) -> Vec<Song> {
-    let entries = json
-        .get("entries")
-        .and_then(|e| e.as_array())
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    entries
-        .iter()
-        .filter_map(|entry| {
-            let id = entry.get("id").and_then(serde_json::Value::as_str)?;
-            let url = entry
-                .get("url")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
-            if !url.contains("list=") && id.len() <= 16 {
-                return None;
-            }
-            let title = entry
-                .get("title")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
-            if title.trim().is_empty() {
-                return None;
-            }
-            let author = json_string(entry, &["channel", "uploader"]).unwrap_or_default();
-            let count = entry
-                .get("playlist_count")
-                .and_then(serde_json::Value::as_u64)
-                .map(|n| format!("{n} tracks"))
-                .unwrap_or_default();
-            Some(Song::remote(
-                format!("{}{id}", super::PLAYLIST_ID_PREFIX),
-                title,
-                author,
-                count,
-            ))
-        })
-        .collect()
 }
 
 /// Flat yt-dlp extraction of a public playlist page → its tracks in order.

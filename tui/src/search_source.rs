@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 pub enum SearchSource {
     #[default]
     Youtube,
+    YoutubeMusic,
     RadioBrowser,
     All,
 }
@@ -16,6 +17,7 @@ impl SearchSource {
     pub fn code(self) -> &'static str {
         match self {
             SearchSource::Youtube => "YT",
+            SearchSource::YoutubeMusic => "YTM",
             SearchSource::RadioBrowser => "RAD",
             SearchSource::All => "ALL",
         }
@@ -23,7 +25,8 @@ impl SearchSource {
 
     pub fn label(self) -> &'static str {
         match self {
-            SearchSource::Youtube => "YouTube Music",
+            SearchSource::Youtube => "YouTube",
+            SearchSource::YoutubeMusic => "YouTube Music",
             SearchSource::RadioBrowser => "Radio",
             SearchSource::All => "All enabled",
         }
@@ -31,7 +34,7 @@ impl SearchSource {
 
     pub fn id_prefix(self) -> &'static str {
         match self {
-            SearchSource::Youtube => "yt",
+            SearchSource::Youtube | SearchSource::YoutubeMusic => "yt",
             SearchSource::RadioBrowser => "rad",
             SearchSource::All => "all",
         }
@@ -39,6 +42,36 @@ impl SearchSource {
 
     pub fn is_youtube(source: &Self) -> bool {
         *source == SearchSource::Youtube
+    }
+}
+
+/// Result category within the YouTube Music catalog.
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
+pub enum SearchKind {
+    #[default]
+    Songs,
+    Artists,
+    Albums,
+    Playlists,
+}
+
+impl SearchKind {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Songs => Self::Artists,
+            Self::Artists => Self::Albums,
+            Self::Albums => Self::Playlists,
+            Self::Playlists => Self::Songs,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Songs => "Songs",
+            Self::Artists => "Artists",
+            Self::Albums => "Albums",
+            Self::Playlists => "Playlists",
+        }
     }
 }
 
@@ -71,7 +104,7 @@ impl Default for SearchConfig {
 impl SearchConfig {
     pub fn is_enabled(&self, source: SearchSource) -> bool {
         match source {
-            SearchSource::Youtube => self.youtube,
+            SearchSource::Youtube | SearchSource::YoutubeMusic => self.youtube,
             SearchSource::RadioBrowser => self.radio_browser,
             SearchSource::All => true,
         }
@@ -79,7 +112,7 @@ impl SearchConfig {
 
     pub fn set_enabled(&mut self, source: SearchSource, enabled: bool) {
         match source {
-            SearchSource::Youtube => self.youtube = enabled,
+            SearchSource::Youtube | SearchSource::YoutubeMusic => self.youtube = enabled,
             SearchSource::RadioBrowser => self.radio_browser = enabled,
             SearchSource::All => {}
         }
@@ -96,6 +129,9 @@ impl SearchConfig {
 
     pub fn selectable_sources(&self) -> Vec<SearchSource> {
         let mut sources = self.enabled_sources();
+        if self.youtube {
+            sources.insert(1, SearchSource::YoutubeMusic);
+        }
         if sources.is_empty() {
             sources.push(SearchSource::Youtube);
         }
@@ -142,7 +178,7 @@ impl SearchConfig {
                     .unwrap_or(SearchSource::Youtube)
             };
         }
-        if source != SearchSource::RadioBrowser && self.is_enabled(source) {
+        if source == SearchSource::Youtube && self.is_enabled(source) {
             source
         } else {
             self.streaming_enabled_sources()

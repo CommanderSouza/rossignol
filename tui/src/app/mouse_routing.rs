@@ -455,6 +455,8 @@ impl App {
                 Vec::new()
             }
             MouseTarget::SearchSourceMenu => Vec::new(),
+            MouseTarget::SearchKindCycle if self.mode == Mode::Search => self.toggle_search_kind(),
+            MouseTarget::SearchKindCycle => Vec::new(),
             MouseTarget::SearchSourceSelect(source) if self.mode == Mode::Search => {
                 self.select_search_source(source)
             }

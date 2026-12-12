@@ -33,6 +33,7 @@ use crate::lyrics::LyricLine;
 use crate::player::PlayerCmd;
 use crate::playlists::Playlists;
 use crate::queue::Queue;
+pub use crate::search_source::SearchKind;
 use crate::search_source::{SearchConfig, SearchSource};
 use crate::settings::{self, Field, FieldKind, SettingsDraft, SettingsState};
 use crate::signals::{self, Signals};

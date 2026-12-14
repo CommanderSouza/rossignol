@@ -1,6 +1,6 @@
 pkgname=rossignol
-pkgver=0.9.5
-pkgrel=2
+pkgver=0.9.6
+pkgrel=1
 pkgdesc='A Noctalia terminal player for YouTube Music, radio and local audio'
 arch=('x86_64')
 license=('GPL-3.0-or-later' 'MIT')
@@ -23,6 +23,8 @@ prepare() {
 }
 
 build() {
+  # Portable x86_64 code: the package is published to the Disroot repository.
+  export RUSTFLAGS="${RUSTFLAGS//-C target-cpu=native/-C target-cpu=x86-64}"
   cd "${pkgname}-${pkgver}"
   cargo build --frozen --release --manifest-path tui/Cargo.toml --bin "$pkgname"
 }

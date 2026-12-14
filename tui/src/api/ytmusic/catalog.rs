@@ -94,16 +94,37 @@ pub(super) async fn search_catalog_songs<A: AuthToken>(
     Ok(songs)
 }
 
+const AUTH_CATALOG_SEARCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(12);
+
 pub(super) async fn search(api: &YtMusicApi, query: &str, kind: SearchKind) -> Result<Vec<Song>> {
     if let YtMusicApi::Browser(client) = api
         && !auth_search_degraded()
     {
-        match search_category(client, query, kind).await {
-            Ok(rows) if !rows.is_empty() => return Ok(rows),
-            Ok(_) => {}
-            Err(error) => {
+        // Bounded like the old authenticated path, so a stalled signed-in request cannot hold
+        // the API actor for the whole catalog timeout, and repeated failures open the breaker.
+        match tokio::time::timeout(
+            AUTH_CATALOG_SEARCH_TIMEOUT,
+            search_category(client, query, kind),
+        )
+        .await
+        {
+            Ok(Ok(rows)) if !rows.is_empty() => {
+                super::mark_auth_search_healthy();
+                return Ok(rows);
+            }
+            // An empty signed-in result can be a changed response layout: retry anonymously.
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => {
+                super::mark_auth_search_degraded();
                 let error = sanitize::sanitize_error_text(format!("{error:#}"));
                 tracing::warn!(?kind, %error, "authenticated YouTube Music search failed; trying anonymous");
+            }
+            Err(_) => {
+                super::mark_auth_search_degraded();
+                tracing::warn!(
+                    ?kind,
+                    "authenticated YouTube Music search timed out; trying anonymous"
+                );
             }
         }
     }
